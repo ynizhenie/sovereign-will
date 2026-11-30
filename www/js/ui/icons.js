@@ -204,12 +204,17 @@ export const ICONS = {
     c.fillStyle = '#ecf0f1'; c.beginPath(); c.moveTo(2, 16); c.quadraticCurveTo(16, 2, 30, 16); c.quadraticCurveTo(16, 30, 2, 16); c.fill();
     icCircle(c, '#2980b9', 16, 16, 6); icCircle(c, '#1e272e', 16, 16, 3); icCircle(c, '#fff', 14, 14, 1.3);
   },
-  // (#299) the world map: a folded map, land and water on it
+  // (#299) the world map: a paper map folded in three, a dashed way across it to a red cross, as a treasure
+  // map's (the old one, land and water on the folds, read as a flag at its size)
   worldmap: c => {
-    icFill(c, '#e8d9a8', [[4, 7], [12, 4], [20, 7], [28, 4], [28, 25], [20, 28], [12, 25], [4, 28]]);
-    icFill(c, '#5dade2', [[12, 4], [20, 7], [20, 16], [12, 13]]);
-    icFill(c, '#58a55c', [[4, 16], [12, 13], [20, 16], [20, 28], [12, 25], [4, 28]]);
-    icLine(c, '#8d6e3f', 1.2, [[12, 4], [12, 25]]); icLine(c, '#8d6e3f', 1.2, [[20, 7], [20, 28]]);
+    icFill(c, '#3b2a17', [[2, 6], [11, 3], [21, 6], [30, 3], [30, 27], [21, 30], [11, 27], [2, 30]]);
+    icFill(c, '#f3e3b3', [[3.5, 7], [11, 4.5], [11, 25.5], [3.5, 28]]);
+    icFill(c, '#dcc58c', [[11, 4.5], [21, 7.5], [21, 28.5], [11, 25.5]]);
+    icFill(c, '#f3e3b3', [[21, 7.5], [28.5, 5], [28.5, 25.5], [21, 28.5]]);
+    c.setLineDash([2.2, 2.2]);
+    icLine(c, '#8d4a2b', 1.8, [[6, 24], [10, 18], [15, 19], [18, 13], [22, 12]]);
+    c.setLineDash([]);
+    icLine(c, '#e74c3c', 2.6, [[21, 8], [27, 14]]); icLine(c, '#e74c3c', 2.6, [[27, 8], [21, 14]]);
   },
   plus: c => { icRound(c, '#2c3e50', 13.5, 5, 5, 22, 2); icRound(c, '#2c3e50', 5, 13.5, 22, 5, 2); },
   minus: c => icRound(c, '#2c3e50', 5, 13.5, 22, 5, 2),

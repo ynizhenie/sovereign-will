@@ -56,7 +56,9 @@ export function updateUI() {
   setText(document.getElementById('pop-txt'), `${getCurrentPop()}/${getMaxPop()}`);
   updatePopulationIcon('population-icon');
   updatePopulationIcon('tab-units-icon');
-  setText(document.getElementById('base-hp-txt'), `${Math.max(0, Math.ceil(townHall.hp))}/${townHall.maxHp}`);
+  const baseHp = document.getElementById('base-hp-txt');
+  setText(baseHp, `${Math.max(0, Math.ceil(townHall.hp))}/${townHall.maxHp}`);
+  if (baseHp) baseHp.classList.toggle('low', townHall.hp < townHall.maxHp / 2);
 
   let btnUpgrade = document.getElementById('btn-upgrade-big');
 
@@ -316,7 +318,7 @@ export function renderResourceTiles() {
     parent.appendChild(c);
   };
   const top = line('');
-  top.innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt" style="color: #e74c3c;">100/100</b></span>` +
+  top.innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
     `<span class="res-chip population-tile"><span id="population-icon"></span> <b id="pop-txt" style="color: #2ecc71;">2/5</b></span>`;
   const grouped = new Set();
   const singles = [];
