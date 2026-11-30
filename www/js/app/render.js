@@ -1,9 +1,9 @@
 // One frame: the ground, then everything on it, layer by layer, then the marks over it
 
 import { TILE_SIZE, forEachInRect, game, getTileIndex, townHall } from '../engine/world/index.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glBeginFrame, glCamera, glEndFrame, glReady } from '../engine/platform/index.js';
+import { camera, canvas, ctx, getViewRect, getViewScale, glBeginFrame, glCamera, glEndFrame, glReady, viewOrigin } from '../engine/platform/index.js';
 import { drawEnemies, drawEnemyRafts, drawEnemyShadows, drawEnemyTentSites, drawEnemyTents, drawLoot, getEnemyDef } from '../domains/conflict/waves/index.js';
-import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSettlerShadows, drawSettlers, getUnitDisplayProgressionTrack, getUnitLevel, hasUnitProgression, simpleUnit, newPictureFrame } from '../domains/colony/settlers/index.js';
+import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSettlerShadows, drawSettlers, getUnitDisplayProgressionTrack, getUnitLevel, hasUnitProgression, simpleUnit, newPictureFrame, staffTipAt } from '../domains/colony/settlers/index.js';
 import { drawPiles, drawStoreContents } from '../domains/colony/storage/index.js';
 import { drawBoars, drawWallows } from '../domains/economy/hunting/index.js';
 import { drawBaseZoneBoundary, drawFarmPlots, drawFarmZones } from '../domains/economy/farming/index.js';
@@ -11,7 +11,7 @@ import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, keepNatu
 import { drawBlueprints, drawBuildGrid, drawBuildings, drawLitWindows, drawMenuOutpostHealthBar, drawTownHall, drawUpgrades } from '../domains/economy/building/index.js';
 import { drawBloodOnGround, drawCorpses, drawProjectiles } from '../domains/conflict/combat/index.js';
 import { drawBlight, drawPlagueReviveEffects, drawRaising, drawSouls } from '../domains/factions/undead/index.js';
-import { beginShadowFrame, drawDarkness, drawFireflies, drawFog, drawGrassGround, drawMapBorder, drawPaths, drawShadowLayer, endShadowFrame, drawRocks, drawSand, drawTerritory, drawWater, drawWeatherScreen, drawWeatherWorld, isContinentMap, isVisible, setPrewarmingChunks } from '../domains/world/index.js';
+import { beginShadowFrame, drawDarkness, drawFireflies, drawFog, drawGrassGround, drawMapBorder, drawPaths, drawShadowLayer, endShadowFrame, drawRocks, drawSand, drawTerritory, drawWater, drawWeatherScreen, drawWeatherWorld, isContinentMap, isVisible, setPrewarmingChunks, setStaffTip } from '../domains/world/index.js';
 import { isDefeated } from '../modes/endless/index.js';
 import { battle, drawBackroomsFloor, drawBattleOverlay, drawBattleResult } from '../modes/battle/index.js';
 import { drawMoraleMarks } from '../domains/conflict/morale/index.js';
@@ -19,6 +19,8 @@ import { perfMark } from './perfmon.js';
 
 /** @type {{ depth: number, order: number, actor: any, draw: (actor: any) => void }[]} */
 const sceneItems = [];
+// (a necromancer's staff's light from its stone as drawn: the world's lights don't reach into the colony's drawing)
+setStaffTip(staffTipAt);
 
 export function render() {
   newPictureFrame(); // (#425: the units' pictures painted this frame, counted from here)
@@ -33,9 +35,10 @@ export function render() {
   else { ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.save();
   const viewScale = getViewScale();
-  ctx.translate(canvas.width / 2 - camera.x * viewScale, canvas.height / 2 - camera.y * viewScale);
+  const origin = viewOrigin(viewScale);
+  ctx.translate(origin.x, origin.y);
   ctx.scale(viewScale, viewScale);
-  if (onCard) { glCamera(viewScale, canvas.width / 2 - camera.x * viewScale, canvas.height / 2 - camera.y * viewScale); keepNatureOnCard(); }
+  if (onCard) { glCamera(viewScale, origin.x, origin.y); keepNatureOnCard(); }
   if (isContinentMap()) {
     const transform = ctx.getTransform();
     // Keep the clip edge on screen pixels; fractional edges leave a resampling fringe outside the map.

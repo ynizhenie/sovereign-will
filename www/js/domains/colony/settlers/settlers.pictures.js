@@ -9,7 +9,7 @@
 // shadows their drawing casts caught as it paints and cast again from where they fell, each frame.
 // The drawing code isn't changed: drawingOn points it at the picture while it paints (engine/platform/canvas.js).
 
-import { camera, canvas, ctx, drawingOn, getViewScale } from '../../../engine/platform/index.js';
+import { ctx, drawingOn, getViewScale, viewOrigin } from '../../../engine/platform/index.js';
 import { game } from '../../../engine/world/index.js';
 import { castCaught, catchShadows, caughtShadows } from '../../world/index.js';
 
@@ -91,9 +91,11 @@ function drawPicture(owner, key, pose, box, paint, catching) {
   }
   if (!pic) return; // (made above when there was none)
   if (catching) castCaught(pic.shadows);
-  // laid on whole screen pixels (a picture laid between two is blurred); one of another zoom's stretched to its size
-  const e = canvas.width / 2 - camera.x * scale, f = canvas.height / 2 - camera.y * scale;
-  const x = (Math.round(e + (owner.x - pic.left) * scale) - e) / scale, y = (Math.round(f + (owner.y - pic.up) * scale) - f) / scale;
+  // laid on whole screen pixels (a picture laid between two is blurred), the world's (0, 0) on one too (viewOrigin): it moves
+  // with the ground as the camera does. One of another zoom's is stretched to its size, soft anyway: laid where it is, not
+  // rounded (rounded, it shook against the ground through a zoom, Lima 30.11)
+  let x = owner.x - pic.left, y = owner.y - pic.up;
+  if (pic.scale === scale) { const o = viewOrigin(scale); x = (Math.round(o.x + x * scale) - o.x) / scale; y = (Math.round(o.y + y * scale) - o.y) / scale; }
   ctx.drawImage(pic.canvas, x, y, pic.w / pic.scale, pic.h / pic.scale);
   unitPictureTotals.laid++;
 }

@@ -70,29 +70,12 @@ export function getDarkness() {
   return c.darkness * ((t - c.morning - c.day) / c.evening);
 }
 
-function staffLightPosition(unit) {
-  const radius = unit.visualRadius || unit.radius || 11, facing = unit.facing || 0;
-  const big = radius > 14 ? 1.3 : 1;
-  let angle = 0, push = 0;
-  if (unit.swingT > 0) {
-    const progress = 1 - unit.swingT / (unit.swingLen || 0.3);
-    const arc = Math.sin(Math.PI * progress);
-    angle = (-1.6 + 2.3 * progress * progress) * big;
-    push = 3 * arc;
-  } else if (unit.working > 0) {
-    const beat = Math.sin(game.pathTick * 0.3);
-    if (unit.workKind === 'build' || (unit.crafting && unit.crafting.until >= game.pathTick)) angle = -0.9 + 0.9 * Math.abs(beat);
-    else if (unit.workKind === 'butcher') push = 4 + 3 * beat;
-    else if (unit.workKind === 'pick') { angle = 0.2 * beat; push = 6 + 4 * Math.abs(beat); }
-    else if (unit.workKind === 'heal') { angle = 0.3; push = 6 + 3 * beat; }
-    else angle = 0.8 * beat - 0.3;
-  }
-  const rotation = facing + angle, along = push + radius * 0.72 + 21, across = radius * 0.5;
-  return {
-    x: unit.x + Math.cos(rotation) * along - Math.sin(rotation) * across,
-    y: unit.y + Math.sin(rotation) * along + Math.cos(rotation) * across
-  };
-}
+// Where a necromancer's staff's stone is, in the world (Lima, 30.11: worked out through the moves its staff is drawn with,
+// settlers.draw.js staffTipAt, which says it here: the world's code doesn't reach into the colony's)
+/** @type {(unit: any) => { x: number, y: number }} */
+let staffTip = unit => ({ x: unit.x, y: unit.y });
+/** @param {(unit: any) => { x: number, y: number }} fn */
+export function setStaffTip(fn) { staffTip = fn; }
 
 // What gives light, and how far (px): [{ x, y, r, color? }]
 export function getLights() {
@@ -108,12 +91,12 @@ export function getLights() {
   for (const t of game.enemyTents) if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
   const staff = u => !!(getDefinition('tools', u.tool) || {}).necromancer;
   for (const s of game.settlers) {
-    if (staff(s)) lights.push({ ...staffLightPosition(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });
+    if (staff(s)) lights.push({ ...staffTip(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });
     else if (s.torchInHand) lights.push({ x: s.x, y: s.y, r: c.handTorchTiles * TILE_SIZE });
   }
   for (const en of game.enemies) {
     if (!isVisible(en.x, en.y)) continue; // (#326: its torch isn't seen in the fog)
-    if (en.enemyKey === 'undead_necromancer') lights.push({ ...staffLightPosition(en), r: c.staffLightTiles * TILE_SIZE, color: getEnemyColor(en) });
+    if (en.enemyKey === 'undead_necromancer') lights.push({ ...staffTip(en), r: c.staffLightTiles * TILE_SIZE, color: getEnemyColor(en) });
     else if (en.torch) lights.push({ x: en.x, y: en.y, r: c.handTorchTiles * TILE_SIZE });
   }
   return lights;

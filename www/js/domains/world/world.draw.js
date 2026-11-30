@@ -2,7 +2,7 @@
 
 import { drawIcon } from '../../ui/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, townHall, worldEpoch } from '../../engine/world/index.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady } from '../../engine/platform/index.js';
+import { camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
 import { drawHarvestProgress } from '../economy/gathering/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { isContinentMap } from './world.continent.js';
@@ -599,7 +599,8 @@ export function prewarmVisibleWorldChunks() {
   const scale = getViewScale();
   const wasPrewarming = prewarmingChunks;
   prewarmingChunks = true;
-  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 - camera.x * scale, canvas.height / 2 - camera.y * scale);
+  const origin = viewOrigin(scale);
+  ctx.setTransform(scale, 0, 0, scale, origin.x, origin.y);
   try {
     drawGrassGround();
     drawSand();
