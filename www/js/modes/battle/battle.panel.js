@@ -10,7 +10,7 @@ import { showMenuScreen } from '../menu/index.js';
 import { battlePresetLabel, bigPresetOf, getBattleBuildings, getBattlePresets } from './battle.roster.js';
 import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBattleUnit, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
 import { cancelBattleFight, startBattleFight } from './battle.rules.js';
-import { drawSettlers, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
+import { drawSettlers, forgetUnitPictures, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
 
 let secretFieldClicks = 0;
 let lastSecretFieldClick = 0;
@@ -298,7 +298,8 @@ function renderBattleColors() {
       swatch.dataset.color = color;
       swatch.disabled = color === other;
       swatch.setAttribute('aria-label', color);
-      onTap(swatch, () => { setBattleColor(side, color); renderBattlePanel(); });
+      // (the units and buildings placed in the new colour at once, not each at its next pose)
+      onTap(swatch, () => { setBattleColor(side, color); forgetUnitPictures(); renderBattlePanel(); });
       row.appendChild(swatch);
     }
   }

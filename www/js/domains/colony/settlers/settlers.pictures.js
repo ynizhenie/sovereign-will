@@ -20,7 +20,9 @@ const STEPS_PER_POSE = Math.round(60 / POSES_PER_SECOND); // (the game's steps a
 
 /** @typedef {{ canvas: HTMLCanvasElement, key: string, scale: number, pose: number, w: number, h: number, left: number, up: number, shadows: any[] }} Picture */
 /** @type {WeakMap<object, Picture>} */
-const pictures = new WeakMap();
+let pictures = new WeakMap();
+// Every picture painted again on its next drawing: what a key doesn't say changed for all at once (a side's colour)
+export function forgetUnitPictures() { pictures = new WeakMap(); }
 /** @type {WeakMap<object, number>} (a unit with no id of its own, an enemy: a number for when its turn comes) */
 const turns = new WeakMap();
 let nextTurn = 0;

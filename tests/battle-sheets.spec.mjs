@@ -17,6 +17,7 @@ test('the units sheet: level, armour and helmet one of each on a track, the add-
   await page.click('[data-battle-armor="bone"]');
   await page.click('[data-battle-helmet="horned_helmet"]');
   await page.click('[data-battle-gear="shield"]');
+  await page.waitForTimeout(500); // (the green thumb slides to the choice)
   const r = await page.evaluate(() => {
     const on = sel => [...document.querySelectorAll(sel)].filter(b => b.classList.contains('on')).map(b => b.textContent.trim());
     const preview = document.getElementById('battle-preview');
@@ -72,5 +73,25 @@ test('each side\'s Clear in words; the "place on both sides" notice comes up und
     });
     expect(r).toEqual({ shown: true, below: true });
   }
+  expect(errors).toEqual([]);
+});
+
+test('a side\'s new colour is on its units and buildings at once, not each at its next pose (Lima, 30.11)', async ({ page }) => {
+  const errors = await openBattle(page);
+  const r = await page.evaluate(() => {
+    const put = (id, gx, gy) => { battle.category = 'units'; battle.preset = id; battleTap(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15); };
+    put('humans:sword', 6, 8); put('humans:bow', 6, 10); put('undead:spear', 30, 8);
+    isPaused = true;
+    for (let i = 0; i < 3; i++) render(); // (every picture painted, then held: no poses go by while paused)
+    const before = unitPictureTotals.painted;
+    render();
+    const idle = unitPictureTotals.painted - before;
+    const swatch = [...document.querySelectorAll('#battle-colors-green .color-swatch')].find(s => !s.disabled && !s.classList.contains('active'));
+    swatch.click();
+    const from = unitPictureTotals.painted;
+    render();
+    return { idle, repainted: unitPictureTotals.painted - from, colour: sides.battle.green === swatch.dataset.color };
+  });
+  expect(r).toEqual({ idle: 0, repainted: 3, colour: true });
   expect(errors).toEqual([]);
 });

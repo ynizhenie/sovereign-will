@@ -109,7 +109,7 @@ test('battle gear variants can be applied across factions', async ({ page }) => 
     return {
       ally: [settlers[0]?.armor, settlers[0]?.helmetGear],
       enemy: [enemies[0]?.armor, enemies[0]?.helmetGear],
-      panel: [getComputedStyle(gear).display, getComputedStyle(gear).gridTemplateColumns.split(' ').length]
+      panel: [getComputedStyle(gear).display, gear.querySelectorAll('.battle-toggle').length]
     };
   });
   expect(result).toEqual({
