@@ -73,7 +73,7 @@ function renderKind(kind) {
     const group = document.createElement('div');
     group.className = 'sheet-group craft-place';
     group.dataset.place = place;
-    group.style.setProperty('--n', String(here.length));
+    if (typeof group.style?.setProperty === 'function') group.style.setProperty('--n', String(here.length)); // (the Node tests' page has no style)
     const heading = document.createElement('div');
     heading.className = 'panel-heading';
     const where = placeHeading(place);
