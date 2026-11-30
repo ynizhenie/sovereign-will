@@ -146,7 +146,7 @@ button.cant-afford { opacity: 0.55; }
 @media (max-height: 520px) {
   .main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"] { gap: 8px; }
   /* (the pause menu's too: its buttons all alike, none looking pressed) */
-.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button { min-height: 46px; font-size: 17px; border-width: 16px 22px; }
+.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button, #main-menu #play-button, #main-menu #plague-play { min-height: 46px; font-size: 17px; border-width: 16px 22px; }
 }
 body.menu-ui-hidden #menu-glass, body.loading #menu-glass { display: none; }
 @media (prefers-reduced-motion: reduce) { #menu-glass { transition: none; } }
@@ -173,7 +173,7 @@ body.menu-world #main-menu { background: transparent; }
 /* the first screen's buttons (and Play's modes): a plank framed in metal corners, the corners kept whatever the size */
 .main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu .main-menu-content { gap: 16px; }
 /* (the pause menu's too: its buttons all alike, none looking pressed) */
-.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button {
+.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button, #main-menu #play-button, #main-menu #plague-play {
   min-height: 62px;
   padding: 0;
   font-size: 20px;
@@ -220,6 +220,8 @@ html:root .wave-options.segmented > button:not(.active) { color: #cfc8ad; }
 html:root .music-toggle.on, html:root .music-listen.on { background: var(--plank-green) center / cover; border-color: transparent; }
 /* (not the framed buttons of the first screens and the pause: they're a picture of their own, plank and frame; the raised
    look put a second plank under the frame of all but the first, and their words another colour) */
-html:root :is(.main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu) .menu-button {
+html:root :is(.main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu) .menu-button, html:root #main-menu #play-button, html:root #main-menu #plague-play {
   background: none !important; box-shadow: none !important; color: var(--text-menu) !important;
 }
+/* (a mode's Play: under its settings, framed as the first screens' buttons, not across the whole screen) */
+#main-menu #play-button, #main-menu #plague-play { width: min(100%, 420px); justify-self: center; margin: 8px auto 0; text-transform: none; }

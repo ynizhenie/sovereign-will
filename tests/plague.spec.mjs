@@ -10,14 +10,15 @@ async function startPlague(page) {
   await page.evaluate(() => { isPaused = true; });
 }
 
-test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play at the top', async ({ page }) => {
+test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play under the settings', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
   const menuOrder = await page.locator('[data-screen="plague"]').evaluate(screen => {
     const children = [...screen.children];
-    return children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
-      children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('[data-seed-slot="plague"]'));
+    // (#404 had it at the top; the playtest of 30.11 put it under the settings, last)
+    return children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
+      children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('[data-seed-slot="plague"]'));
   });
   expect(menuOrder).toBe(true);
   await page.click('#plague-play');
@@ -659,7 +660,7 @@ test('Endless reapplies its selected wave and card settings after Plague', async
   await page.evaluate(() => showMenuScreen('endless'));
   await page.click('[data-cards="off"]');
   await page.click('[data-wave-interval="custom"]');
-  await page.locator('#wave-custom').fill('480');
+  await page.locator('#wave-custom').fill('8'); // (minutes)
   await page.locator('#wave-custom').dispatchEvent('change');
   await startPlague(page);
   await page.evaluate(() => exitToMainMenu());

@@ -16,7 +16,7 @@ export const playButton = document.getElementById('play-button');
 
 export const waveOptions = document.querySelectorAll('[data-wave-interval]');
 
-export const waveCustom = document.getElementById('wave-custom');
+export const waveCustom = /** @type {HTMLInputElement} */ (document.getElementById('wave-custom'));
 
 export const mapOptions = document.querySelectorAll('.map-option');
 
@@ -28,7 +28,13 @@ export const clampInput = (input, fallback) => {
 };
 
 // wave interval: a preset, or "custom" with its own number of seconds
-export const applyCustomWave = () => { game.waveInterval = clampInput(waveCustom, 300); game.waveTimer = game.waveInterval; };
+// (its own in minutes, as the presets are shown: kept in the game as seconds)
+export const applyCustomWave = () => {
+  const minutes = Number(waveCustom.value);
+  game.waveInterval = Number.isFinite(minutes) && minutes > 0 ? Math.round(Math.max(Number(waveCustom.min), Math.min(Number(waveCustom.max), minutes)) * 60) : 300;
+  waveCustom.value = String(game.waveInterval / 60);
+  game.waveTimer = game.waveInterval;
+};
 
 // map size in tiles: a preset square, or "custom" width x height (used by the next resetGame)
 export const mapColsInput = document.getElementById('map-cols'), mapRowsInput = document.getElementById('map-rows');
@@ -203,7 +209,8 @@ export function restoreEndlessChoices() {
   if (!screen) return;
   const saved = loadData('endlessChoices', null);
   if (saved) {
-    if (saved.waveCustom) waveCustom.value = saved.waveCustom;
+    // (one saved before was in seconds)
+    if (saved.waveCustom) waveCustom.value = String(Number(saved.waveCustom) > 60 ? Number(saved.waveCustom) / 60 : saved.waveCustom);
     if (saved.mapCols) mapColsInput.value = saved.mapCols;
     if (saved.mapRows) mapRowsInput.value = saved.mapRows;
     for (const name of CHOICES) {

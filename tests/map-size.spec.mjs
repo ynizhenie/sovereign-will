@@ -33,7 +33,7 @@ test('the menu sets map size and a custom wave interval for the next game (#21)'
   await page.locator('#map-rows').dispatchEvent('change');
   await page.locator('#map-cols').dispatchEvent('change');
   await page.click('.wave-option[data-wave-interval="custom"]');
-  await page.fill('#wave-custom', '240');
+  await page.fill('#wave-custom', '4'); // (minutes)
   await page.locator('#wave-custom').dispatchEvent('change');
   await page.click('#play-button');
   const r = await page.evaluate(() => ({ cols: COLS, rows: ROWS, width: WORLD_WIDTH, waveInterval, waveTimer }));

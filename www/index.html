@@ -86,7 +86,6 @@
         <button class="menu-back" data-back data-back-to="start" data-i18n="menu.back">[[back]] Back</button>
         <h1><button class="mode-title-trigger" data-mode-info="endless"><span data-i18n="menu.endless">Endless</span><i class="ic ic-info" aria-hidden="true"></i></button></h1>
 
-        <button id="play-button" data-i18n="menu.play">Play</button>
 
         <div class="wave-settings faction-settings">
             <div data-i18n="menu.factions">Factions:</div>
@@ -135,12 +134,13 @@
             <div data-i18n="menu.waveInterval">Wave interval (s):</div>
 
             <div class="wave-options">
-                <button class="wave-option" data-wave-interval="240">240</button>
-                <button class="wave-option active" data-wave-interval="300">300</button>
-                <button class="wave-option" data-wave-interval="360">360</button>
+                <button class="wave-option" data-wave-interval="240" data-i18n="menu.min4">4 min</button>
+                <button class="wave-option active" data-wave-interval="300" data-i18n="menu.min5">5 min</button>
+                <button class="wave-option" data-wave-interval="360" data-i18n="menu.min6">6 min</button>
                 <button class="wave-option" data-wave-interval="custom" data-i18n="menu.custom">Custom</button>
             </div>
-            <input id="wave-custom" class="menu-number" type="number" min="30" max="3600" step="1" value="300" hidden />
+            <!-- (your own: in minutes, halves too) -->
+            <input id="wave-custom" class="menu-number" type="number" min="0.5" max="60" step="0.5" value="5" hidden />
         </div>
 
         <div class="wave-settings">
@@ -180,6 +180,7 @@
                 </div>
             </div>
         </div>
+        <button id="play-button" data-i18n="menu.play">Play</button>
     </div>
 
     <div class="main-menu-content" data-screen="battle" hidden>
@@ -260,7 +261,6 @@
     <div class="main-menu-content plague-menu" data-screen="plague" hidden>
         <button class="menu-back" data-back data-back-to="start" data-i18n="menu.back">[[back]] Back</button>
         <h1><button class="mode-title-trigger" data-mode-info="plague"><span data-i18n="plague.title">Plague</span><i class="ic ic-info" aria-hidden="true"></i></button></h1>
-        <button id="plague-play" class="menu-button menu-button-primary" data-i18n="menu.play">Play</button>
         <div class="wave-settings">
           <div data-i18n="menu.difficulty">Difficulty:</div>
           <div class="wave-options" id="plague-difficulty-options">
@@ -279,6 +279,7 @@
           </div>
         </div>
         <div data-seed-slot="plague"></div>
+        <button id="plague-play" class="menu-button menu-button-primary" data-i18n="menu.play">Play</button>
     </div>
 
     <div class="main-menu-content generator-screen" data-screen="generator" hidden>

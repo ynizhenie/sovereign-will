@@ -471,7 +471,6 @@ body.menu-world #defeat-overlay { display: none !important; }
   border: 1px solid #2ecc71;
   border-radius: 6px;
   cursor: pointer;
-  text-transform: uppercase;
 }
 
 #play-button:active {
@@ -781,13 +780,13 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .plague-range-fields input { width: 72px; }
 .plague-range > div:first-child { text-align: center; }
 /* (the one button above the settings now: across the screen) */
-#main-menu .main-menu-content[data-screen="endless"] > #play-button, #main-menu .main-menu-content[data-screen="plague"] > #plague-play { grid-column: 1 / -1; }
+#main-menu .main-menu-content[data-screen="endless"] > #play-button, #main-menu .main-menu-content[data-screen="plague"] > #plague-play { grid-column: 1 / -1; grid-row: auto; order: 99; }
 #save-list { width: 100%; }
 
 /* factions and their colours (#43) */
 .faction-settings { gap: 6px; }
 .faction-side { display: flex; align-items: center; gap: 6px; }
-.faction-side > span { width: 44px; font-size: 11px; color: #8a91a0; text-align: left; }
+.faction-side > span { width: 52px; font-size: 14px; color: var(--text, #eee); text-align: left; }
 .faction-options { flex: 1; display: flex; gap: 4px; }
 .faction-option { flex: 1; padding: 6px 2px; background: #252830; border: 1px solid #353a46; border-radius: 5px; color: #ddd;
   font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

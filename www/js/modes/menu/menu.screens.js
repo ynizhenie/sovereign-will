@@ -3,7 +3,7 @@
 import { LANGUAGES } from '../../content/language/index.js';
 import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetting, setLanguage, setMusicVolume, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
-import { dimGlide, flagHtml, iconHtml } from '../../ui/index.js';
+import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
 
 export const mainMenu = document.getElementById('main-menu');
@@ -300,6 +300,12 @@ export function initMenuScreens() {
   // ---- Main menu screens: home (modes), endless (setup), settings
   seedInput.value = loadSetting('worldSeed', seedInput.value);
   // (a seed is a code: letters, digits and a dash, at most 24; anything else typed or pasted is left out)
+  // (a tap on the seed: all of it chosen and copied, said so; typing still replaces it)
+  seedInput.addEventListener('focus', () => {
+    seedInput.select();
+    const copied = navigator.clipboard?.writeText(seedInput.value);
+    if (copied) copied.then(() => showNotification(t('menu.seedCopied', { seed: seedInput.value }), false), () => {});
+  });
   seedInput.addEventListener('input', () => {
     const clean = seedInput.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 24);
     if (clean !== seedInput.value) seedInput.value = clean;
