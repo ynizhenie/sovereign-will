@@ -340,7 +340,9 @@ export function initMenuScreens() {
     const input = /** @type {HTMLInputElement} */ (e.target);
     if (!(input instanceof HTMLInputElement) || input.type !== 'number' || input.min === '' || input.max === '') return;
     const value = Number(input.value), min = Number(input.min), max = Number(input.max);
-    const kept = Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : Number(input.defaultValue || min);
+    // (to the field's own step: whole numbers, or halves for the minutes between waves)
+    const step = Number(input.step) > 0 ? Number(input.step) : 1;
+    const kept = Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value / step) * step)) : Number(input.defaultValue || min);
     if (String(kept) !== input.value) input.value = String(kept);
   }, true);
   // Interface size: the menu's and the game's panels' zoom (style.css --ui-scale), remembered
