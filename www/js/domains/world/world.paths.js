@@ -5,7 +5,7 @@
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, getTileIndex, townHall, worldEpoch } from '../../engine/world/index.js';
-import { ctx, getViewRect } from '../../engine/platform/index.js';
+import { ctx, getViewRect, glLayer, glReady, screenPixelRatio } from '../../engine/platform/index.js';
 import { getBaseRadius } from '../conflict/combat/index.js';
 import { tileVariantHash } from './world.draw.js';
 
@@ -94,6 +94,39 @@ export function drawPaths() {
     }
   }
   if (!tiles.length) return;
+  if (glReady()) { drawPathsOnCard(tiles, strength, at); return; }
+  paintPaths(ctx, tiles, strength, at);
+}
+
+// (with the ground on the graphics card's canvas, under this one, a path drawn here lay over the rocks, bushes and trees there:
+// Lima. There it's a layer of its own, painted at the screen's size, laid between the grass and the sand, water and rock; painted
+// again and handed over only when the view or the paths changed)
+/** @type {{ canvas: HTMLCanvasElement, g: CanvasRenderingContext2D, key: string } | null} */
+let cardLayer = null;
+/** @param {{ gx: number, gy: number, a: number }[]} tiles @param {(gx: number, gy: number) => number} strength @param {(gx: number, gy: number) => { x: number, y: number }} at */
+function drawPathsOnCard(tiles, strength, at) {
+  const scale = 1 / Math.max(1, screenPixelRatio); // (a CSS pixel to a pixel: soft enough, a quarter of a dense screen's)
+  const width = Math.max(1, Math.ceil(ctx.canvas.width * scale)), height = Math.max(1, Math.ceil(ctx.canvas.height * scale));
+  if (!cardLayer) {
+    const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+    if (!g) return;
+    cardLayer = { canvas, g, key: '' };
+  }
+  const { canvas, g } = cardLayer, m = ctx.getTransform();
+  const key = `${width}x${height}|${m.a},${m.d},${m.e},${m.f}|${shown.key}`, changed = key !== cardLayer.key;
+  if (changed) {
+    cardLayer.key = key;
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.setTransform(new DOMMatrix([scale, 0, 0, scale, 0, 0]).multiply(m));
+    paintPaths(g, tiles, strength, at);
+  }
+  glLayer(canvas, width / scale, height / scale, 1, changed);
+}
+
+/** @param {CanvasRenderingContext2D} c @param {{ gx: number, gy: number, a: number }[]} tiles @param {(gx: number, gy: number) => number} strength @param {(gx: number, gy: number) => { x: number, y: number }} at */
+function paintPaths(c, tiles, strength, at) {
   // one path of segments to each worn neighbour (right, below; a diagonal only where no corner joins them)
   /** @type {number[][]} */
   const all = [], core = [];
@@ -110,24 +143,24 @@ export function drawPaths() {
     }
   }
   const stroke = (segments, color, width) => {
-    ctx.beginPath();
-    for (const [x1, y1, x2, y2] of segments) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    c.beginPath();
+    for (const [x1, y1, x2, y2] of segments) { c.moveTo(x1, y1); c.lineTo(x2, y2); }
+    c.strokeStyle = color; c.lineWidth = width; c.stroke();
   };
-  ctx.save();
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
   // (#326, 27.10) trodden grass rather than a sand road: a darker, duller earth that sits in the meadow, a soft edge of
   // flattened grass, and only the most walked bare in the middle
   stroke(all, 'rgba(34, 46, 22, 0.30)', 22);
   stroke(all, 'rgba(86, 82, 54, 0.42)', 15);
   if (core.length) stroke(core, 'rgba(112, 100, 70, 0.35)', 6);
-  ctx.fillStyle = 'rgba(70, 64, 48, 0.5)';
+  c.fillStyle = 'rgba(70, 64, 48, 0.5)';
   for (const { gx, gy, a } of tiles) {
     const h = tileVariantHash(gx, gy);
     if (a < 0.4 || h % 3) continue;
     const p = at(gx, gy);
-    ctx.fillRect(p.x + (h % 11) - 5, p.y + ((h >> 4) % 9) - 4, 1.6, 1.4);
-    ctx.fillRect(p.x - (h % 5) + 1, p.y + ((h >> 2) % 7) - 6, 1.2, 1.2);
+    c.fillRect(p.x + (h % 11) - 5, p.y + ((h >> 4) % 9) - 4, 1.6, 1.4);
+    c.fillRect(p.x - (h % 5) + 1, p.y + ((h >> 2) % 7) - 6, 1.2, 1.2);
   }
-  ctx.restore();
+  c.restore();
 }

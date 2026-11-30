@@ -24,7 +24,8 @@ export function shadow(x, y, w, h, r = 4) {
   const path = new Path2D();
   const sx = x - w / 2 + Math.min(0, ox) + Math.max(0, ox) * 0.5, sy = y - h / 2 + oy, sw = w + Math.abs(ox) * 0.5;
   path.roundRect(sx, sy, sw, h, r);
-  drawShadowPath(ctx, path, sun.alpha);
+  // (its shape and place as a number, the sun's part left out: the shadows' picture is made again when it changes, see drawShadowPath)
+  drawShadowPath(ctx, path, sun.alpha, false, (Math.round(x * 4) * 7 + Math.round(y * 4) * 13 + w * 101 + h * 1009 + r * 10007) | 0);
 }
 
 // A house seen from above at a slant: a pitched roof (its far half lighter), its front wall below with a door
@@ -140,7 +141,7 @@ export function drawWallShadows(pieces) {
   const shadow = /** @type {Path2D} */ (kept.shadow);
   ctx.save();
   ctx.filter = 'blur(1.5px)';
-  drawShadowPath(ctx, shadow, sun.alpha);
+  drawShadowPath(ctx, shadow, sun.alpha, false, kept.key);
   ctx.restore();
 }
 
