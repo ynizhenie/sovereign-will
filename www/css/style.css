@@ -39,6 +39,11 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   /* the HUD's sizes and motion: the menu's own easing (title-drop, menu-rise), the buttons' spring */
   --top-h: calc(50px + env(safe-area-inset-top));
   --dock-h: calc(60px + env(safe-area-inset-bottom));
+  /* (the bars are zoomed by the Interface size: what lies over the map unzoomed, the FPS, a toast, the defeat
+     panel, measures them in the screen's own pixels: the top bar's bottom, under the stock's strip, the dock's top) */
+  --hud-top: calc(var(--top-h) * var(--ui-scale, 1));
+  --hud-under-strip: calc((var(--top-h) + 48px) * var(--ui-scale, 1));
+  --hud-dock: calc(var(--dock-h) * var(--ui-scale, 1));
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -224,7 +229,7 @@ button.btn-no { animation: btn-no 0.35s ease; }
 
 #toast-notification {
   position: absolute;
-  top: calc(var(--top-h) + 48px); /* under the strip of the main stock */
+  top: calc(var(--hud-under-strip) + 4px); /* under the strip of the main stock */
   left: 50%;
   transform: translateX(-50%);
   background: rgba(192, 57, 43, 0.95);
@@ -577,7 +582,7 @@ body.menu-world #defeat-overlay { display: none !important; }
 
 #fps-counter {
   position: absolute;
-  top: calc(var(--top-h) + 6px);
+  top: var(--hud-under-strip); /* under the top bar and the stock's strip, whatever the Interface size */
   left: 10px;
   z-index: 6;
   font: bold 11px monospace;
@@ -592,7 +597,7 @@ body.menu-world #defeat-overlay { display: none !important; }
 /* the performance monitor (app/perfmon.js): over the game, out of the way of the top bar and the dock */
 #perf-panel {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  top: calc(var(--hud-top) + 6px);
   right: calc(env(safe-area-inset-right, 0px) + 8px);
   z-index: 40;
   width: 248px;
@@ -904,9 +909,11 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 }
 
 /* the defeat screen (#191): over the game, which shows the base; the panel and possession go dead */
-#defeat-overlay { position: absolute; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding-top: calc(var(--top-h) + 10px); background: rgba(0, 0, 0, 0.25); }
+/* (in the middle of the map between the top bar with its strip and the dock, never over them; as big as the bars) */
+#defeat-overlay { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--hud-under-strip) + 8px) 8px calc(var(--hud-dock) + 8px); background: rgba(0, 0, 0, 0.25); }
 #defeat-overlay[hidden] { display: none; }
-.defeat-box { background: rgba(20, 21, 26, 0.92); border: 1px solid #c0392b; border-radius: 8px; padding: 14px 18px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.6); max-width: 90%; }
+.defeat-box { zoom: var(--ui-scale, 1); background: rgba(20, 21, 26, 0.92); border: 1px solid #c0392b; border-radius: 8px; padding: 14px 18px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.6); max-width: min(90%, 360px); }
 .defeat-title { color: #e74c3c; font: bold 32px sans-serif; }
 .defeat-survived { color: #fff; font-size: 16px; margin: 6px 0 12px; }
 .defeat-buttons { display: flex; flex-direction: column; gap: 8px; }
@@ -968,31 +975,51 @@ body[data-hud]:not(.menu-world) #hud-bottom { transition-delay: 0.12s; }
   border-radius: 6px;
   cursor: pointer;
 }
+/* (in the room between pause and the actions, never under them, at any Interface size: the actions as wide as
+   pause at least, so the middle stays in the middle of the screen) */
 .top-center {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
-  max-width: calc(100% - 120px);
+  justify-content: center;
+  align-items: center;
+  container-type: inline-size;
 }
+/* little room (a phone held upright at a big Interface size): the wave's number without the word, on one line */
+@container (max-width: 230px) {
+  .top-wave-word { display: none; }
+  .top-center .top-wave-main { column-gap: 8px; }
+  .top-center .top-battle { gap: 4px; padding: 4px 6px; font-size: 12px; }
+  .top-center .top-battle .battle-clear { width: 22px; height: 22px; }
+}
+.top-battle { min-width: 0; max-width: 100%; }
+#battle-phase-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .top-wave, .top-battle, .top-editor { display: none; }
 body[data-hud="endless"] .top-wave, body[data-hud="battle"] .top-battle, body[data-hud="editor"] .top-editor { display: flex; }
-/* the wave: its name and the time to it, a bar running down under them */
+/* Endless: one dark plate as the Plague's (theme.css), the time of day's dial, then the wave's name and the time
+   to it, big and white, a bar running down under them */
 .top-wave {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 12px 4px 5px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.top-wave-main {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
   column-gap: 10px;
   row-gap: 3px;
-  min-width: 150px;
-  padding: 4px 14px 5px;
-  border-radius: 8px;
-  font-size: 13px;
-  white-space: nowrap;
+  min-width: 0;
+  font-size: 15px;
 }
-.top-wave-name { color: var(--gold, #f1c40f); }
+.top-wave-name { color: var(--gold, #f1c40f); font-weight: 700; }
 .top-wave-time { font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
-.top-wave-bar { flex-basis: 100%; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, 0.55); overflow: hidden; }
+.top-wave-bar { flex-basis: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 #wave-progress { display: block; height: 100%; width: 100%; background: var(--gold, #f1c40f); transition: width 0.3s linear, background-color 0.3s ease; }
 /* the last seconds pulse red; a wave coming in shakes it (the buttons' "no") */
 @keyframes wave-soon { 0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.75); } 100% { box-shadow: 0 0 0 10px rgba(231, 76, 60, 0); } }
@@ -1017,12 +1044,12 @@ body[data-hud="endless"] .top-wave, body[data-hud="battle"] .top-battle, body[da
 #battle-music .battle-music-row { flex-wrap: wrap; justify-content: center; align-items: center; }
 #battle-music .battle-music-row .sub-tab { flex: 0 0 auto; padding: 4px 10px; }
 /* (#326) a side's broom: on its colour */
-.top-battle .battle-clear { min-height: 0; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+.top-battle .battle-clear { flex: none; min-height: 0; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.45); }
 .top-battle .battle-clear .ic { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }
 .top-editor { border: none; cursor: pointer; font: inherit; font-size: 13px; overflow: hidden; }
 #editor-map-label { overflow: hidden; text-overflow: ellipsis; }
-.top-actions { display: flex; align-items: center; gap: 6px; }
+.top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 38px; flex: none; }
 .top-actions .btn { padding: 7px 10px; font-size: 13px; }
 /* battle (#255): under the top bar, clearing each side round Fight! in the middle; in a fight the auto
    battle and calling it off; nothing while the result shows */
@@ -1045,16 +1072,19 @@ body:not([data-hud="endless"]) .btn-worldmap { display: none; }
   justify-content: center;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   text-align: center;
 }
+.btn-worldmap .ic { width: 26px; height: 26px; }
 .world-map { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 12, 0.72); }
 .world-map[hidden] { display: none; }
 .world-map-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: rgba(20, 26, 32, 0.95); box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6); max-width: calc(100vw - 32px); }
-.world-map-head { display: flex; align-items: center; gap: 8px; color: #ecf0f1; font-size: 15px; }
+.world-map-head, .world-map-foot { zoom: var(--ui-scale, 1); display: flex; align-items: center; gap: 8px; color: #ecf0f1; font-size: 15px; }
 .world-map-head b { flex: 1; }
+.world-map-foot { justify-content: space-between; flex-wrap: wrap; font-size: 13px; color: #d4cfb6; }
+.world-map-foot .btn { margin-left: auto; padding: 7px 12px; font-size: 14px; }
 /* (not the game's own canvas filling the screen: its side the room there is, a side shorter for a map not square) */
-#world-map-canvas { --side: min(calc(100vw - 52px), calc(100vh - 110px)); position: static; width: calc(var(--side) * var(--map-w, 1)) !important; height: calc(var(--side) * var(--map-h, 1)) !important;
+#world-map-canvas { --side: min(calc(100vw - 52px), calc(100vh - 170px)); position: static; width: calc(var(--side) * var(--map-w, 1)) !important; height: calc(var(--side) * var(--map-h, 1)) !important;
   image-rendering: pixelated; border-radius: 4px; touch-action: manipulation; }
 
 /* ---- Endless: the main stock under the top bar, and all of it dropped down */
@@ -1075,7 +1105,13 @@ body:not([data-hud="endless"]) .btn-worldmap { display: none; }
 body:not([data-hud="endless"]) #resource-strip { display: none; }
 .strip-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
 .strip-chip b { font-variant-numeric: tabular-nums; }
-.strip-more { padding: 0 4px; transition: transform 0.25s var(--ease-settle); }
+.strip-more { flex: none; padding: 0 4px; transition: transform 0.25s var(--ease-settle); }
+/* a phone: the chips closer, so the arrow that drops the rest down stays on the screen at a big Interface size */
+@media (max-width: 480px) {
+  #resource-strip { gap: 2px; padding: 2px; }
+  .strip-chip { padding: 2px 4px; gap: 2px; }
+  .strip-more { padding: 0 2px; }
+}
 body.resources-open .strip-more { transform: rotate(180deg); }
 #resources-panel {
   top: calc(var(--top-h) + 42px);
@@ -1242,7 +1278,8 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 #resources-hud.res-lines { display: flex; flex-direction: column; gap: 4px; }
 .res-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .res-line:first-child { border-top: none; }
-.res-line-name { color: #8a91a0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; min-width: 64px; }
+/* (a group's name: light and bold, as the sheets' headings, not a thin grey) */
+.res-line-name { color: #e8dcc0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; min-width: 84px; }
 .res-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }
 
 /* Point on a tile with several things on it: which one (#261) */
@@ -1313,12 +1350,9 @@ body[data-hud="plague"] .plague-stats {
   align-items: center;
   gap: 4px;
   width: max-content;
-  max-width: calc(100vw - 100px);
+  max-width: 100%; /* (the room between pause and the right edge, zoomed or not: theme.css its plate) */
   padding: 3px 5px;
-  border: 1px solid rgba(200, 192, 206, 0.32);
   border-radius: 8px;
-  background: rgba(7, 11, 7, 0.9);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
 }
 .plague-stat {
   flex: 0 1 auto;
@@ -1344,7 +1378,9 @@ body[data-hud="plague"] .plague-stats {
   white-space: nowrap;
   border: 0;
 }
-.plague-stat b { color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
+.plague-stat b { color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; }
+/* the level, then how far to the next one: smaller and lighter, not a second number jammed against it */
+.plague-stat #plague-experience { color: #c8c0ce; font-size: 12px; font-weight: 600; }
 body[data-hud="plague"] .plague-upgrades-toggle {
   display: flex;
   width: 32px;
@@ -1472,8 +1508,8 @@ body[data-hud="plague"] .plague-upgrades-toggle {
 .plague-character-stat b { flex: 0 0 auto; max-width: 45%; color: #fff; text-align: right; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
   .dock-row[data-hud-mode="plague"] { padding-inline: 5px; }
-  body[data-hud="plague"] .plague-stats { gap: 1px; max-width: calc(100vw - 92px); padding: 2px 3px; }
-  .plague-stat { gap: 3px; font-size: 8px; padding: 5px 3px; }
+  body[data-hud="plague"] .plague-stats { gap: 1px; padding: 2px 3px; }
+  .plague-stat { gap: 3px; font-size: 8px; padding: 5px 4px; }
   .plague-stat .ic { width: 13px; height: 13px; }
   .plague-stat b { font-size: 12px; }
   body[data-hud="plague"] .plague-upgrades-toggle { width: 30px; height: 30px; flex-basis: 30px; }
@@ -1520,7 +1556,7 @@ body[data-hud="plague"] .plague-upgrades-toggle {
 .card-store-line small { color: #8a91a0; margin-left: -4px; }
 
 /* the time of day (#279): a dial of morning, day, evening and night, a hand on now, the sun or the moon */
-.day-clock { display: none; position: relative; width: 34px; height: 34px; border-radius: 50%; margin-right: 6px; flex: none;
+.day-clock { display: none; position: relative; width: 34px; height: 34px; border-radius: 50%; flex: none;
   border: 2px solid rgba(0, 0, 0, 0.55); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); align-self: center; }
 body[data-hud="endless"] .day-clock { display: block; }
 .day-hand { position: absolute; left: 50%; top: 50%; width: 2px; height: 15px; margin-left: -1px; background: #fff; border-radius: 1px;
@@ -1530,7 +1566,10 @@ body[data-hud="endless"] .day-clock { display: block; }
 
 /* the stock's drop-down (#279): names by the numbers, how it's changed in a minute, nothing of a thing hidden */
 .res-chip[hidden], .res-line[hidden] { display: none; }
-.res-chip .res-name { color: #8a91a0; font-size: 10px; }
+.res-chip .res-name { color: #c9c4b0; font-size: 12px; }
+/* the base's strength: white, red only once it's half gone (hud.js) */
+#base-hp-txt { color: #fff; }
+#base-hp-txt.low { color: #e74c3c; }
 .res-chip .res-rate { font-style: normal; font-size: 10px; color: #58d68d; }
 .res-chip .res-rate.down { color: #ec7063; }
 /* the arrows a raid takes (#279) */

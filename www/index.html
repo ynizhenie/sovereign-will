@@ -469,13 +469,15 @@
         <div class="plague-stat"><i class="ic ic-card"></i><span class="plague-stat-label" data-i18n="plague.levelName">Level</span><b id="plague-level">1</b><b id="plague-experience">0/5</b></div>
         <button class="btn-pause-square plague-upgrades-toggle" id="plague-upgrades-toggle" data-i18n-title="plague.upgradesTitle" aria-label="Upgrades"><i class="ic ic-gear"></i></button>
       </div>
-      <!-- (#279) Endless: the time of day, a dial of its four parts with a hand on now, the sun or the moon in it -->
-      <div class="day-clock" id="day-clock"><span class="day-hand" id="day-hand"></span><span class="day-face" id="day-face"></span></div>
-      <!-- Endless: the wave, the time to it, and a bar running down to it -->
+      <!-- Endless, on one dark plate as the Plague's: the time of day (#279: a dial of its four parts with a hand on
+           now, the sun or the moon in it), then the wave, the time to it, and a bar running down to it -->
       <div class="top-wave" id="top-wave">
-        <span class="top-wave-name"><i class="ic ic-swords"></i> <span data-i18n="top.wave">Wave</span> <span id="wave-num">1</span></span>
-        <span class="top-wave-time" id="wave-timer">1:30</span>
-        <span class="top-wave-bar"><span id="wave-progress"></span></span>
+        <div class="day-clock" id="day-clock"><span class="day-hand" id="day-hand"></span><span class="day-face" id="day-face"></span></div>
+        <div class="top-wave-main">
+          <span class="top-wave-name"><i class="ic ic-swords"></i> <span class="top-wave-word" data-i18n="top.wave">Wave</span> <span id="wave-num">1</span></span>
+          <span class="top-wave-time" id="wave-timer">1:30</span>
+          <span class="top-wave-bar"><span id="wave-progress"></span></span>
+        </div>
       </div>
       <!-- battle: placing or fighting, and how many on each side -->
       <div class="top-battle">
@@ -514,10 +516,14 @@
     <div class="world-map-box">
       <div class="world-map-head">
         <b data-i18n="worldMap.title">World map</b>
-        <button class="btn" id="world-map-home" data-i18n="worldMap.home">To the base</button>
-        <button class="btn" id="world-map-close"><i class="ic ic-close"></i></button>
+        <button class="btn" id="world-map-close" data-i18n-title="menu.close" aria-label="Close"><i class="ic ic-close"></i></button>
       </div>
       <canvas id="world-map-canvas"></canvas>
+      <!-- (under the map, apart from the ×: what a tap on it does, and the one way to the base's own place) -->
+      <div class="world-map-foot">
+        <span data-i18n="worldMap.hint">Tap a place on the map to look at it</span>
+        <button class="btn" id="world-map-home" data-i18n="worldMap.home">[[hall]] Show the base</button>
+      </div>
     </div>
   </div>
 
