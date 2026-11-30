@@ -37,8 +37,12 @@ function initSegments() {
       const chosen = /** @type {HTMLElement | null} */ (row.querySelector(':scope > .active'));
       thumb.hidden = !chosen || !row.offsetWidth;
       if (thumb.hidden || !chosen) { thumb.classList.add('jump'); return; }
-      thumb.style.width = `${chosen.offsetWidth}px`;
-      thumb.style.transform = `translateX(${chosen.offsetLeft}px)`;
+      // (as shares of the row's width, from where they're drawn: in pixels from offsetLeft the thumb came out a menu's
+      // zoom too far and too wide in some browsers, past the option it was under)
+      const box = row.getBoundingClientRect(), at = chosen.getBoundingClientRect();
+      if (!box.width) return;
+      thumb.style.left = `${((at.left - box.left) / box.width) * 100}%`;
+      thumb.style.width = `${(at.width / box.width) * 100}%`;
       if (thumb.classList.contains('jump')) { void thumb.offsetWidth; thumb.classList.remove('jump'); }
     };
     // (the options' own classes watched, not the thumb's: its own changes would wake this again)
