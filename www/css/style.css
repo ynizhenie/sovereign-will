@@ -775,7 +775,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .save-import-actions { display: flex; justify-content: center; margin-top: 4px; }
 .save-import-actions .btn { padding: 8px 16px; font-size: 13px; }
 /* (nothing saved yet: said in the middle, as the list would be) */
-#save-list .item-list-empty, #map-list .item-list-empty { grid-column: 1 / -1; width: 100%; align-self: stretch; text-align: center; font-size: 14px; color: var(--text-dim, #a9b0a0); padding: 10px 0; }
+#save-list .item-list-empty, #map-manager-list .item-list-empty { grid-column: 1 / -1; width: 100%; align-self: stretch; text-align: center; font-size: 14px; color: var(--text-dim, #a9b0a0); padding: 10px 0; }
 /* the Plague's two ranges: a label, then from – to */
 .plague-range-fields { display: flex; align-items: center; gap: 8px; }
 .plague-range-fields input { width: 72px; }
