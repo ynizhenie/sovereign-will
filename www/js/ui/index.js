@@ -16,5 +16,5 @@ export { flagHtml } from './flags.js';
 export { setText } from './text.js';
 export { runLoading } from './loading.js';
 export { showNotification } from './toasts.js';
-export { initWidgets, labelButton, refreshAffordability, renderItemList } from './widgets.js';
+export { initWidgets, labelButton, refreshAffordability, renameButton, renderItemList } from './widgets.js';
 export { closeWorldMap, initWorldMap, isWorldMapOpen, openWorldMap } from './world-map.js';

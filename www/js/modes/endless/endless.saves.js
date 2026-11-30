@@ -7,7 +7,7 @@
 // load at its blueprint...). Saved, such a pointer becomes { $ref: 'list:index' } (or '$hall'), and
 // loading puts the real object back in its place.
 
-import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud } from '../../ui/index.js';
+import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud, renameButton } from '../../ui/index.js';
 import { camera, clampCamera, exportFile, loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
@@ -429,7 +429,7 @@ export function renderSaveList(mode = saveManagerMode) {
     const exportButton = document.createElement('button');
     exportButton.className = 'btn tile-act save-export';
     exportButton.dataset.exportSave = key;
-    exportButton.textContent = t('save.export');
+    exportButton.textContent = t('list.export');
     onTap(exportButton, () => exportSave(key));
     const del = document.createElement('button');
     del.className = 'btn tile-act save-delete';
@@ -454,7 +454,7 @@ export function renderSaveList(mode = saveManagerMode) {
     // (#420) laid out as the saved maps are: the tile, its name, then Export and the × side by side
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.append(exportButton, del);
+    actions.append(renameButton(wrap, nameInput, 'renameSave', key), exportButton, del);
     wrap.append(tile, nameInput, actions);
     list.appendChild(wrap);
   }

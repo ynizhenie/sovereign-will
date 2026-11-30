@@ -1197,6 +1197,8 @@ export const ukLanguage = {
       'editor.cat.ore': 'Руда',
       'editor.cat.buildings': 'Будівлі',
       'list.deleteQuestion': 'Видалити «{name}»?',
+      'list.rename': 'Перейменувати',
+      'list.export': 'Експорт',
       'list.yes': 'Так',
       'list.no': 'Ні',
       'editor.newMap': 'Нова мапа:',

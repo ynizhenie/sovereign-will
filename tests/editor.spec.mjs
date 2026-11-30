@@ -112,6 +112,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#map-manager-list [data-map="Озерцо"]')).toContainText('Озерцо');
 
   const mapName = page.locator('#map-manager-list [data-map-name]');
+  await page.locator('#map-manager-list [data-rename-map]').click(); // (the name field shows in the tile's place)
   await mapName.fill('Пруд');
   await mapName.press('Tab');
   await expect(page.locator('#map-manager-list [data-map="Пруд"]')).toBeVisible();
@@ -136,6 +137,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Пруд (2)"]').click();
+  await page.locator('#map-manager-list [data-rename-map]').click();
   await page.locator('#map-manager-list [data-map-name]').fill('Озерцо');
   await page.locator('#map-manager-list [data-map-name]').press('Tab');
 

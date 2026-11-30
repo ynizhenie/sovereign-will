@@ -1250,13 +1250,16 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 #pick-menu .btn { text-align: left; font-size: 12px; padding: 6px 8px; }
 
 /* the saves as tiles (#254): its world, its wave and time; a small × in the corner, red while it asks */
-.save-tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-.save-tile-wrap { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.save-tile-wrap.current .save-tile { border-color: #9c78e8; }
-.save-tile-wrap .save-tile { min-height: 44px; padding-right: 22px; }
-.save-name-input { width: 100%; min-width: 0; box-sizing: border-box; }
-.save-map-actions, .save-map-confirm-buttons { display: flex; align-items: stretch; gap: 4px; }
-.save-map-actions .save-export { flex: 1 1 auto; min-width: 0; }
+/* saved games and maps: a row each, its tile (tap to load / pick) and, beside it, Rename, Export and the × */
+.save-tiles { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.save-tile-wrap { position: relative; min-width: 0; display: flex; flex-direction: row; align-items: stretch; gap: 6px; }
+.save-tile-wrap.current .save-tile { box-shadow: 0 0 0 2px #7cc35a; }
+.save-tile-wrap .save-tile { flex: 1 1 auto; min-width: 0; min-height: 48px; text-align: left; }
+.save-name-input { display: none; flex: 1 1 auto; min-width: 0; box-sizing: border-box; text-align: left; padding: 0 12px; }
+.save-tile-wrap.renaming .save-name-input { display: block; }
+.save-tile-wrap.renaming .save-tile { display: none; }
+.save-map-actions, .save-map-confirm-buttons { display: flex; align-items: stretch; gap: 4px; flex: none; }
+.save-map-actions .btn.tile-act { flex: none; padding: 0 12px; font-size: 13px; }
 .save-map-actions .save-delete { flex: 0 0 28px; min-height: 28px; padding: 2px 4px; font-size: 10px; }
 .save-map-actions .save-delete[hidden] { display: none; }
 .save-map-actions .save-export[hidden] { display: none; }
@@ -1689,3 +1692,9 @@ body.editor-mode:not(.menu-world) #editor-brush { display: flex; zoom: var(--ui-
 .editor-map-grid { display: grid; grid-template-columns: 1fr; gap: 6px 22px; }
 @media (min-width: 700px) { .editor-map-grid { grid-template-columns: 1fr 1fr; } }
 .editor-map-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+/* the saves' and maps' screens wide enough for a row of a save and its buttons */
+#main-menu .main-menu-content.save-manager:not([hidden]) { width: min(620px, calc(94vw / var(--menu-zoom))); max-width: none; }
+.save-map-actions .btn.tile-act { align-self: center; height: 38px; }
+#save-actions { display: flex; gap: 8px; }
+#save-actions .menu-button { flex: 1; min-height: 44px; padding: 8px 12px; font-size: 15px; }

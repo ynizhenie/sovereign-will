@@ -1197,6 +1197,8 @@ export const ruLanguage = {
       'editor.cat.ore': 'Руда',
       'editor.cat.buildings': 'Постройки',
       'list.deleteQuestion': 'Удалить «{name}»?',
+      'list.rename': 'Переименовать',
+      'list.export': 'Экспорт',
       'list.yes': 'Да',
       'list.no': 'Нет',
       'editor.newMap': 'Новая карта:',

@@ -107,3 +107,22 @@ export function labelButton(id, text) {
   const el = document.getElementById(id);
   if (el) setRichText(el, text);
 }
+
+// A saved game's or map's Rename: its name field shown in place of its tile while it's renamed, put away when the name is
+// set (Enter, or the field left); the field isn't there under every tile all the time
+/** @param {HTMLElement} wrap @param {HTMLInputElement} input @param {string} dataName @param {string} id */
+export function renameButton(wrap, input, dataName, id) {
+  const button = document.createElement('button');
+  button.className = 'btn tile-act save-rename';
+  button.dataset[dataName] = id;
+  button.textContent = t('list.rename');
+  const done = () => wrap.classList.remove('renaming');
+  onTap(button, () => {
+    wrap.classList.add('renaming');
+    input.focus();
+    input.select();
+  });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+  input.addEventListener('blur', done);
+  return button;
+}

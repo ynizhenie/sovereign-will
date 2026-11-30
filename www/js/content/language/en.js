@@ -1197,6 +1197,8 @@ export const enLanguage = {
       'editor.cat.ore': 'Ore',
       'editor.cat.buildings': 'Buildings',
       'list.deleteQuestion': 'Delete «{name}»?',
+      'list.rename': 'Rename',
+      'list.export': 'Export',
       'list.yes': 'Yes',
       'list.no': 'No',
       'editor.newMap': 'New map:',

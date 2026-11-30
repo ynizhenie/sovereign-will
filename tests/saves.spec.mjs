@@ -195,6 +195,7 @@ test('save names can be changed and a selected save can be exported then importe
   await page.click('#save-new-button');
   const row = page.locator('#save-list .save-tile-wrap').first();
   const nameInput = row.locator('[data-save-name]');
+  await row.locator('[data-rename-save]').click(); // (the name field shows in the tile's place)
   await nameInput.fill('My colony');
   await nameInput.press('Tab');
   await expect(row.locator('.tile-name b')).toHaveText('My colony');
