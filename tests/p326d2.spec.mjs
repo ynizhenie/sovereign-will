@@ -88,8 +88,8 @@ test('the loading screen: a bar over the menu scene while a world is made, the g
     return { seen, after: { shown: !screen.hidden, loading: game.loading }, steps, text: document.getElementById('loading-title').textContent };
   });
   expect(r.seen).toEqual([
-    { shown: true, loading: true, width: '30%', background: 'rgb(0, 0, 0)', zIndex: '20000', flag: 'none', title: 'rgb(255, 255, 255)' },
-    { shown: true, loading: true, width: '80%', background: 'rgb(0, 0, 0)', zIndex: '20000', flag: 'none', title: 'rgb(255, 255, 255)' }
+    { shown: true, loading: true, width: '30%', background: 'rgb(17, 26, 13)', zIndex: '20000', flag: 'none', title: 'rgb(255, 255, 255)' },
+    { shown: true, loading: true, width: '80%', background: 'rgb(17, 26, 13)', zIndex: '20000', flag: 'none', title: 'rgb(255, 255, 255)' }
   ]);
   expect(r.after).toEqual({ shown: false, loading: false });
   expect(r.steps).toBeGreaterThan(5);

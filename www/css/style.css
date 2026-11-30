@@ -1547,12 +1547,15 @@ body[data-hud="endless"] .day-clock { display: block; }
 body.booting > * { visibility: hidden; }
 
 /* (#326) a plain black loading screen with a clear, high-contrast progress indicator */
-#loading-screen { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12vh; pointer-events: all; background: #000; }
+/* the world being made or read: the menu's own green, a panel as the menu's, its words large, the bar a groove filling green */
+#loading-screen { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; pointer-events: all;
+  background: #111a0d radial-gradient(ellipse at 50% 40%, #33452a 0%, #1d2a17 60%, #111a0d 100%); }
 #loading-screen[hidden] { display: none; }
-.loading-box { width: min(420px, 78vw); text-align: center; color: #fff; }
-#loading-title { font-size: 1.05rem; margin-bottom: 10px; letter-spacing: 0.04em; }
-.loading-bar { height: 10px; border-radius: 6px; background: #252525; border: 1px solid #aaa; overflow: hidden; }
-#loading-fill { height: 100%; width: 0; background: linear-gradient(90deg, #c9a24a, #f0d27a); transition: width 0.15s ease-out; }
+.loading-box { width: min(460px, 82vw); padding: 22px 26px 26px; text-align: center; color: var(--text-bright, #fff); border-radius: 8px;
+  background: rgba(62, 78, 46, 0.93); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7); }
+#loading-title { font-family: var(--font, inherit); font-size: 22px; font-weight: 700; margin-bottom: 16px; letter-spacing: 0.03em; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+.loading-bar { height: 14px; border-radius: 7px; background: #1e1f19; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6); overflow: hidden; padding: 2px; box-sizing: border-box; }
+#loading-fill { height: 100%; width: 0; border-radius: 5px; background: linear-gradient(to bottom, #8fd06a, #5f9e43); transition: width 0.15s ease-out; }
 body.loading #main-menu .main-menu-content, body.loading #menu-title, body.loading #menu-eye-box, body.loading #menu-scene-bar, body.loading #menu-flags { display: none !important; }
 
 /* (#326) leaving a possessed unit whose card is closed: a pill over the dock */
