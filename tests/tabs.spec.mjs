@@ -28,14 +28,14 @@ test('the base zone is hidden by default and can be toggled in Zones', async ({ 
     };
     try {
       const defaultOff = game.showBaseZone === false && !button.classList.contains('on');
-      const separateCategory = button.parentElement.previousElementSibling.dataset.i18n === 'panel.base';
+      const separateCategory = !!button.closest('.sheet-group-other'); // (apart from the zones, with Remove)
       drawBaseZoneBoundary();
       const hiddenByDefault = boundaries === 0;
       button.style.transition = 'none';
       button.click();
       drawBaseZoneBoundary();
       const activeStyle = getComputedStyle(button);
-      const activeColor = activeStyle.backgroundColor;
+      const activeColor = activeStyle.backgroundImage.includes('plank-green') ? 'green' : activeStyle.backgroundImage; // (on: green, as anything chosen)
       const activeTextColor = activeStyle.color;
       const shown = game.showBaseZone && button.classList.contains('on') && boundaries === 1;
       button.click();
@@ -51,7 +51,7 @@ test('the base zone is hidden by default and can be toggled in Zones', async ({ 
   });
   expect(result).toEqual({
     defaultOff: true, separateCategory: true, hiddenByDefault: true,
-    activeColor: 'rgb(17, 120, 100)', activeTextColor: 'rgb(255, 255, 255)',
+    activeColor: 'green', activeTextColor: 'rgb(255, 255, 255)',
     shown: true, hiddenAgain: true, resetForNewGame: true
   });
   expect(errors).toEqual([]);

@@ -60,6 +60,7 @@ function bindMouse() {
       const { renderWidth, renderHeight } = coords;
       camera.x -= (e.clientX - cameraDragPoint.x) * canvas.width / renderWidth / getViewScale();
       camera.y -= (e.clientY - cameraDragPoint.y) * canvas.height / renderHeight / getViewScale();
+      camera.moves++;
       cameraDragPoint = { x: e.clientX, y: e.clientY };
       clampCamera();
     }
@@ -126,6 +127,7 @@ function bindTouch() {
       const { renderWidth, renderHeight } = coords;
       camera.x -= (touch.clientX - touchDragPoint.x) * canvas.width / renderWidth / getViewScale();
       camera.y -= (touch.clientY - touchDragPoint.y) * canvas.height / renderHeight / getViewScale();
+      if (distMoved > 8) camera.moves++;
       touchDragPoint = { x: touch.clientX, y: touch.clientY };
 
       clampCamera();

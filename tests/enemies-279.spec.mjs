@@ -259,6 +259,6 @@ test('the town hall offers a raid and a scout for the persistent camp (#255)', a
   await openGame(page);
   await sim(page, 'campOpens', {});
   await page.evaluate(() => openHallCard());
-  await expect(page.locator('#card-actions')).toContainText('Отправить в набег');
-  await expect(page.locator('#card-actions')).toContainText('Отправить разведчика');
+  await expect(page.locator('#hall-raids')).toContainText('Отправить в набег'); // (the raids' own group)
+  await expect(page.locator('#hall-raids')).toContainText('Отправить разведчика');
 });

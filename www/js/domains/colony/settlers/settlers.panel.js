@@ -1,7 +1,7 @@
 // The settlers in the panel: how many of each, and the selected one's info line
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { getResourceIconName, labelButton, makeTile, setRichText, setText } from '../../../ui/index.js';
+import { escapeHtml, getResourceIconName, makeTile, richText, setRichText, setText } from '../../../ui/index.js';
 import { camera, clampCamera, onTap, t } from '../../../engine/platform/index.js';
 import { game } from '../../../engine/world/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
@@ -121,9 +121,25 @@ export function getHungerSeconds(s) {
   return s.hunger !== undefined ? s.hunger : GAME_CONFIG.meals.seconds;
 }
 
-// While possessing: the camera follows the possessed settler
+// A settler picked in the Units list: the camera follows it (as a possessed one) until the map is moved by
+// hand, it's picked again, or it's gone
+let cameraFollowed = null, followedFromMoves = 0;
+export function followWithCamera(s) {
+  cameraFollowed = s;
+  followedFromMoves = camera.moves;
+}
+export function stopCameraFollow() {
+  cameraFollowed = null;
+}
+export function getCameraFollowed() {
+  const s = cameraFollowed;
+  if (s && (camera.moves !== followedFromMoves || s.hp <= 0 || !game.settlers.includes(s))) cameraFollowed = null;
+  return cameraFollowed;
+}
+
+// While possessing (or following one from the Units list): the camera follows that settler
 export function updatePossessionView(dt = 1 / 60) {
-  const possessed = getPossessed();
+  const possessed = getPossessed() || getCameraFollowed();
   if (!possessed) {
     possessionCameraUnit = null;
     possessionCameraPan = null;
@@ -153,24 +169,34 @@ export function isPossessionCameraFollowing() {
 }
 
 // Hiring at the town hall (#248, #261): a tile a unit, like every tab's (its icon, name and cost; a tap
-// hires one); the upgrade the same
+// hires one); the upgrade in a group of its own beside them
 export function renderRecruitRow() {
   const recruit = document.getElementById('recruit-row');
+  const upgradeRow = document.getElementById('upgrade-row');
   recruit.classList.add('tile-grid');
-  const tile = (id, infoKey, item, action) => {
+  const tile = (row, id, infoKey, item, action) => {
     const b = makeTile(item);
     b.id = id;
     b.dataset.info = infoKey;
     onTap(b, action);
-    recruit.appendChild(b);
+    row.appendChild(b);
   };
-  for (const type of getPlayerFaction().units) {
+  const units = getPlayerFaction().units;
+  for (const type of units) {
     const unit = GAME_CONFIG.settlerTypes[type];
-    tile(`btn-hire-${type}`, `settlerTypes:${type}`, { icon: unit.icon, label: unit.label, cost: unit.hireCost }, () => spawnSettler(type));
+    tile(recruit, `btn-hire-${type}`, `settlerTypes:${type}`, { icon: unit.icon, label: unit.label, cost: unit.hireCost }, () => spawnSettler(type));
   }
+  /** @type {HTMLElement} */ (recruit.parentElement).style.setProperty('--n', String(units.length));
   const upgrade = getUpgrade();
+  const upgradeGroup = upgradeRow && upgradeRow.parentElement;
+  if (upgradeGroup) { upgradeGroup.hidden = !upgrade; upgradeGroup.style.setProperty('--n', '1'); }
   if (upgrade) {
-    tile('btn-upgrade', `settlerTypes:${upgrade.big.id}`, { icon: upgrade.big.icon, label: t('hire.upgrade', { name: upgrade.big.label }), cost: upgrade.big.upgradeCost }, () => upgradeToBig());
-    labelButton('btn-upgrade-big', t('btn.upgradeWorker', { icon: upgrade.big.icon, cost: formatCost(upgrade.big.upgradeCost) }));
+    tile(upgradeRow || recruit, 'btn-upgrade', `settlerTypes:${upgrade.big.id}`, { icon: upgrade.big.icon, label: t('hire.upgrade', { name: upgrade.big.label }), cost: upgrade.big.upgradeCost }, () => upgradeToBig());
+    // the settler card's: what it becomes over what it costs, no icons in the words
+    const cardButton = document.getElementById('btn-upgrade-big');
+    if (cardButton) {
+      cardButton.innerHTML = `<span class="sel-btn-label">${escapeHtml(t('hire.upgrade', { name: upgrade.big.label }))}</span>` +
+        `<span class="tile-cost">${richText(formatCost(upgrade.big.upgradeCost))}</span>`;
+    }
   }
 }

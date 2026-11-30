@@ -1,12 +1,13 @@
-// The Units tab is a roster: tap a tile to focus the camera, or use its buttons to give equipment or open its card.
+// The Units tab is a roster: a tap on a tile has the camera follow that one (again: lets go); under it, Give
+// (what the armory has for it) and Details (its card).
 
 import { GAME_CONFIG } from '../content/configs/index.js';
 import { camera, clampCamera, onTap, t } from '../engine/platform/index.js';
 import { game } from '../engine/world/index.js';
-import { ensureUnitName, getSelectedSettler, roleTitle } from '../domains/colony/settlers/index.js';
+import { ensureUnitName, followWithCamera, getCameraFollowed, roleTitle, stopCameraFollow } from '../domains/colony/settlers/index.js';
 import { givableTo } from '../domains/colony/equipment/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
-import { iconHtml, setRichText } from './icons.js';
+import { setRichText } from './icons.js';
 import { fillGiveList, updateUI } from './hud.js';
 import { closeSheet, setSheetCloseHandler } from './sheets.js';
 import { openSelectedCard } from './selected-card-state.js';
@@ -31,7 +32,12 @@ function stateOf(s) {
 }
 
 function focusUnit(s) {
-  camera.x = s.x; camera.y = s.y; clampCamera();
+  if (getCameraFollowed() === s) stopCameraFollow();
+  else {
+    camera.x = s.x; camera.y = s.y; clampCamera();
+    followWithCamera(s);
+  }
+  updateUnitsTab(true);
 }
 
 function openUnitCard(s) {
@@ -41,6 +47,7 @@ function openUnitCard(s) {
   game.selectedGroup = []; game.addingToGroup = false;
   openSelectedCard(s);
   camera.x = s.x; camera.y = s.y; clampCamera();
+  followWithCamera(s);
   updateUI();
 }
 
@@ -62,13 +69,13 @@ let shown = '', openGiveId = null;
 export function updateUnitsTab(force = false) {
   const pane = document.getElementById('tab-units');
   if (!pane || (!force && !pane.classList.contains('active'))) return;
-  const selected = getSelectedSettler();
+  const followed = getCameraFollowed();
   const units = [...game.settlers].sort((a, b) => (ORDER[a.role] ?? 2) - (ORDER[b.role] ?? 2) || a.id - b.id);
   if (openGiveId !== null && !units.some(s => s.id === openGiveId && canGive(s))) openGiveId = null;
   const key = units.map(s => {
     const giveItems = openGiveId === s.id ? givableTo(s).map(i => i.join(':')).join(',') : '';
     return `${s.id}:${s.name}:${s.type}:${s.role}:${s.tool}:${s.weapon}:${s.whistle ? 1 : 0}:${s.banner ? 1 : 0}:${s.petHunger || 0}:${Math.ceil(s.hp / 5)}:${stateOf(s)}:${s.targetEquipment ? 1 : 0}:${giveItems}`;
-  }).join('|') + `#${openGiveId || ''}`;
+  }).join('|') + `#${openGiveId || ''}#${followed ? followed.id : ''}`;
   if (!force && key === shown) return;
   shown = key;
   pane.innerHTML = '';
@@ -96,7 +103,7 @@ export function updateUnitsTab(force = false) {
       wrap.className = 'tile-wrap unit-tile';
       wrap.dataset.unit = String(s.id);
       const head = document.createElement('button');
-      head.className = 'btn tile unit-main';
+      head.className = `btn tile unit-main${followed === s ? ' active' : ''}`;
       head.type = 'button';
       const name = document.createElement('span');
       name.className = 'tile-name';
@@ -126,18 +133,18 @@ export function updateUnitsTab(force = false) {
       actions.className = 'tile-acts';
       if (canGive(s)) {
         const giveButton = document.createElement('button');
-        giveButton.className = 'btn tile-act';
+        giveButton.className = `btn tile-act unit-give-btn${openGiveId === s.id ? ' on' : ''}`;
         giveButton.type = 'button';
-        giveButton.setAttribute('aria-label', t('units.give'));
-        giveButton.innerHTML = iconHtml('backpack');
+        giveButton.title = t('units.give');
+        giveButton.textContent = t('units.giveButton');
         onTap(giveButton, () => toggleGive(s));
         actions.appendChild(giveButton);
       }
       const cardButton = document.createElement('button');
-      cardButton.className = 'btn tile-act';
+      cardButton.className = 'btn tile-act unit-card-btn';
       cardButton.type = 'button';
-      cardButton.setAttribute('aria-label', t('units.openCard'));
-      cardButton.innerHTML = iconHtml('card');
+      cardButton.title = t('units.openCard');
+      cardButton.textContent = t('units.cardButton');
       onTap(cardButton, () => openUnitCard(s));
       actions.appendChild(cardButton);
       wrap.appendChild(actions);

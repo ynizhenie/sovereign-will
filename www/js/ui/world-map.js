@@ -101,6 +101,7 @@ function tapMap(e) {
   if (!point || rect.width === 0) return;
   camera.x = (point.clientX - rect.left) / rect.width * game.WORLD_WIDTH;
   camera.y = (point.clientY - rect.top) / rect.height * game.WORLD_HEIGHT;
+  camera.moves++;
   clampCamera();
   closeWorldMap();
 }
@@ -109,6 +110,7 @@ function tapMap(e) {
 export function lookAtBase() {
   const box = getTerritoryBox();
   camera.x = (box.x0 + box.x1) / 2; camera.y = (box.y0 + box.y1) / 2;
+  camera.moves++;
   clampCamera();
 }
 

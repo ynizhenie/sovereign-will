@@ -5,11 +5,11 @@
 // weapons (#248) and supplies.
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { iconHtml, makeTile, renderSheetStock, tileMark } from '../../../ui/index.js';
+import { escapeHtml, iconHtml, makeTile, renderSheetStock, tileMark } from '../../../ui/index.js';
 import { onTap, t } from '../../../engine/platform/index.js';
 import { game } from '../../../engine/world/index.js';
 import { stock } from '../storage/index.js';
-import { isForPlayerFaction } from '../../factions/index.js';
+import { getPlayerFaction, isForPlayerFaction } from '../../factions/index.js';
 import { craftRecipe, giveStored, makeToStore, takeApartRecipe, takeApartStored } from './equipment.rules.js';
 import { craftPlace, findWorkplace, getCraftOrderCost } from './equipment.crafting.js';
 
@@ -27,15 +27,29 @@ function itemsOfKind(kind) {
   return [...Object.values(GAME_CONFIG.weapons).filter(w => w.id !== 'fist' && !w.hidden).map(i => /** @type {[string, any]} */ (['weapons', i])), ...recipes];
 }
 
-// A small square button with an icon and an accessible name
-function iconButton(icon, title, className, action) {
+// A small button under a tile, its word on it (Give, Take apart)
+function actButton(label, title, className, action) {
   const b = document.createElement('button');
   b.className = `btn tile-act ${className}`;
-  b.setAttribute('aria-label', title);
-  b.innerHTML = iconHtml(icon);
+  b.title = title;
+  b.textContent = label;
   onTap(b, action);
   return b;
 }
+
+// Where things are made, as its group's heading: the building's icon and name (the town hall by hand)
+function placeHeading(place) {
+  if (place === 'hand') {
+    const hall = getPlayerFaction().hall || 'hall';
+    return { icon: hall === 'hall' ? 'hall' : hall, name: t(`hall.${hall}`) };
+  }
+  const def = Object.values(GAME_CONFIG.buildings).find(b => b.crafts === place && isForPlayerFaction(b)) ||
+    Object.values(GAME_CONFIG.buildings).find(b => b.crafts === place);
+  return { icon: def ? def.icon : 'build', name: def ? def.label : place };
+}
+
+/** @type {HTMLElement[]} the places' headings, each with its own data-place (marked while it isn't built) */
+let placeHeadings = [];
 
 /** @type {{ key: string, category: string, id: string, button: HTMLButtonElement, count: HTMLElement, acts: HTMLElement | null, give: HTMLButtonElement | null, apart: HTMLButtonElement | null, recipe: string | null }[]} */
 let tiles = [];
@@ -50,12 +64,21 @@ function renderKind(kind) {
   title.textContent = t(`craft.kind.${kind}`);
   pane.appendChild(title);
   const items = itemsOfKind(kind);
+  const groups = document.createElement('div');
+  groups.className = 'sheet-groups';
+  pane.appendChild(groups);
   for (const place of PLACES) {
     const here = items.filter(([category, item]) => craftPlace(category, item.id) === place);
     if (!here.length) continue;
+    const group = document.createElement('div');
+    group.className = 'sheet-group craft-place';
+    group.dataset.place = place;
+    group.style.setProperty('--n', String(here.length));
     const heading = document.createElement('div');
     heading.className = 'panel-heading';
-    heading.textContent = t(`craft.place.${place}`);
+    const where = placeHeading(place);
+    heading.innerHTML = `${iconHtml(where.icon)} <span>${escapeHtml(where.name)}</span> <small class="place-missing">${escapeHtml(t('craft.buildFirst'))}</small>`;
+    placeHeadings.push(group);
     const grid = document.createElement('div');
     grid.className = 'tile-grid';
     for (const [category, item] of here) {
@@ -75,26 +98,28 @@ function renderKind(kind) {
       if (!recipe) {
         acts = document.createElement('div');
         acts.className = 'tile-acts';
-        give = iconButton('ok', t('craft.give'), 'row-give', () => giveStored(category, item.id));
-        apart = iconButton('no', t('craft.takeApart'), 'row-apart', () => takeApartStored(category, item.id));
+        give = actButton(t('craft.giveButton'), t('craft.give'), 'row-give', () => giveStored(category, item.id));
+        apart = actButton(t('craft.apartButton'), t('craft.takeApart'), 'row-apart', () => takeApartStored(category, item.id));
         acts.append(give, apart);
         wrap.appendChild(acts);
       } else if (item.disassemble) {
         acts = document.createElement('div');
         acts.className = 'tile-acts';
-        apart = iconButton('no', t('craft.takeApart'), 'row-apart', () => takeApartRecipe(item.id));
+        apart = actButton(t('craft.apartButton'), t('craft.takeApart'), 'row-apart', () => takeApartRecipe(item.id));
         acts.appendChild(apart);
         wrap.appendChild(acts);
       }
       grid.appendChild(wrap);
       tiles.push({ key, category, id: item.id, button: tile, count, acts, give, apart, recipe: recipe ? Object.keys(item.produces)[0] : null });
     }
-    pane.append(heading, grid);
+    group.append(heading, grid);
+    groups.appendChild(group);
   }
 }
 
 export function renderCraftLists() {
   tiles = [];
+  placeHeadings = [];
   for (const kind of CRAFT_KINDS) renderKind(kind);
   renderSheetStock('tab-craft'); // (what its prices ask for)
   updateCraftLists(true);
@@ -114,6 +139,7 @@ export function updateCraftLists(force = false) {
   const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built);
   if (!force && key === shown) return;
   shown = key;
+  for (const group of placeHeadings) group.classList.toggle('not-built', !built[group.dataset.place || 'hand']);
   for (const r of tiles) {
     const noPlace = !built[craftPlace(r.category, r.id)];
     r.button.classList.toggle('no-place', noPlace);
