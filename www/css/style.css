@@ -702,7 +702,6 @@ body.menu-world #defeat-overlay { display: none !important; }
 .battle-row { display: flex; gap: 4px; }
 .battle-row > * { flex: 1; }
 .battle-row .fps-option { padding: 6px 0; }
-#battle-panel[data-category="buildings"] .battle-gear { display: none; } /* (#279: the enemy can have them too) */
 #battle-presets .tile-cost, #editor-tools .tile-cost { white-space: nowrap; }
 .tile-name .ic + .ic { margin-left: -6px; }
 .battle-hint {
@@ -794,8 +793,6 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .faction-option.active { background: #3f7a2e; border-color: #7cc35a; color: #fff; }
 .faction-option:disabled { opacity: 0.45; cursor: default; }
 .color-options { display: flex; flex-wrap: nowrap; gap: 4px; justify-content: flex-end; }
-[data-sheet="battle-settings"] .color-options { justify-content: center; } /* (#326) */
-[data-sheet="battle-settings"] .color-options + .panel-heading, [data-sheet="battle-settings"] .panel-heading:has(+ .color-options) { text-align: center; }
 .color-swatch { flex: 1 1 0; min-width: 14px; max-width: 26px; aspect-ratio: 1; border-radius: 50%; border: 2px solid #353a46; cursor: pointer; padding: 0; } /* (#326) all in one line */
 .color-swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #7cc35a; }
 .color-swatch:disabled { opacity: 0.25; cursor: default; }
@@ -1016,10 +1013,6 @@ body[data-hud="endless"] .top-wave, body[data-hud="battle"] .top-battle, body[da
 /* (#326) the battle's music: a row per faction, its name then its tracks */
 #battle-music .battle-music-row { flex-wrap: wrap; justify-content: center; align-items: center; }
 #battle-music .battle-music-row .sub-tab { flex: 0 0 auto; padding: 4px 10px; }
-/* (#326) a side's broom: on its colour */
-.top-battle .battle-clear { min-height: 0; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.45); }
-.top-battle .battle-clear .ic { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }
 .top-editor { border: none; cursor: pointer; font: inherit; font-size: 13px; overflow: hidden; }
 #editor-map-label { overflow: hidden; text-overflow: ellipsis; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
@@ -1235,8 +1228,6 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 .sub-tabs { display: flex; gap: 4px; margin-bottom: 4px; }
 .btn.sub-tab { flex: 1; }
 .btn.sub-tab.on { background: var(--plank-green) center / cover; border-color: transparent; color: #fff; box-shadow: var(--glow); } /* (chosen: green, as everywhere, not blue) */
-#battle-panel .battle-gear { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-#battle-panel .battle-gear > .btn { min-width: 0; min-height: 34px; padding: 4px 2px; font-size: 11px; line-height: 1.15; white-space: normal; }
 
 /* the stock's drop-down, one level (#248) */
 #resources-hud.res-lines { display: flex; flex-direction: column; gap: 4px; }
@@ -1690,3 +1681,82 @@ body.editor-mode:not(.menu-world) #editor-brush { display: flex; zoom: var(--ui-
 .editor-map-grid { display: grid; grid-template-columns: 1fr; gap: 6px 22px; }
 @media (min-width: 700px) { .editor-map-grid { grid-template-columns: 1fr 1fr; } }
 .editor-map-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+/* ---- Battles' sheets: each setting a row, its name on the left and its choices on a track on the right (a choice of one,
+   the chosen one's green plank sliding along it, as the main menu's settings: battle.panel.js placeSheetTracks); an add-on
+   a switch, on or off */
+.battle-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px; }
+.battle-row[hidden] { display: none; }
+.battle-row-name { font-size: 13px; font-weight: 700; color: #ece4cb; text-align: left; }
+.sheet-track { position: relative; display: flex; gap: 0; padding: 3px; border-radius: 8px; background: #1e1f19; min-width: 0;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06); }
+html:root .sheet-track > .seg-option { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; padding: 4px 4px;
+  background: transparent !important; box-shadow: none !important; border: none; border-radius: 6px; cursor: pointer;
+  font-family: var(--font); font-size: 12px; font-weight: 700; line-height: 1.1; color: #ddd5bb; white-space: normal; transition: color 0.2s ease; }
+html:root .sheet-track > .seg-option.on { color: #fff; }
+html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; }
+@media (hover: hover) { html:root .sheet-track > .seg-option:not(:disabled):not(.on):hover { color: #fff; transform: none; } }
+.sheet-track .segment-thumb { top: 3px; bottom: auto; }
+
+/* the units' sheet: the next unit's picture beside its choices; buildings have none of it */
+.battle-unit-setup { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+#battle-panel[data-category="buildings"] .battle-unit-setup { display: none; }
+.battle-preview { position: static; flex: none; width: 112px !important; height: 112px !important; cursor: default; touch-action: auto; border-radius: 8px; background: radial-gradient(circle at 50% 62%, rgba(120, 150, 90, 0.35), rgba(0, 0, 0, 0.25) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.battle-unit-choices { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.battle-gear { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.battle-toggle { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; min-height: 34px; padding: 4px 6px 4px 10px;
+  border: none; border-radius: 6px; background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); cursor: pointer;
+  font-family: var(--font); font-size: 12px; font-weight: 700; color: #ece4cb; text-align: left; }
+.battle-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (a small switch: its track dark with the knob left when off, green with the knob right when on) */
+.battle-toggle .toggle-knob { position: relative; flex: none; width: 38px; height: 22px; border-radius: 11px; background: #1e1f19;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06); transition: background-color 0.25s ease; }
+.battle-toggle .toggle-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8e2, #d9cfae 70%); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.battle-toggle.on { color: #fff; }
+.battle-toggle.on .toggle-knob { background: #4f7a3a; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 8px rgba(120, 190, 90, 0.35); }
+.battle-toggle.on .toggle-knob::after { transform: translateX(16px); }
+@media (max-width: 560px) {
+  /* (narrow: the tracks across the whole sheet, the picture beside the switches under them) */
+  .battle-unit-setup { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 8px; }
+  .battle-unit-choices { display: contents; }
+  .battle-unit-setup > .battle-preview { order: 1; }
+  .battle-unit-setup .battle-gear { order: 2; align-self: center; }
+  .battle-unit-setup .battle-row { grid-column: 1 / -1; }
+  html:root .sheet-track > .seg-option { font-size: 11px; padding: 4px 2px; }
+  .battle-preview { width: 76px !important; height: 76px !important; }
+  .battle-gear { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-row { grid-template-columns: 70px minmax(0, 1fr); gap: 6px; }
+  .battle-row-name { font-size: 12px; }
+}
+
+/* the battle's settings: the field on one side, how it looks and the fight on the other where there's room, the colours under
+   them; the frame taller and wider for it, so it doesn't scroll */
+.battle-settings-grid { display: grid; grid-template-columns: 1fr; gap: 6px 20px; }
+.battle-settings-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+@media (min-width: 760px) { .battle-settings-grid { grid-template-columns: 1fr 1fr; } }
+.battle-size-fields { display: flex; align-items: center; gap: 6px; color: #ece4cb; }
+[data-sheet="battle-settings"] .battle-hint { margin: 0; text-align: left; padding-left: 96px; font-size: 12px; color: #d8d0b6; }
+@media (max-width: 560px) { [data-sheet="battle-settings"] .battle-hint { padding-left: 76px; } }
+.battle-colors { display: grid; grid-template-columns: 1fr; gap: 6px 20px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+@media (min-width: 760px) { .battle-colors { grid-template-columns: 1fr 1fr; } }
+.battle-colors .color-options { justify-content: flex-start; }
+#sheet-frame:has(> [data-sheet="battle-settings"].open) { width: min(920px, 100%); max-height: min(72vh, 520px); }
+#sheet-frame:has(> #battle-panel.open) { max-height: min(60vh, 560px); }
+
+/* each side's Clear on its side of Fight!, marked with the side's colour */
+body[data-battle-phase="setup"] #battle-actions .battle-clear { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+#battle-actions #battle-fight { flex: none; }
+.battle-side-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--side, #888); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); flex: none; }
+/* (narrow: the side's colour a stripe under the word, not a dot beside it, so the three fit at any interface size) */
+@media (max-width: 480px) {
+  #battle-actions .battle-clear { padding: 4px 8px; font-size: 11px; }
+  #battle-actions .battle-clear .battle-side-dot { display: none; }
+  #battle-actions .battle-clear { position: relative; }
+  #battle-actions .battle-clear::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--side, #888); }
+  #battle-actions #battle-fight { padding: 6px 12px; }
+}
+/* a notice in a battle comes up under Fight! (and its Clear), never over it */
+body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46px) * var(--ui-scale, 1) + 8px); }

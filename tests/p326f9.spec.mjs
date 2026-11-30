@@ -43,15 +43,15 @@ test('a helmet is made at a smithy, worn by anyone but a pet, takes part of a hi
   expect(errors).toEqual([]);
 });
 
-test('in a battle the Helmet switch puts one on what is placed next, on either side, not on a pet (#326, 27.10, 27)', async ({ page }) => {
+test('in a battle the Helmet track puts one on what is placed next, on either side, not on a pet (#326, 27.10, 27)', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await page.click('#battle-play');
   const r = await page.evaluate(() => {
     const put = (id, gx, gy) => { battle.category = 'units'; battle.preset = id; battleTap(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15); };
-    document.querySelector('[data-battle-gear="helmet"]').click();
-    const on = battle.helmet && document.querySelector('[data-battle-gear="helmet"]').classList.contains('on');
+    document.querySelector('[data-battle-helmet="helmet"]').click();
+    const on = battle.helmet === 'helmet' && document.querySelector('[data-battle-helmet="helmet"]').classList.contains('on');
     put('humans:sword', 6, 8); put('humans:pet', 6, 12); put('undead:bow', 30, 8);
     const mine = settlers.map(s => !!s.helmet), theirs = enemies.map(e => !!e.helmet);
     for (let i = 0; i < 3; i++) render();
@@ -115,7 +115,7 @@ test('battle gear variants can be applied across factions', async ({ page }) => 
   expect(result).toEqual({
     ally: ['bone', 'horned_helmet'],
     enemy: ['bone', 'horned_helmet'],
-    panel: ['grid', 3]
+    panel: ['grid', 4]
   });
   expect(errors).toEqual([]);
 });

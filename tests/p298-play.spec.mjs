@@ -57,27 +57,29 @@ test('at night the asleep can be picked for a raid: they wake and go (#298, 12)'
   expect(errors).toEqual([]);
 });
 
-test('Battles: the armour button cycles through leather, bone, iron and off', async ({ page }) => {
+test('Battles: the armour is a choice of one on a track: none, leather, bone or iron', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await page.click('#battle-play');
   await page.click('[data-battle-category="units"]');
-  const b = page.locator('[data-battle-gear="armor"]');
-  await b.click();
-  await expect(b).toContainText('Кожаная');
+  const pick = kind => page.click(`[data-battle-armor="${kind}"]`);
+  const chosen = () => page.$$eval('[data-battle-armor].on', bs => bs.map(b => b.dataset.battleArmor));
+  await pick('leather');
+  expect(await chosen()).toEqual(['leather']);
   const r = await page.evaluate(() => {
     const at = gx => ({ x: gx * TILE_SIZE + 15, y: 8 * TILE_SIZE + 15 });
     battle.preset = 'humans:sword'; battleTap(at(8).x, at(8).y);
     battle.category = 'units'; battle.preset = 'humans:sword'; battleTap(at(30).x, at(30).y);
     return { mine: settlers[0].armor, theirs: enemies[0].armor };
   });
-  await b.click();
-  await expect(b).toContainText('Костяная');
-  await b.click();
-  await expect(b).toContainText('Железная');
-  await b.click();
-  await expect(b).not.toHaveClass(/\bon\b/);
+  await pick('bone');
+  expect(await chosen()).toEqual(['bone']);
+  await pick('iron');
+  expect(await page.evaluate(() => battle.armor)).toBe('iron');
+  await pick('none');
+  expect(await chosen()).toEqual(['none']);
+  expect(await page.evaluate(() => battle.armor)).toBe(false);
   expect(r).toEqual({ mine: 'leather', theirs: 'leather' });
   expect(errors).toEqual([]);
 });

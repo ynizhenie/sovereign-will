@@ -3,14 +3,14 @@
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { closeSheet, escapeHtml, hidePlacing, iconHtml, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
 import { isRangedWeapon } from '../../domains/colony/equipment/index.js';
-import { onTap, t } from '../../engine/platform/index.js';
+import { camera, drawingOn, getBaseScale, onTap, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setBattleColor, sides } from '../../domains/factions/index.js';
 import { showMenuScreen } from '../menu/index.js';
 import { battlePresetLabel, bigPresetOf, getBattleBuildings, getBattlePresets } from './battle.roster.js';
-import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
+import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBattleUnit, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
 import { cancelBattleFight, startBattleFight } from './battle.rules.js';
-import { getUnitHealthBonus, getUnitProgressionTrack } from '../../domains/colony/settlers/index.js';
+import { drawSettlers, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
 
 let secretFieldClicks = 0;
 let lastSecretFieldClick = 0;
@@ -66,21 +66,23 @@ export function renderBattlePanel() {
     levelPicker.hidden = battle.category !== 'units' || !getUnitProgressionTrack(selectedPreset);
     levelPicker.querySelectorAll('[data-battle-level]').forEach(button => {
       button.classList.toggle('on', Number(button.dataset.battleLevel) === battle.level);
-      button.disabled = battle.phase !== 'off' && battle.phase !== 'setup';
+      /** @type {HTMLButtonElement} */ (button).disabled = battle.phase !== 'off' && battle.phase !== 'setup';
     });
   }
-  document.querySelectorAll('[data-battle-gear]').forEach(b => b.classList.toggle('on', !!battle[/** @type {'armor' | 'shield' | 'helmet' | 'banner' | 'torch' | 'big'} */ (b.dataset.battleGear)]));
+  // armour and helmet: a choice of one each, on a track; the add-ons: a switch each, on or off
+  document.querySelectorAll('[data-battle-armor]').forEach(b => b.classList.toggle('on', b.dataset.battleArmor === (battle.armor || 'none')));
+  const helmet = battle.helmet === true ? 'helmet' : battle.helmet || 'none';
+  document.querySelectorAll('[data-battle-helmet]').forEach(b => b.classList.toggle('on', b.dataset.battleHelmet === helmet));
+  document.querySelectorAll('.battle-toggle[data-battle-gear]').forEach(b => {
+    const on = !!battle[/** @type {'shield' | 'banner' | 'torch' | 'big'} */ (b.dataset.battleGear)];
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
   // (#326) the time of day and weather
   document.querySelectorAll('[data-battle-look]').forEach(b => {
     b.classList.toggle('on', String(battle[/** @type {'time' | 'weather'} */ (b.dataset.battleLook)]) === b.dataset.value);
     /** @type {HTMLButtonElement} */ (b).disabled = battle.phase !== 'setup';
   });
-  // (#298) the armour button says which: leather, iron, or just "armour" off
-  const armourButton = document.querySelector('[data-battle-gear="armor"]');
-  const armour = battleArmor(battle.armor);
-  if (armourButton) setRichText(/** @type {HTMLElement} */ (armourButton), t(armour ? armour.id === 'bone_armor' ? 'battle.armorBone' : armour.id === 'leather_armor' ? 'battle.armorLeather' : 'battle.armorIron' : 'battle.noArmor'));
-  const helmetButton = document.querySelector('[data-battle-gear="helmet"]');
-  if (helmetButton) setRichText(/** @type {HTMLElement} */ (helmetButton), t(battle.helmet === 'horned_helmet' ? 'battle.helmetHorned' : 'battle.helmet'));
   document.querySelectorAll('[data-battle-field]').forEach(b => {
     const selected = b.dataset.battleField === battle.field;
     const inSettings = !!b.closest('[data-sheet="battle-settings"]');
@@ -156,7 +158,71 @@ export function renderBattlePanel() {
   if (battle.phase === 'setup') showPlacing(chosen);
   else { hidePlacing(); closeSheet(); }
   updateBattleTop();
+  drawBattlePreview();
+  placeSheetTracks();
 }
+
+// A track's chosen option under a green plank that slides along it (as the main menu's settings, style.css .sheet-track):
+// placed again whenever the choice or the track's size changes (a sheet shown, say)
+/** @type {WeakSet<HTMLElement>} */
+const trackSet = new WeakSet();
+function placeTrack(/** @type {HTMLElement} */ track) {
+  let thumb = /** @type {HTMLElement | null} */ (track.querySelector(':scope > .segment-thumb'));
+  if (!thumb) { thumb = document.createElement('div'); thumb.className = 'segment-thumb jump'; track.prepend(thumb); }
+  const chosen = /** @type {HTMLElement | null} */ (track.querySelector(':scope > .on'));
+  thumb.hidden = !chosen || !track.offsetWidth;
+  if (thumb.hidden || !chosen) { thumb.classList.add('jump'); return; }
+  thumb.style.width = `${chosen.offsetWidth}px`;
+  thumb.style.height = `${chosen.offsetHeight}px`;
+  thumb.style.transform = `translate(${chosen.offsetLeft}px, ${chosen.offsetTop - 3}px)`;
+  if (thumb.classList.contains('jump')) { void thumb.offsetWidth; thumb.classList.remove('jump'); }
+}
+function placeSheetTracks() {
+  for (const track of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.sheet-track'))) {
+    if (!trackSet.has(track)) {
+      trackSet.add(track);
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => placeTrack(track)).observe(track);
+    }
+    placeTrack(track);
+  }
+}
+
+// What the next unit placed looks like: the very unit a tap would make on your side (its level, armour, helmet, shield,
+// banner; big), drawn into the sheet's picture. A look kept for each kind, so it doesn't change face at every tap
+/** @type {Map<string, any>} */
+const previewLooks = new Map();
+function drawBattlePreview() {
+  const picture = /** @type {HTMLCanvasElement | null} */ (document.getElementById('battle-preview'));
+  if (!picture || battle.category !== 'units' || battle.phase !== 'setup') return;
+  const preset = getBattlePresets().find(p => p.id === battle.preset);
+  if (!preset) return;
+  const shown = (battle.big && bigPresetOf(preset)) || preset;
+  const track = getUnitProgressionTrack(shown);
+  const entry = { presetId: shown.id, x: TILE_PREVIEW, y: TILE_PREVIEW, id: -1, look: previewLooks.get(shown.id), level: track ? battle.level : 1,
+    armor: battle.armor, shield: battle.shield, helmet: battle.helmet, banner: battle.banner, torch: battle.torch };
+  const count = game.settlers.length;
+  makeBattleUnit(entry);
+  if (game.settlers.length === count) return;
+  const unit = game.settlers.pop();
+  previewLooks.set(shown.id, entry.look);
+  Object.assign(unit, { facing: 0.35, isIdle: false });
+  const ratio = Math.min(2, window.devicePixelRatio || 1), size = 112;
+  if (picture.width !== size * ratio) { picture.width = size * ratio; picture.height = size * ratio; }
+  const g = /** @type {CanvasRenderingContext2D} */ (picture.getContext('2d'));
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, picture.width, picture.height);
+  // (drawn as the field draws it, at a big zoom: the camera on it for the moment, the unit drawn straight, not its picture)
+  const r = unit.visualRadius || unit.radius || 11, scale = (size * 0.22 / r) * ratio;
+  const was = { x: camera.x, y: camera.y, zoom: camera.zoom, pictures: unitPictures.on };
+  camera.x = unit.x; camera.y = unit.y; camera.zoom = scale / getBaseScale(); unitPictures.on = false;
+  g.setTransform(scale, 0, 0, scale, picture.width / 2 - unit.x * scale, picture.height * 0.62 - unit.y * scale);
+  const before = drawingOn(g);
+  try { drawSettlers(unit, true); } finally {
+    drawingOn(before);
+    camera.x = was.x; camera.y = was.y; camera.zoom = was.zoom; unitPictures.on = was.pictures;
+  }
+}
+const TILE_PREVIEW = 45; // (a spot on the green side: a unit made there is yours)
 
 function renderBattleFieldSizes() {
   document.querySelectorAll('[data-battle-size]').forEach(button => {
@@ -201,9 +267,9 @@ export function updateBattleTop() {
   // (#326: who won is said in the middle of the field, not up here)
   const label = battle.phase === 'fight' ? t('battle.phase.fight') : t('battle.phase.setup');
   document.getElementById('battle-phase-label').textContent = label;
-  // (#326) each side's broom on its colour
+  // (#326) each side's Clear marked with its colour
   for (const side of /** @type {('green' | 'red')[]} */ (['green', 'red'])) {
-    document.getElementById(`battle-clear-${side}`).style.background = sides.battle[side];
+    document.getElementById(`battle-clear-${side}`).style.setProperty('--side', sides.battle[side]);
     document.getElementById(`battle-count-${side}`).style.color = sides.battle[side];
   }
   document.getElementById('battle-count-green').textContent = String(game.settlers.length);
@@ -271,17 +337,20 @@ export function initBattlePanel() {
   window.addEventListener('pointercancel', endSecretRifleHold, true);
   window.addEventListener('blur', cancelSecretRifleHold);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancelSecretRifleHold(); });
-  // (the armour and helmet buttons cycle through their variants; the shield and banner toggle, #298, #279)
-  document.querySelectorAll('[data-battle-gear]').forEach(b => onTap(b, () => {
-    const gear = /** @type {'armor' | 'shield' | 'helmet' | 'banner' | 'torch' | 'big'} */ (b.dataset.battleGear);
-    if (gear === 'armor') {
-      const armour = [false, 'leather', 'bone', 'iron'];
-      battle.armor = armour[(armour.indexOf(battle.armor) + 1) % armour.length];
-    } else if (gear === 'helmet') {
-      const helmets = [false, 'helmet', 'horned_helmet'];
-      const selectedHelmet = battle.helmet === true ? 'helmet' : battle.helmet;
-      battle.helmet = helmets[(helmets.indexOf(selectedHelmet) + 1) % helmets.length];
-    } else battle[gear] = !battle[gear];
+  // armour and helmet: none or one of their kinds (#298, #326); the shield, big, banner and torch switched on and off (#279)
+  document.querySelectorAll('[data-battle-armor]').forEach(b => onTap(b, () => {
+    battle.armor = b.dataset.battleArmor === 'none' ? false : b.dataset.battleArmor || false;
+    saveBattleChoices();
+    renderBattlePanel();
+  }));
+  document.querySelectorAll('[data-battle-helmet]').forEach(b => onTap(b, () => {
+    battle.helmet = b.dataset.battleHelmet === 'none' ? false : b.dataset.battleHelmet || false;
+    saveBattleChoices();
+    renderBattlePanel();
+  }));
+  document.querySelectorAll('.battle-toggle[data-battle-gear]').forEach(b => onTap(b, () => {
+    const gear = /** @type {'shield' | 'banner' | 'torch' | 'big'} */ (b.dataset.battleGear);
+    battle[gear] = !battle[gear];
     saveBattleChoices();
     renderBattlePanel();
   }));
