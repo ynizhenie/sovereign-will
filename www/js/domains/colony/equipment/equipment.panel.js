@@ -139,7 +139,8 @@ export function updateCraftLists(force = false) {
   const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built);
   if (!force && key === shown) return;
   shown = key;
-  for (const group of placeHeadings) group.classList.toggle('not-built', !built[group.dataset.place || 'hand']);
+  // (by hand is at the town hall, always there: only a workshop or a smithy can be not built yet)
+  for (const group of placeHeadings) group.classList.toggle('not-built', !!group.dataset.place && group.dataset.place !== 'hand' && !built[group.dataset.place]);
   for (const r of tiles) {
     const noPlace = !built[craftPlace(r.category, r.id)];
     r.button.classList.toggle('no-place', noPlace);

@@ -39,9 +39,10 @@ test('Tools and Weapons tiles count what settlers hold (#119)', async ({ page })
 test('gear is made where it says (a backpack by hand; armour, a shield, a watering can at a smithy); taking things off is on the selected settler, into the store or taken apart, for each thing it holds (#119, #232, #248, #261)', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
-  const section = id => page.evaluate(id => document.querySelector(`[data-item="gear:${id}"]`).parentElement.previousElementSibling.textContent, id);
-  expect(await section('backpack')).toBe('В ратуше');
-  for (const id of ['armor', 'shield', 'wateringCan']) expect(await section(id)).toBe('В кузнице');
+  // (each place headed by its building's name; the town hall is never "not built yet")
+  const section = id => page.evaluate(id => { const heading = document.querySelector(`[data-item="gear:${id}"]`).parentElement.previousElementSibling; return [heading.querySelector('span')?.textContent.trim(), heading.classList.contains('not-built')]; }, id);
+  expect(await section('backpack')).toEqual(['Ратуша', false]);
+  for (const id of ['armor', 'shield', 'wateringCan']) expect((await section(id))[0]).toBe('Кузница');
   await expect(page.locator('#tab-craft .btn-disarm')).toHaveCount(0); // none in the sheets
   await page.evaluate(() => { const s = settlers[0]; Object.assign(s, { weapon: 'sword', role: 'soldier', tool: 'none', armor: 'iron', backpack: true }); selectedSettler = s; isPaused = true; updateUI(); });
   const chips = page.locator('#selected-gear .gear-chip');

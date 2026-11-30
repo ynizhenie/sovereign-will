@@ -129,6 +129,9 @@ export function renderFactionPicker() {
     }
     const colors = document.getElementById(`colors-${side}`);
     colors.innerHTML = '';
+    // (the side's colour a single circle beside its factions; its others drop from it)
+    const current = /** @type {HTMLElement | null} */ (document.querySelector(`[data-color-pick="${side}"]`));
+    if (current) current.style.background = sides[side].color;
     const other = side === 'player' ? sides.enemy.color : sides.player.color;
     for (const color of GAME_CONFIG.factionColors) {
       const swatch = document.createElement('button');
@@ -137,14 +140,28 @@ export function renderFactionPicker() {
       swatch.dataset.color = color;
       swatch.disabled = color === other;
       swatch.setAttribute('aria-label', color);
-      onTap(swatch, () => setSideColor(side, color));
+      onTap(swatch, () => { setSideColor(side, color); closeColorPops(); });
       colors.appendChild(swatch);
     }
   }
 }
 
+function closeColorPops() {
+  document.querySelectorAll('.color-pop').forEach(pop => { /** @type {HTMLElement} */ (pop).hidden = true; });
+}
+
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSetup() {
+  // a side's colour circle: its others drop from it; a tap anywhere else puts them away
+  document.querySelectorAll('[data-color-pick]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
+    const pop = /** @type {HTMLElement} */ (document.getElementById(`colors-${/** @type {HTMLElement} */ (button).dataset.colorPick}`));
+    const open = pop.hidden;
+    closeColorPops();
+    pop.hidden = !open;
+  }));
+  document.addEventListener('pointerdown', e => {
+    if (!/** @type {Element} */ (e.target).closest?.('.color-pick')) closeColorPops();
+  });
   // More (the rest of the settings): left open or shut as it was last
   const more = /** @type {HTMLDetailsElement | null} */ (document.querySelector('.endless-more'));
   if (more) {

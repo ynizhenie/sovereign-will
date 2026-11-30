@@ -10,7 +10,9 @@ test('Endless: pick your faction and the enemy\'s, each with a colour the other 
   // the enemy's colour can't be yours, and the other way round
   await expect(page.locator('#colors-player [data-color="#c0392b"]')).toBeDisabled();
   await expect(page.locator('#colors-enemy [data-color="#e9c46a"]')).toBeDisabled();
+  await page.click('[data-color-pick="player"]'); // (the colour's circle: the others drop from it)
   await page.click('#colors-player [data-color="#3498db"]');
+  await expect(page.locator('#colors-player')).toBeHidden(); // (put away once one's picked)
   await expect(page.locator('#colors-player [data-color="#3498db"]')).toHaveClass(/active/);
   await expect(page.locator('#colors-enemy [data-color="#3498db"]')).toBeDisabled();
   await expect(page.locator('#colors-enemy [data-color="#e9c46a"]')).toBeEnabled();

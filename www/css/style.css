@@ -1745,7 +1745,6 @@ body.editor-mode:not(.menu-world) #editor-brush { display: flex; zoom: var(--ui-
 .endless-more-grid > * { width: 100%; min-width: 0; }
 .endless-more[open] .endless-more-grid { animation: more-in 0.3s ease-out; }
 @keyframes more-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-.endless-colors .faction-side { justify-content: center; }
 
 /* ---- Battles' sheets: each setting a row, its name on the left and its choices on a track on the right (a choice of one,
    the chosen one's green plank sliding along it, as the main menu's settings: battle.panel.js placeSheetTracks); an add-on
@@ -1825,3 +1824,21 @@ body[data-battle-phase="setup"] #battle-actions .battle-clear { display: inline-
 }
 /* a notice in a battle comes up under Fight! (and its Clear), never over it */
 body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46px) * var(--ui-scale, 1) + 8px); }
+
+/* a side's colour: one circle beside its factions, its others dropping from it on a tap */
+.color-pick { position: relative; flex: none; display: flex; align-items: center; }
+.color-current { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55); transition: transform 0.15s ease; }
+.color-current:active { transform: scale(0.92); }
+.color-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(10, 28px);
+  gap: 8px; padding: 10px; border-radius: 8px; background: #2a3322; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); animation: pop-in 0.22s ease-out; }
+.color-pop[hidden] { display: none; }
+.color-pop .color-swatch { width: 28px; height: 28px; max-width: none; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* Endless's and the Plague's settings: each one's name at the left over its choices, as a form reads, not centred */
+#main-menu :is([data-screen="endless"], [data-screen="plague"]) .wave-settings > div:not([class]):first-child,
+#main-menu :is([data-screen="endless"], [data-screen="plague"]) .endless-world-settings > div > div:first-child,
+#main-menu :is([data-screen="endless"], [data-screen="plague"]) .plague-range > div:first-child,
+#main-menu :is([data-screen="endless"], [data-screen="plague"]) .seed-settings > label { text-align: left; align-self: stretch; padding-left: 4px; }
+#main-menu [data-screen="plague"] .plague-range-fields { justify-content: flex-start; }
