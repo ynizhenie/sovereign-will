@@ -204,6 +204,7 @@ function drawBattlePreview() {
   makeBattleUnit(entry);
   if (game.settlers.length === count) return;
   const unit = game.settlers.pop();
+  if (!unit) return;
   previewLooks.set(shown.id, entry.look);
   Object.assign(unit, { facing: 0.35, isIdle: false });
   const ratio = Math.min(2, window.devicePixelRatio || 1), size = 112;
