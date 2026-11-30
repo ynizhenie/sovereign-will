@@ -37,6 +37,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
 test('battle settings survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await page.locator('[data-dock="battle-settings"]').click();
@@ -49,6 +50,7 @@ test('battle settings survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await expect(page.locator('#battle-panel')).toHaveAttribute('data-category', 'buildings');
@@ -63,6 +65,7 @@ test('battle settings survive reload', async ({ page }) => {
 test('map-editor setup choices survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
   await page.locator('#editor-open-new').click();
@@ -76,6 +79,7 @@ test('map-editor setup choices survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
   await page.locator('#editor-open-new').click();

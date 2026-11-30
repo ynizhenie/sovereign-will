@@ -362,7 +362,6 @@ body.menu-world #defeat-overlay { display: none !important; }
 .plague-menu { gap: 12px; }
 .plague-spawn-settings { display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .plague-range { display: flex; flex-direction: column; gap: 6px; }
-.plague-range > div:first-child { font-size: 11px; color: #8a91a0; font-weight: bold; text-align: center; }
 .plague-range-fields { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .plague-range-fields[hidden] { display: none; }
 .plague-spawn-settings .menu-number { width: 72px; }
@@ -773,7 +772,16 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 #save-actions { display: flex; gap: 8px; }
 #save-actions > button { flex: 1; }
 #save-status { min-height: 1.1em; }
-.save-import-actions { display: flex; justify-content: center; }
+.save-import-actions { display: flex; justify-content: center; margin-top: 4px; }
+.save-import-actions .btn { padding: 8px 16px; font-size: 13px; }
+/* (nothing saved yet: said in the middle, as the list would be) */
+#save-list .item-list-empty, #map-list .item-list-empty { grid-column: 1 / -1; width: 100%; align-self: stretch; text-align: center; font-size: 14px; color: var(--text-dim, #a9b0a0); padding: 10px 0; }
+/* the Plague's two ranges: a label, then from – to */
+.plague-range-fields { display: flex; align-items: center; gap: 8px; }
+.plague-range-fields input { width: 72px; }
+.plague-range > div:first-child { text-align: center; }
+/* (the one button above the settings now: across the screen) */
+#main-menu .main-menu-content[data-screen="endless"] > #play-button, #main-menu .main-menu-content[data-screen="plague"] > #plague-play { grid-column: 1 / -1; }
 #save-list { width: 100%; }
 
 /* factions and their colours (#43) */

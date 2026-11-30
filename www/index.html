@@ -45,23 +45,30 @@
         <button id="mode-plague" class="menu-button" data-i18n="plague.mode">Plague</button>
         <button id="mode-battles" class="menu-button" data-i18n="menu.battles">Battles</button>
     </div>
+    <!-- Endless or Plague: a new game (to its settings) or one saved -->
+    <div class="main-menu-content" data-screen="start" hidden>
+        <button class="menu-back" data-back data-back-to="modes" data-i18n="menu.back">[[back]] Back</button>
+        <h1 id="start-title" data-i18n="menu.endless">Endless</h1>
+        <button id="start-new" class="menu-button menu-button-primary" data-i18n="menu.newGame">New game</button>
+        <button id="start-load" class="menu-button" data-i18n="menu.loadGame">Load game</button>
+    </div>
     <!-- The current language; tapping its flag cycles languages. -->
     <div class="flag-box" id="menu-flags"></div>
 
     <div class="main-menu-content save-manager" data-screen="saves" hidden>
         <button class="menu-back" data-back data-back-to="endless" data-i18n="menu.back">[[back]] Back</button>
-        <h1 data-i18n="menu.saves">Saves</h1>
+        <h1 id="saves-title" data-i18n="menu.saves">Saves</h1>
         <div id="save-actions" class="save-manager-actions" hidden>
             <button id="save-overwrite-button" class="menu-button menu-button-primary" data-i18n="save.overwrite" hidden>Overwrite current save</button>
             <button id="save-new-button" class="menu-button" data-i18n="save.new">Save as new</button>
         </div>
         <div id="save-status" role="status" aria-live="polite"></div>
+        <div id="save-list"></div>
+        <!-- (a save from a file: under the list, a small button of its own) -->
         <div class="save-import-actions">
-            <button id="import-save-button" class="menu-button" data-i18n="save.import">Import save</button>
+            <button id="import-save-button" class="btn" data-i18n="save.import">Import save</button>
             <input id="import-save-file" type="file" accept="application/json,.json" hidden>
         </div>
-        <div data-i18n="save.list">Saved games:</div>
-        <div id="save-list"></div>
     </div>
 
     <div class="main-menu-content save-manager map-manager" data-screen="maps" hidden>
@@ -76,11 +83,10 @@
     </div>
 
     <div class="main-menu-content" data-screen="endless" hidden>
-        <button class="menu-back" data-back data-back-to="modes" data-i18n="menu.back">[[back]] Back</button>
+        <button class="menu-back" data-back data-back-to="start" data-i18n="menu.back">[[back]] Back</button>
         <h1><button class="mode-title-trigger" data-mode-info="endless"><span data-i18n="menu.endless">Endless</span><i class="ic ic-info" aria-hidden="true"></i></button></h1>
 
-        <button id="play-button" data-i18n="menu.newGame">New game</button>
-        <button id="open-saves" class="menu-button" data-i18n="menu.loadGame">Load game</button>
+        <button id="play-button" data-i18n="menu.play">Play</button>
 
         <div class="wave-settings faction-settings">
             <div data-i18n="menu.factions">Factions:</div>
@@ -252,10 +258,9 @@
     </div>
 
     <div class="main-menu-content plague-menu" data-screen="plague" hidden>
-        <button class="menu-back" data-back data-back-to="modes" data-i18n="menu.back">[[back]] Back</button>
+        <button class="menu-back" data-back data-back-to="start" data-i18n="menu.back">[[back]] Back</button>
         <h1><button class="mode-title-trigger" data-mode-info="plague"><span data-i18n="plague.title">Plague</span><i class="ic ic-info" aria-hidden="true"></i></button></h1>
-        <button id="plague-play" class="menu-button menu-button-primary" data-i18n="menu.newGame">New game</button>
-        <button id="plague-open-saves" class="menu-button" data-i18n="menu.loadGame">Load game</button>
+        <button id="plague-play" class="menu-button menu-button-primary" data-i18n="menu.play">Play</button>
         <div class="wave-settings">
           <div data-i18n="menu.difficulty">Difficulty:</div>
           <div class="wave-options" id="plague-difficulty-options">
@@ -264,27 +269,13 @@
           </div>
         </div>
         <div class="plague-spawn-settings">
-          <div class="plague-range" data-plague-range="interval">
+          <div class="plague-range wave-settings" data-plague-range="interval">
             <div data-i18n="plague.groupInterval">Group spawn interval (seconds)</div>
-            <div class="wave-options">
-              <button class="difficulty-option active" data-plague-range-mode="default">Default: 10–30</button>
-              <button class="difficulty-option" data-plague-range-mode="custom" data-i18n="plague.rangeCustom">Your own</button>
-            </div>
-            <div class="plague-range-fields" hidden>
-              <span data-i18n="plague.rangeFrom">from</span><input class="menu-number" type="number" min="3" max="60" step="1" value="10" />
-              <span data-i18n="plague.rangeTo">to</span><input class="menu-number" type="number" min="3" max="60" step="1" value="30" />
-            </div>
+            <div class="plague-range-fields"><input class="menu-number" type="number" min="3" max="60" step="1" value="10" /><span>–</span><input class="menu-number" type="number" min="3" max="60" step="1" value="30" /></div>
           </div>
-          <div class="plague-range" data-plague-range="groups">
+          <div class="plague-range wave-settings" data-plague-range="groups">
             <div data-i18n="plague.groupsPerSpawn">Groups per spawn</div>
-            <div class="wave-options">
-              <button class="difficulty-option active" data-plague-range-mode="default">Default: 1–3</button>
-              <button class="difficulty-option" data-plague-range-mode="custom" data-i18n="plague.rangeCustom">Your own</button>
-            </div>
-            <div class="plague-range-fields" hidden>
-              <span data-i18n="plague.rangeFrom">from</span><input class="menu-number" type="number" min="1" max="10" step="1" value="1" />
-              <span data-i18n="plague.rangeTo">to</span><input class="menu-number" type="number" min="1" max="10" step="1" value="3" />
-            </div>
+            <div class="plague-range-fields"><input class="menu-number" type="number" min="1" max="10" step="1" value="1" /><span>–</span><input class="menu-number" type="number" min="1" max="10" step="1" value="3" /></div>
           </div>
         </div>
         <div data-seed-slot="plague"></div>

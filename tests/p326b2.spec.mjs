@@ -242,7 +242,7 @@ test('a battle\'s settings: night and rain are only to look at; blight is unavai
   expect(r).toEqual({ dark: true, rain: 'rain', still: true, night: false, blighted: false, torches: [true, true, false], post: true, asleep: false });
   // Endless after it: its own day and weather, nothing of the battle's
   expect(await page.evaluate(() => { leaveBattleMode(); showMenuScreen('home'); return 1; })).toBe(1);
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
   await page.click('#play-button');
   expect(await page.evaluate(() => [getWeather().kind, getDayPhase()])).toEqual(['clear', 'morning']);
   expect(errors).toEqual([]);

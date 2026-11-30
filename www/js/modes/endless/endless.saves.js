@@ -262,9 +262,17 @@ function currentSaveKey(mode) {
   return save && seedOf(save) === game.worldSeed.value ? key : null;
 }
 
+/** @param {string} key */
+function setSavesTitle(key) {
+  const title = /** @type {HTMLElement} */ (document.getElementById('saves-title'));
+  title.dataset.i18n = key;
+  title.textContent = t(key);
+}
+
 function openSaveMenuFromPause() {
   saveManagerMode = game.plagueMode ? 'plague' : 'endless';
   setSaveBackTarget(saveManagerMode);
+  setSavesTitle('menu.saves');
   document.getElementById('pause-menu').hidden = true;
   const menu = document.getElementById('main-menu');
   menu.style.display = '';
@@ -276,12 +284,13 @@ function openSaveMenuFromPause() {
 /** @param {SaveMode} mode */
 function openSaveMenu(mode) {
   saveManagerMode = mode;
-  setSaveBackTarget(mode);
+  setSaveBackTarget('start');
+  setSavesTitle('menu.loadGame');
   showMenuScreen('saves');
   renderSaveList(mode);
 }
 
-/** @param {SaveMode} mode */
+/** @param {string} mode (the screen Back goes to) */
 function setSaveBackTarget(mode) {
   const back = document.querySelector('[data-screen="saves"] [data-back]');
   if (!back) throw new Error('The save menu back button is missing');
@@ -555,8 +564,7 @@ export function initEndlessSaves() {
     if (mode === 'endless' && isInCamp()) { showSaveStatus(t('save.inCamp'), false); return; }
     return saveNow(null, mode).catch(error => { console.error(error); showSaveStatus(t('save.failed'), false); });
   });
-  onTap(document.getElementById('open-saves'), () => openSaveMenu('endless'));
-  onTap(document.getElementById('plague-open-saves'), () => openSaveMenu('plague'));
+  onTap(document.getElementById('start-load'), () => openSaveMenu(/** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]')).dataset.mode === 'plague' ? 'plague' : 'endless'));
   const importButton = document.getElementById('import-save-button');
   const importInput = /** @type {HTMLInputElement} */ (document.getElementById('import-save-file'));
   onTap(importButton, () => importInput.click());

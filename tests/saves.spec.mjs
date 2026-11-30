@@ -95,9 +95,9 @@ test('save slots are independent, keep the seed as their default name, and live 
   await page.click('#exit-to-menu-button');
   await page.evaluate(() => { resetGame(); }); // the stock's gone back to the start
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
-  await expect(page.locator('#open-saves')).toBeVisible();
+  await expect(page.locator('#start-load')).toBeVisible();
   await expect(page.locator('#mode-saves')).toHaveCount(0);
-  await page.click('#open-saves');
+  await page.click('#start-load');
   await expect(page.locator('[data-screen="saves"]')).toBeVisible();
   const save = page.locator('#save-list [data-save]');
   await expect(save).toHaveCount(2);
@@ -110,7 +110,7 @@ test('save slots are independent, keep the seed as their default name, and live 
   // delete it, asked first
   await page.evaluate(() => exitToMainMenu());
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
-  await page.click('#open-saves');
+  await page.click('#start-load');
   for (let i = 0; i < 2; i++) {
     await page.click('#save-list [data-delete-save]');
     await page.click('#save-list [data-confirm-delete]');

@@ -4,7 +4,7 @@ import { openGame } from './helpers.mjs';
 // The Plague (#402), as #404 asked for it
 async function startPlague(page) {
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.evaluate(() => { isPaused = true; });
@@ -13,7 +13,7 @@ async function startPlague(page) {
 test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play at the top', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
   const menuOrder = await page.locator('[data-screen="plague"]').evaluate(screen => {
     const children = [...screen.children];
     return children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
@@ -338,10 +338,9 @@ test('Plague healers carry one medbag, fight unarmed, and leave unarmed corpses'
 test('Plague groups in the same batch spawn within a five-second jitter window', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
   for (const [kind, value] of [['interval', 10], ['groups', 3]]) {
     const box = page.locator(`[data-plague-range="${kind}"]`);
-    await box.locator('[data-plague-range-mode="custom"]').click();
     await box.locator('input').nth(0).fill(String(value));
     await box.locator('input').nth(1).fill(String(value));
     await box.locator('input').nth(1).dispatchEvent('change');
@@ -664,7 +663,7 @@ test('Endless reapplies its selected wave and card settings after Plague', async
   await page.locator('#wave-custom').dispatchEvent('change');
   await startPlague(page);
   await page.evaluate(() => exitToMainMenu());
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
   await page.click('#play-button');
   await page.waitForFunction(() => gameStarted && !loading && !plagueMode, null, { timeout: 60000 });
   const settings = await page.evaluate(() => ({ waveInterval, waveTimer, cardMode }));
@@ -714,23 +713,23 @@ test('Plague keeps its own sides, midday and clear weather; Endless\'s come back
   expect(errors).toEqual([]);
 });
 
-test('Plague menu: the default ranges or the player\'s own, kept to switch back and forth (#404, 13)', async ({ page }) => {
+test('Plague menu: the ranges are two numbers, the standard ones to begin with, put the right way round (#404, 13)', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
   const box = page.locator('[data-plague-range="interval"]');
-  await expect(box.locator('.plague-range-fields')).toBeHidden();
-  await box.locator('[data-plague-range-mode="custom"]').click();
   await expect(box.locator('.plague-range-fields')).toBeVisible();
+  expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['10', '30']);
   await box.locator('input').nth(0).fill('20');
   await box.locator('input').nth(1).fill('5'); // (the wrong way round: put right)
   await box.locator('input').nth(1).dispatchEvent('change');
-  await box.locator('[data-plague-range-mode="default"]').click();
-  await expect(box.locator('.plague-range-fields')).toBeHidden();
-  const back = await page.evaluate(() => ({ ...plagueSettings.interval }));
-  expect(back).toEqual({ custom: false, from: 5, to: 20 });
-  await box.locator('[data-plague-range-mode="custom"]').click();
+  expect(await page.evaluate(() => ({ ...plagueSettings.interval }))).toEqual({ custom: true, from: 5, to: 20 });
   expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['5', '20']);
+  // the standard numbers typed back: the standard range again
+  await box.locator('input').nth(0).fill('10');
+  await box.locator('input').nth(1).fill('30');
+  await box.locator('input').nth(1).dispatchEvent('change');
+  expect(await page.evaluate(() => plagueSettings.interval.custom)).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -742,12 +741,14 @@ test('Plague saves are separate and available from its setup and pause menus', a
     showMenuScreen('home');
   });
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await expect(page.locator('#plague-open-saves')).toBeVisible();
-  await page.click('#plague-open-saves');
+  await expect(page.locator('#start-load')).toBeVisible();
+  await page.click('#start-load');
+  await expect(page.locator('#saves-title')).toHaveText('Загрузить игру');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(0);
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="plague"]')).toBeVisible();
+  await expect(page.locator('[data-screen="start"]')).toBeVisible();
 
+  await page.click('#start-new');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.click('#btn-pause-toggle');
@@ -772,11 +773,11 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await page.click('#btn-pause-toggle');
   await page.click('#exit-to-menu-button');
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await page.click('#plague-open-saves');
+  await page.click('#start-load');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
-  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'plague');
+  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'start');
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="plague"]')).toBeVisible();
+  await expect(page.locator('[data-screen="start"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

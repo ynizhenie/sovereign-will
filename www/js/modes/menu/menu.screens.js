@@ -238,6 +238,17 @@ export const exitButton = document.getElementById('exit-app');
 // Back in the menu without looking for the button (Esc, Android's back): what's open over the screen first (the
 // language's list, a group's panel, the scene watched), else the screen's own Back. False: nothing to go back from
 // (the first screen, or no menu showing)
+// Endless or Plague chosen: first a new game or a saved one (the settings are a new game's, behind New game)
+/** @param {'endless' | 'plague'} mode */
+export function openStart(mode) {
+  const screen = /** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]'));
+  screen.dataset.mode = mode;
+  const title = /** @type {HTMLElement} */ (document.getElementById('start-title'));
+  title.dataset.i18n = mode === 'plague' ? 'plague.title' : 'menu.endless';
+  title.textContent = t(title.dataset.i18n);
+  showMenuScreen('start');
+}
+
 export function menuBack() {
   const menu = document.getElementById('main-menu');
   if (!menu || getComputedStyle(menu).display === 'none') return false;
@@ -299,7 +310,8 @@ export function initMenuScreens() {
   document.getElementById('main-menu').classList.add('intro');
   setTimeout(() => document.getElementById('main-menu').classList.remove('intro'), 3500);
   onTap(document.getElementById('open-modes'), () => showMenuScreen('modes'));
-  onTap(document.getElementById('mode-endless'), () => showMenuScreen('endless'));
+  onTap(document.getElementById('mode-endless'), () => openStart('endless'));
+  onTap(document.getElementById('start-new'), () => showMenuScreen(/** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]')).dataset.mode || 'endless'));
   onTap(document.getElementById('open-settings'), () => showMenuScreen('settings'));
   // Sound's Advanced: the music player, a big screen of its own; its Back is to Settings with Sound open again
   onTap(document.getElementById('open-music-player'), () => showMenuScreen('music'));
