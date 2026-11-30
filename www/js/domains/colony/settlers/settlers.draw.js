@@ -897,7 +897,9 @@ export function drawSettlerShadows() {
   if (!simpleUnit()) drawFigureShadows(game.settlers, getViewRect(60));
 }
 
-export function drawSettlers(only = null) {
+// (bare: without its health bar, for a picture of it in a panel: Battles' next unit)
+/** @param {any} [only] @param {boolean} [bare] */
+export function drawSettlers(only = null, bare = false) {
   // (#306) zoomed out: figures at their simplest, and what's off the screen not drawn at all
   const simple = simpleUnit(), view = getViewRect(60), scale = getViewScale(), tiny = tinyUnit();
   const dab = 1.6 / scale; // (a couple of screen px, in world units)
@@ -1042,8 +1044,10 @@ export function drawSettlers(only = null) {
     if (s.orderBubble && s.orderBubble.until > game.pathTick) drawOrderBubble(s.x + r, top - 14, s.orderBubble.icon);
     // (talking in a knot: what they say, not dots, #279: settlers.voices.js talkInKnots)
 
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 15, top - 6, 30, 4);
-    ctx.fillStyle = '#2ecc71'; ctx.fillRect(s.x - 15, top - 6, (Math.max(0, s.hp) / s.maxHp) * 30, 4);
+    if (!bare) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 15, top - 6, 30, 4);
+      ctx.fillStyle = '#2ecc71'; ctx.fillRect(s.x - 15, top - 6, (Math.max(0, s.hp) / s.maxHp) * 30, 4);
+    }
     if (sway) ctx.restore();
   });
 }

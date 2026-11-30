@@ -493,9 +493,7 @@
       <div class="top-battle">
         <!-- (#326) each side's count and its broom on its colour, either side of the phase (27.10, 33) -->
         <b class="battle-score green" id="battle-count-green">0</b>
-        <button class="btn battle-clear battle-setup-only" id="battle-clear-green" data-i18n-title="battle.clearGreen" aria-label="Clear the left side"><i class="ic ic-broom"></i></button>
         <span id="battle-phase-label" data-i18n="battle.phase.setup">Placing</span>
-        <button class="btn battle-clear battle-setup-only" id="battle-clear-red" data-i18n-title="battle.clearRed" aria-label="Clear the right side"><i class="ic ic-broom"></i></button>
         <b class="battle-score red" id="battle-count-red">0</b>
       </div>
       <!-- the editor: the map's name and size (a tap opens the map's sheet) -->
@@ -539,7 +537,10 @@
 
   <!-- battle: under the top bar, clearing each side round Fight! in the middle; in a fight, calling it off -->
   <div id="battle-actions" class="hud-layer">
+    <!-- (a side's clearing in words, on its side of Fight! and marked with its colour: the round brooms read as nothing) -->
+    <button class="btn battle-clear battle-setup-only" id="battle-clear-green" data-i18n-title="battle.clearGreen" aria-label="Clear the left side"><span class="battle-side-dot"></span><span data-i18n="battle.clearSide">Clear</span></button>
     <button class="btn btn-armor battle-setup-only" id="battle-fight" data-i18n="battle.fight">[[swords]] Fight!</button>
+    <button class="btn battle-clear battle-setup-only" id="battle-clear-red" data-i18n-title="battle.clearRed" aria-label="Clear the right side"><span data-i18n="battle.clearSide">Clear</span><span class="battle-side-dot"></span></button>
     <button class="btn btn-disarm battle-fight-only" id="battle-cancel" data-i18n="battle.cancel">[[close]] Cancel fight</button>
   </div>
 
@@ -697,75 +698,124 @@
 
       <!-- battle mode (battle.js): who to place (the dock picks yours, the enemies or buildings) -->
       <div id="battle-panel" class="hud-sheet" data-sheet="battle">
-        <div id="battle-unit-level">
-          <div class="panel-heading" data-i18n="battle.levelHeading">Placement level:</div>
-          <div class="sub-tabs">
-            <button class="btn sub-tab" data-battle-level="1">1</button>
-            <button class="btn sub-tab" data-battle-level="2">2</button>
-            <button class="btn sub-tab" data-battle-level="3">3</button>
+        <!-- what the next unit placed is like: its picture, a choice of one on a track (level, armour, helmet) and
+             add-ons as switches (shield, big, banner, torch); buildings have none of it -->
+        <div class="battle-unit-setup">
+          <canvas id="battle-preview" class="battle-preview" width="112" height="112" aria-hidden="true"></canvas>
+          <div class="battle-unit-choices">
+            <div class="battle-row" id="battle-unit-level">
+              <span class="battle-row-name" data-i18n="battle.row.level">Level</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-level="1">1</button>
+                <button class="seg-option" data-battle-level="2">2</button>
+                <button class="seg-option" data-battle-level="3">3</button>
+              </div>
+            </div>
+            <div class="battle-row" data-battle-gear="armor">
+              <span class="battle-row-name" data-i18n="battle.row.armor">Armour</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-armor="none" data-i18n="battle.opt.none">None</button>
+                <button class="seg-option" data-battle-armor="leather" data-i18n="battle.opt.leather">Leather</button>
+                <button class="seg-option" data-battle-armor="bone" data-i18n="battle.opt.bone">Bone</button>
+                <button class="seg-option" data-battle-armor="iron" data-i18n="battle.opt.iron">Iron</button>
+              </div>
+            </div>
+            <div class="battle-row" data-battle-gear="helmet">
+              <span class="battle-row-name" data-i18n="battle.row.helmet">Helmet</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-helmet="none" data-i18n="battle.opt.none">None</button>
+                <button class="seg-option" data-battle-helmet="helmet" data-i18n="battle.opt.plain">Plain</button>
+                <button class="seg-option" data-battle-helmet="horned_helmet" data-i18n="battle.opt.horned">Horned</button>
+              </div>
+            </div>
+            <div class="battle-gear">
+              <button class="battle-toggle" data-battle-gear="shield" role="switch"><span data-i18n="battle.row.shield">Shield</span><i class="toggle-knob"></i></button>
+              <button class="battle-toggle" data-battle-gear="big" role="switch"><span data-i18n="battle.row.big">Big</span><i class="toggle-knob"></i></button>
+              <button class="battle-toggle" data-battle-gear="banner" role="switch"><span data-i18n="battle.row.banner">Banner</span><i class="toggle-knob"></i></button>
+              <button class="battle-toggle" data-battle-gear="torch" role="switch"><span data-i18n="battle.row.torch">Torch</span><i class="toggle-knob"></i></button>
+            </div>
           </div>
-        </div>
-        <div class="sub-tabs battle-gear">
-          <button class="btn sub-tab" data-battle-gear="armor" data-i18n="battle.armor">Armour</button>
-          <button class="btn sub-tab" data-battle-gear="shield" data-i18n="battle.shield">Shield</button>
-          <button class="btn sub-tab" data-battle-gear="helmet" data-i18n="battle.helmet">Helmet</button>
-          <button class="btn sub-tab" data-battle-gear="big" data-i18n="battle.big">Big</button>
-          <button class="btn sub-tab" data-battle-gear="banner" data-i18n="battle.banner">Banner</button>
-          <button class="btn sub-tab" data-battle-gear="torch" data-i18n="battle.torch">Torch</button>
         </div>
         <div id="battle-presets"></div>
       </div>
-      <!-- the battle's own settings (#255): field size, terrain, and difficulty -->
+      <!-- the battle's own settings (#255): the field, how it looks, the fight; each a name and a track of its choices -->
       <div class="hud-sheet" data-sheet="battle-settings">
-        <div class="panel-heading" data-i18n="battle.fieldSizeHeading">Battlefield size:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab battle-size-option" data-battle-size="small" data-i18n="battle.fieldSizeSmall">Small 20×13</button>
-          <button class="btn sub-tab battle-size-option" data-battle-size="medium" data-i18n="battle.fieldSizeMedium">Medium 40×26</button>
-          <button class="btn sub-tab battle-size-option" data-battle-size="large" data-i18n="battle.fieldSizeLarge">Large 80×52</button>
-          <button class="btn sub-tab battle-size-option" data-battle-size="custom" data-i18n="battle.fieldSizeCustom">Custom</button>
+        <div class="battle-settings-grid">
+          <div class="battle-settings-group">
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.size">Size</span>
+              <div class="sheet-track">
+                <button class="seg-option battle-size-option" data-battle-size="small" data-i18n="battle.fieldSizeSmall">Small 20×13</button>
+                <button class="seg-option battle-size-option" data-battle-size="medium" data-i18n="battle.fieldSizeMedium">Medium 40×26</button>
+                <button class="seg-option battle-size-option" data-battle-size="large" data-i18n="battle.fieldSizeLarge">Large 80×52</button>
+                <button class="seg-option battle-size-option" data-battle-size="custom" data-i18n="battle.fieldSizeCustom">Custom</button>
+              </div>
+            </div>
+            <div class="battle-row map-custom battle-size-custom battle-size-ingame" hidden>
+              <span class="battle-row-name"></span>
+              <span class="battle-size-fields">
+                <input id="battle-field-cols" class="menu-number" type="number" min="20" max="128" step="1" value="40" data-i18n-title="battle.fieldWidth" aria-label="Width" /> ×
+                <input id="battle-field-rows" class="menu-number" type="number" min="13" max="128" step="1" value="26" data-i18n-title="battle.fieldHeight" aria-label="Height" />
+              </span>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.ground" data-battle-secret-trigger role="button" tabindex="0">Ground</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-field="glade" data-i18n="battle.fieldGlade">Glade</button>
+                <button class="seg-option" data-battle-field="desert" data-i18n="battle.fieldDesert">Desert</button>
+                <button class="seg-option" data-battle-field="savanna" data-i18n="battle.fieldSavanna">Savanna</button>
+              </div>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.highlight">Sides</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-highlight="classic" data-i18n="battle.fieldHighlightClassic">Green and red</button>
+                <button class="seg-option" data-battle-highlight="team" data-i18n="battle.fieldHighlightTeam">Unit colours</button>
+                <button class="seg-option" data-battle-highlight="off" data-i18n="battle.fieldHighlightOff">Off</button>
+              </div>
+            </div>
+          </div>
+          <!-- (#326) how the battle looks: its time of day and weather; then the fight's difficulty and the sides' colours -->
+          <div class="battle-settings-group">
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.time">Time</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-look="time" data-value="morning" data-i18n="battle.time.morning">Morning</button>
+                <button class="seg-option" data-battle-look="time" data-value="day" data-i18n="battle.time.day">Day</button>
+                <button class="seg-option" data-battle-look="time" data-value="evening" data-i18n="battle.time.evening">Evening</button>
+                <button class="seg-option" data-battle-look="time" data-value="night" data-i18n="battle.time.night">Night</button>
+              </div>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.weather">Weather</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-look="weather" data-value="clear" data-i18n="battle.weather.clear">Clear</button>
+                <button class="seg-option" data-battle-look="weather" data-value="rain" data-i18n="battle.weather.rain">Rain</button>
+                <button class="seg-option" data-battle-look="weather" data-value="fog" data-i18n="battle.weather.fog">Fog</button>
+                <button class="seg-option" data-battle-look="weather" data-value="storm" data-i18n="battle.weather.storm">Storm</button>
+              </div>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.difficulty">Difficulty</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-difficulty="normal" data-i18n="menu.normal">Normal</button>
+                <button class="seg-option" data-battle-difficulty="hard" data-i18n="menu.hard">Hard</button>
+              </div>
+            </div>
+            <div class="battle-hint" id="battle-difficulty-hint" data-i18n="battle.normalHint">Red units have 25% less health than yours</div>
+          </div>
         </div>
-        <div class="map-custom battle-size-custom battle-size-ingame" hidden>
-          <input id="battle-field-cols" class="menu-number" type="number" min="20" max="128" step="1" value="40" data-i18n-title="battle.fieldWidth" aria-label="Width" /> ×
-          <input id="battle-field-rows" class="menu-number" type="number" min="13" max="128" step="1" value="26" data-i18n-title="battle.fieldHeight" aria-label="Height" />
-        </div>
-        <div class="panel-heading" data-i18n="battle.fieldHeading" data-battle-secret-trigger role="button" tabindex="0">Battlefield:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab" data-battle-field="glade" data-i18n="battle.fieldGlade">Glade</button>
-          <button class="btn sub-tab" data-battle-field="desert" data-i18n="battle.fieldDesert">Desert</button>
-          <button class="btn sub-tab" data-battle-field="savanna" data-i18n="battle.fieldSavanna">Savanna</button>
-        </div>
-        <div class="panel-heading" data-i18n="battle.fieldHighlightHeading">Side highlights:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab" data-battle-highlight="classic" data-i18n="battle.fieldHighlightClassic">Green and red</button>
-          <button class="btn sub-tab" data-battle-highlight="team" data-i18n="battle.fieldHighlightTeam">Unit colours</button>
-          <button class="btn sub-tab" data-battle-highlight="off" data-i18n="battle.fieldHighlightOff">Off</button>
-        </div>
-        <!-- (#326) how the battle looks: its time of day and weather -->
-        <div class="panel-heading" data-i18n="battle.timeHeading">Time of day:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab" data-battle-look="time" data-value="morning" data-i18n="battle.time.morning">Morning</button>
-          <button class="btn sub-tab" data-battle-look="time" data-value="day" data-i18n="battle.time.day">Day</button>
-          <button class="btn sub-tab" data-battle-look="time" data-value="evening" data-i18n="battle.time.evening">Evening</button>
-          <button class="btn sub-tab" data-battle-look="time" data-value="night" data-i18n="battle.time.night">Night</button>
-        </div>
-        <div class="panel-heading" data-i18n="battle.weatherHeading">Weather:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab" data-battle-look="weather" data-value="clear" data-i18n="battle.weather.clear">Clear</button>
-          <button class="btn sub-tab" data-battle-look="weather" data-value="rain" data-i18n="battle.weather.rain">Rain</button>
-          <button class="btn sub-tab" data-battle-look="weather" data-value="fog" data-i18n="battle.weather.fog">Fog</button>
-          <button class="btn sub-tab" data-battle-look="weather" data-value="storm" data-i18n="battle.weather.storm">Storm</button>
-        </div>
-        <div class="panel-heading" data-i18n="menu.difficulty">Difficulty:</div>
-        <div class="sub-tabs">
-          <button class="btn sub-tab" data-battle-difficulty="normal" data-i18n="menu.normal">Normal</button>
-          <button class="btn sub-tab" data-battle-difficulty="hard" data-i18n="menu.hard">Hard</button>
-        </div>
-        <div class="battle-hint" id="battle-difficulty-hint" data-i18n="battle.normalHint">Red units have 25% less health than yours</div>
         <!-- (#306) the sides' colours, as in Endless -->
-        <div class="panel-heading" data-i18n="battle.colorsYours">Your colour:</div>
-        <div class="color-options" id="battle-colors-green"></div>
-        <div class="panel-heading" data-i18n="battle.colorsEnemy">Enemy colour:</div>
-        <div class="color-options" id="battle-colors-red"></div>
+        <div class="battle-colors">
+          <div class="battle-row">
+            <span class="battle-row-name" data-i18n="battle.row.yourColor">Yours</span>
+            <div class="color-options" id="battle-colors-green"></div>
+          </div>
+          <div class="battle-row">
+            <span class="battle-row-name" data-i18n="battle.row.enemyColor">Enemy</span>
+            <div class="color-options" id="battle-colors-red"></div>
+          </div>
+        </div>
       </div>
 
       <!-- the map editor: what to put down (the dock picks the category), and the map's own settings -->
