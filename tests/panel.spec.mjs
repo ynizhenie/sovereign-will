@@ -40,8 +40,8 @@ test('gear is made where it says (a backpack by hand; armour, a shield, a wateri
   await openGame(page);
   await page.click('#play-button');
   const section = id => page.evaluate(id => document.querySelector(`[data-item="gear:${id}"]`).parentElement.previousElementSibling.textContent, id);
-  expect(await section('backpack')).toBe('Вручную (в ратуше)');
-  for (const id of ['armor', 'shield', 'wateringCan']) expect(await section(id)).toBe('В кузнице (железо)');
+  expect(await section('backpack')).toBe('В ратуше');
+  for (const id of ['armor', 'shield', 'wateringCan']) expect(await section(id)).toBe('В кузнице');
   await expect(page.locator('#tab-craft .btn-disarm')).toHaveCount(0); // none in the sheets
   await page.evaluate(() => { const s = settlers[0]; Object.assign(s, { weapon: 'sword', role: 'soldier', tool: 'none', armor: 'iron', backpack: true }); selectedSettler = s; isPaused = true; updateUI(); });
   const chips = page.locator('#selected-gear .gear-chip');
