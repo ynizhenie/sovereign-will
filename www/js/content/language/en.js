@@ -1179,6 +1179,8 @@ export const enLanguage = {
       'info.crumbles': 'crumbles in {seconds} s',
       'info.carries': 'carries',
       'menu.factions': 'Factions:',
+      'menu.more': 'More',
+      'menu.colors': 'Colors:',
       'menu.you': 'You',
       'menu.enemy': 'Enemy',
       'menu.soon': 'soon',

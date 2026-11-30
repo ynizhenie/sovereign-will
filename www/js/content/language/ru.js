@@ -1179,6 +1179,8 @@ export const ruLanguage = {
       'info.crumbles': 'рассыплется через {seconds} с',
       'info.carries': 'несёт',
       'menu.factions': 'Фракции:',
+      'menu.more': 'Ещё',
+      'menu.colors': 'Цвета:',
       'menu.you': 'Вы',
       'menu.enemy': 'Враг',
       'menu.soon': 'скоро',

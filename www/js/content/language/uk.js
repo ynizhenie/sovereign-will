@@ -1179,6 +1179,8 @@ export const ukLanguage = {
       'info.crumbles': 'розсиплеться за {seconds} с',
       'info.carries': 'несе',
       'menu.factions': 'Фракції:',
+      'menu.more': 'Ще',
+      'menu.colors': 'Кольори:',
       'menu.you': 'Ви',
       'menu.enemy': 'Ворог',
       'menu.soon': 'незабаром',

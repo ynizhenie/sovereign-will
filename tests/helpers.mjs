@@ -63,7 +63,8 @@ export async function openGame(page) {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   // the tests check Russian texts; the game itself starts in English (see i18n.js)
-  await page.addInitScript(() => { try { localStorage.setItem('sovereign-will-language', 'ru'); } catch (e) { /* none */ } });
+  // (and Endless's More open: the tests set what's in it)
+  await page.addInitScript(() => { try { localStorage.setItem('sovereign-will-language', 'ru'); localStorage.setItem('sovereign-will-endlessMore', 'open'); } catch (e) { /* none */ } });
   await page.goto('/');
   await page.evaluate(() => showMenuScreen('endless')); // the play button and game setup live there
   // (#417) the menu's demon or graveyard scene makes the HUD and the costs that faction's: the humans' for the tests

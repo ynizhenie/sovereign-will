@@ -3,7 +3,7 @@
 
 import { openTab, runLoading } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { loadData, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
+import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
 import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/factions/index.js';
 import { resetGameSteps } from '../../app/index.js';
@@ -145,6 +145,12 @@ export function renderFactionPicker() {
 
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSetup() {
+  // More (the rest of the settings): left open or shut as it was last
+  const more = /** @type {HTMLDetailsElement | null} */ (document.querySelector('.endless-more'));
+  if (more) {
+    more.open = loadSetting('endlessMore', 'shut') === 'open';
+    more.addEventListener('toggle', () => saveSetting('endlessMore', more.open ? 'open' : 'shut'));
+  }
   waveOptions.forEach(button => {
       const selectWave = () => {
           const custom = button.dataset.waveInterval === 'custom';

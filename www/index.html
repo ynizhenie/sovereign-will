@@ -90,9 +90,7 @@
         <div class="wave-settings faction-settings">
             <div data-i18n="menu.factions">Factions:</div>
             <div class="faction-side"><span data-i18n="menu.you">You</span><div id="faction-player" class="faction-options"></div></div>
-            <div id="colors-player" class="color-options"></div>
             <div class="faction-side"><span data-i18n="menu.enemy">Enemy</span><div id="faction-enemy" class="faction-options"></div></div>
-            <div id="colors-enemy" class="color-options"></div>
         </div>
 
         <div class="wave-settings">
@@ -101,46 +99,6 @@
                 <button class="difficulty-option active" data-difficulty="normal" data-i18n="menu.normal">Normal</button>
                 <button class="difficulty-option" data-difficulty="hard" data-i18n="menu.hard">Hard</button>
             </div>
-        </div>
-
-        <div class="wave-settings endless-world-settings">
-            <div>
-                <div data-i18n="menu.enemyCampCount">Enemy camps:</div>
-                <div class="wave-options" id="enemy-camp-count">
-                    <button class="wave-option camp-count-option" data-enemy-camp-count="0">0</button>
-                    <button class="wave-option camp-count-option active" data-enemy-camp-count="1">1</button>
-                    <button class="wave-option camp-count-option" data-enemy-camp-count="2">2</button>
-                    <button class="wave-option camp-count-option" data-enemy-camp-count="3">3</button>
-                </div>
-            </div>
-            <div>
-                <div data-i18n="menu.fogOfWar">Fog of war</div>
-                <div class="wave-options" id="fog-options">
-                    <button class="wave-option fog-option" data-fog-enabled="false" data-i18n="menu.off">Off</button>
-                    <button class="wave-option fog-option active" data-fog-enabled="true" data-i18n="menu.on">On</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="wave-settings">
-            <div data-i18n="menu.cards">Cards (unlock after waves):</div>
-            <div class="wave-options" id="cards-options">
-                <button class="cards-option active" data-cards="off" data-i18n="menu.off">Off</button>
-                <button class="cards-option" data-cards="on" data-i18n="menu.on">On</button>
-            </div>
-        </div>
-
-        <div class="wave-settings">
-            <div data-i18n="menu.waveInterval">Wave interval (s):</div>
-
-            <div class="wave-options">
-                <button class="wave-option" data-wave-interval="240" data-i18n="menu.min4">4 min</button>
-                <button class="wave-option active" data-wave-interval="300" data-i18n="menu.min5">5 min</button>
-                <button class="wave-option" data-wave-interval="360" data-i18n="menu.min6">6 min</button>
-                <button class="wave-option" data-wave-interval="custom" data-i18n="menu.custom">Custom</button>
-            </div>
-            <!-- (your own: in minutes, halves too) -->
-            <input id="wave-custom" class="menu-number" type="number" min="0.5" max="60" step="0.5" value="5" hidden />
         </div>
 
         <div class="wave-settings">
@@ -180,6 +138,56 @@
                 </div>
             </div>
         </div>
+        <!-- the rest, folded under More: the main choices above it, at a glance -->
+        <details class="endless-more">
+            <summary data-i18n="menu.more">More</summary>
+            <div class="endless-more-grid">
+                <div class="wave-settings endless-colors">
+                    <div data-i18n="menu.colors">Colors:</div>
+                    <div class="faction-side"><span data-i18n="menu.you">You</span><div id="colors-player" class="color-options"></div></div>
+                    <div class="faction-side"><span data-i18n="menu.enemy">Enemy</span><div id="colors-enemy" class="color-options"></div></div>
+                </div>
+            <div class="wave-settings endless-world-settings">
+                <div>
+                    <div data-i18n="menu.enemyCampCount">Enemy camps:</div>
+                    <div class="wave-options" id="enemy-camp-count">
+                        <button class="wave-option camp-count-option" data-enemy-camp-count="0">0</button>
+                        <button class="wave-option camp-count-option active" data-enemy-camp-count="1">1</button>
+                        <button class="wave-option camp-count-option" data-enemy-camp-count="2">2</button>
+                        <button class="wave-option camp-count-option" data-enemy-camp-count="3">3</button>
+                    </div>
+                </div>
+                <div>
+                    <div data-i18n="menu.fogOfWar">Fog of war</div>
+                    <div class="wave-options" id="fog-options">
+                        <button class="wave-option fog-option" data-fog-enabled="false" data-i18n="menu.off">Off</button>
+                        <button class="wave-option fog-option active" data-fog-enabled="true" data-i18n="menu.on">On</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wave-settings">
+                <div data-i18n="menu.cards">Cards (unlock after waves):</div>
+                <div class="wave-options" id="cards-options">
+                    <button class="cards-option active" data-cards="off" data-i18n="menu.off">Off</button>
+                    <button class="cards-option" data-cards="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+
+            <div class="wave-settings">
+                <div data-i18n="menu.waveInterval">Wave interval (s):</div>
+
+                <div class="wave-options">
+                    <button class="wave-option" data-wave-interval="240" data-i18n="menu.min4">4 min</button>
+                    <button class="wave-option active" data-wave-interval="300" data-i18n="menu.min5">5 min</button>
+                    <button class="wave-option" data-wave-interval="360" data-i18n="menu.min6">6 min</button>
+                    <button class="wave-option" data-wave-interval="custom" data-i18n="menu.custom">Custom</button>
+                </div>
+                <!-- (your own: in minutes, halves too) -->
+                <input id="wave-custom" class="menu-number" type="number" min="0.5" max="60" step="0.5" value="5" hidden />
+            </div>
+            </div>
+        </details>
         <button id="play-button" data-i18n="menu.play">Play</button>
     </div>
 

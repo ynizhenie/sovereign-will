@@ -6,7 +6,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await page.locator('[data-difficulty="hard"]').click();
   await page.locator('[data-cards="on"]').click();
   await page.locator('[data-wave-interval="custom"]').click();
-  await page.locator('#wave-custom').fill('444');
+  await page.locator('#wave-custom').fill('7.5'); // (minutes)
   await page.locator('#wave-custom').dispatchEvent('change');
   await page.locator('[data-map-size="custom"]').click();
   await page.locator('#map-cols').fill('160');
@@ -24,7 +24,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('[data-difficulty="hard"]')).toHaveClass(/active/);
   await expect(page.locator('[data-cards="on"]')).toHaveClass(/active/);
   await expect(page.locator('[data-wave-interval="custom"]')).toHaveClass(/active/);
-  await expect(page.locator('#wave-custom')).toHaveValue('444');
+  await expect(page.locator('#wave-custom')).toHaveValue('7.5');
   await expect(page.locator('[data-map-size="custom"]')).toHaveClass(/active/);
   await expect(page.locator('#map-cols')).toHaveValue('160');
   await expect(page.locator('#map-rows')).toHaveValue('176');
