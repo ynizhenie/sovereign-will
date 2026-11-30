@@ -108,10 +108,10 @@ test('up its platform an archer shoots with its own bow, a third farther; never 
   expect(errors).toEqual([]);
 });
 
-test('the armour button reads "No armour" with none (#326, 25)', async ({ page }) => {
+test('the armour button reads "No armor" with none (#326, 25)', async ({ page }) => {
   await openBattle(page);
   await page.evaluate(() => { battle.armor = false; updateUI(); });
-  await expect(page.locator('[data-battle-gear="armor"]').first()).toContainText(/No armour|Без брони/);
+  await expect(page.locator('[data-battle-gear="armor"]').first()).toContainText(/No armor|Без брони/);
 });
 
 test('a crossbow taken apart gives back what it cost to make (#326, 34)', async ({ page }) => {

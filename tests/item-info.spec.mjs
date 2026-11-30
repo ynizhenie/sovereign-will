@@ -11,7 +11,7 @@ test('pointing at a button in a sheet shows what it is: its name, a line about i
   const card = page.locator('#info-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Копье');
-  await expect(card).toContainText('Бьёт дальше');
+  await expect(card).toContainText('Бьёт сильнее');
   await expect(card).toContainText('Урон: 25');
   await page.hover('#btn-armor');
   await expect(card).toContainText('Здоровье: +50');
