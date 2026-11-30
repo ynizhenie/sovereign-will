@@ -7,6 +7,7 @@
 
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/sheets.css">
 </head>
 <body class="booting">
 
@@ -603,9 +604,20 @@
         <div class="card-info" id="card-info"></div>
         <!-- a storage's (#279): what lies in it, what lies by it in packs, what it keeps -->
         <div class="card-store" id="card-store" hidden></div>
-        <div class="card-hall" id="card-hall">
-          <div class="panel-heading" data-i18n="panel.hire">Hire</div>
-          <div class="recruit-row" id="recruit-row"></div>
+        <!-- the town hall's: hiring, the upgrade and the raids, each a group of its own -->
+        <div class="card-hall sheet-groups" id="card-hall">
+          <div class="sheet-group" id="hall-hire">
+            <div class="panel-heading" data-i18n="panel.hire">Hire</div>
+            <div class="recruit-row" id="recruit-row"></div>
+          </div>
+          <div class="sheet-group" id="hall-upgrade" hidden>
+            <div class="panel-heading" data-i18n="panel.upgrade">Upgrade</div>
+            <div class="tile-grid" id="upgrade-row"></div>
+          </div>
+          <div class="sheet-group" id="hall-raids" hidden>
+            <div class="panel-heading" data-i18n="panel.raids">Raids</div>
+            <div class="tile-grid" id="raid-row"></div>
+          </div>
         </div>
         <div class="action-row" id="card-actions"></div>
       </div>
@@ -616,9 +628,9 @@
         <div id="sheet-stock" class="sheet-stock"></div>
         <div class="tab-content-container">
 
-          <div id="tab-build" class="tab-pane active">
+          <div id="tab-build" class="tab-pane active sheet-groups">
             <div id="build-actions"></div>
-            <div class="panel-section" id="build-action-controls">
+            <div class="sheet-group panel-section" id="build-action-controls" style="--n: 2">
               <div class="panel-heading" data-i18n="panel.actions">Actions</div>
               <div class="tile-grid">
                 <button class="btn tile btn-demolish" id="btn-demolish" data-action="setMode" data-arg="demolish" data-i18n="btn.demolish">[[hammer]] Demolish</button>
@@ -629,8 +641,8 @@
 
           <!-- (#279) the Zones tab (was Farming): the farm (a farmer with a hoe plants only in its zones), where
                they relieve themselves, where soldiers stand before a wave -->
-          <div id="tab-farming" class="tab-pane">
-            <div class="farm-only">
+          <div id="tab-farming" class="tab-pane sheet-groups">
+            <div class="sheet-group farm-only" style="--n: 4">
               <div class="panel-heading" data-i18n="panel.farm">Farm</div>
               <div class="tile-grid" id="farming-actions"></div>
               <div class="tile-grid">
@@ -640,15 +652,16 @@
                 <button class="btn tile" id="btn-zone_apple" data-action="setMode" data-arg="zone_apple" data-i18n="btn.zoneApple">[[zone_apple]] Apple zone</button>
               </div>
             </div>
-            <div class="panel-heading" data-i18n="panel.zones">Zones</div>
-            <div class="tile-grid">
-              <button class="btn tile eats-only" id="btn-zone_relief" data-action="setMode" data-arg="zone_relief" data-i18n="btn.zoneRelief">[[dung_heap]] Relief zone</button>
-              <button class="btn tile" id="btn-zone_post" data-action="setMode" data-arg="zone_post" data-i18n="btn.zonePost">[[shield]] Soldiers' posts</button>
-              <button class="btn tile" id="btn-zone_path" data-action="setMode" data-arg="zone_path" data-i18n="btn.zonePath">[[path]] Path</button>
-              <button class="btn tile" id="btn-zone_clear" data-action="setMode" data-arg="zone_clear" data-i18n="btn.zoneClear">[[close]] Remove zone</button>
+            <div class="sheet-group" style="--n: 3">
+              <div class="panel-heading" data-i18n="panel.zones">Zones</div>
+              <div class="tile-grid">
+                <button class="btn tile eats-only" id="btn-zone_relief" data-action="setMode" data-arg="zone_relief" data-i18n="btn.zoneRelief">[[dung_heap]] Relief zone</button>
+                <button class="btn tile" id="btn-zone_post" data-action="setMode" data-arg="zone_post" data-i18n="btn.zonePost">[[shield]] Soldiers' posts</button>
+                <button class="btn tile" id="btn-zone_path" data-action="setMode" data-arg="zone_path" data-i18n="btn.zonePath">[[path]] Path</button>
+              </div>
             </div>
             <!-- (#279) the undead's blight, here (no tab of its own) -->
-            <div class="undead-only">
+            <div class="sheet-group undead-only" style="--n: 2">
               <div class="panel-heading" data-i18n="dock.blight">Blight</div>
               <div class="tile-grid">
                 <button class="btn tile" id="btn-blight" data-action="setMode" data-arg="blight" data-i18n="btn.blightZone">[[rot]] Blight zone</button>
@@ -656,9 +669,14 @@
                 <button class="btn tile" id="btn-auto-blight" data-action="toggleAutoBlight" data-i18n="btn.autoBlight">[[rot]] Spread by itself</button>
               </div>
             </div>
-            <div class="panel-heading" data-i18n="panel.base">Base</div>
-            <div class="tile-grid">
-              <button class="btn tile" id="btn-base-zone" data-action="toggleBaseZone" data-i18n="btn.baseZone">[[hall]] Base zone</button>
+            <!-- apart from the zones themselves: one Remove for every kind (the blight too), and the base's border
+                 shown on the map (its patrol boundary; green while shown) -->
+            <div class="sheet-group sheet-group-other" style="--n: 2">
+              <div class="panel-heading" data-i18n="panel.zoneOther">Other</div>
+              <div class="tile-grid">
+                <button class="btn tile btn-demolish" id="btn-zone_clear" data-action="setMode" data-arg="zone_clear" data-i18n="btn.zoneClear">[[close]] Remove zone</button>
+                <button class="btn tile" id="btn-base-zone" data-action="toggleBaseZone" data-i18n="btn.baseBorder">Base border</button>
+              </div>
             </div>
           </div>
 

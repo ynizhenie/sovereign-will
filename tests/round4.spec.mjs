@@ -34,7 +34,7 @@ test('Craft: Tools, Weapons, Gear and Supplies one after the other, each by wher
   await page.click('[data-arg="tab-craft"]');
   await expect(page.locator('#craft-tools')).toBeVisible();
   expect(await page.locator('#tab-craft .craft-kind').allTextContents()).toEqual(['Инструменты', 'Оружие', 'Снаряжение', 'Снабжение']);
-  expect(await page.locator('#craft-tools .panel-heading').allTextContents()).toEqual(['В ратуше', 'В мастерской', 'В кузнице']);
+  expect(await page.locator('#craft-tools .craft-place .panel-heading span').allTextContents()).toEqual(['Ратуша', 'Мастерская', 'Кузница']); // (each place headed by its building)
   await page.click('#btn-axe');
   expect(await page.evaluate(() => craftOrders.map(o => o.key))).toEqual(['tools:axe']);
   await expect(page.locator('#craft-weapons')).toBeVisible();

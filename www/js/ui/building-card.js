@@ -11,7 +11,7 @@ import { getPlayerFaction } from '../domains/factions/index.js';
 import { getSelectedSettler } from '../domains/colony/settlers/index.js';
 import { craftPlace } from '../domains/colony/equipment/index.js';
 import { isShelter } from '../domains/conflict/healing/index.js';
-import { escapeHtml, getResourceIconName, iconHtml, setRichText } from './icons.js';
+import { escapeHtml, getResourceIconName, iconHtml, richText, setRichText } from './icons.js';
 import { getOpenSheet, openSheet } from './sheets.js';
 import { showNotification } from './toasts.js';
 import { closeSelectedCard } from './selected-card-state.js';
@@ -134,26 +134,33 @@ export function renderBuildingCard() {
   if (actionKey === shownActionsKey) return;
   shownActionsKey = actionKey;
   actions.innerHTML = '';
-  const add = (html, run, className = 'btn') => {
+  const add = (html, run, className = 'btn', into = actions) => {
     const button = document.createElement('button');
     button.className = className;
-    setRichText(button, html);
+    if (into === actions) setRichText(button, html);
+    else button.innerHTML = `<span class="tile-name">${richText(html)}</span>`; // (a tile: its icon and words in one line)
     button.addEventListener('click', () => { run(); shownKey = ''; renderBuildingCard(); });
-    actions.appendChild(button);
+    into.appendChild(button);
   };
-  if (isHall && game.gameMode === 'endless' && (game.enemyCamps?.length || game.enemyCamp)) {
+  // the town hall's raids: a group of their own beside the hiring
+  const raids = document.getElementById('raid-row');
+  const raidGroup = raids && raids.parentElement;
+  const raiding = isHall && game.gameMode === 'endless' && !!(game.enemyCamps?.length || game.enemyCamp);
+  if (raids) raids.innerHTML = '';
+  if (raidGroup) { raidGroup.hidden = !raiding; raidGroup.style.setProperty('--n', '2'); }
+  if (raiding && raids) {
     if (raid.scouting) {
       const status = raid.phase === 'march' ? 'raid.scoutGoing'
         : raid.phase === 'fight' ? 'raid.scoutLooking' : 'raid.scoutRunning';
-      actions.insertAdjacentHTML('beforeend', `<span class="card-hint raid-scout-status">${escapeHtml(t(status))}</span>`);
+      raids.insertAdjacentHTML('beforeend', `<span class="card-hint raid-scout-status">${escapeHtml(t(status))}</span>`);
       if (raid.phase !== 'return') add(t('raid.scoutReturn'), () => {
         raidAction('scout-return');
         shownKey = '';
         renderBuildingCard();
-      });
+      }, 'btn tile', raids);
     } else {
-      add(t('raid.hallRaid'), () => document.dispatchEvent(new CustomEvent('endless-raid-action', { detail: 'raid' })), 'btn btn-demolish');
-      add(t('raid.hallScout'), () => document.dispatchEvent(new CustomEvent('endless-raid-action', { detail: 'scout' })));
+      add(t('raid.hallRaid'), () => document.dispatchEvent(new CustomEvent('endless-raid-action', { detail: 'raid' })), 'btn tile btn-demolish', raids);
+      add(t('raid.hallScout'), () => document.dispatchEvent(new CustomEvent('endless-raid-action', { detail: 'scout' })), 'btn tile', raids);
     }
   }
   if (b.hp < b.maxHp && !(def && isShelter(b))) {

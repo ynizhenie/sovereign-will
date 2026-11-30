@@ -14,7 +14,7 @@ Object.assign(window.sim, (() => {
   function demonColony({ seed = 'demon-colony' } = {}) {
     asDemons(seed);
     const startUnits = settlers.map(s => s.type);
-    const hire = [...document.querySelectorAll('#recruit-row .tile')].map(b => b.id); // (the Hire tiles, #261)
+    const hire = [...document.querySelectorAll('#card-hall .tile')].map(b => b.id); // (the Hire tiles and the upgrade's, #261)
     const build = [...document.querySelectorAll('#build-actions button')].map(b => b.id);
     // an imp given a bow becomes a fire imp (#165)
     stock.wood = 100; stock.leather = 20; stock.herbs = 10;

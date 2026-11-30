@@ -4,7 +4,9 @@ import { game } from '../world/index.js';
 import { canvas, getBaseScale, getViewScale, screenPixelRatio } from './canvas.js';
 import { mouse } from './input.js';
 
-export let camera = { x: game.WORLD_WIDTH / 2, y: game.WORLD_HEIGHT / 2, zoom: 1 };
+// (moves: how many times the player has moved it by hand, dragging the map or a tap on the world map; a
+// camera following a settler lets go when it changes)
+export let camera = { x: game.WORLD_WIDTH / 2, y: game.WORLD_HEIGHT / 2, zoom: 1, moves: 0 };
 
 export function getCanvasScreenCoords(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
