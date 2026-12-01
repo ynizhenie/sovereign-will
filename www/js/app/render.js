@@ -39,12 +39,12 @@ export function render() {
   ctx.translate(origin.x, origin.y);
   ctx.scale(viewScale, viewScale);
   if (onCard) { glCamera(viewScale, origin.x, origin.y); keepNatureOnCard(); }
+  // the map on the screen, on whole pixels: a fractional edge leaves a resampling fringe outside it
+  const transform = ctx.getTransform();
+  const left = Math.ceil(transform.e), top = Math.ceil(transform.f);
+  const right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
+  const bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
   if (isContinentMap()) {
-    const transform = ctx.getTransform();
-    // Keep the clip edge on screen pixels; fractional edges leave a resampling fringe outside the map.
-    const left = Math.ceil(transform.e), top = Math.ceil(transform.f);
-    const right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
-    const bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
     ctx.beginPath();
     ctx.rect((left - transform.e) / transform.a, (top - transform.f) / transform.d,
       (right - left) / transform.a, (bottom - top) / transform.d);
@@ -115,6 +115,17 @@ export function render() {
   perfMark('d:weather/fog');
 
   ctx.restore();
+  // (the graphics card's canvas isn't clipped to the map: its ground's pieces land on the nearest pixel and its wavelets reach past
+  // the edge tiles, so a pixel of sea showed round the map past the fog when the camera went past the edge (Lima). Outside the
+  // map: the fog's own dark over it, as without the card)
+  if (onCard) {
+    ctx.fillStyle = '#0b0f14';
+    const w = canvas.width, h = canvas.height, x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(w, right), y1 = Math.min(h, bottom);
+    if (y0 > 0) ctx.fillRect(0, 0, w, y0);
+    if (y1 < h) ctx.fillRect(0, y1, w, h - y1);
+    if (x0 > 0) ctx.fillRect(0, y0, x0, y1 - y0);
+    if (x1 < w) ctx.fillRect(x1, y0, w - x1, y1 - y0);
+  }
   if (onCard) glEndFrame();
   perfMark('d:gl');
   drawDarkness(); // (night, with its lights, #257)
