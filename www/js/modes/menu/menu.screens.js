@@ -363,7 +363,7 @@ export function initMenuScreens() {
     setUiScale(Number(/** @type {HTMLElement} */ (button).dataset.uiScale)); markUiScale();
     glassFor = ''; placeGlass(); placeDrawer();
     const after = menuZoom();
-    if (before !== after && mainMenu.animate) {
+    if (before !== after) {
       // (the panels on it, each from the tap: the whole menu scaled took its dark edges over the screen with it, and their
       // edge showed for a moment as a frame round it, Lima)
       const x = at.left + at.width / 2, y = at.top + at.height / 2;
