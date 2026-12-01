@@ -55,7 +55,10 @@ test('own presets are saved on the device, loaded and deleted (#20)', async ({ p
   await page.click('#open-generator');
   const ore = page.locator('#generator-fields input[data-key="orePerSpawner"]');
   await ore.nth(1).fill('9'); await ore.nth(1).dispatchEvent('change');
-  await page.click('#preset-save'); // (no name to type: the next free "Preset N")
+  await page.click('#preset-save'); // (a name asked, the next free "Preset N" to begin with; Save again keeps it)
+  await expect(page.locator('#preset-name')).toHaveValue('Пресет 1');
+  await expect(page.locator('#preset-pick')).toBeHidden();
+  await page.click('#preset-save');
   await expect(page.locator('#preset-list [data-preset="Пресет 1"]')).toHaveCount(1);
   await expect(page.locator('#preset-pick')).toHaveText('Пресет 1');
   await page.reload();
@@ -106,7 +109,7 @@ test('the generator identifies its active preset and keeps a typed number within
   await expect(page.locator('#preset-save')).toBeEnabled();
   await expect(page.locator('#preset-pick')).toHaveText('Свои');
 
-  await page.click('#preset-save');
+  await page.click('#preset-save'); await page.click('#preset-save'); // (the name asked, then kept as it is)
   await expect(page.locator('#preset-list [data-preset="Пресет 1"]')).toHaveClass(/active/);
   await expect(page.locator('#preset-save')).toBeDisabled();
 
@@ -114,7 +117,7 @@ test('the generator identifies its active preset and keeps a typed number within
   await page.locator('#generator-fields input:not([data-key])').nth(1).fill('120');
   await page.locator('#generator-fields input:not([data-key])').nth(1).dispatchEvent('change');
   await expect(page.locator('#preset-save')).toBeEnabled();
-  await page.click('#preset-save');
+  await page.click('#preset-save'); await page.click('#preset-save'); // (the name asked, then kept as it is)
   expect(await page.evaluate(() => [loadPresets()['Пресет 1'].continent.startCoast, loadPresets()['Пресет 2'].continent.startCoast])).toEqual([100, 120]);
   await expect(page.locator('#preset-list [data-preset="Пресет 2"]')).toHaveClass(/active/);
 
@@ -386,7 +389,7 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
   expect(after.forests).toBe(0);
   expect(after.trees).toBeLessThan(before.trees);
   // a preset keeps both kinds of settings, Standard puts the continent's back
-  await page.click('#preset-save');
+  await page.click('#preset-save'); await page.click('#preset-save'); // (the name asked, then kept as it is)
   await page.evaluate(() => document.getElementById('preset-standard').click());
   expect(await page.evaluate(() => [GAME_CONFIG.continent.mountains, GAME_CONFIG.continent.forest])).toEqual([0.07, 0.3]);
   await page.click('#preset-pick');
@@ -395,4 +398,24 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
   // a biome's chances can't add up to more than its tiles
   const over = await page.evaluate(() => { const t = GAME_CONFIG.continent.grow.forest; const keys = Object.keys(t); return keys.length; });
   expect(over).toBeGreaterThan(3);
+});
+
+// (after 0.1.15, Lima) a preset gets the name typed for it; Esc or a tap elsewhere lets it be
+test('a new preset is saved under the name typed for it', async ({ page }) => {
+  await openGame(page);
+  await page.click('#open-generator');
+  const ore = page.locator('#generator-fields input[data-key="orePerSpawner"]');
+  await ore.nth(1).fill('7'); await ore.nth(1).dispatchEvent('change');
+  await page.click('#preset-save');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#preset-name')).toBeHidden();
+  await expect(page.locator('#generator-fields')).toBeVisible(); // (Esc left the name, not the screen)
+  await page.click('#preset-save');
+  await expect(page.locator('#preset-name')).toBeFocused();
+  await page.keyboard.type('Острова');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#preset-name')).toBeHidden();
+  await expect(page.locator('#preset-pick')).toHaveText('Острова');
+  await expect(page.locator('#preset-list [data-preset="Острова"]')).toHaveCount(1);
+  await expect(page.locator('#preset-save')).toBeDisabled();
 });

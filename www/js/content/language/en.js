@@ -1072,6 +1072,7 @@ export const enLanguage = {
       'gen.islandTitle': 'Island settings',
       'gen.presets': 'Preset:',
       'gen.presetN': 'Preset {n}',
+      'gen.presetName': 'Preset name',
       'gen.custom': 'Custom',
       'gen.group.ore': 'Ore',
       'gen.group.regrowth': 'Resources renew',

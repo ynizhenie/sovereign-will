@@ -1072,6 +1072,7 @@ export const ruLanguage = {
       'gen.islandTitle': 'Настройка острова',
       'gen.presets': 'Пресет:',
       'gen.presetN': 'Пресет {n}',
+      'gen.presetName': 'Название пресета',
       'gen.custom': 'Свои',
       'gen.group.ore': 'Руда',
       'gen.group.regrowth': 'Восстановление ресурсов',

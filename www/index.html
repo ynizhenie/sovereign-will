@@ -290,11 +290,12 @@
         <button class="menu-back" data-back-to="endless" data-i18n="menu.back">[[back]] Back</button>
         <h1 data-i18n="menu.generator">Map generator</h1>
         <!-- the presets: the chosen one's name opens a list of them (Standard and the player's, each with its cross);
-             Save keeps what's set as a new one -->
+             Save asks a name for what's set in the name's place, and a second Save (or Enter) keeps it as a new one -->
         <div class="preset-bar">
             <span class="preset-label" data-i18n="gen.presets">Preset:</span>
             <div class="preset-pick-wrap">
                 <button id="preset-pick" class="fps-option" aria-haspopup="true" aria-expanded="false"><span id="preset-pick-name"></span></button>
+                <input id="preset-name" type="text" maxlength="24" spellcheck="false" autocomplete="off" data-i18n-title="gen.presetName" aria-label="Preset name" hidden />
                 <div id="preset-menu" class="preset-menu" hidden>
                     <button id="preset-standard" class="fps-option" data-i18n="gen.standard">Standard</button>
                     <div id="preset-list" class="preset-list"></div>

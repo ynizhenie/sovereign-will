@@ -1072,6 +1072,7 @@ export const ukLanguage = {
       'gen.islandTitle': 'Налаштування острова',
       'gen.presets': 'Пресет:',
       'gen.presetN': 'Пресет {n}',
+      'gen.presetName': 'Назва пресету',
       'gen.custom': 'Власні',
       'gen.group.ore': 'Руда',
       'gen.group.regrowth': 'Відновлення ресурсів',

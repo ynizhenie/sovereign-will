@@ -864,6 +864,10 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .preset-menu .item-row .item-delete { flex: none; width: 35px; height: 35px; padding: 0; }
 .preset-menu .item-question { flex: 1; align-self: center; font-size: 12px; }
 #preset-save { flex: none; height: 35px; padding: 0 16px; margin-left: auto; }
+/* (the new preset's name typed in the place of the chosen one's) */
+#preset-name { width: 100%; height: 35px; padding: 0 14px; background: #111318; border: 1px solid #7cc35a; border-radius: 6px; color: #fff;
+  font: inherit; font-size: 14px; outline: none; }
+#preset-name[hidden], .preset-bar.naming #preset-pick { display: none; }
 
 /* (#326) the selected settler's card: everything shown, scrolling when there's a lot */
 .selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: min(94vw, 400px); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 48px 8px 10px; }
