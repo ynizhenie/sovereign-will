@@ -1833,7 +1833,7 @@ body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46
 .color-current { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; cursor: pointer;
   border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55); transition: transform 0.15s ease; }
 .color-current:active { transform: scale(0.92); }
-.color-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(10, 28px);
+.color-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(5, 28px); /* (two rows of five: ten in a row, 372 px, went off a phone's screen) */
   gap: 8px; padding: 10px; border-radius: 8px; background: #2a3322; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); animation: pop-in 0.22s ease-out; }
 .color-pop[hidden] { display: none; }
 .color-pop .color-swatch { width: 28px; height: 28px; max-width: none; }

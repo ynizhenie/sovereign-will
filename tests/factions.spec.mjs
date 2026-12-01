@@ -43,3 +43,16 @@ test('switching to the undead: no other faction\'s items or tab left in the pane
   await page.evaluate(() => { stock.bones = 999; stock.rot = 999; settlers = settlers.concat(settlers, settlers); spawnSettler(getPlayerFaction().startUnits); });
   await expect(page.locator('#toast-notification')).toContainText('Могила');
 });
+
+// (after 0.1.15) a side's colours drop from its circle within a phone's screen: ten in a row, 372 px, went off its left edge
+test('a side\'s colours fit on a phone\'s screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openGame(page);
+  for (const side of ['player', 'enemy']) {
+    await page.click(`[data-color-pick="${side}"]`);
+    const box = await page.locator(`#colors-${side}`).boundingBox();
+    expect(box && box.x).toBeGreaterThanOrEqual(0);
+    expect(box && box.x + box.width).toBeLessThanOrEqual(360);
+    await page.click(`[data-color-pick="${side}"]`);
+  }
+});
