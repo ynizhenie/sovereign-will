@@ -16,6 +16,9 @@ function glideOf(row) {
     glide = document.createElement('div');
     glide.className = 'glide';
     row.appendChild(glide);
+    // (the row grown or shrunk under a still pointer, as when the map's gear comes or goes: the light put out, back at the
+    // pointer's next move, not left the old size)
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (lit === row) dimGlide(); }).observe(row);
   }
   return glide;
 }
@@ -35,10 +38,15 @@ export function dimGlide() { if (lit) dim(lit); lit = null; under = null; }
 
 /** @param {HTMLElement} glide @param {HTMLElement} option */
 function fit(glide, option) {
-  // (its size set at once, not slid: a row's options are as wide as each other, and a size can't be slid smoothly)
-  glide.style.width = `${option.offsetWidth}px`;
-  glide.style.height = `${option.offsetHeight}px`;
-  glide.style.transform = `translate3d(${option.offsetLeft}px, ${option.offsetTop}px, 0)`;
+  // (as shares of its row, from where they're drawn: in pixels from offsetLeft it came out a menu's zoom too far and too
+  // wide in some browsers, a frame hanging past the option)
+  const row = /** @type {HTMLElement} */ (glide.parentElement);
+  const box = row.getBoundingClientRect(), at = option.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  glide.style.left = `${((at.left - box.left) / box.width) * 100}%`;
+  glide.style.top = `${((at.top - box.top) / box.height) * 100}%`;
+  glide.style.width = `${(at.width / box.width) * 100}%`;
+  glide.style.height = `${(at.height / box.height) * 100}%`;
 }
 
 export function initGlide() {
