@@ -97,19 +97,24 @@ test('necromancer staffs and portals cast faction-coloured light; tents and dens
     game.dayTime = c.morning + 10;
     const dayLights = getLights();
     const byX = x => nightLights.find(light => Math.abs(light.x - x) < 10);
-    const staffLights = () => nightLights.filter(light => light.x > necromancer.x && light.x < necromancer.x + 60);
+    // (a torch in its hand: its staff on its back, and its light there, Lima 30.11)
+    const near = (light, x) => Math.abs(light.x - x) < 45;
+    const staffLights = () => nightLights.filter(light => near(light, necromancer.x));
     const restingStaff = staffLights().find(light => light.color === sides.player.color);
+    // (the torch put away: its staff in its hand, its light moving with it as it swings)
+    necromancer.torchInHand = false;
+    const heldStaff = getLights().find(light => light.color === sides.player.color && near(light, necromancer.x));
     necromancer.swingT = 0.15;
     necromancer.swingLen = 0.3;
-    const swingingStaff = getLights().find(light => light.color === sides.player.color && light.x > necromancer.x && light.x < necromancer.x + 60);
+    const swingingStaff = getLights().find(light => light.color === sides.player.color && near(light, necromancer.x));
     return {
       playerPortalColor: byX(townHall.x + 150)?.color,
       enemyPortalColor: byX(townHall.x + 330)?.color,
       playerStaffColor: restingStaff?.color,
-      enemyStaffColor: nightLights.find(light => light.x > townHall.x + 60 && light.x < townHall.x + 120)?.color,
-      staffIsAtWand: !!restingStaff && !!swingingStaff && Math.hypot(restingStaff.x - swingingStaff.x, restingStaff.y - swingingStaff.y) > 1,
+      enemyStaffColor: nightLights.find(light => near(light, townHall.x + 60))?.color,
+      staffIsAtWand: !!heldStaff && !!swingingStaff && Math.hypot(heldStaff.x - swingingStaff.x, heldStaff.y - swingingStaff.y) > 1,
       playerHasOnlyStaffLight: staffLights().length === 1 && !nightLights.some(light => Math.abs(light.x - necromancer.x) < 10 && !light.color),
-      enemyHasOnlyStaffLight: nightLights.filter(light => light.x > townHall.x + 60 && light.x < townHall.x + 120).length === 1,
+      enemyHasOnlyStaffLight: nightLights.filter(light => near(light, townHall.x + 60)).length === 1,
       portalsHaveOnlyColoredLights: nightLights.filter(light => light.x === townHall.x + 150 || light.x === townHall.x + 330).every(light => !!light.color),
       shelterRadius: nightLights.find(light => light.x === townHall.x + 210)?.r,
       denRadius: nightLights.find(light => light.x === townHall.x + 270)?.r,

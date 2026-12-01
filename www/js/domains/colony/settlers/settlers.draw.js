@@ -264,14 +264,35 @@ const spearGripBack = -10;
 
 // The held item points where the unit faces (faceTowards), posed on top of that; held in the right hand
 // at the body's side (gripAt), not coming out of its middle
-export function applyHeldItemPose(unit) {
+/** @typedef {{ rotate(angle: number): void, scale(x: number, y: number): void, translate(x: number, y: number): void }} PoseTarget */
+/** @param {any} unit @param {PoseTarget} [to] (ctx, or a poseMatrix to work out where a point of the item lands) */
+export function applyHeldItemPose(unit, to = ctx) {
   const pose = getHeldItemPose(unit);
   const r = unit.visualRadius || unit.radius || 11, grip = heldGripAt(unit, r);
   const facing = unit.facing || 0;
-  ctx.rotate(facing);
-  if (Math.cos(facing) < 0) ctx.scale(1, -1);
-  ctx.rotate(pose.angle);
-  ctx.translate(pose.push + grip.x, grip.y);
+  to.rotate(facing);
+  if (Math.cos(facing) < 0) to.scale(1, -1);
+  to.rotate(pose.angle);
+  to.translate(pose.push + grip.x, grip.y);
+}
+
+// The canvas's moves (rotate, scale, translate) followed on a matrix of its own: where a point drawn after them lands
+// (point), round the unit's centre
+export function poseMatrix() {
+  let a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
+  return {
+    /** @param {number} x @param {number} y */
+    translate(x, y) { e += a * x + c * y; f += b * x + d * y; },
+    /** @param {number} angle */
+    rotate(angle) {
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      [a, b, c, d] = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin];
+    },
+    /** @param {number} x @param {number} y */
+    scale(x, y) { a *= x; b *= x; c *= y; d *= y; },
+    /** @param {number} x @param {number} y */
+    point(x, y) { return { x: a * x + c * y + e, y: b * x + d * y + f }; }
+  };
 }
 
 // Nothing to do: a settler puts what it holds on its back (not in a battle, where it waits to fight)
@@ -718,12 +739,13 @@ export function drawSideItems(s, front = true) {
 }
 
 // The held item across the back: turned square to where the unit faces, behind it
-export function applyBackPose(unit) {
+/** @param {any} unit @param {PoseTarget} [to] */
+export function applyBackPose(unit, to = ctx) {
   const facing = unit.facing || 0;
-  ctx.rotate(facing);
-  if (Math.cos(facing) < 0) ctx.scale(1, -1);
-  ctx.rotate(Math.PI / 2);
-  ctx.translate(-10, unit.visualRadius * 0.7); // (its grip a little off the middle of its back, #279)
+  to.rotate(facing);
+  if (Math.cos(facing) < 0) to.scale(1, -1);
+  to.rotate(Math.PI / 2);
+  to.translate(-10, (unit.visualRadius || unit.radius || 11) * 0.7); // (its grip a little off the middle of its back, #279)
 }
 
 // Armour on a figure of that radius, over its body and fitted to it (#298), seen from the front or (back) from
@@ -846,6 +868,47 @@ function eatingAt(s) {
   return { x: rest.x + (mouth.x - rest.x) * bite, y: rest.y + (mouth.y - rest.y) * bite, bite };
 }
 
+// What a settler has in its hands, and whether what it holds is on its back instead
+/** @param {import('../../../engine/world/types.js').Settler} s */
+function settlerHands(s) {
+  const inHands = isCarryingInHands(s);
+  const crafting = isCrafting(s);
+  // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
+  // (#326) at work too (gathering, building, cooking...): the hands are on the job, the torch at its side
+  const torchAside = (s.weapon === 'rifle' && s.torchInHand) || torchAtSide(s);
+  const torchHeld = s.torchInHand && !torchAside;
+  // (#279) at work with a hammer (building, making) or a knife (butchering, with no blade of its own), or
+  // reaching into a bush: what it holds goes on its back, the hand's for the work
+  const blade = isSwordWeapon(s.weapon) || isSpearWeapon(s.weapon);
+  // (#326) a medic at work: herbs in its hand; an archer out of arrows in a fight: its dagger (the bow on its back)
+  const daggerSwing = s.swingWeapon === 'dagger' && (s.swingT || 0) > 0;
+  const daggerOut = (usesDagger(s) && game.pathTick - (s.struckAt ?? -1e9) < 180) ||
+    !!s.daggerTarget || daggerSwing;
+  const workTool = s.asleep ? null : crafting || ((s.working || 0) > 0 && s.workKind === 'build') ? 'hammer' : (s.working || 0) > 0 && s.workKind === 'butcher' && !blade ? 'knife'
+    : isHealing(s) ? 'herbs' : null;
+  const picking = (s.working || 0) > 0 && s.workKind === 'pick';
+  const onBack = s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
+  return { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack };
+}
+
+// (Lima, 30.11) Where a necromancer's staff's stone is (drawStaff's (21, 0)), in the world: through the very moves its
+// staff is drawn with, in its hand (applyHeldItemPose) or on its back (applyBackPose), swaying with it; its light at
+// night is cast from there (world.daytime.js getLights). The light had its own copy of a club's swing, and missed the
+// staff in every pose
+/** @param {any} unit */
+export function staffTipAt(unit) {
+  const m = poseMatrix();
+  m.translate(unit.x, unit.y);
+  if (unit.enemyKey) {
+    const torchAside = (unit.weapon === 'rifle' && unit.torch) || torchAtSide(unit, !!unit.torch, true);
+    if (unit.torch && !torchAside) applyBackPose(unit, m); else applyHeldItemPose(unit, m); // (as drawEnemy)
+  } else {
+    if (unit.swaying) m.translate(Math.sin(performance.now() / 450 + unit.id) * 2.5, 0);
+    if (settlerHands(unit).onBack) applyBackPose(unit, m); else applyHeldItemPose(unit, m);
+  }
+  return m.point(21, 0);
+}
+
 // The figures' shadows, one shape for all those as dark (one at a time cost more than its size did)
 export function drawFigureShadows(units, view, radiusOf = unit => unit.visualRadius || unit.radius || 11) {
   const sun = getSun();
@@ -924,24 +987,8 @@ export function drawSettlers(only = null, bare = false) {
     if (s.isPossessed) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(s.x, s.y + r * 0.95, r * 0.95, r * 0.4, 0, 0, Math.PI * 2); ctx.stroke(); }
     // what it carries is in its hands, what it held goes on its back (in a backpack it stays out of sight,
     // the bar above says how full); making a thing, a hammer in its hands (#232)
-    const inHands = isCarryingInHands(s);
-    const crafting = isCrafting(s);
-    // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
-    // (#326) at work too (gathering, building, cooking...): the hands are on the job, the torch at its side
-    const torchAside = (s.weapon === 'rifle' && s.torchInHand) || torchAtSide(s);
-    const torchHeld = s.torchInHand && !torchAside;
-    // (#279) at work with a hammer (building, making) or a knife (butchering, with no blade of its own), or
-    // reaching into a bush: what it holds goes on its back, the hand's for the work
+    const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack } = settlerHands(s);
     const k = itemScale(s);
-    const blade = isSwordWeapon(s.weapon) || isSpearWeapon(s.weapon);
-    // (#326) a medic at work: herbs in its hand; an archer out of arrows in a fight: its dagger (the bow on its back)
-    const daggerSwing = s.swingWeapon === 'dagger' && (s.swingT || 0) > 0;
-    const daggerOut = (usesDagger(s) && game.pathTick - (s.struckAt ?? -1e9) < 180) ||
-      !!s.daggerTarget || daggerSwing;
-    const workTool = s.asleep ? null : crafting || ((s.working || 0) > 0 && s.workKind === 'build') ? 'hammer' : (s.working || 0) > 0 && s.workKind === 'butcher' && !blade ? 'knife'
-      : isHealing(s) ? 'herbs' : null;
-    const picking = (s.working || 0) > 0 && s.workKind === 'pick';
-    const onBack = s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
     const food = s.eating && !s.asleep ? eatingAt(s) : null;
 
     // (#298) in layers, by how far from us each thing is (up the screen is further): its hand up behind it

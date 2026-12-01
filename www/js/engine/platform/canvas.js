@@ -65,6 +65,14 @@ export function getViewScale() {
   return getBaseScale() * camera.zoom;
 }
 
+// (Lima, 30.11) Where the world's (0, 0) is on the canvas: on a whole pixel. The ground's pieces and the units' and
+// buildings' pictures are each laid on whole pixels (a picture between two is blurred); with the world itself between two
+// pixels they rounded each at its own moment as the camera went, and the figures shook against the ground by a pixel.
+// Whole, every one of them moves by the same whole pixels as the camera does
+export function viewOrigin(scale = getViewScale()) {
+  return { x: Math.round(canvas.width / 2 - camera.x * scale), y: Math.round(canvas.height / 2 - camera.y * scale) };
+}
+
 // (#322) The canvas's font set only when it differs: assigning ctx.font makes the browser work out the page's styles first, which
 // when the page has just been changed means a whole style pass, each time (a quarter of a slow frame)
 export function setFont(font) { if (ctx.font !== font) ctx.font = font; }
