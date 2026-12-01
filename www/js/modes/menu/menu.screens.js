@@ -114,10 +114,27 @@ const placeDrawer = () => {
 };
 /** @param {string | null} name the group to draw out, null: none */
 export function setSettingsDrawer(name) {
-  settingsDrawer = name;
-  document.querySelectorAll('[data-drawer]').forEach(panel => { /** @type {HTMLElement} */ (panel).hidden = /** @type {HTMLElement} */ (panel).dataset.drawer !== name; });
-  document.querySelectorAll('[data-settings-group]').forEach(button => button.classList.toggle('active', /** @type {HTMLElement} */ (button).dataset.settingsGroup === name));
-  placeDrawer();
+  settingsDrawer = null;
+  document.querySelectorAll('[data-drawer]').forEach(panel => { /** @type {HTMLElement} */ (panel).hidden = true; });
+  document.querySelectorAll('[data-settings-group]').forEach(button => button.remove());
+}
+
+let settingsConsolidated = false;
+function consolidateSettings() {
+  if (settingsConsolidated) return;
+  settingsConsolidated = true;
+  const settings = /** @type {HTMLElement | null} */ (document.querySelector('[data-screen="settings"]'));
+  if (!settings) return;
+  document.querySelectorAll('[data-settings-group]').forEach(button => button.remove());
+  document.querySelectorAll('[data-drawer]').forEach(drawer => {
+    if (!drawer.parentElement) return;
+    const section = document.createElement('section');
+    section.className = 'settings-category';
+    section.dataset.category = drawer.dataset.drawer || '';
+    while (drawer.firstChild) section.appendChild(drawer.firstChild);
+    settings.appendChild(section);
+    drawer.remove();
+  });
 }
 if (typeof addEventListener === 'function') addEventListener('resize', placeDrawer); // (not in the Node tests)
 
@@ -146,18 +163,8 @@ function placeGlass() {
   const to = { left: screen.offsetLeft - sliding + going, top: screen.offsetTop, width: screen.offsetWidth, height: screen.offsetHeight };
   // where it shows now (mid-move too), to move from: laid at once where it goes, and played from there to it by the
   // graphics card (a transform), not its size and place worked out again each frame on a page the scene keeps busy
-  const from = glassFor ? glass.getBoundingClientRect() : null, parent = /** @type {HTMLElement} */ (glass.offsetParent || glass.parentElement);
-  const origin = parent.getBoundingClientRect();
   glass.getAnimations?.().forEach(a => a.cancel());
   Object.assign(glass.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
-  if (from && from.width && glass.animate) {
-    const z = menuZoom(); // (the rects are the screen's, the glass's place and transform the zoomed menu's)
-    const now = { x: origin.left / z + to.left - parent.scrollLeft, y: origin.top / z + to.top - parent.scrollTop };
-    const dx = from.left / z - now.x, dy = from.top / z - now.y, sx = from.width / z / to.width, sy = from.height / z / to.height;
-    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) {
-      glass.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: 'none' }], { duration: GLASS_MS, easing: GLASS_EASE });
-    }
-  }
   glass.classList.add('on');
   glassFor = screen.dataset.screen || '';
 }
@@ -168,6 +175,8 @@ if (typeof ResizeObserver !== 'undefined') {
 if (typeof addEventListener === 'function') addEventListener('resize', () => placeGlass());
 
 export function showMenuScreen(name) {
+  if (name === 'settings') consolidateSettings();
+  if (name !== 'settings') setSettingsDrawer(null);
   if (name !== 'settings' && settingsDrawer) setSettingsDrawer(null);
   if (name !== 'settings' && name !== 'music' && musicPreview.id) previewTrack(''); // (a track listened to stops as the menu is left, #326)
   if (name === 'settings' || name === 'music') renderMusicPlayer();
@@ -243,15 +252,9 @@ export const exitButton = document.getElementById('exit-app');
 // Back in the menu without looking for the button (Esc, Android's back): what's open over the screen first (the
 // language's list, a group's panel, the scene watched), else the screen's own Back. False: nothing to go back from
 // (the first screen, or no menu showing)
-// Endless or Plague chosen: first a new game or a saved one (the settings are a new game's, behind New game)
 /** @param {'endless' | 'plague'} mode */
 export function openStart(mode) {
-  const screen = /** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]'));
-  screen.dataset.mode = mode;
-  const title = /** @type {HTMLElement} */ (document.getElementById('start-title'));
-  title.dataset.i18n = mode === 'plague' ? 'plague.title' : 'menu.endless';
-  title.textContent = t(title.dataset.i18n);
-  showMenuScreen('start');
+  showMenuScreen(mode);
 }
 
 export function menuBack() {
@@ -302,6 +305,7 @@ export const markAudioOptions = () => {
 
 // What this file sets up as the game starts (called by app/boot.js)
 export function initMenuScreens() {
+  consolidateSettings();
   // ---- Main menu screens: home (modes), endless (setup), settings
   seedInput.value = loadSetting('worldSeed', seedInput.value);
   // (a seed the game made itself before the short ones, lima-..., remembered from then: a short one in its place, as the
@@ -325,7 +329,7 @@ export function initMenuScreens() {
   setTimeout(() => document.getElementById('main-menu').classList.remove('intro'), 3500);
   onTap(document.getElementById('open-modes'), () => showMenuScreen('modes'));
   onTap(document.getElementById('mode-endless'), () => openStart('endless'));
-  onTap(document.getElementById('start-new'), () => showMenuScreen(/** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]')).dataset.mode || 'endless'));
+  onTap(document.getElementById('mode-plague'), () => openStart('plague'));
   onTap(document.getElementById('open-settings'), () => showMenuScreen('settings'));
   // Sound's Advanced: the music player, a big screen of its own; its Back is to Settings with Sound open again
   onTap(document.getElementById('open-music-player'), () => showMenuScreen('music'));
@@ -388,12 +392,11 @@ export function initMenuScreens() {
     title.textContent = t(info.title);
     description.dataset.i18n = info.description;
     description.textContent = t(info.description);
-    /** @type {HTMLElement} */ (document.getElementById('mode-info')).hidden = false;
+    const current = document.querySelector('#main-menu .main-menu-content[data-screen]:not([hidden])');
+    const back = /** @type {HTMLElement} */ (document.getElementById('mode-info-back'));
+    back.dataset.backTo = current?.dataset.screen || 'modes';
+    showMenuScreen('mode-info');
   }));
-  // (shut by its cross, or a tap round it)
-  const modeInfo = /** @type {HTMLElement} */ (document.getElementById('mode-info'));
-  onTap(/** @type {HTMLElement} */ (document.getElementById('mode-info-close')), () => { modeInfo.hidden = true; });
-  modeInfo.addEventListener('click', e => { if (e.target === modeInfo) modeInfo.hidden = true; });
   document.querySelectorAll('#main-menu [data-back]').forEach(button => onTap(button, () => {
     // opened from the pause menu (#254): back to it, over the game
     if (mainMenu.dataset.fromPause === 'yes') {

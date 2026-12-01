@@ -160,13 +160,14 @@ export function resolveRefs(root) {
   walk(root);
 }
 
-/** @param {any} data @param {string | null} [saveKey] */
-export function loadGame(data, saveKey = null) {
+/** @param {any} data @param {string | null} [saveKey] @param {SaveMode | null} [saveMode] */
+export function loadGame(data, saveKey = null, saveMode = null) {
   resetRaid(); // (#255)
-  const mode = data.mode === 'plague' ? 'plague' : 'endless';
+  const mode = saveMode || (data.mode === 'plague' ? 'plague' : 'endless');
   if (mode === 'plague') preparePlagueSaveLoad();
   else exitPlagueMode();
   game.gameMode = 'endless';
+  document.body.dataset.hud = mode;
   Object.assign(sides.player, data.sides && data.sides.player);
   Object.assign(sides.enemy, data.sides && data.sides.enemy);
   game.rareAppearances = { pinkHair: false, demonSingleHorn: false, undeadCrossEyes: false };
@@ -284,7 +285,7 @@ function openSaveMenuFromPause() {
 /** @param {SaveMode} mode */
 function openSaveMenu(mode) {
   saveManagerMode = mode;
-  setSaveBackTarget('start');
+  setSaveBackTarget(mode);
   setSavesTitle('menu.loadGame');
   showMenuScreen('saves');
   renderSaveList(mode);
@@ -340,7 +341,7 @@ async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endles
   const targetKey = overwriteKey && saves[overwriteKey] ? overwriteKey : newSaveKey(saves, seed, now.getTime());
   const previous = saves[targetKey];
   const name = previous?.nameEdited ? previous.name : seed;
-  const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: game.waveNum, ...(await squeeze(serializeGame())) };
+  const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: game.waveNum, mode, ...(await squeeze(serializeGame())) };
   saves[targetKey] = save;
   if (!storeSaves(saves, mode)) { if (!quiet) { showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); } return; }
   activeSaveKeys[mode] = targetKey;
@@ -414,7 +415,7 @@ export function renderSaveList(mode = saveManagerMode) {
         yield 0.1;
         yield saveDataOf(loadSaves(mode)[key]).then(read => { data = read; });
         yield 0.7;
-        loadGame(data, key);
+        loadGame(data, key, mode);
       })());
     });
     const nameInput = document.createElement('input');
@@ -435,21 +436,37 @@ export function renderSaveList(mode = saveManagerMode) {
     del.className = 'btn tile-act save-delete';
     del.dataset.deleteSave = key;
     del.setAttribute('aria-label', t('list.deleteQuestion', { name }));
-    del.innerHTML = iconHtml('close');
-    // asked first: the × turns into "Delete?", tapped again it's gone
+    del.textContent = t('list.delete');
+    let confirmation = null;
     onTap(del, () => {
-      if (!del.classList.contains('asking')) {
-        del.classList.add('asking');
-        del.dataset.confirmDelete = key;
-        exportButton.hidden = true; // (the question in Export's place, as wide)
-        del.textContent = t('save.deleteAsk');
-        setTimeout(() => { if (del.isConnected) { del.classList.remove('asking'); delete del.dataset.confirmDelete; del.innerHTML = iconHtml('close'); exportButton.hidden = false; } }, 3000);
-        return;
-      }
-      const left = loadSaves(mode); delete left[key];
-      if (!storeSaves(left, mode)) { showSaveStatus(t('save.failed'), false); return; }
-      if (activeSaveKeys[mode] === key) activeSaveKeys[mode] = null;
-      renderSaveList(mode);
+      if (confirmation) return;
+      del.hidden = true;
+      exportButton.hidden = true;
+      const question = document.createElement('span');
+      question.className = 'item-question';
+      question.textContent = t('list.deleteQuestion', { name });
+      const confirm = document.createElement('button');
+      confirm.className = 'btn tile-act item-confirm';
+      confirm.textContent = t('list.yes');
+      confirm.dataset.confirmDelete = key;
+      const cancel = document.createElement('button');
+      cancel.className = 'btn tile-act item-cancel';
+      cancel.textContent = t('list.no');
+      cancel.dataset.cancelDelete = key;
+      onTap(cancel, () => renderSaveList(mode));
+      onTap(confirm, () => {
+        const left = loadSaves(mode); delete left[key];
+        if (!storeSaves(left, mode)) { showSaveStatus(t('save.failed'), false); return; }
+        if (activeSaveKeys[mode] === key) activeSaveKeys[mode] = null;
+        renderSaveList(mode);
+      });
+      const buttons = document.createElement('div');
+      buttons.className = 'save-map-confirm-buttons';
+      buttons.append(confirm, cancel);
+      confirmation = document.createElement('div');
+      confirmation.className = 'save-map-confirm';
+      confirmation.append(question, buttons);
+      wrap.appendChild(confirmation);
     });
     // (#420) laid out as the saved maps are: the tile, its name, then Export and the × side by side
     const actions = document.createElement('div');
@@ -564,7 +581,8 @@ export function initEndlessSaves() {
     if (mode === 'endless' && isInCamp()) { showSaveStatus(t('save.inCamp'), false); return; }
     return saveNow(null, mode).catch(error => { console.error(error); showSaveStatus(t('save.failed'), false); });
   });
-  onTap(document.getElementById('start-load'), () => openSaveMenu(/** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]')).dataset.mode === 'plague' ? 'plague' : 'endless'));
+  onTap(document.getElementById('endless-load'), () => openSaveMenu('endless'));
+  onTap(document.getElementById('plague-load'), () => openSaveMenu('plague'));
   const importButton = document.getElementById('import-save-button');
   const importInput = /** @type {HTMLInputElement} */ (document.getElementById('import-save-file'));
   onTap(importButton, () => importInput.click());

@@ -4,7 +4,7 @@ import { openGame } from './helpers.mjs';
 // The Plague (#402), as #404 asked for it
 async function startPlague(page) {
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.evaluate(() => { isPaused = true; });
@@ -13,12 +13,11 @@ async function startPlague(page) {
 test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play under the settings', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   const menuOrder = await page.locator('[data-screen="plague"]').evaluate(screen => {
     const children = [...screen.children];
-    // (#404 had it at the top; the playtest of 30.11 put it under the settings, last)
-    return children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
-      children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('[data-seed-slot="plague"]'));
+    return children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
+      children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('[data-seed-slot="plague"]'));
   });
   expect(menuOrder).toBe(true);
   await page.click('#plague-play');
@@ -339,7 +338,7 @@ test('Plague healers carry one medbag, fight unarmed, and leave unarmed corpses'
 test('Plague groups in the same batch spawn within a five-second jitter window', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   for (const [kind, value] of [['interval', 10], ['groups', 3]]) {
     const box = page.locator(`[data-plague-range="${kind}"]`);
     await box.locator('input').nth(0).fill(String(value));
@@ -664,7 +663,7 @@ test('Endless reapplies its selected wave and card settings after Plague', async
   await page.locator('#wave-custom').dispatchEvent('change');
   await startPlague(page);
   await page.evaluate(() => exitToMainMenu());
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await page.click('#play-button');
   await page.waitForFunction(() => gameStarted && !loading && !plagueMode, null, { timeout: 60000 });
   const settings = await page.evaluate(() => ({ waveInterval, waveTimer, cardMode }));
@@ -717,20 +716,42 @@ test('Plague keeps its own sides, midday and clear weather; Endless\'s come back
 test('Plague menu: the ranges are two numbers, the standard ones to begin with, put the right way round (#404, 13)', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   const box = page.locator('[data-plague-range="interval"]');
+  await expect(box.locator('.plague-range-fields')).toBeHidden();
+  await box.locator('[data-plague-range-mode="custom"]').click();
   await expect(box.locator('.plague-range-fields')).toBeVisible();
+  const fieldsAlign = await box.locator('.plague-range-fields').evaluate(el => getComputedStyle(el).justifyContent);
+  expect(fieldsAlign).toBe('center');
   expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['10', '30']);
   await box.locator('input').nth(0).fill('20');
   await box.locator('input').nth(1).fill('5'); // (the wrong way round: put right)
   await box.locator('input').nth(1).dispatchEvent('change');
   expect(await page.evaluate(() => ({ ...plagueSettings.interval }))).toEqual({ custom: true, from: 5, to: 20 });
   expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['5', '20']);
-  // the standard numbers typed back: the standard range again
-  await box.locator('input').nth(0).fill('10');
-  await box.locator('input').nth(1).fill('30');
-  await box.locator('input').nth(1).dispatchEvent('change');
+  // the standard mode sets the standard range again
+  await box.locator('[data-plague-range-mode="standard"]').click();
   expect(await page.evaluate(() => plagueSettings.interval.custom)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('the save list mode wins when loading an incorrectly labelled Plague save', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => startPlagueGame());
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    isPaused = true;
+    return saveCurrentGame();
+  });
+  const r = await page.evaluate(async () => {
+    const { loadGame, loadSaves, saveDataOf } = await import('/js/modes/endless/endless.saves.js');
+    const [key, record] = Object.entries(loadSaves('plague'))[0];
+    const data = await saveDataOf(record);
+    data.mode = 'endless';
+    loadGame(data, key, 'plague');
+    return { plague: game.plagueMode, hud: document.body.dataset.hud };
+  });
+  expect(r).toEqual({ plague: true, hud: 'plague' });
   expect(errors).toEqual([]);
 });
 
@@ -742,14 +763,11 @@ test('Plague saves are separate and available from its setup and pause menus', a
     showMenuScreen('home');
   });
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await expect(page.locator('#start-load')).toBeVisible();
-  await page.click('#start-load');
+  await expect(page.locator('#plague-load')).toBeVisible();
+  await page.click('#plague-load');
   await expect(page.locator('#saves-title')).toHaveText('Загрузить игру');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(0);
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
-
-  await page.click('#start-new');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.click('#btn-pause-toggle');
@@ -761,8 +779,16 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
   expect(await page.evaluate(() => ({
     endless: localStorage.getItem('sovereign-will-saves'),
-    plague: Object.keys(JSON.parse(localStorage.getItem('sovereign-will-plagueSaves'))).length
-  }))).toEqual({ endless: null, plague: 1 });
+    plagueSaves: JSON.parse(localStorage.getItem('sovereign-will-plagueSaves')),
+  }))).toMatchObject({
+    endless: null,
+    plagueSaves: expect.any(Object)
+  });
+  const saveMode = await page.evaluate(() => {
+    const saves = JSON.parse(localStorage.getItem('sovereign-will-plagueSaves'));
+    return Object.values(saves)[0].mode;
+  });
+  expect(saveMode).toBe('plague');
 
   await page.click('[data-screen="saves"] [data-back]');
   await page.evaluate(() => { game.plague.energy = 2; });
@@ -774,11 +800,11 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await page.click('#btn-pause-toggle');
   await page.click('#exit-to-menu-button');
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await page.click('#start-load');
+  await page.click('#plague-load');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
-  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'start');
+  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'plague');
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
+  await expect(page.locator('[data-screen="plague"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

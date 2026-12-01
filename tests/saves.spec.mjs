@@ -89,15 +89,35 @@ test('save slots are independent, keep the seed as their default name, and live 
   await page.evaluate(() => { waveNum = 5; });
   await page.click('#save-new-button');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(2);
+  const layout = await page.locator('.save-tile-wrap').first().evaluate(wrap => {
+    const panel = wrap.closest('[data-screen]');
+    const tile = wrap.querySelector('.save-tile').getBoundingClientRect();
+    const title = wrap.querySelector('.save-tile .tile-name').getBoundingClientRect();
+    const actions = wrap.querySelector('.save-map-actions').getBoundingClientRect();
+    const rename = wrap.querySelector('.save-rename').getBoundingClientRect();
+    const exportButton = wrap.querySelector('.save-export').getBoundingClientRect();
+    const renameFits = wrap.querySelector('.save-rename').scrollWidth <= wrap.querySelector('.save-rename').clientWidth;
+    const panelRect = panel.getBoundingClientRect();
+    return { tileWidth: tile.width, titleWidth: title.width, actionsWidth: actions.width, renameWidth: rename.width, exportWidth: exportButton.width,
+      tileTop: tile.top, actionsTop: actions.top, actionsRight: actions.right, panelRight: panelRect.right, renameFits };
+  });
+  expect(layout.tileWidth).toBeGreaterThan(180);
+  expect(layout.titleWidth).toBeGreaterThan(layout.tileWidth - 30);
+  expect(layout.actionsWidth).toBeLessThanOrEqual(layout.tileWidth);
+  expect(layout.actionsTop).toBeGreaterThan(layout.tileTop);
+  expect(layout.actionsRight).toBeLessThanOrEqual(layout.panelRight + 1);
+  expect(layout.renameWidth).toBeCloseTo(layout.exportWidth, 0);
+  expect(layout.renameFits).toBe(true);
+  expect(layout.renameWidth).toBeGreaterThan(60);
   expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sovereign-will-saves'))).length)).toBe(2);
   await page.click('[data-screen="saves"] [data-back]');
   await expect(page.locator('#pause-menu')).toBeVisible();
   await page.click('#exit-to-menu-button');
   await page.evaluate(() => { resetGame(); }); // the stock's gone back to the start
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
-  await expect(page.locator('#start-load')).toBeVisible();
+  await expect(page.locator('#endless-load')).toBeVisible();
   await expect(page.locator('#mode-saves')).toHaveCount(0);
-  await page.click('#start-load');
+  await page.click('#endless-load');
   await expect(page.locator('[data-screen="saves"]')).toBeVisible();
   const save = page.locator('#save-list [data-save]');
   await expect(save).toHaveCount(2);
@@ -110,9 +130,11 @@ test('save slots are independent, keep the seed as their default name, and live 
   // delete it, asked first
   await page.evaluate(() => exitToMainMenu());
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
-  await page.click('#start-load');
+  await page.click('#endless-load');
   for (let i = 0; i < 2; i++) {
     await page.click('#save-list [data-delete-save]');
+    await expect(page.locator('#save-list [data-confirm-delete]').last()).toBeVisible();
+    await expect(page.locator('#save-list [data-cancel-delete]').last()).toBeVisible();
     await page.click('#save-list [data-confirm-delete]');
   }
   await expect(page.locator('#save-list [data-save]')).toHaveCount(0);

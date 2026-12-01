@@ -7,6 +7,70 @@ async function openFresh(page) {
   return errors;
 }
 
+test('mode information buttons use a pointer cursor', async ({ page }) => {
+  await openFresh(page);
+  await page.evaluate(() => showMenuScreen('endless'));
+  const cursors = await page.locator('[data-mode-info]').evaluateAll(elements =>
+    elements.map(el => getComputedStyle(el).cursor));
+  expect(cursors).toContain('pointer');
+});
+
+test('the editor menu is named Map Editor and Create is immediately below the title', async ({ page }) => {
+  await openFresh(page);
+  await page.evaluate(() => showMenuScreen('editor'));
+  await expect(page.locator('[data-screen="editor"] > h1')).toHaveText(/Редактор карт|Map Editor|Редактор карт/);
+  const order = await page.locator('[data-screen="editor"]').evaluate(el =>
+    [...el.children].findIndex(node => node.id === 'editor-new'));
+  expect(order).toBe(3);
+});
+
+test('all secondary menus use the same phone-sized frame', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFresh(page);
+  const screens = ['modes', 'endless', 'plague', 'battle', 'editor', 'settings', 'saves', 'maps', 'music', 'generator'];
+  const sizes = [];
+  for (const name of screens) {
+    await page.evaluate(name => showMenuScreen(name), name);
+    const size = await page.locator(`[data-screen="${name}"]`).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return { width: rect.width, maxHeight: getComputedStyle(el).maxHeight };
+    });
+    sizes.push(size);
+  }
+  expect(sizes.every(s => s.width <= 421)).toBe(true);
+  expect(sizes.every(s => s.maxHeight !== 'none')).toBe(true);
+  expect(new Set(sizes.map(s => s.width.toFixed(1))).size).toBeLessThanOrEqual(2);
+});
+
+test('Endless, Plague and Battle use one identical Play button', async ({ page }) => {
+  await openFresh(page);
+  const sizes = [];
+  for (const [modeButton, playSelector] of [
+    ['#mode-endless', '#play-button'],
+    ['#mode-plague', '#plague-play'],
+    ['#mode-battles', '#battle-play']
+  ]) {
+    await page.evaluate(() => showMenuScreen('modes'));
+    await page.click(modeButton);
+    const result = await page.locator(playSelector).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { width: rect.width, height: rect.height, background: style.backgroundImage,
+        border: style.borderWidth, shadow: style.boxShadow, className: el.className };
+    });
+    sizes.push(result);
+  }
+  expect(sizes).toHaveLength(3);
+  for (let i = 1; i < sizes.length; i++) {
+    expect(sizes[i].width).toBeCloseTo(sizes[0].width, 0);
+    expect(sizes[i].height).toBeCloseTo(sizes[0].height, 0);
+    expect(sizes[i].background).toBe(sizes[0].background);
+    expect(sizes[i].border).toBe(sizes[0].border);
+    expect(sizes[i].shadow).toBe(sizes[0].shadow);
+  }
+  expect(sizes.every(s => s.className.includes('mode-play-button'))).toBe(true);
+});
+
 test('the main menu shows the modes; Endless and Settings open their screens and come back (#39)', async ({ page }) => {
   const errors = await openFresh(page);
   const home = page.locator('[data-screen="home"]');
@@ -14,11 +78,10 @@ test('the main menu shows the modes; Endless and Settings open their screens and
   await expect(page.locator('#mode-battles')).toBeEnabled(); // #38
   await expect(page.locator('#mode-editor')).toBeEnabled(); // #37
   await expect(page.locator('#exit-app')).toBeHidden(); // a browser tab can't close itself
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await expect(page.locator('#play-button')).toBeVisible();
   await expect(home).toBeHidden();
   await page.click('[data-screen="endless"] [data-back]');
-  await page.click('[data-screen="start"] [data-back]'); // (a mode's settings go back to New game / Load game, that to the modes)
   await page.click('[data-screen="modes"] [data-back]'); // (and the modes' Back to the first screen)
   await page.click('#open-settings');
   await page.click('[data-settings-group="general"]');
@@ -35,22 +98,20 @@ test('each mode title opens an information screen that returns to its menu', asy
     ['#mode-endless', 'endless', 'endless'],
     ['#mode-plague', 'plague', 'plague'],
     ['#mode-battles', 'battle', 'battle'],
-    ['#mode-editor', 'editor-hub', 'editor']
+    ['#mode-editor', 'editor', 'editor']
   ]) {
     await page.evaluate(() => showMenuScreen('home'));
     if (modeButton !== '#mode-editor') await page.click('#open-modes');
     await page.click(modeButton);
-    if (screen === 'endless' || screen === 'plague') await page.click('#start-new'); // (first: a new game or a saved one)
-    const title = page.locator(`[data-screen="${screen}"] [data-mode-info="${mode}"]`);
-    await expect(title).toBeVisible();
-    await expect(title.locator('.ic-info')).toBeVisible();
-    await expect(title).toHaveText(/\S+/);
-    await title.click();
-    await expect(page.locator('#mode-info')).toBeVisible(); // (a pop-up over the mode's screen)
+    const info = page.locator(`[data-screen="${screen}"] [data-mode-info="${mode}"]`);
+    await expect(info).toBeVisible();
+    await expect(info.locator('.ic-info')).toBeVisible();
+    await info.click();
+    await expect(page.locator('[data-screen="mode-info"]')).toBeVisible();
     await expect(page.locator('#mode-description-title')).not.toBeEmpty();
     await expect(page.locator('#mode-description-text')).not.toBeEmpty();
-    await page.click('#mode-info-close');
-    await expect(page.locator('#mode-info')).toBeHidden();
+    await page.click('#mode-info-back');
+    await expect(page.locator('[data-screen="mode-info"]')).toBeHidden();
     await expect(page.locator(`[data-screen="${screen}"]`)).toBeVisible();
     await page.click(`[data-screen="${screen}"] [data-back]`);
   }
@@ -91,7 +152,7 @@ test('shadows can be disabled in settings and the choice is remembered', async (
 
 test('two difficulties: on Hard enemies are as strong as the player\'s own units (#39, #255)', async ({ page }) => {
   await openFresh(page);
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   expect(await page.locator('#difficulty-options .difficulty-option').count()).toBe(2); // (the Plague has its own)
   const r = await page.evaluate(() => ['normal', 'hard'].map(level => {
     document.querySelector(`#difficulty-options .difficulty-option[data-difficulty="${level}"]`).click();
@@ -155,10 +216,8 @@ test('the first screen has Play, the map editor and the settings; Play opens the
   await expect(page.locator('[data-screen="home"] .menu-button:visible')).toHaveCount(3);
   await page.click('#open-modes');
   await expect(page.locator('[data-screen="modes"]')).toBeVisible();
-  await page.click('#mode-plague'); await page.click('#start-new');
+  await page.click('#mode-plague');
   await page.click('[data-screen="plague"] [data-back]');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
-  await page.click('[data-screen="start"] [data-back]');
   await expect(page.locator('[data-screen="modes"]')).toBeVisible();
   await page.click('[data-screen="modes"] [data-back]');
   await expect(page.locator('[data-screen="home"]')).toBeVisible();
@@ -198,9 +257,7 @@ test('Esc goes back in the menu: a group\'s panel shut first, then a screen at a
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen="home"]')).toBeVisible();
   await page.click('#open-modes');
-  await page.click('#mode-plague'); await page.click('#start-new');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
+  await page.click('#mode-plague');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen="modes"]')).toBeVisible();
   await page.keyboard.press('Escape');

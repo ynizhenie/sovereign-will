@@ -280,7 +280,7 @@ export function renderPresetList() {
 // The screen, from Endless or the editor (27.10, 19): Back goes back there
 export function openGenerator(from) {
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
-  // (from the editor, where the switch is the Island's: the island's settings)
+  // (from the editor, where the switch is the Continent's settings)
   const title = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] h1'));
   title.dataset.i18n = from === 'editor' ? 'gen.islandTitle' : 'menu.generator';
   title.textContent = t(title.dataset.i18n);

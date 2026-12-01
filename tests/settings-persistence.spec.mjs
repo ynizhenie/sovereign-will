@@ -37,7 +37,6 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
 test('battle settings survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
-  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await page.locator('[data-dock="battle-settings"]').click();
@@ -50,7 +49,6 @@ test('battle settings survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
-  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await expect(page.locator('#battle-panel')).toHaveAttribute('data-category', 'buildings');
@@ -65,10 +63,8 @@ test('battle settings survive reload', async ({ page }) => {
 test('map-editor setup choices survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
-  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
-  await page.locator('#editor-open-new').click();
   await page.locator('[data-editor-size="custom"]').click();
   await page.locator('#editor-map-cols').fill('208');
   await page.locator('#editor-map-cols').dispatchEvent('change');
@@ -79,10 +75,8 @@ test('map-editor setup choices survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
-  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
-  await page.locator('#editor-open-new').click();
   await expect(page.locator('[data-editor-size="custom"]')).toHaveClass(/active/);
   await expect(page.locator('#editor-map-cols')).toHaveValue('208');
   await expect(page.locator('#editor-map-rows')).toHaveValue('224');
@@ -97,20 +91,55 @@ test('an old lima- seed remembered from before is replaced by a short one', asyn
   await expect(page.locator('#seed-input')).toHaveValue(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
 });
 
+test('Settings stays hidden on the main menu and opens only as one menu', async ({ page }) => {
+  await openGame(page);
+  await expect(page.locator('[data-screen="settings"]')).toBeHidden();
+  await page.evaluate(() => showMenuScreen('settings'));
+  await expect(page.locator('[data-screen="settings"]')).toBeVisible();
+  const titleAlign = await page.locator('[data-screen="settings"] > h1').evaluate(el => getComputedStyle(el).textAlign);
+  expect(titleAlign).toBe('center');
+  await expect(page.locator('[data-screen="settings"] > .settings-category')).toHaveCount(3);
+  await page.evaluate(() => showMenuScreen('home'));
+  await expect(page.locator('[data-screen="settings"]')).toBeHidden();
+});
+
+test('Settings uses the phone menu width and scroll limit like Endless', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('settings'));
+  const settings = await page.locator('[data-screen="settings"]').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return { width: rect.width, maxHeight: getComputedStyle(el).maxHeight };
+  });
+  expect(settings.width).toBeLessThanOrEqual(420);
+  expect(settings.maxHeight).not.toBe('none');
+});
+
 // (after 0.1.15) a new Interface size grows or shrinks the panels from the tap, not the whole menu: scaled, its dark edges
 // over the screen went with it, and their edge showed for a moment as a frame (Lima)
 test('a new interface size scales the menu\'s panels, not the whole menu', async ({ page }) => {
   await openGame(page);
-  await page.evaluate(() => { showMenuScreen('settings'); setSettingsDrawer('general'); });
+  await page.evaluate(() => showMenuScreen('settings'));
   await page.waitForTimeout(500);
+  const panelColor = await page.evaluate(() => {
+    const panel = document.querySelector('[data-screen="settings"]');
+    const flag = document.querySelector('.flag-box');
+    return {
+      panel: getComputedStyle(panel).backgroundColor,
+      flag: getComputedStyle(flag).backgroundColor
+    };
+  });
+  expect(panelColor.panel).toBe(panelColor.flag);
   for (const scale of ['1.15', '1.3']) {
     await page.click(`[data-ui-scale="${scale}"]`);
     const r = await page.evaluate(() => ({
       menu: document.getElementById('main-menu').getAnimations().length,
-      panels: [...document.getElementById('main-menu').children].filter(el => el.getAnimations().length).length
+      panels: [...document.getElementById('main-menu').children].filter(el => el.getAnimations().length).length,
+      categories: document.querySelectorAll('[data-screen="settings"] > .settings-category').length
     }));
     expect(r.menu).toBe(0);
-    expect(r.panels).toBeGreaterThanOrEqual(2); // (the glass and the drawer at least)
+    expect(r.panels).toBeGreaterThanOrEqual(1);
+    expect(r.categories).toBe(3);
     await page.waitForTimeout(400);
   }
 });

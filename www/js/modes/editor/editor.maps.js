@@ -349,7 +349,7 @@ export function renderMapManager(list, options) {
     removeButton.className = 'btn tile-act save-delete';
     removeButton.dataset.deleteMap = name;
     removeButton.setAttribute('aria-label', t('list.deleteQuestion', { name }));
-    removeButton.innerHTML = iconHtml('close');
+    removeButton.textContent = t('list.delete');
     actions.appendChild(removeButton);
     let confirmation = null;
     onTap(removeButton, () => {
@@ -404,7 +404,7 @@ export function initMapManager(actions) {
   /** @param {'editor' | 'endless'} mode */
   const open = mode => {
     origin = mode;
-    back.dataset.backTo = mode === 'editor' ? 'editor-hub' : mode; // (the editor's maps are from its first screen)
+    back.dataset.backTo = mode === 'editor' ? 'editor' : mode;
     showMapManagerStatus('');
     showMenuScreen('maps');
     render();
