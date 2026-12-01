@@ -20,10 +20,8 @@ import { closeSelectedCard } from './selected-card-state.js';
 export let activeTab = 'tab-build';
 
 // A tab's things show on the map (farm zones, blight) while its sheet is out or one of its tools is in hand
-// (the zones show from the Actions tab too: its Remove zone and the base's border are about them)
 export function isTabShown(tabId) {
-  const shownBy = tabId === 'tab-farming' ? ['tab-farming', 'tab-actions'] : [tabId];
-  return shownBy.includes(activeTab) && (getOpenSheet() === 'colony' || game.buildMode !== 'interact');
+  return activeTab === tabId && (getOpenSheet() === 'colony' || game.buildMode !== 'interact');
 }
 
 // Pick a tab, the sheet closed (a new game starts on Building)

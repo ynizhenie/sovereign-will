@@ -1,6 +1,16 @@
 * {
   box-sizing: border-box;
 }
+/* Scrollable menus and sheets keep touch/wheel scrolling, but never draw a system scrollbar. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
 html, body {
   margin: 0;
   padding: 0;
@@ -1821,8 +1831,6 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 .battle-colors { display: grid; grid-template-columns: 1fr; gap: 6px 20px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 @media (min-width: 760px) { .battle-colors { grid-template-columns: 1fr 1fr; } }
 .battle-colors .color-options { justify-content: flex-start; }
-#sheet-frame:has(> [data-sheet="battle-settings"].open) { width: min(920px, 100%); max-height: min(72vh, 520px); }
-#sheet-frame:has(> #battle-panel.open) { max-height: min(60vh, 560px); }
 
 #battle-actions #battle-fight { flex: none; }
 /* a notice in a battle comes up under Fight!, never over it */

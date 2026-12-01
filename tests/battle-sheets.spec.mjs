@@ -10,6 +10,20 @@ async function openBattle(page) {
   return errors;
 }
 
+test('game menus and scrollable sheets hide system scrollbars', async ({ page }) => {
+  const errors = await openBattle(page);
+  const r = await page.evaluate(() => {
+    const selectors = ['#main-menu', '#sheet-frame', '.main-menu-content[data-screen="endless"]',
+      '.main-menu-content[data-screen="settings"]', '.selected-unit-content'];
+    return selectors.map(selector => {
+      const el = document.querySelector(selector);
+      return el ? getComputedStyle(el).scrollbarWidth : null;
+    });
+  });
+  expect(r.every(value => value === null || value === 'none')).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('the units sheet: level, armour and helmet one of each on a track, the add-ons switches, the next unit drawn', async ({ page }) => {
   const errors = await openBattle(page);
   await page.click('[data-battle-category="units"]');
@@ -43,7 +57,7 @@ test('the units sheet: level, armour and helmet one of each on a track, the add-
 });
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-  test(`the battle settings fit without scrolling, each a named track (${viewport.width}x${viewport.height})`, async ({ page }) => {
+  test(`the battle settings keep the Endless sheet width and height (${viewport.width}x${viewport.height})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const errors = await openBattle(page);
     if (!(await page.locator('[data-sheet="battle-settings"]').isVisible())) await page.click('[data-dock="battle-settings"]');
@@ -51,10 +65,15 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     const r = await page.evaluate(() => {
       const frame = document.getElementById('sheet-frame');
       const rows = [...document.querySelectorAll('[data-sheet="battle-settings"] .battle-row:not([hidden])')];
-      return { scrolls: frame.scrollHeight > frame.clientHeight + 1, named: rows.every(row => row.querySelector('.battle-row-name').textContent.trim() !== ''),
+      const rect = frame.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, viewportHeight: innerHeight,
+        named: rows.every(row => row.querySelector('.battle-row-name').textContent.trim() !== ''),
         tracks: document.querySelectorAll('[data-sheet="battle-settings"] .sheet-track').length };
     });
-    expect(r).toEqual({ scrolls: false, named: true, tracks: 6 });
+    expect(r.width).toBeLessThanOrEqual(760);
+    expect(r.height).toBeLessThanOrEqual(r.viewportHeight * 0.3 + 1);
+    expect(r.named).toBe(true);
+    expect(r.tracks).toBe(6);
     expect(errors).toEqual([]);
   });
 }
