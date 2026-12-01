@@ -175,6 +175,7 @@ if (typeof ResizeObserver !== 'undefined') {
 if (typeof addEventListener === 'function') addEventListener('resize', () => placeGlass());
 
 export function showMenuScreen(name) {
+  mainMenu.classList.add('menu-ready');
   if (name === 'settings') consolidateSettings();
   if (name !== 'settings') setSettingsDrawer(null);
   if (name !== 'settings' && settingsDrawer) setSettingsDrawer(null);
@@ -326,7 +327,10 @@ export function initMenuScreens() {
 
   // the opening animation, once, as the page loads (style.css: #main-menu.intro)
   document.getElementById('main-menu').classList.add('intro');
-  setTimeout(() => document.getElementById('main-menu').classList.remove('intro'), 3500);
+  const title = document.querySelector('#menu-title span');
+  title.addEventListener('animationend', event => {
+    if (event.animationName === 'title-drop') mainMenu.classList.remove('intro');
+  }, { once: true });
   onTap(document.getElementById('open-modes'), () => showMenuScreen('modes'));
   onTap(document.getElementById('mode-endless'), () => openStart('endless'));
   onTap(document.getElementById('mode-plague'), () => openStart('plague'));

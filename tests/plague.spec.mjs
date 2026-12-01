@@ -195,7 +195,7 @@ test('Plague can generate no biomes or savanna alone, but never desert alone', a
   expect(errors).toEqual([]);
 });
 
-test('Plague terrain does not overwrite the hero starting tiles', async ({ page }) => {
+test('Plague terrain may cover the hero starting tiles', async ({ page }) => {
   await openGame(page);
   await startPlague(page);
   const overlaps = await page.evaluate(async () => {
@@ -229,8 +229,8 @@ test('Plague terrain does not overwrite the hero starting tiles', async ({ page 
       game.worldSeed = originalSeed;
     }
   });
-  expect(overlaps.some(result => result.desert)).toBe(false);
-  expect(overlaps.some(result => result.savanna)).toBe(false);
+  expect(overlaps.some(result => result.desert)).toBe(true);
+  expect(overlaps.some(result => result.savanna)).toBe(true);
 });
 
 test('Plague does not accumulate resources for packs at the hidden town hall', async ({ page }) => {

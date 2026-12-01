@@ -315,7 +315,8 @@ body.menu-ui-hidden #menu-scene-bar { display: flex; }
 #main-menu.lifted #intro-curtain { opacity: 0; }
 @keyframes title-drop { 0% { opacity: 0; transform: translateY(-60px); } 70% { opacity: 1; transform: translateY(6px); } 100% { opacity: 1; transform: translateY(0); } }
 @keyframes menu-rise { 0% { opacity: 0; transform: translateY(16px); } 100% { opacity: 1; transform: translateY(0); } }
-#main-menu.intro .menu-title span { display: inline-block; animation: title-drop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+#menu-title span { display: inline-block; }
+#main-menu.intro .menu-title span { animation: title-drop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
 #main-menu.intro .main-menu-content[data-screen="home"] { animation: menu-rise 0.4s ease-out 0.2s both; }
 body.menu-world #defeat-overlay { display: none !important; }
 #main-menu .main-menu-content { position: relative; z-index: 1; flex-shrink: 0; }
@@ -1799,10 +1800,11 @@ body.menu-ui-hidden #menu-flags { display: none; }
 @keyframes menu-screen-in { from { opacity: 0; } to { opacity: 1; } }
 /* (the blur behind a screen off while it comes in: fading a blurred backdrop is what stuttered) */
 /* (backwards, not both: a transform left on a panel after it came in put the scene's canvas over it) */
-#main-menu .main-menu-content:not([hidden]) { animation: menu-screen-in 0.26s ease 0.05s backwards; }
+/* Start screen transitions only after the menu has been used, so ending the intro cannot replay the home fade. */
+#main-menu.menu-ready .main-menu-content:not([hidden]) { animation: menu-screen-in 0.26s ease 0.05s backwards; }
 /* the language's flag and the eye: on the first screen only */
 #main-menu:not([data-menu-screen="home"]) #menu-flags, #main-menu:not([data-menu-screen="home"]) #menu-eye-box { display: none !important; }
-@media (prefers-reduced-motion: reduce) { #main-menu .main-menu-content:not([hidden]) { animation: none; } .glide { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #main-menu.menu-ready .main-menu-content:not([hidden]) { animation: none; } .glide { transition: none; } }
 .language-option .flag { flex: none; }
 
 /* (#326) the music player in Settings: a long list that scrolls inside the panel */

@@ -597,7 +597,7 @@ function wrapDesertsInSavanna(tileLimit = getBiomeTileLimit('savannaMaxShare')) 
       const x = desert.x + dx * TILE_SIZE, y = desert.y + dy * TILE_SIZE;
       if (x < BORDER_MARGIN * TILE_SIZE + 15 || y < BORDER_MARGIN * TILE_SIZE + 15 ||
           x >= (game.COLS - BORDER_MARGIN) * TILE_SIZE - 15 || y >= (game.ROWS - BORDER_MARGIN) * TILE_SIZE - 15 ||
-          Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2 ||
+          (!game.plagueMode && Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2) ||
           thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || thingAt(game.savannaTiles, x, y)) continue;
       if (game.savannaTiles.length >= tileLimit) break;
       game.savannaTiles.push({ x, y });
@@ -619,14 +619,14 @@ function placeSavannas() {
       const gx = BORDER_MARGIN + rx + Math.floor(rand() * Math.max(1, game.COLS - 2 * BORDER_MARGIN - 2 * rx));
       const gy = BORDER_MARGIN + ry + Math.floor(rand() * Math.max(1, game.ROWS - 2 * BORDER_MARGIN - 2 * ry));
       const cx = gx * TILE_SIZE + 15, cy = gy * TILE_SIZE + 15;
-      if (Math.hypot(cx - townHall.x, cy - townHall.y) < townHall.radius + TILE_SIZE ||
+      if ((!game.plagueMode && Math.hypot(cx - townHall.x, cy - townHall.y) < townHall.radius + TILE_SIZE) ||
           anyWithin(game.waterTiles, cx, cy, 90) || anyWithin(game.savannaTiles, cx, cy, Math.min(rx, ry) * TILE_SIZE)) continue;
       for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
         if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
         const x = (gx + dx) * TILE_SIZE + 15, y = (gy + dy) * TILE_SIZE + 15;
         if (x < BORDER_MARGIN * TILE_SIZE || y < BORDER_MARGIN * TILE_SIZE ||
             x >= (game.COLS - BORDER_MARGIN) * TILE_SIZE || y >= (game.ROWS - BORDER_MARGIN) * TILE_SIZE ||
-            Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2 ||
+            (!game.plagueMode && Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2) ||
             thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || isSavannaTile(x, y)) continue;
         if (game.savannaTiles.length >= tileLimit) break;
         game.savannaTiles.push({ x, y });
@@ -882,7 +882,7 @@ function placeDeserts() {
       desertCenterX = centerGx * TILE_SIZE + 15;
       desertCenterY = centerGy * TILE_SIZE + 15;
 
-      desertPlaced = Math.hypot(desertCenterX - townHall.x, desertCenterY - townHall.y) > 200 &&
+      desertPlaced = (game.plagueMode || Math.hypot(desertCenterX - townHall.x, desertCenterY - townHall.y) > 200) &&
         !anyWithin(game.waterTiles, desertCenterX, desertCenterY, 110) &&
         desertCenters.every(dc => Math.hypot(dc.x - desertCenterX, dc.y - desertCenterY) > 150);
     }
@@ -917,7 +917,7 @@ function placeDeserts() {
           if (isInside &&
               tileX >= BORDER_MARGIN * TILE_SIZE + 15 && tileX < (game.COLS - BORDER_MARGIN) * TILE_SIZE - 15 &&
               tileY >= BORDER_MARGIN * TILE_SIZE + 15 && tileY < (game.ROWS - BORDER_MARGIN) * TILE_SIZE - 15 &&
-              Math.hypot(tileX - townHall.x, tileY - townHall.y) >= townHall.radius + TILE_SIZE * 2 &&
+              (game.plagueMode || Math.hypot(tileX - townHall.x, tileY - townHall.y) >= townHall.radius + TILE_SIZE * 2) &&
               !thingAt(game.waterTiles, tileX, tileY) &&
               !thingAt(game.desertTiles, tileX, tileY) &&
               game.desertTiles.length < tileLimit) {
