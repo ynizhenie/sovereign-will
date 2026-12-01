@@ -282,6 +282,10 @@ test('a tap on the town hall opens its card with the hiring; a damaged building\
   await expect(page.locator('#building-card')).toBeVisible();
   await expect(page.locator('#card-title')).toContainText('Ратуша');
   const settlers0 = await page.evaluate(() => settlers.length);
+  // (the bottom panel slides up from below the screen as a game begins: tapped once it's there and still, or the
+  // press and the release fall on different things and it's no click)
+  await expect(page.locator('#btn-hire-normal')).toBeInViewport();
+  await page.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running'));
   await page.click('#btn-hire-normal');
   // (if nobody was hired, the failure says what the game answered)
   const hired = await page.evaluate(() => ({ count: settlers.length, said: document.getElementById('toast-notification').textContent }));

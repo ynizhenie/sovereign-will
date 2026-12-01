@@ -246,7 +246,8 @@ Object.assign(window.sim, (() => {
     const faces = (guard, other) => {
       const expected = Math.atan2(other.y - guard.y, other.x - guard.x);
       const difference = Math.atan2(Math.sin((guard.facing || 0) - expected), Math.cos((guard.facing || 0) - expected));
-      return Math.abs(difference) < 0.6;
+      // (within a turning step: a figure faces one of eight ways, a step 0.79 apart)
+      return Math.abs(difference) <= Math.PI / 4 + 0.01;
     };
     for (let frame = 0; frame < 90 * 60; frame++) {
       update(1 / 60);
