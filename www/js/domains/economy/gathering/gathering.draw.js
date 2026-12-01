@@ -321,11 +321,31 @@ export function stillShadowsVersion() {
   return shadowStamps.changes();
 }
 
-// The still things' shadows into the frame's shadows' picture g (with the world's transform)
+// The visible still things' shadows into the frame's shadows' picture g (with the world's transform).
+// Painted directly every frame: this avoids stale chunk pictures of object shadows while the camera pans.
 /** @param {CanvasRenderingContext2D} g */
 export function drawStillShadows(g) {
-  shadowStamps.newFrame();
-  drawChunks('shadows', shadowRes(), shadowStamps.stamp, paintStillShadows, undefined, g, true);
+  const sun = stillSun();
+  const view = getViewRect(SHADOW_MARGIN);
+  const shadow = new Path2D();
+  for (const [kind, listOf, keep] of STILL) {
+    const [dx, dy, defaultRx, defaultRy] = SHADOWS[kind];
+    forEachInRect(listOf(), view.x0 - SHADOW_MARGIN, view.y0 - SHADOW_MARGIN,
+      view.x1 + SHADOW_MARGIN, view.y1 + SHADOW_MARGIN, o => {
+        if (keep && !keep(o)) return;
+        const acacia = kind === 'tree' && thingAt(game.savannaTiles, o.x, o.y);
+        const rx = acacia ? 19 : defaultRx, ry = acacia ? 6 : defaultRy;
+        const height = rx * 0.9, ox = sun.dx * height, oy = sun.dy * height;
+        const ex = rx + Math.abs(ox) * 0.5, ey = ry + Math.abs(oy) * 0.25;
+        const sx = o.x + dx + ox * 0.5, sy = o.y + dy + 4 + oy * 0.5;
+        shadow.moveTo(sx + ex, sy);
+        shadow.ellipse(sx, sy, ex, ey, 0, 0, Math.PI * 2);
+      });
+  }
+  g.fillStyle = '#000';
+  g.fill(shadow);
+  paintRockShadows(g, view.x0 - SHADOW_MARGIN, view.y0 - SHADOW_MARGIN,
+    view.x1 + SHADOW_MARGIN, view.y1 + SHADOW_MARGIN, sun);
 }
 
 // Trees: saplings growing, grown trees, apple trees with their apples (and the stumps of those felled)

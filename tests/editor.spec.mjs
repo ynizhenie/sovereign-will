@@ -146,11 +146,10 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => getDayPhase())).toBe('night');
   await page.locator('#btn-pause-toggle').click(); // the Menu is the pause button at the top (#145)
   await page.locator('#exit-to-menu-button').click();
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('#open-modes').click();
 
   // Endless: Custom map lists it, and hides the map size and generator
-  await page.locator('[data-screen="editor"] [data-back]').click();
-  await expect(page.locator('[data-screen="home"]')).toBeVisible();
-  await page.click('#open-modes');
   await page.locator('#mode-endless').click();
   await expect(page.locator('#endless-open-maps')).toBeHidden();
   await page.locator('[data-map-source="custom"]').click();

@@ -10,6 +10,25 @@ async function startPlague(page) {
   await page.evaluate(() => { isPaused = true; });
 }
 
+test('Plague camera is not interpolated twice between frames', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const r = await page.evaluate(() => {
+    game.plagueMode = true;
+    game.gameMode = 'endless';
+    camera.prevX = 100;
+    camera.prevY = 80;
+    camera.x = 140;
+    camera.y = 120;
+    let seen = null;
+    drawBetweenSteps(0.5, () => { seen = { x: camera.x, y: camera.y }; });
+    return { seen, camera: { x: camera.x, y: camera.y } };
+  });
+  expect(r.seen).toEqual(r.camera);
+  expect(r.seen).toEqual({ x: 140, y: 120 });
+  expect(errors).toEqual([]);
+});
+
 test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play under the settings', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));

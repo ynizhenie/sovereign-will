@@ -7,6 +7,36 @@ async function openBattle(page) {
   return errors;
 }
 
+test('Backrooms floor is cached instead of repainting every tile on pan and zoom', async ({ page }) => {
+  const errors = await openBattle(page);
+  const r = await page.evaluate(() => {
+    battle.field = 'backrooms';
+    battle.fieldSize = 'large';
+    battle.fieldCols = 80;
+    battle.fieldRows = 52;
+    setBattleFieldSize('large', 80, 52);
+    const fills = [];
+    const fillRect = ctx.fillRect;
+    ctx.fillRect = function (...args) { fills.push(args); return fillRect.apply(this, args); };
+    try {
+      render();
+      const first = fills.length;
+      fills.length = 0;
+      camera.x += 120;
+      camera.zoom *= 1.2;
+      clampCamera();
+      render();
+      const second = fills.length;
+      return { first, second };
+    } finally {
+      ctx.fillRect = fillRect;
+    }
+  });
+  expect(r.first).toBeLessThan(20);
+  expect(r.second).toBeLessThan(20);
+  expect(errors).toEqual([]);
+});
+
 test('Battles use shared day and night music, with a hidden Backrooms track', async ({ page }) => {
   const errors = await openBattle(page);
   const result = await page.evaluate(() => {

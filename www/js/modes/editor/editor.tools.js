@@ -331,7 +331,6 @@ export function leaveEditor() {
   game.gameMode = 'endless';
   document.body.classList.remove('editor-mode');
   exitToMainMenu();
-  showMenuScreen('editor-hub');
 }
 
 export function saveEditorMap() {
