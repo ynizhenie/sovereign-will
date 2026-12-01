@@ -88,3 +88,29 @@ test('map-editor setup choices survive reload', async ({ page }) => {
   await expect(page.locator('#editor-map-rows')).toHaveValue('224');
   await expect(page.locator('#editor-faction')).toHaveCount(0);
 });
+
+// (after 0.1.15) a seed the game made itself before the short ones (lima-...), remembered from then, gives way to a short one;
+// a seed typed by the player stays (above)
+test('an old lima- seed remembered from before is replaced by a short one', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('sovereign-will-worldSeed', 'lima-mi3k2-1a2b3c-4d5e6f'); } catch (e) { /* none */ } });
+  await openGame(page);
+  await expect(page.locator('#seed-input')).toHaveValue(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+});
+
+// (after 0.1.15) a new Interface size grows or shrinks the panels from the tap, not the whole menu: scaled, its dark edges
+// over the screen went with it, and their edge showed for a moment as a frame (Lima)
+test('a new interface size scales the menu\'s panels, not the whole menu', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => { showMenuScreen('settings'); setSettingsDrawer('general'); });
+  await page.waitForTimeout(500);
+  for (const scale of ['1.15', '1.3']) {
+    await page.click(`[data-ui-scale="${scale}"]`);
+    const r = await page.evaluate(() => ({
+      menu: document.getElementById('main-menu').getAnimations().length,
+      panels: [...document.getElementById('main-menu').children].filter(el => el.getAnimations().length).length
+    }));
+    expect(r.menu).toBe(0);
+    expect(r.panels).toBeGreaterThanOrEqual(2); // (the glass and the drawer at least)
+    await page.waitForTimeout(400);
+  }
+});

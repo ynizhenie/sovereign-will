@@ -68,7 +68,7 @@ test('Battles: off the red strip but for one fleeing; ten colours, the winner na
     battle.winner = 'red'; battle.phase = 'result'; battle.resultTimer = 99; renderBattlePanel();
     const won = battleWinnerText(); const top = document.getElementById('battle-phase-label').textContent;
     battle.phase = 'setup'; renderBattlePanel();
-    return { kept, fled, won, top, colors: GAME_CONFIG.factionColors.length, next: freeColor('#e8572a', '#e8572a'), broom: getComputedStyle(document.querySelector('#battle-clear-red .battle-side-dot')).backgroundColor };
+    return { kept, fled, won, top, colors: GAME_CONFIG.factionColors.length, next: freeColor('#e8572a', '#e8572a'), broom: getComputedStyle(document.getElementById('battle-clear-red')).backgroundColor };
     function at(gx, gy) { return { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 }; }
   });
   expect(r.kept[0]).toBeGreaterThanOrEqual(60 + 11);

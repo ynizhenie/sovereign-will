@@ -486,9 +486,12 @@
       </div>
       <!-- battle: placing or fighting, and how many on each side -->
       <div class="top-battle">
-        <!-- (#326) each side's count and its broom on its colour, either side of the phase (27.10, 33) -->
+        <!-- (#326) each side's count and its broom on its colour, either side of the phase (27.10, 33): up here, away
+             from Fight!, so as not to be tapped by chance on the way to it (Lima) -->
         <b class="battle-score green" id="battle-count-green">0</b>
+        <button class="btn battle-clear battle-setup-only" id="battle-clear-green" data-i18n-title="battle.clearGreen" aria-label="Clear the left side"><i class="ic ic-broom"></i></button>
         <span id="battle-phase-label" data-i18n="battle.phase.setup">Placing</span>
+        <button class="btn battle-clear battle-setup-only" id="battle-clear-red" data-i18n-title="battle.clearRed" aria-label="Clear the right side"><i class="ic ic-broom"></i></button>
         <b class="battle-score red" id="battle-count-red">0</b>
       </div>
       <!-- the editor: the map's name and size (a tap opens the map's sheet) -->
@@ -530,12 +533,9 @@
     </div>
   </div>
 
-  <!-- battle: under the top bar, clearing each side round Fight! in the middle; in a fight, calling it off -->
+  <!-- battle: under the top bar, Fight! in the middle; in a fight, calling it off -->
   <div id="battle-actions" class="hud-layer">
-    <!-- (a side's clearing in words, on its side of Fight! and marked with its colour: the round brooms read as nothing) -->
-    <button class="btn battle-clear battle-setup-only" id="battle-clear-green" data-i18n-title="battle.clearGreen" aria-label="Clear the left side"><span class="battle-side-dot"></span><span data-i18n="battle.clearSide">Clear</span></button>
     <button class="btn btn-armor battle-setup-only" id="battle-fight" data-i18n="battle.fight">[[swords]] Fight!</button>
-    <button class="btn battle-clear battle-setup-only" id="battle-clear-red" data-i18n-title="battle.clearRed" aria-label="Clear the right side"><span data-i18n="battle.clearSide">Clear</span><span class="battle-side-dot"></span></button>
     <button class="btn btn-disarm battle-fight-only" id="battle-cancel" data-i18n="battle.cancel">[[close]] Cancel fight</button>
   </div>
 

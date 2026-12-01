@@ -59,10 +59,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
   });
 }
 
-test('each side\'s Clear in words; the "place on both sides" notice comes up under Fight!, at any interface size', async ({ page }) => {
+test('each side\'s Clear up in the top bar, apart from Fight!; the "place on both sides" notice comes up under Fight!, at any interface size', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const errors = await openBattle(page);
-  await expect(page.locator('#battle-clear-green')).toHaveText('Очистить');
+  await expect(page.locator('.top-battle #battle-clear-green')).toBeVisible();
   for (const scale of [1, 1.45]) {
     await page.evaluate(s => document.documentElement.style.setProperty('--ui-scale', String(s)), scale);
     await page.click('#battle-fight');

@@ -268,9 +268,9 @@ export function updateBattleTop() {
   // (#326: who won is said in the middle of the field, not up here)
   const label = battle.phase === 'fight' ? t('battle.phase.fight') : t('battle.phase.setup');
   document.getElementById('battle-phase-label').textContent = label;
-  // (#326) each side's Clear marked with its colour
+  // (#326) each side's broom on its colour
   for (const side of /** @type {('green' | 'red')[]} */ (['green', 'red'])) {
-    document.getElementById(`battle-clear-${side}`).style.setProperty('--side', sides.battle[side]);
+    document.getElementById(`battle-clear-${side}`).style.background = sides.battle[side];
     document.getElementById(`battle-count-${side}`).style.color = sides.battle[side];
   }
   document.getElementById('battle-count-green').textContent = String(game.settlers.length);

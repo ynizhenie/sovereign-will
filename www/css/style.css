@@ -993,6 +993,10 @@ body[data-hud]:not(.menu-world) #hud-bottom { transition-delay: 0.12s; }
   .top-center .top-battle .battle-clear { width: 22px; height: 22px; }
 }
 .top-battle { min-width: 0; max-width: 100%; }
+/* each side's broom on its colour, in the top bar beside its count (away from Fight!, Lima) */
+.top-battle .battle-clear { min-height: 0; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  flex: none; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.45); }
+.top-battle .battle-clear .ic { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }
 #battle-phase-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .top-wave, .top-battle, .top-editor { display: none; }
 body[data-hud="endless"] .top-wave, body[data-hud="battle"] .top-battle, body[data-hud="editor"] .top-editor { display: flex; }
@@ -1813,19 +1817,8 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 #sheet-frame:has(> [data-sheet="battle-settings"].open) { width: min(920px, 100%); max-height: min(72vh, 520px); }
 #sheet-frame:has(> #battle-panel.open) { max-height: min(60vh, 560px); }
 
-/* each side's Clear on its side of Fight!, marked with the side's colour */
-body[data-battle-phase="setup"] #battle-actions .battle-clear { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
 #battle-actions #battle-fight { flex: none; }
-.battle-side-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--side, #888); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); flex: none; }
-/* (narrow: the side's colour a stripe under the word, not a dot beside it, so the three fit at any interface size) */
-@media (max-width: 480px) {
-  #battle-actions .battle-clear { padding: 4px 8px; font-size: 11px; }
-  #battle-actions .battle-clear .battle-side-dot { display: none; }
-  #battle-actions .battle-clear { position: relative; }
-  #battle-actions .battle-clear::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--side, #888); }
-  #battle-actions #battle-fight { padding: 6px 12px; }
-}
-/* a notice in a battle comes up under Fight! (and its Clear), never over it */
+/* a notice in a battle comes up under Fight!, never over it */
 body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46px) * var(--ui-scale, 1) + 8px); }
 
 /* a side's colour: one circle beside its factions, its others dropping from it on a tap */

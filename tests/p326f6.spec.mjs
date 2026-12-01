@@ -47,7 +47,7 @@ test('any unit but a pet can be big, on either side; a big one gets a shield; ev
   expect(errors).toEqual([]);
 });
 
-test('each side\'s count either side of the phase; each side\'s Clear, in words, on its side of Fight! (#326, 27.10, 33)', async ({ page }) => {
+test('each side\'s count stands by its broom, either side of the phase, up in the top bar apart from Fight! (#326, 27.10, 33; Lima)', async ({ page }) => {
   const errors = await openBattle(page);
   const r = await page.evaluate(() => {
     put('humans:sword', 6, 8); put('humans:sword', 6, 10); put('humans:sword', 30, 8);
@@ -56,11 +56,9 @@ test('each side\'s count either side of the phase; each side\'s Clear, in words,
     const actions = [...document.querySelectorAll('#battle-actions > :not([hidden])')].filter(el => getComputedStyle(el).display !== 'none').map(el => el.id);
     const x = id => document.getElementById(id).getBoundingClientRect().left;
     return { order, actions, green: document.getElementById('battle-count-green').textContent, red: document.getElementById('battle-count-red').textContent,
-      clear: [document.getElementById('battle-clear-green').innerText.trim(), document.getElementById('battle-clear-red').innerText.trim()],
-      leftToRight: x('battle-count-green') < x('battle-phase-label') && x('battle-phase-label') < x('battle-count-red') &&
-        x('battle-clear-green') < x('battle-fight') && x('battle-fight') < x('battle-clear-red') };
+      leftToRight: x('battle-count-green') < x('battle-clear-green') && x('battle-clear-green') < x('battle-phase-label') && x('battle-phase-label') < x('battle-clear-red') && x('battle-clear-red') < x('battle-count-red') };
   });
-  expect(r).toEqual({ order: ['battle-count-green', 'battle-phase-label', 'battle-count-red'], actions: ['battle-clear-green', 'battle-fight', 'battle-clear-red'],
-    green: '2', red: '1', clear: ['Очистить', 'Очистить'], leftToRight: true });
+  expect(r).toEqual({ order: ['battle-count-green', 'battle-clear-green', 'battle-phase-label', 'battle-clear-red', 'battle-count-red'], actions: ['battle-fight'],
+    green: '2', red: '1', leftToRight: true });
   expect(errors).toEqual([]);
 });

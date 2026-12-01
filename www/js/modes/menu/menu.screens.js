@@ -5,6 +5,7 @@ import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetti
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
 import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
+import { createDefaultSeed } from '../../engine/world/index.js';
 
 export const mainMenu = document.getElementById('main-menu');
 const MODE_INFO = {
@@ -303,6 +304,9 @@ export const markAudioOptions = () => {
 export function initMenuScreens() {
   // ---- Main menu screens: home (modes), endless (setup), settings
   seedInput.value = loadSetting('worldSeed', seedInput.value);
+  // (a seed the game made itself before the short ones, lima-..., remembered from then: a short one in its place, as the
+  // refresh button gives)
+  if (/^lima-/i.test(seedInput.value)) { seedInput.value = createDefaultSeed(); saveSetting('worldSeed', seedInput.value); }
   // (a seed is a code: letters, digits and a dash, at most 24; anything else typed or pasted is left out)
   // (a tap on the seed: all of it chosen and copied, said so; typing still replaces it)
   seedInput.addEventListener('focus', () => {
@@ -360,9 +364,17 @@ export function initMenuScreens() {
     glassFor = ''; placeGlass(); placeDrawer();
     const after = menuZoom();
     if (before !== after && mainMenu.animate) {
-      const origin = `${(at.left + at.width / 2) / after}px ${(at.top + at.height / 2) / after}px`; // (in the menu's zoomed pixels)
-      mainMenu.animate([{ transform: `scale(${before / after})`, transformOrigin: origin }, { transform: 'none', transformOrigin: origin }],
-        { duration: 260, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' });
+      // (the panels on it, each from the tap: the whole menu scaled took its dark edges over the screen with it, and their
+      // edge showed for a moment as a frame round it, Lima)
+      const x = at.left + at.width / 2, y = at.top + at.height / 2;
+      for (const panel of /** @type {HTMLElement[]} */ ([...mainMenu.children])) {
+        if (panel.id === 'intro-curtain' || panel.id === 'mode-info' || getComputedStyle(panel).display === 'none') continue;
+        const box = panel.getBoundingClientRect();
+        if (!box.width) continue;
+        const origin = `${(x - box.left) / after}px ${(y - box.top) / after}px`; // (in the panel's own, zoomed pixels)
+        panel.animate([{ transform: `scale(${before / after})`, transformOrigin: origin }, { transform: 'none', transformOrigin: origin }],
+          { duration: 260, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' });
+      }
     }
   }));
   document.querySelectorAll('[data-mode-info]').forEach(button => onTap(button, () => {
