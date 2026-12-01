@@ -47,7 +47,7 @@ export function update(dt, hud = true) {
   updatePossessionView(dt);
   tickMorale(dt);
   boarsPanic();
-  if (!isRaiding() || raid.scouting) tickWaveTimer(dt); // (scouting doesn't pause the world)
+  if (!game.plagueMode && (!isRaiding() || raid.scouting)) tickWaveTimer(dt); // (scouting doesn't pause the world)
   updatePendingRespawns(dt);
   makeBonesAndRot(dt);
   updateTemporaryZombies(dt);
@@ -67,11 +67,13 @@ export function update(dt, hud = true) {
   perfMark('misc');
   tickSettlers(dt);
   perfMark('settlers');
-  tickEnemyRafts(dt);
-  tickEnemyTents(dt);
-  tickPortalWave(dt); // (the demons' wave, a few at a time, #250)
-  tickScouts(dt); // (scouts between waves, #279)
-  tickDemonCamp(dt); // (their corpse pits and cages)
+  if (!game.plagueMode) {
+    tickEnemyRafts(dt);
+    tickEnemyTents(dt);
+    tickPortalWave(dt); // (the demons' wave, a few at a time, #250)
+    tickScouts(dt); // (scouts between waves, #279)
+    tickDemonCamp(dt); // (their corpse pits and cages)
+  }
   perfMark('waves');
   tickProjectiles(dt);
   perfMark('projectiles');

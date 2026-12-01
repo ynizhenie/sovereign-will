@@ -56,7 +56,9 @@ export async function saveDataOf(save) {
 
 // Its world (the seed) and wave, kept beside it (inside it, in one from before #299)
 const seedOf = save => save.seed ?? (save.data && save.data.seed ? save.data.seed.value : undefined);
-const waveOf = save => save.wave ?? (save.data && save.data.clocks ? save.data.clocks.waveNum : '');
+const waveOf = (save, mode = save.mode) => mode === 'plague'
+  ? 1
+  : save.wave ?? (save.data && save.data.clocks ? save.data.clocks.waveNum : '');
 
 /** @param {Record<string, any>} saves @param {SaveMode} [mode] */
 export function storeSaves(saves, mode = 'endless') {
@@ -208,6 +210,26 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   Object.assign(stock, data.stock);
   ({ waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick } = data.clocks);
   game.territoryBoarRespawnsPending = game.territoryBoarRespawnsPending || 0;
+  if (mode === 'plague') {
+    game.waveInterval = Infinity;
+    game.waveTimer = Infinity;
+    game.waveNum = 1;
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.enemyCampCount = 0;
+    game.enemyCampDestroyed = false;
+    game.enemyRafts = [];
+    game.wavePreparation = null;
+    game.demonWaveTransit = null;
+    game.raidActive = false;
+    game.enemyTents = [];
+    game.enemyTentBlueprints = [];
+    game.portalQueue = [];
+    game.portalTimer = 0;
+    game.cardMode = true;
+    game.scouts = [];
+    game.scoutClock = 0;
+  }
   game.playerGear = { armor: false, shield: false, ...data.playerGear }; // (older saves have none)
   game.armory = { ...data.armory };
   if (renderedFaction !== sides.player.faction) rebuildConfigHud();
@@ -233,7 +255,7 @@ function findActiveSaveKey(data, requestedKey, mode) {
   if (requestedKey && saves[requestedKey]) return requestedKey;
   const seed = data.seed.value;
   const matching = Object.entries(saves).filter(([, save]) => seedOf(save) === seed);
-  const matchingWave = matching.filter(([, save]) => waveOf(save) === data.clocks.waveNum);
+  const matchingWave = matching.filter(([, save]) => waveOf(save, mode) === data.clocks.waveNum);
   if (matchingWave.length === 1) return matchingWave[0][0];
   if (matching.length === 1) return matching[0][0];
   const legacyKey = `world:${seed}`;
@@ -326,6 +348,7 @@ export function autosave() {
 // Each frame: a wave's enemies all gone (killed, or run), the game saved, once a wave
 export function tickAutosave() {
   if (game.gameMode !== 'endless' || !game.gameStarted || game.isPaused) return;
+  if (game.plagueMode) return;
   // (another world, a game loaded or begun: its wave as it is now counts as saved)
   if (autosaved.seed !== game.worldSeed.value) { autosaved.seed = game.worldSeed.value; autosaved.wave = game.waveNum; return; }
   if (game.waveNum <= autosaved.wave) return;
@@ -341,7 +364,7 @@ async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endles
   const targetKey = overwriteKey && saves[overwriteKey] ? overwriteKey : newSaveKey(saves, seed, now.getTime());
   const previous = saves[targetKey];
   const name = previous?.nameEdited ? previous.name : seed;
-  const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: game.waveNum, mode, ...(await squeeze(serializeGame())) };
+  const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: mode === 'plague' ? 1 : game.waveNum, mode, ...(await squeeze(serializeGame())) };
   saves[targetKey] = save;
   if (!storeSaves(saves, mode)) { if (!quiet) { showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); } return; }
   activeSaveKeys[mode] = targetKey;
@@ -406,9 +429,12 @@ export function renderSaveList(mode = saveManagerMode) {
     tile.dataset.save = key;
     const at = new Date(s.savedAt);
     const name = displayedName(s);
-    const wave = waveOf(s);
+    const wave = waveOf(s, mode);
+    const meta = mode === 'plague'
+      ? `${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`
+      : `${escapeHtml(t('save.wave', { wave }))} · ${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
     tile.innerHTML = `<span class="tile-name"><b>${escapeHtml(name)}</b></span>` +
-      `<span class="tile-cost">${escapeHtml(t('save.wave', { wave }))} · ${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}</span>`;
+      `<span class="tile-cost">${meta}</span>`;
     onTap(tile, async () => {
       let data;
       await runLoading('loading.save', (function* () { // (#326) a bar while it's read and set up
@@ -551,7 +577,7 @@ async function importSaveFile(file) {
       nameEdited: !!imported.nameEdited,
       savedAt: Number.isFinite(imported.savedAt) ? imported.savedAt : now,
       seed,
-      wave: Number.isFinite(imported.wave) ? imported.wave : data.clocks.waveNum,
+      wave: saveManagerMode === 'plague' ? 1 : (Number.isFinite(imported.wave) ? imported.wave : data.clocks.waveNum),
       ...(await squeeze(data))
     };
     if (!storeSaves(saves, saveManagerMode)) { showSaveStatus(t('save.failed'), false); return; }

@@ -749,9 +749,48 @@ test('the save list mode wins when loading an incorrectly labelled Plague save',
     const data = await saveDataOf(record);
     data.mode = 'endless';
     loadGame(data, key, 'plague');
-    return { plague: game.plagueMode, hud: document.body.dataset.hud };
+    for (let i = 0; i < 60 * 10; i++) stepGame(1 / 60);
+    return {
+      plague: game.plagueMode,
+      hud: document.body.dataset.hud,
+      waveNum: game.waveNum,
+      rafts: game.enemyRafts.length,
+      camps: game.enemyCamps.length,
+      groups: game.plague?.groups?.length || 0
+    };
   });
-  expect(r).toEqual({ plague: true, hud: 'plague' });
+  expect(r).toMatchObject({ plague: true, hud: 'plague', waveNum: 1, rafts: 0, camps: 0 });
+  expect(r.groups).toBeGreaterThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+test('loaded Plague saves never restore Endless wave or raft state', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => startPlagueGame());
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    isPaused = true;
+    saveCurrentGame();
+  });
+  const r = await page.evaluate(async () => {
+    const { loadGame, loadSaves, saveDataOf } = await import('/js/modes/endless/endless.saves.js');
+    const [key, record] = Object.entries(loadSaves('plague'))[0];
+    const data = await saveDataOf(record);
+    data.clocks.waveNum = 137;
+    data.clocks.waveTimer = 1;
+    data.world.enemyCampCount = 3;
+    data.world.raidCampId = 'wrong-camp';
+    loadGame(data, key, 'plague');
+    for (let i = 0; i < 60 * 10; i++) stepGame(1 / 60);
+    return {
+      waveNum: game.waveNum,
+      waveInterval: game.waveInterval,
+      enemyRafts: game.enemyRafts.length,
+      enemyCamps: game.enemyCamps.length,
+      plague: game.plagueMode
+    };
+  });
+  expect(r).toEqual({ waveNum: 1, waveInterval: Infinity, enemyRafts: 0, enemyCamps: 0, plague: true });
   expect(errors).toEqual([]);
 });
 
