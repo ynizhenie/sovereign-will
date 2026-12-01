@@ -247,7 +247,15 @@ function heldGripAt(unit, r) {
 }
 
 function heldPoint(unit, x, y) {
-  const facing = unit.facing || 0, poseAngle = getHeldItemPose(unit).angle;
+  const pose = getHeldItemPose(unit), at = posedPoint(unit, pose.angle, x, y);
+  const k = towardsUs(unit, pose.angle);
+  if (k === 1) return at;
+  const grip = heldGripAt(unit, unit.visualRadius || unit.radius || 11), g = posedPoint(unit, pose.angle, pose.push + grip.x, grip.y);
+  return { x: at.x, y: g.y + (at.y - g.y) * k };
+}
+/** @param {any} unit @param {number} poseAngle @param {number} x @param {number} y */
+function posedPoint(unit, poseAngle, x, y) {
+  const facing = unit.facing || 0;
   const px = x * Math.cos(poseAngle) - y * Math.sin(poseAngle);
   let py = x * Math.sin(poseAngle) + y * Math.cos(poseAngle);
   if (Math.cos(facing) < 0) py = -py;
@@ -255,6 +263,18 @@ function heldPoint(unit, x, y) {
     x: Math.cos(facing) * px - Math.sin(facing) * py,
     y: Math.sin(facing) * px + Math.cos(facing) * py
   };
+}
+
+// (Lima) What's held pointing down the screen points at us, out of the screen as much as down it: seen so, it's shorter
+// up and down, from the hand. Drawn its full length, a sword's point or a staff's foot went past its feet and its shadow,
+// as if into the ground. A bow, crossbow or rifle aimed keeps its length (it points at what it shoots)
+const FORESHORTEN = 0.6;
+/** @param {any} unit @param {number} poseAngle @returns {number} how much of its height down the screen it keeps */
+function towardsUs(unit, poseAngle) {
+  const enemyDef = unit.enemyKey && getDefinition('enemies', unit.enemyKey);
+  if (isRangedWeapon(unit.weapon) || unit.weapon === 'rifle' || (enemyDef && enemyDef.ranged)) return 1;
+  const facing = unit.facing || 0, down = Math.sin(facing + (Math.cos(facing) < 0 ? -poseAngle : poseAngle));
+  return down > 0 ? 1 - FORESHORTEN * down : 1;
 }
 
 // How far along a spear's own shaft, from the grip, its other hand goes (the item's own units, as its art is
@@ -270,6 +290,12 @@ export function applyHeldItemPose(unit, to = ctx) {
   const pose = getHeldItemPose(unit);
   const r = unit.visualRadius || unit.radius || 11, grip = heldGripAt(unit, r);
   const facing = unit.facing || 0;
+  // (pointing at us: shorter up and down the screen round the hand, see towardsUs)
+  const k = towardsUs(unit, pose.angle);
+  if (k !== 1) {
+    const g = posedPoint(unit, pose.angle, pose.push + grip.x, grip.y);
+    to.translate(0, g.y); to.scale(1, k); to.translate(0, -g.y);
+  }
   to.rotate(facing);
   if (Math.cos(facing) < 0) to.scale(1, -1);
   to.rotate(pose.angle);
