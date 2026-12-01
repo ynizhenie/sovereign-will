@@ -104,15 +104,38 @@ export function getLights() {
 
 // The low sun's colour over the map: orange through the evening (most in its middle, gone by night), a paler gold through
 // the morning
+// With the graphics card's canvas under this one, this one is clear where the ground and the kept nature show, and soft
+// light over a clear pixel is the colour itself: the card's ground and trees came out washed in flat orange, and a tree by
+// a unit, drawn again on this canvas over its kept picture, in the real soft light, richer and greener than those round it
+// (Lima, 23.11, 6). Then the tint is a sheet over both canvases, softly lit by the page (CSS mix-blend-mode, the same sum)
+/** @type {HTMLElement | null} */
+let tintSheet = null;
+let tintShown = '';
+/** @param {string} color */
+function showTintSheet(color) {
+  if (color === tintShown) return;
+  tintShown = color;
+  if (!tintSheet && color) {
+    tintSheet = document.createElement('div');
+    tintSheet.id = 'dusk-tint';
+    canvas.after(tintSheet);
+  }
+  if (tintSheet) { tintSheet.style.background = color; tintSheet.hidden = !color; }
+}
 function drawDuskTint() {
-  if (!looksByTime()) return;
+  let color = '';
   const c = config(), t = game.dayTime || 0, phase = phaseAt(t);
-  if (phase !== 'evening' && phase !== 'morning') return;
-  const p = phase === 'morning' ? t / c.morning : (t - c.morning - c.day) / c.evening;
-  const strength = Math.sin(Math.max(0, Math.min(1, p)) * Math.PI);
+  if (looksByTime() && (phase === 'evening' || phase === 'morning')) {
+    const p = phase === 'morning' ? t / c.morning : (t - c.morning - c.day) / c.evening;
+    const strength = Math.sin(Math.max(0, Math.min(1, p)) * Math.PI);
+    color = phase === 'evening' ? `rgba(255, 138, 48, ${(0.34 * strength).toFixed(3)})` : `rgba(255, 205, 130, ${(0.22 * strength).toFixed(3)})`;
+  }
+  if (glReady()) { showTintSheet(color); return; }
+  showTintSheet('');
+  if (!color) return;
   ctx.save();
   ctx.globalCompositeOperation = 'soft-light';
-  ctx.fillStyle = phase === 'evening' ? `rgba(255, 138, 48, ${0.34 * strength})` : `rgba(255, 205, 130, ${0.22 * strength})`;
+  ctx.fillStyle = color;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.restore();
 }

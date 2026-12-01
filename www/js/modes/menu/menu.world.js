@@ -35,6 +35,9 @@ export const MENU_WORLD = {
   boars: 3, trees: 7, boulders: 4, grass: 7,
 };
 
+// How far in from the view's edges the demon scene keeps everyone: one margin for all, so no enemy stands where the
+// demon may not step (with each its own radius + 24, an archer against the edge stood 2 px past the demon's line)
+const DEMON_SCENE_MARGIN = 40;
 const DEMON_PATROL_OFFSETS = [[-140, 0], [-100, -100], [0, -140], [100, -100], [140, 0], [100, 100], [0, 140], [-100, 100]];
 
 export const MENU_SCENES = ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard'];
@@ -408,11 +411,11 @@ function tickDemonMenuFight(dt) {
 
 function setDemonPatrolTarget(demon, fight) {
   let [dx, dy] = DEMON_PATROL_OFFSETS[fight.patrolIndex];
-  let target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, demon.radius + 24);
+  let target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   if (Math.hypot(target.x - demon.x, target.y - demon.y) < 18) {
     fight.patrolIndex = (fight.patrolIndex + 1) % DEMON_PATROL_OFFSETS.length;
     [dx, dy] = DEMON_PATROL_OFFSETS[fight.patrolIndex];
-    target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, demon.radius + 24);
+    target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   }
   demon.patrolTarget = target;
 }
@@ -494,9 +497,12 @@ function fitMenuInset(margin, span) {
 function clampDemonSceneUnits() {
   for (const unit of [...game.settlers, ...game.enemies]) {
     if (unit.hp <= 0 || ('menuStaged' in unit && unit.menuStaged)) continue;
-    const point = clampDemonScenePoint(unit, unit.radius + 24);
+    const point = clampDemonScenePoint(unit, DEMON_SCENE_MARGIN);
     unit.x = point.x;
     unit.y = point.y;
+    // and its way too: a path round a rock through the tiles past that line walked it into the edge every frame
+    // and back, for good (the fight never ended, and no next group came)
+    if (unit.path) unit.path = unit.path.map(step => ({ ...step, ...clampDemonScenePoint(step, DEMON_SCENE_MARGIN) }));
   }
 }
 

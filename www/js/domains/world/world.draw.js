@@ -76,8 +76,9 @@ const STRIP_MIN_TILES = 2;
 const UNSPLIT = new Set(['shadows']);
 /** @type {Map<string, number>} ms per canvas pixel each layer was last painted at (how wide a band fits in the budget) */
 const paintCost = new Map();
-// (the tests: every piece painted in bands of STRIP_MIN_TILES, as a slow device does, to check it gives the same picture)
-export const chunkBands = { always: false };
+// (the tests: every piece painted in bands of STRIP_MIN_TILES, as a slow device does, to check it gives the same picture;
+// rows: the bands that many picture pixels high instead, as a device's budget makes them, a part of a pixel too)
+export const chunkBands = { always: false, rows: 0 };
 /** (the tests) a layer's pictures by "res|cx,cy" @param {string} layer */
 export const chunkPictures = layer => chunkLayers.get(layer) || new Map();
 /** @type {Map<string, Map<string, { canvas: HTMLCanvasElement, pad: number, bleed: number, pw: number, ph: number, stamp: string, x0: number, y0: number, x1: number, y1: number, next: number }>>} */
@@ -206,8 +207,11 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
       const startedAt = performance.now();
       let to = bottom;
       if (!(whole && job.next === top)) {
-        const rows = chunkBands.always || cost === undefined ? STRIP_MIN_TILES * TILE_SIZE * res
-          : Math.max(STRIP_MIN_TILES * TILE_SIZE * res, Math.max(1, PAINT_MS - framePaintMs) / cost / width);
+        // (whole rows of the picture's pixels: a band ending part way down a pixel left that row half covered by each of
+        // the two bands, which doesn't add up to a whole one, and the black under the ground showed through it, as thin
+        // dark lines across the water and the savanna on a phone, which paints in bands)
+        const rows = Math.ceil(chunkBands.rows || (chunkBands.always || cost === undefined ? STRIP_MIN_TILES * TILE_SIZE * res
+          : Math.max(STRIP_MIN_TILES * TILE_SIZE * res, Math.max(1, PAINT_MS - framePaintMs) / cost / width)));
         to = Math.min(bottom, job.next + rows / res);
       }
       if (job.next === top && to === bottom) paint(g, left, top, right, bottom);

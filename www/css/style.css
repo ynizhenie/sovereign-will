@@ -281,6 +281,9 @@ body.menu-world #main-menu { background: transparent; }
 }
 body.menu-world #main-menu::before { opacity: 1; transition: opacity 0.8s ease; }
 #gameCanvas, #worldCanvas { transition: filter 0.4s ease, transform 0.4s ease; }
+/* the low sun's colour over both canvases, with WebGL on (drawDuskTint in world.daytime.js) */
+#dusk-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+#dusk-tint[hidden] { display: none; }
 /* back into the menu from a game: it steps back in 0.8 s (into a game, sharp again in 0.4 s, above) */
 body.menu-world #gameCanvas, body.menu-world #worldCanvas { filter: brightness(0.8) saturate(0.85);
   transition: filter 0.8s ease, transform 0.8s ease; }
@@ -861,6 +864,10 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .preset-menu .item-row .item-delete { flex: none; width: 35px; height: 35px; padding: 0; }
 .preset-menu .item-question { flex: 1; align-self: center; font-size: 12px; }
 #preset-save { flex: none; height: 35px; padding: 0 16px; margin-left: auto; }
+/* (the new preset's name typed in the place of the chosen one's) */
+#preset-name { width: 100%; height: 35px; padding: 0 14px; background: #111318; border: 1px solid #7cc35a; border-radius: 6px; color: #fff;
+  font: inherit; font-size: 14px; outline: none; }
+#preset-name[hidden], .preset-bar.naming #preset-pick { display: none; }
 
 /* (#326) the selected settler's card: everything shown, scrolling when there's a lot */
 .selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: min(94vw, 400px); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 48px 8px 10px; }
@@ -990,6 +997,10 @@ body[data-hud]:not(.menu-world) #hud-bottom { transition-delay: 0.12s; }
   .top-center .top-battle .battle-clear { width: 22px; height: 22px; }
 }
 .top-battle { min-width: 0; max-width: 100%; }
+/* each side's broom on its colour, in the top bar beside its count (away from Fight!, Lima) */
+.top-battle .battle-clear { min-height: 0; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  flex: none; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.45); }
+.top-battle .battle-clear .ic { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }
 #battle-phase-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .top-wave, .top-battle, .top-editor { display: none; }
 body[data-hud="endless"] .top-wave, body[data-hud="battle"] .top-battle, body[data-hud="editor"] .top-editor { display: flex; }
@@ -1638,7 +1649,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 /* Settings' groups: a panel drawn out beside Settings (under it on a narrow screen), stretching out to its place */
 #main-menu .settings-drawer:not([hidden]) { position: fixed; z-index: 2; margin: 0; overflow-y: auto; max-width: none;
   top: var(--drawer-top); left: var(--drawer-left); width: var(--drawer-width); max-height: var(--drawer-max-height);
-  background: rgba(62, 78, 46, 0.97); transform-origin: left center; animation: drawer-out 0.36s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+  background: rgba(30, 50, 34, 0.42); transform-origin: left center; animation: drawer-out 0.36s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 #main-menu .settings-drawer.below:not([hidden]) { transform-origin: center top; animation-name: drawer-down; }
 #main-menu .settings-drawer h2 { margin: 0; font-size: 18px; color: var(--text-bright, #fff); }
 @keyframes drawer-out { from { opacity: 0; transform: translate3d(-28px, 0, 0) scaleX(0.82); } to { opacity: 1; transform: none; } }
@@ -1810,19 +1821,8 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 #sheet-frame:has(> [data-sheet="battle-settings"].open) { width: min(920px, 100%); max-height: min(72vh, 520px); }
 #sheet-frame:has(> #battle-panel.open) { max-height: min(60vh, 560px); }
 
-/* each side's Clear on its side of Fight!, marked with the side's colour */
-body[data-battle-phase="setup"] #battle-actions .battle-clear { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
 #battle-actions #battle-fight { flex: none; }
-.battle-side-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--side, #888); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); flex: none; }
-/* (narrow: the side's colour a stripe under the word, not a dot beside it, so the three fit at any interface size) */
-@media (max-width: 480px) {
-  #battle-actions .battle-clear { padding: 4px 8px; font-size: 11px; }
-  #battle-actions .battle-clear .battle-side-dot { display: none; }
-  #battle-actions .battle-clear { position: relative; }
-  #battle-actions .battle-clear::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--side, #888); }
-  #battle-actions #battle-fight { padding: 6px 12px; }
-}
-/* a notice in a battle comes up under Fight! (and its Clear), never over it */
+/* a notice in a battle comes up under Fight!, never over it */
 body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46px) * var(--ui-scale, 1) + 8px); }
 
 /* a side's colour: one circle beside its factions, its others dropping from it on a tap */
@@ -1830,7 +1830,7 @@ body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46
 .color-current { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; cursor: pointer;
   border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55); transition: transform 0.15s ease; }
 .color-current:active { transform: scale(0.92); }
-.color-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(10, 28px);
+.color-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: grid; grid-template-columns: repeat(5, 28px); /* (two rows of five: ten in a row, 372 px, went off a phone's screen) */
   gap: 8px; padding: 10px; border-radius: 8px; background: #2a3322; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); animation: pop-in 0.22s ease-out; }
 .color-pop[hidden] { display: none; }
 .color-pop .color-swatch { width: 28px; height: 28px; max-width: none; }

@@ -304,14 +304,41 @@ export function initEndlessGenerator() {
     rememberSettings();
     setPresetMenu(false);
   });
-  // Save: what's set kept as a new preset, named the next free "Preset N"
+  // Save: a name asked for what's set, in the chosen one's place (the next free "Preset N" to begin with, all of it chosen,
+  // so typing replaces it); Save again or Enter keeps it as a new preset (one of that name already: this one in its place),
+  // Esc or a tap anywhere else lets it be
+  const bar = /** @type {HTMLElement} */ (document.querySelector('.preset-bar'));
+  const nameField = /** @type {HTMLInputElement} */ (document.getElementById('preset-name'));
+  const naming = () => bar.classList.contains('naming');
+  const stopNaming = () => { bar.classList.remove('naming'); nameField.hidden = true; updatePresetSelection(); };
+  const keepPreset = () => {
+    const presets = loadPresets();
+    let n = 1;
+    while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
+    const name = nameField.value.trim() || t('gen.presetN', { n });
+    presets[name] = currentSettings();
+    savePresets(presets);
+    stopNaming();
+    renderPresetList();
+  };
   onTap(document.getElementById('preset-save'), () => {
+    if (naming()) { keepPreset(); return; }
     if (currentPreset()) { updatePresetSelection(); return; }
     const presets = loadPresets();
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
-    presets[t('gen.presetN', { n })] = currentSettings();
-    savePresets(presets);
-    renderPresetList();
+    setPresetMenu(false);
+    bar.classList.add('naming');
+    nameField.hidden = false;
+    nameField.value = t('gen.presetN', { n });
+    nameField.focus();
+    nameField.select();
+  });
+  nameField.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); keepPreset(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopNaming(); }
+  });
+  document.addEventListener('pointerdown', e => {
+    const target = /** @type {Element} */ (e.target);
+    if (naming() && !target.closest?.('#preset-name, #preset-save')) stopNaming();
   });
 }
