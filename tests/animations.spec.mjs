@@ -91,6 +91,45 @@ test('a bare-handed human in a fight boxes: a guard up, a punch out, a step into
   expect(errors).toEqual([]);
 });
 
+test('a held item keeps a square picture margin and redraws when facing changes', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await page.evaluate(() => {
+    const { makeSettler } = window.sim.helpers;
+    window.sim.start('held-item-picture-test');
+    unitPictures.on = true;
+    forgetUnitPictures();
+    const unit = makeSettler(1, 300, 300, { weapon: 'sword', facing: 0, isPossessed: true });
+    settlers = [unit]; enemies = [];
+    camera.x = unit.x; camera.y = unit.y;
+    const paintedBefore = unitPictureTotals.painted;
+    render();
+    const firstPosePainted = unitPictureTotals.painted;
+    unit.facing = Math.PI / 2;
+    render();
+    const facingRepainted = unitPictureTotals.painted > firstPosePainted;
+    const drawImage = ctx.drawImage;
+    let largestUnitPicture = null;
+    ctx.drawImage = function (...args) {
+      const source = args[0];
+      if (source instanceof HTMLCanvasElement && source.width >= 80 && source.height >= 80) {
+        if (!largestUnitPicture || source.width * source.height > largestUnitPicture.width * largestUnitPicture.height) {
+          largestUnitPicture = { width: source.width, height: source.height };
+        }
+      }
+      return drawImage.apply(this, args);
+    };
+    try { render(); } finally { ctx.drawImage = drawImage; }
+    return { paintedBefore, firstPosePainted, facingRepainted, largestUnitPicture };
+  });
+  expect(r.paintedBefore).toBeGreaterThanOrEqual(0);
+  expect(r.firstPosePainted).toBeGreaterThan(r.paintedBefore);
+  expect(r.facingRepainted).toBe(true);
+  expect(r.largestUnitPicture).not.toBeNull();
+  expect(r.largestUnitPicture.width).toBeGreaterThanOrEqual(80);
+  expect(r.largestUnitPicture.height).toBeGreaterThanOrEqual(80);
+  expect(errors).toEqual([]);
+});
+
 test('a large woman has her arms rooted under her torso and small curved chest seams', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {

@@ -49,11 +49,10 @@ export function newPictureFrame() {
 export const unitPictureTotals = { painted: 0, laid: 0 };
 
 // What's round a unit of radius r, in world units: its weapon held out, a spear or a banner over its head, a shield.
-// (#425: measured over every battle preset fighting, in radii: 3.77 to a side (a crossbow or a bow drawn, either way
-// it faces), 2.27 up, 1.77 down; a box with room to spare round that: wider than the 3.3 it was (a drawn bow's tip
-// was cut), and not 4.6 up, a fifth fewer pixels to paint and lay)
+// Keep equal room above and below: a down-facing held item is not behind or below a thinner vertical bound, and a
+// swung blade can reach in either direction independently of facing.
 /** @param {number} r */
-const boxOf = r => { const side = Math.max(45, r * 4.1); return { left: side, right: side, up: Math.max(30, r * 2.7), down: Math.max(23, r * 2.1) }; };
+const boxOf = r => { const side = Math.max(45, r * 4.1); const vertical = Math.max(45, r * 4.1); return { left: side, right: side, up: vertical, down: vertical }; };
 // (round a building: the biggest, the hall-sized dens, are two tiles; its shadow isn't in the picture)
 const BUILDING_BOX = { left: 34, right: 34, up: 40, down: 30 };
 

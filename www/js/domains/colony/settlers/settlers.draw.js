@@ -1067,7 +1067,7 @@ export function drawSettlers(only = null, bare = false) {
     if (!simple && isCensored(s)) drawCensor(s, r, SKIN[faction] || SKIN.humans); // (#298)
     };
     const key = `${simple ? 1 : 0}|${s.type}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying ? s.carrying.type : ''}|`
-      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${s.temporary !== undefined ? 1 : 0}`;
+      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${facingStep(s.facing)}|${s.temporary !== undefined ? 1 : 0}`;
     drawUnitPicture(s, key, figure);
     if ((s.burning || 0) > 0) drawBurning(s.x, s.y, r);
     drawHealSparks(s); // (#326)
