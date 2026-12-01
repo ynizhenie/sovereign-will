@@ -281,6 +281,9 @@ body.menu-world #main-menu { background: transparent; }
 }
 body.menu-world #main-menu::before { opacity: 1; transition: opacity 0.8s ease; }
 #gameCanvas, #worldCanvas { transition: filter 0.4s ease, transform 0.4s ease; }
+/* the low sun's colour over both canvases, with WebGL on (drawDuskTint in world.daytime.js) */
+#dusk-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+#dusk-tint[hidden] { display: none; }
 /* back into the menu from a game: it steps back in 0.8 s (into a game, sharp again in 0.4 s, above) */
 body.menu-world #gameCanvas, body.menu-world #worldCanvas { filter: brightness(0.8) saturate(0.85);
   transition: filter 0.8s ease, transform 0.8s ease; }

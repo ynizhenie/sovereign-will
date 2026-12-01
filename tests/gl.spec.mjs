@@ -94,3 +94,26 @@ test('with WebGL on, nature is kept on the card: a tree felled or taken away lea
   expect(r.grown.kept).toBe(r.after.standing + 1);
   expect(errors).toEqual([]);
 });
+
+// (Lima, 23.11, 6) The low sun's tint in soft light over the card's canvas too: on the game's canvas alone it was a flat
+// orange wash where the card's ground and trees showed, and a tree by a unit (drawn again on the game's canvas) stood out
+test('with WebGL on, the evening tint lies over both canvases, not on the game\'s canvas alone', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('sovereign-will-gl', 'on'); } catch (e) { /* none */ } });
+  const errors = await openGame(page);
+  await page.evaluate(() => window.sim.start('dusk-tint'));
+  await page.waitForFunction(() => glReady());
+  const at = phase => page.evaluate(phase => {
+    isPaused = true;
+    const c = GAME_CONFIG.daytime;
+    game.dayTime = phase === 'evening' ? c.morning + c.day + c.evening / 2 : c.morning + c.day / 2;
+    let softLight = 0;
+    const fillRect = ctx.fillRect;
+    ctx.fillRect = function (...args) { if (ctx.globalCompositeOperation === 'soft-light') softLight++; return fillRect.apply(this, args); };
+    try { render(); } finally { ctx.fillRect = fillRect; }
+    const sheet = document.getElementById('dusk-tint');
+    return { softLight, shown: !!sheet && !sheet.hidden && getComputedStyle(sheet).display !== 'none', blend: sheet && getComputedStyle(sheet).mixBlendMode, over: !!sheet && sheet.previousElementSibling === canvas };
+  }, phase);
+  expect(await at('evening')).toEqual({ softLight: 0, shown: true, blend: 'soft-light', over: true });
+  expect((await at('day')).shown).toBe(false);
+  expect(errors).toEqual([]);
+});
