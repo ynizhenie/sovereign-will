@@ -48,8 +48,9 @@ test('a settler picked in the Units list is followed by the camera until the map
 test('the zones sheet keeps Remove and the base border apart; the town hall groups its hiring, upgrade and raids', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
-  await page.click('#tab-btn-farming');
-  const other = page.locator('#tab-farming .sheet-group-other');
+  await page.click('#tab-btn-actions'); // (the technical things' own tab)
+  await expect(page.locator('#tab-farming #btn-zone_clear')).toHaveCount(0);
+  const other = page.locator('#tab-actions #zone-action-controls');
   await expect(other.locator('#btn-zone_clear')).toBeVisible();
   await expect(other.locator('#btn-base-zone')).toHaveText('Граница базы');
   await page.click('#btn-base-zone');
@@ -83,5 +84,12 @@ test('Craft heads each place with its building and says when it is not built', a
     { name: 'Мастерская', missing: true },
     { name: 'Кузница', missing: true }
   ]);
+  // a tile: what it's for and how many are in use, its cost with what's short as have/need
+  await page.evaluate(() => { isPaused = true; stock.wood = 3; settlers[0].tool = 'rod'; updateUI(); });
+  await expect(page.locator('#btn-rod .tile-use')).toHaveText('Рыбак · в деле: 1');
+  await expect(page.locator('#btn-rod .tile-cost .cost-part.short').first()).toHaveText('3/8');
+  await page.click('[data-craft-kind="weapons"]');
+  await expect(page.locator('#btn-spear .tile-use')).toHaveText('Солдат · Урон 25');
+  await expect(page.locator('#btn-arrows .tile-use')).toContainText('Даёт 6');
   expect(errors).toEqual([]);
 });

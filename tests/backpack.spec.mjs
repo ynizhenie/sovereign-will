@@ -16,5 +16,5 @@ test('the backpack button gives a worker a backpack for leather and rope (#26, #
   });
   expect(r.hasBackpack).toBe(true);
   expect(r.leather).toBe(6); // (the grass too, but they gather it meanwhile)
-  await expect.poll(() => iconText(page, '#btn-backpack')).toEqual(['[[backpack]] Рюкзак 4[[leather]] 2[[rope]]']);
+  await expect.poll(() => iconText(page, '#btn-backpack .tile-cost')).toEqual(['4[[leather]] 2[[rope]]']);
 });
