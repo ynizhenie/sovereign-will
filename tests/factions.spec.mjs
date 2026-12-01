@@ -56,3 +56,19 @@ test('a side\'s colours fit on a phone\'s screen', async ({ page }) => {
     await page.click(`[data-color-pick="${side}"]`);
   }
 });
+
+// (after 0.1.15) Endless's settlers at the start never share a name: the two were made in one push, the second's name picked
+// with the first not yet among the settlers, and now and then it was the same
+test('the settlers at the start of Endless have different names', async ({ page }) => {
+  await openGame(page);
+  const same = await page.evaluate(() => {
+    let same = 0;
+    for (let i = 0; i < 200; i++) {
+      game.settlers = [];
+      game.settlers.push(createSettler('normal', 101, 0, 0), createSettler('normal', 102, 0, 0)); // (as session.js does)
+      if (game.settlers[0].name === game.settlers[1].name) same++;
+    }
+    return same;
+  });
+  expect(same).toBe(0);
+});

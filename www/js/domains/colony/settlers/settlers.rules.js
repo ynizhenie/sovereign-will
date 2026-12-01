@@ -67,6 +67,10 @@ export function changeSettlerType(s, type) {
   s.hp = s.maxHp * share;
 }
 
+// the last few settlers made: their names are taken too, though they may not be in game.settlers yet (Endless's two at
+// the start were made in one push, and the second's name was picked with the first not yet in the list: the same, now and then)
+/** @type {{ name: string }[]} */
+const lastMade = [];
 // A new settler of a GAME_CONFIG.settlerTypes kind, unarmed, as a worker; an archer kind
 // comes with its bow and a full quiver, a necromancer with its raises
 /** @returns {import('../../../engine/world/types.js').Settler} */
@@ -79,10 +83,12 @@ export function createSettler(typeKey, id, x, y, extra = {}) {
     id, x, y, hp: t.hp, maxHp: t.hp, ...(t.pet === 'ghost' ? {} : { experience: 0, level: 1 }), ...extra,
     isPossessed: false, speed: t.speed, radius: t.radius, visualRadius: t.visualRadius, weapon: 'fist', tool: 'none', role: 'worker', type: typeKey,
     carrying: null, targetEquipment: null, attackCooldown: 0, path: [], pathTarget: null, patrolTemplate: null, deadProcessed: false,
-    name: extra.name || generateUnitName(getPlayerFaction().id, look.female, game.settlers, t.pet || null),
+    name: extra.name || generateUnitName(getPlayerFaction().id, look.female, [...game.settlers, ...lastMade], t.pet || null),
     nameGenerated: extra.nameGenerated ?? !extra.name,
     look // (#306; a pet's its own, #314)
   };
+  lastMade.push({ name: s.name || '' });
+  if (lastMade.length > 8) lastMade.shift();
   if (t.pet) s.role = 'pet';
   if (t.pet === 'ghost') Object.assign(s, { ghostly: true }); // (nobody pushes it or is pushed by it)
   if (t.archer) Object.assign(s, { weapon: t.archerWeapon || 'bow', role: 'archer', quiver: true, quiverCapacity: 12, arrows: 12 });
