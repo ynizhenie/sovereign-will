@@ -33,11 +33,13 @@ test('Craft: Tools, Weapons, Gear and Supplies one after the other, each by wher
   await page.evaluate(() => { isPaused = true; Object.assign(stock, { wood: 50, stone: 50 }); window.sim.helpers.placeWorkshop(); });
   await page.click('[data-arg="tab-craft"]');
   await expect(page.locator('#craft-tools')).toBeVisible();
-  expect(await page.locator('#tab-craft .craft-kind').allTextContents()).toEqual(['Инструменты', 'Оружие', 'Снаряжение', 'Снабжение']);
+  expect(await page.locator('#craft-tabs .sub-tab').allTextContents()).toEqual(['Инструменты', 'Оружие', 'Снаряжение', 'Снабжение']); // (a tab each, 2026-11-30)
   expect(await page.locator('#craft-tools .craft-place .panel-heading span').allTextContents()).toEqual(['Ратуша', 'Мастерская', 'Кузница']); // (each place headed by its building)
   await page.click('#btn-axe');
   expect(await page.evaluate(() => craftOrders.map(o => o.key))).toEqual(['tools:axe']);
+  await page.click('[data-craft-kind="weapons"]');
   await expect(page.locator('#craft-weapons')).toBeVisible();
+  await expect(page.locator('#craft-tools')).toBeHidden();
   // stored: its count on the tile, and Give / Take apart under it
   await expect(page.locator('[data-item="weapons:club"] .tile-acts')).toBeHidden();
   await page.evaluate(() => { armory['weapons:club'] = 2; updateUI(); });

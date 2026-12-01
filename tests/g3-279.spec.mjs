@@ -50,7 +50,7 @@ test('the undead pay bones for every building, and their blight is in the Zones 
     const undead = cost();
     const blight = !document.querySelector('#tab-farming .undead-only').hidden && !document.getElementById('tab-btn-blight');
     const autoBlightLabel = document.getElementById('btn-auto-blight').textContent.trim();
-    const clearButtonCount = document.querySelectorAll('#tab-farming #btn-zone_clear').length;
+    const clearButtonCount = document.querySelectorAll('#tab-actions #btn-zone_clear').length; // (the Actions tab's, 2026-11-30)
     const separateBlightClearButton = !!document.getElementById('btn-blight_clear');
     const hall = getGridPos(townHall.x, townHall.y);
     const clearPoint = window.sim.helpers.tileCenter(hall.gx + 6, hall.gy + 6);

@@ -124,8 +124,8 @@ test('picking a building puts the sheet away and shows its chip: a tap brings th
   await esc(page); // then the sheet
   expect(await body(page)).toEqual({ sheet: false, placing: false, stock: false });
 
-  await page.click('[data-arg="tab-build"]');
-  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Действия');
+  await page.click('[data-arg="tab-actions"]'); // (the technical things' own tab, 2026-11-30)
+  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Постройки');
   await expect(page.locator('#build-action-controls #btn-demolish, #build-action-controls #btn-repair-all')).toHaveCount(2);
   await page.click('#btn-demolish');
   await expect(page.locator('#placing-chip')).toBeVisible();
@@ -261,7 +261,8 @@ test('the open sheet shows the stock of what its prices ask for, by the prices (
   await page.click('[data-arg="tab-craft"]'); // Craft's Tools: they take wood and stone
   await expect(page.locator('#sheet-stock [data-res="stone"]')).toBeVisible();
   await expect(page.locator('#sheet-stock [data-res="iron"]')).toBeVisible(); // (the iron axe)
-  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible(); // (gear too, all in one, #279)
+  await page.click('[data-craft-kind="gear"]'); // (a tab for each kind, 2026-11-30: its own prices)
+  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible();
 });
 
 test('Point action takes the selection off the settler without a dock button (#232)', async ({ page }) => {
