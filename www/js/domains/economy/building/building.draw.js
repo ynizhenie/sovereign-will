@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { drawIcon, fillRichText, getResourceIconName } from '../../../ui/index.js';
-import { ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
 import { TILE_SIZE, forEachInRect, game, isBorderZone, townHall } from '../../../engine/world/index.js';
 import { formatCost } from '../../colony/storage/index.js';
 import { getHallRepairStep, getSmelterLimits, needsRepair } from './building.rules.js';
@@ -290,7 +290,7 @@ function wallLinks(buildings = game.buildings) {
 }
 
 // A door opens as someone comes to it and shuts after (the animation is only drawn, nothing waits for it)
-let lastDraw = performance.now();
+let lastDraw;
 function doorOpening(b, dt) {
   const near = u => u.hp > 0 && Math.abs(u.x - b.x) < 26 && Math.abs(u.y - b.y) < 26;
   const wanted = game.settlers.some(near) || game.enemies.some(near) ? 1 : 0;
@@ -334,7 +334,7 @@ export function drawLitWindows() {
 
 // Buildings, each kind its own way, with their damage, health and repair, and demolition marks
 export function drawBuildings() {
-  const now = performance.now(), dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now;
+  const now = animationTimeMs(), dt = lastDraw === undefined ? 0 : Math.min(0.1, Math.max(0, (now - lastDraw) / 1000)); lastDraw = now;
   // Wall links and building art only need this view and its neighbours. Scanning all
   // buildings on every frame made camera movement scale with the whole map.
   const v = getViewRect(90), nearby = [];

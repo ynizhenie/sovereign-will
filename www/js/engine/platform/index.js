@@ -2,6 +2,7 @@
 // here, never from its files directly (ESLint checks it); a name not listed is the folder's own business.
 
 export { audio, initAudio, midi, noise, setMusicOn, setMusicVolume, setSoundOn, setSoundVolume, startAudio, tone } from './audio.js';
+export { animationDuration, animationTick, animationTime, animationTimeMs, getAnimationFps, setAnimationFps, setRenderFps } from './animation.js';
 export { camera, clampCamera, getMaxZoom, getViewRect, setZoom, updateInputPos } from './camera.js';
 export { VSYNC, canvas, canvasCssSize, ctx, drawProgressBar, drawingOn, fitCanvasToScreen, getBaseScale, getViewScale, initCanvas, screenPixelRatio, setFont, viewOrigin } from './canvas.js';
 export { onTap } from './dom.js';

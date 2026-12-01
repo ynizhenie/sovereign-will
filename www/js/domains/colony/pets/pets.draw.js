@@ -6,7 +6,7 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game } from '../../../engine/world/index.js';
-import { ctx, setFont } from '../../../engine/platform/index.js';
+import { animationTick, ctx, getAnimationFps, setFont } from '../../../engine/platform/index.js';
 import { castShadow } from '../../world/index.js';
 import { petKindOf } from '../settlers/index.js';
 import { drawBodyBlood } from '../../conflict/combat/index.js';
@@ -18,6 +18,17 @@ const coatOf = (s, kind) => {
   const coats = GAME_CONFIG.pets.coats[kind];
   return coats[((s.look && s.look.coat) || 0) % coats.length];
 };
+const walkSamples = new WeakMap();
+
+function animationWalk(unit, tick) {
+  const rate = getAnimationFps();
+  let sample = walkSamples.get(unit);
+  if (!sample || sample.rate !== rate || sample.tick !== tick) {
+    sample = { rate, tick, walk: unit.walk || 0 };
+    walkSamples.set(unit, sample);
+  }
+  return sample.walk;
+}
 
 // kind: which pet (a settler's by its type; an enemy's given); enemy: the red side, its health bar red
 export function drawPet(s, kind = petKindOf(s), enemy = false) {
@@ -26,14 +37,15 @@ export function drawPet(s, kind = petKindOf(s), enemy = false) {
   const d = Math.cos(s.facing ?? 0) < 0 ? -1 : 1;
   const r = s.visualRadius || s.radius || 11;
   const id = s.id ?? (s.animSeed ??= s.x * 0.013 + s.y * 0.021); // (an enemy has none: one from where it first stands)
+  const tick = animationTick(game.pathTick);
   const sideColor = enemy ? getEnemyColor(null) : getSettlerColor(null);
   ctx.save();
   ctx.translate(s.x, s.y);
   if (s.isPossessed) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(0, r * 0.7, r * 1.2, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); }
   if (s === game.selectedSettler) { ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, r * 0.7, r * 1.3, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
   ctx.scale(scale, scale);
-  if (kind === 'ghost') drawGhost(s, d, id, sideColor);
-  else drawHound(s, d, kind, id, sideColor);
+  if (kind === 'ghost') drawGhost(s, d, id, sideColor, tick);
+  else drawHound(s, d, kind, id, sideColor, tick);
   ctx.restore();
   if (kind !== 'ghost') drawBodyBlood(s, r);
   const top = s.y - r * 1.45;
@@ -48,12 +60,12 @@ export function drawPet(s, kind = petKindOf(s), enemy = false) {
 }
 
 // A dog or a hellhound
-function drawHound(s, d, kind, id, sideColor) {
+function drawHound(s, d, kind, id, sideColor, tick) {
   const [coat, dark] = coatOf(s, kind), beast = kind === 'beast';
   const lying = s.petSleep > 0, eating = (s.working || 0) > 0 && s.workKind === 'devour';
-  const step = lying ? 0 : Math.sin((s.walk || 0) * 0.45) * 1.8;
+  const step = lying ? 0 : Math.sin(animationWalk(s, tick) * 0.45) * 1.8;
   // (#326) a bite: a lunge of the whole body, its jaws open wide and snapping shut (bite: 0..1 through it)
-  const since = game.pathTick - (s.struckAt ?? -1e9), biting = since < 16, bite = biting ? since / 16 : 0;
+  const since = tick - (s.struckAt ?? -1e9), biting = since >= 0 && since < 16, bite = biting ? since / 16 : 0;
   const lunge = biting ? Math.sin(Math.PI * bite) * 4 : 0, gape = biting ? Math.max(0, Math.sin(Math.PI * Math.min(1, bite * 1.6))) : 0;
   castShadow(ctx, 0, lying ? 4 : 8, 11, 3, lying ? 5 : 10, true);
   ctx.save();
@@ -63,10 +75,10 @@ function drawHound(s, d, kind, id, sideColor) {
   ctx.fillStyle = dark;
   if (!lying) for (const [lx, dy] of [[-7, step], [-3.5, -step], [4, step], [7.5, -step]]) ctx.fillRect(lx - 1.2, 2 + dy * 0.4, 2.4, 6.5);
   // the tail: up and wagging (a hellhound's with an ember at its tip)
-  const wag = lying ? 0 : Math.sin(game.pathTick * 0.35 + id) * 0.5;
+  const wag = lying ? 0 : Math.sin(tick * 0.35 + id) * 0.5;
   ctx.strokeStyle = coat; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-9, -2); ctx.quadraticCurveTo(-13, -6 + wag * 4, -14 + wag * 3, lying ? -2 : -10); ctx.stroke();
-  if (beast) { ctx.fillStyle = '#e8572a'; ctx.beginPath(); ctx.arc(-14 + wag * 3, lying ? -2 : -10, 1.8 + Math.sin(game.pathTick * 0.4) * 0.5, 0, Math.PI * 2); ctx.fill(); }
+  if (beast) { ctx.fillStyle = '#e8572a'; ctx.beginPath(); ctx.arc(-14 + wag * 3, lying ? -2 : -10, 1.8 + Math.sin(tick * 0.4) * 0.5, 0, Math.PI * 2); ctx.fill(); }
   // the body
   ctx.fillStyle = coat; ctx.strokeStyle = dark; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.ellipse(-1, 0, 10, lying ? 5 : 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -113,8 +125,8 @@ function drawHound(s, d, kind, id, sideColor) {
 }
 
 // A ghost: a pale sheet, see-through, floating and bobbing, its hem waving
-function drawGhost(s, d, id, color) {
-  const bob = Math.sin(game.pathTick * 0.08 + id) * 2.5;
+function drawGhost(s, d, id, color, tick) {
+  const bob = Math.sin(tick * 0.08 + id) * 2.5;
   ctx.save();
   ctx.globalAlpha = 0.25; castShadow(ctx, 0, 10, 7, 2, 4, true); ctx.globalAlpha = 1;
   ctx.translate(0, -6 + bob);
@@ -125,7 +137,7 @@ function drawGhost(s, d, id, color) {
   ctx.moveTo(-7, 2);
   ctx.arc(0, -3, 7, Math.PI, 0);
   ctx.lineTo(7, 7);
-  const wave = game.pathTick * 0.2 + id;
+  const wave = tick * 0.2 + id;
   for (let k = 0; k <= 4; k++) ctx.lineTo(7 - k * 3.5, 9 + Math.sin(wave + k * 1.7) * 1.8 + (k % 2 ? -2 : 0));
   ctx.closePath(); ctx.fill(); ctx.stroke();
   // a wisp trailing behind it
@@ -150,7 +162,7 @@ function drawBone(x, y) {
 function drawZs(x, y) {
   ctx.save();
   ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif');
-  const t = (game.pathTick % 90) / 90;
+  const t = (animationTick(game.pathTick) % 90) / 90;
   ctx.globalAlpha = 1 - t; ctx.fillText('z', x, y - t * 8);
   ctx.globalAlpha = Math.max(0, 1 - ((t + 0.5) % 1)); ctx.fillText('Z', x + 4, y - 4 - ((t + 0.5) % 1) * 8);
   ctx.restore();

@@ -394,6 +394,7 @@ export const ruLanguage = {
       'menu.hard': 'Сложная',
       'menu.fps': 'Частота кадров:',
       'menu.fpsDisplay': 'Как экран',
+      'settings.animationFps': 'Частота кадров анимаций:',
       'menu.showFps': 'Показывать FPS:',
       'menu.perfMonitor': 'Монитор производительности:',
       'perf.copy': 'Скопировать отчёт',

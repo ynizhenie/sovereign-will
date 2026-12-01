@@ -394,6 +394,7 @@ export const ukLanguage = {
       'menu.hard': 'Важка',
       'menu.fps': 'Частота кадрів:',
       'menu.fpsDisplay': 'Як екран',
+      'settings.animationFps': 'Частота кадрів анімацій:',
       'menu.showFps': 'Показувати FPS:',
       'menu.perfMonitor': 'Монітор продуктивності:',
       'perf.copy': 'Скопіювати звіт',

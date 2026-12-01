@@ -3,7 +3,7 @@
 // hall stands on 2×2 and is no longer round: the humans' a timber hall, the undead's a fenced graveyard with
 // a crypt, the demons' an obsidian gate with fire in it.
 
-import { ctx } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx } from '../../../engine/platform/index.js';
 import { getSettlerColor, getTownHallFaction } from '../../factions/index.js';
 import { drawShadowPath, getSun } from '../../world/index.js';
 
@@ -318,11 +318,11 @@ export function drawSmelterArt(x, y) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.18)'; ctx.beginPath(); ctx.ellipse(x - 3, y - 7, 6, 3, -0.2, 0, Math.PI * 2); ctx.fill();
   // the chimney at the back, smoke
   rect(x + 3, y - 15, 5, 7, '#5d6d7e', '#2c3e50');
-  const t = performance.now() / 900 + x;
+  const now = animationTimeMs(), t = now / 900 + x;
   ctx.fillStyle = 'rgba(200, 200, 200, 0.35)';
   for (let k = 0; k < 3; k++) { const p = (t + k / 3) % 1; ctx.beginPath(); ctx.arc(x + 5.5 + Math.sin((t + k) * 2) * 2, y - 16 - p * 10, 1.5 + p * 2.5, 0, Math.PI * 2); ctx.fill(); }
   // its mouth, glowing
-  const glow = 0.75 + Math.sin(performance.now() / 300 + x) * 0.15;
+  const glow = 0.75 + Math.sin(now / 300 + x) * 0.15;
   ctx.fillStyle = '#2c1a0e'; ctx.beginPath(); ctx.roundRect(x - 5, y + 3, 10, 8, [4, 4, 0, 0]); ctx.fill();
   ctx.fillStyle = `rgba(230, 126, 34, ${glow})`; ctx.beginPath(); ctx.roundRect(x - 4, y + 5, 8, 6, [3, 3, 0, 0]); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.fillRect(x - 2, y + 8, 4, 3);
@@ -331,6 +331,7 @@ export function drawSmelterArt(x, y) {
 // (#326) A campfire, as the others are seen: a ring of stones round the ashes (the near ones bigger), logs laid
 // across, its flames rising while it burns
 export function drawCampfireArt(x, y, burning) {
+  const now = animationTimeMs();
   shadow(x, y + 3, 26, 16, 8);
   ctx.fillStyle = '#3b3530'; ctx.beginPath(); ctx.ellipse(x, y + 3, 10, 6, 0, 0, Math.PI * 2); ctx.fill(); // the ashes
   // the far stones, then the logs, then the near stones over them
@@ -347,7 +348,7 @@ export function drawCampfireArt(x, y, burning) {
   }
   ctx.lineCap = 'butt';
   if (burning) {
-    const k = 1 + Math.sin(performance.now() / 110 + x) * 0.12;
+    const k = 1 + Math.sin(now / 110 + x) * 0.12;
     ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(x - 7, y + 4); ctx.quadraticCurveTo(x - 4, y - 8 * k, x, y - 15 * k); ctx.quadraticCurveTo(x + 4, y - 8 * k, x + 7, y + 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.moveTo(x - 3.5, y + 4); ctx.quadraticCurveTo(x, y - 9 * k, x + 3.5, y + 4); ctx.closePath(); ctx.fill();
   } else {
@@ -408,7 +409,7 @@ export function drawTorchPostArt(x, y, lit) {
   rect(x - 2, y - 6, 4, 18, '#6d4520', '#3e2716');
   rect(x - 4, y - 9, 8, 4, '#3e2723');
   if (lit) {
-    const k = 1 + Math.sin(performance.now() / 90 + x) * 0.15;
+    const k = 1 + Math.sin(animationTimeMs() / 90 + x) * 0.15;
     ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x, y - 13, 4 * k, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x, y - 12, 2 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -529,7 +530,7 @@ function drawHellgate(x, y) {
   }
   // the arch and the fire in it
   ctx.fillStyle = '#120909'; ctx.beginPath(); ctx.moveTo(x - 9, y + 12); ctx.lineTo(x - 9, y - 6); ctx.arc(x, y - 6, 9, Math.PI, 0); ctx.lineTo(x + 9, y + 12); ctx.closePath(); ctx.fill();
-  const k = 1 + Math.sin(performance.now() / 140) * 0.08;
+  const k = 1 + Math.sin(animationTimeMs() / 140) * 0.08;
   ctx.fillStyle = '#e74c3c'; ctx.beginPath(); ctx.ellipse(x, y + 4, 7 * k, 10 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f39c12'; ctx.beginPath(); ctx.ellipse(x, y + 6, 4.5 * k, 7 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x, y + 8, 2 * k, 3.5 * k, 0, 0, Math.PI * 2); ctx.fill();

@@ -2,7 +2,7 @@
 
 import { drawIcon } from '../../ui/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, townHall, worldEpoch } from '../../engine/world/index.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
+import { animationTimeMs, camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
 import { drawHarvestProgress } from '../economy/gathering/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { isContinentMap } from './world.continent.js';
@@ -156,7 +156,7 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
   /** @param {Chunk} p */
   // (the ground's own pieces go to the graphics card's canvas when that's on, see engine/platform/gl.js)
   const onCard = target === ctx && (layer === 'grass' || layer === 'terrain') && glReady() && !prewarmingChunks;
-  const clock = performance.now();
+  const clock = animationTimeMs();
   /** @param {Chunk} p @param {boolean} [solid] */
   const blit = (p, solid = false) => {
     const dx0 = snapX(p.x0), dy0 = snapY(p.y0), dw = snapX(p.x1) - dx0, dh = snapY(p.y1) - dy0;
@@ -1247,7 +1247,7 @@ export function drawWater(terrain) {
   // (#306) zoomed out a fish is under a pixel: the shoals are drawn only when there's room to see them
   const scale = getViewScale(), fishShown = scale >= 0.45;
   // (#322) fewer of them the farther out: every 14th water tile's, every 28th's... no more than the eye can tell apart; one clock read a frame, not one a fish
-  const fishEvery = scale >= 0.9 ? 7 : scale >= 0.6 ? 14 : 28, clock = performance.now() / 850;
+  const fishEvery = scale >= 0.9 ? 7 : scale >= 0.6 ? 14 : 28, clock = animationTimeMs() / 850;
   ctx.fillStyle = 'rgba(18, 67, 91, 0.82)';
   const each = cached
     ? (/** @type {(w: any) => void} */ fn) => {

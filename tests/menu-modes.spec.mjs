@@ -210,6 +210,32 @@ test('the frame-rate setting is remembered (#39)', async ({ page }) => {
   await expect(page.locator('.fps-option[data-fps].active')).toHaveAttribute('data-fps', '30');
 });
 
+test('the animation frame-rate setting is remembered (#39)', async ({ page }) => {
+  await openFresh(page);
+  await page.click('#open-settings');
+  await page.click('[data-settings-group="graphics"]');
+  await page.click('.fps-option[data-fps="30"]');
+  await page.click('.fps-option[data-animation-fps="30"]');
+  const styles = await page.evaluate(() => {
+    const read = selector => {
+      const row = document.querySelector(selector);
+      const button = row.querySelector('button.active');
+      const thumb = row.querySelector('.segment-thumb');
+      return {
+        background: getComputedStyle(button).backgroundColor,
+        color: getComputedStyle(button).color,
+        thumb: !!thumb && getComputedStyle(thumb).backgroundImage
+      };
+    };
+    return { fps: read('#fps-options'), animation: read('#animation-fps-options') };
+  });
+  expect(styles.animation).toEqual(styles.fps);
+  await page.reload();
+  await page.click('#open-settings');
+  await page.click('[data-settings-group="graphics"]');
+  await expect(page.locator('.fps-option[data-animation-fps].active')).toHaveAttribute('data-animation-fps', '30');
+});
+
 test('the first screen has Play, the map editor and the settings; Play opens the modes, and a mode\'s Back comes back to them', async ({ page }) => {
   await openFresh(page);
   await page.evaluate(() => showMenuScreen('home'));

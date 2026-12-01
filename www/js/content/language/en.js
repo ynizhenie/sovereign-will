@@ -394,6 +394,7 @@ export const enLanguage = {
       'menu.hard': 'Hard',
       'menu.fps': 'Frame rate:',
       'menu.fpsDisplay': 'Screen',
+      'settings.animationFps': 'Animation frame rate:',
       'menu.showFps': 'Show FPS:',
       'menu.perfMonitor': 'Performance monitor:',
       'perf.copy': 'Copy report',

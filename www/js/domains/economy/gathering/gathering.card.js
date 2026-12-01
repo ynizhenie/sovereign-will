@@ -8,7 +8,7 @@
 // drawn on the game's canvas as ever.
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
-import { getBaseScale, getMaxZoom, glDrop, glDropAll, glKeep, glSway, glSwayDropAll, glWind } from '../../../engine/platform/index.js';
+import { animationTime, getBaseScale, getMaxZoom, glDrop, glDropAll, glKeep, glSway, glSwayDropAll, glWind } from '../../../engine/platform/index.js';
 import { windNow } from '../../world/index.js';
 import { pictureBox, pictureOf } from './gathering.sprites.js';
 
@@ -98,7 +98,7 @@ export function keepNatureOnCard() {
     }
   }
   const wind = windNow();
-  glWind(performance.now() / 1000, wind.wind, wind.lean);
+  glWind(animationTime(), wind.wind, wind.lean);
   for (let i = 0; i < LOOK_AT_A_FRAME && state.turn.length; i++) {
     if (state.at >= state.turn.length) state.at = 0;
     lookAtTree(state.turn[state.at++]);

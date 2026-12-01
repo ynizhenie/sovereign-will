@@ -11,7 +11,7 @@ import { drawHeadTexture, lookOf } from './settlers.looks.js';
 import { castShadow, drawShadowPath, getDarkness, getSun, MIN_SHADOW_ALPHA } from '../../world/index.js';
 import { drawHeldTool, drawHeldWeapon, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
-import { ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
+import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
 import { getEnemyColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
 import { drawStaff, getNecromancy } from '../../factions/undead/index.js';
 import { drawBodyBlood, drawBurning, drawWeaponBlood } from '../../conflict/combat/index.js';
@@ -348,7 +348,7 @@ export function drawHandTorch(facing, r) {
   const tx = hx + Math.cos(f) * 3, ty = hy - 9;
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(hx, hy + 2); ctx.lineTo(tx, ty); ctx.stroke();
-  const fx = tx, fy = ty - 3, k = 1 + Math.sin(performance.now() / 90 + r) * 0.15;
+  const fx = tx, fy = ty - 3, k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
   ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(fx, fy - 2, 3 * k, 4.5 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(fx, fy - 1.5, 1.5 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
 }
@@ -358,7 +358,7 @@ export function drawSideTorch(facing, r) {
   const f = (facing || 0) + 1.9, x = Math.cos(f) * (r - 2), y = Math.sin(f) * (r - 2);
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.2;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 7); ctx.stroke();
-  const k = 1 + Math.sin(performance.now() / 90 + r) * 0.15;
+  const k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
   ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 2, 2.2 * k, 3.4 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 1.6, 1.1 * k, 1.8 * k, 0, 0, Math.PI * 2); ctx.fill();
 }
@@ -369,7 +369,7 @@ export function torchAtSide(unit, hasTorch = !!unit.torchInHand, hasHeldItem = u
 
 // Asleep (#257): a few z's drifting up off it
 export function drawSleepZs(x, y) {
-  const t = performance.now() / 1000;
+  const t = animationTime();
   ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif'); ctx.textAlign = 'center';
   for (let k = 0; k < 3; k++) {
     const p = (t * 0.5 + k / 3) % 1;
@@ -863,7 +863,7 @@ export function drawDung() {
 // Settlers: body, what they hold and carry, armour, shield, quiver, rings, health
 // Eating (#248; #279): its food in its hand, brought up to its mouth and down again a bite at a time
 function eatingAt(s) {
-  const f = s.facing || 0, r = s.visualRadius, bite = Math.abs(Math.sin(performance.now() / 380 + s.id));
+  const f = s.facing || 0, r = s.visualRadius, bite = Math.abs(Math.sin(animationTimeMs() / 380 + s.id));
   const rest = { x: Math.cos(f) * r * 0.6, y: Math.sin(f) * r * 0.5 + r * 0.25 }, mouth = { x: Math.cos(f) * r * 0.3, y: -r * 0.72 };
   return { x: rest.x + (mouth.x - rest.x) * bite, y: rest.y + (mouth.y - rest.y) * bite, bite };
 }
@@ -903,7 +903,7 @@ export function staffTipAt(unit) {
     const torchAside = (unit.weapon === 'rifle' && unit.torch) || torchAtSide(unit, !!unit.torch, true);
     if (unit.torch && !torchAside) applyBackPose(unit, m); else applyHeldItemPose(unit, m); // (as drawEnemy)
   } else {
-    if (unit.swaying) m.translate(Math.sin(performance.now() / 450 + unit.id) * 2.5, 0);
+    if (unit.swaying) m.translate(Math.sin(animationTimeMs() / 450 + unit.id) * 2.5, 0);
     if (settlerHands(unit).onBack) applyBackPose(unit, m); else applyHeldItemPose(unit, m);
   }
   return m.point(21, 0);
@@ -919,7 +919,7 @@ export function drawFigureShadows(units, view, radiusOf = unit => unit.visualRad
     if (isPet(unit) || unit.asleep || unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
     const r = radiusOf(unit);
     const height = r * 1.6, ox = sun.dx * height, oy = sun.dy * height;
-    const sway = unit.swaying ? Math.sin(performance.now() / 450 + (unit.id ?? 0)) * 2.5 : 0;
+    const sway = unit.swaying ? Math.sin(animationTimeMs() / 450 + (unit.id ?? 0)) * 2.5 : 0;
     const cx = unit.x + sway + ox * 0.5, cy = unit.y + r * 1.02 + oy * 0.5;
     const rx = r * 0.7 + Math.abs(ox) * 0.5, ry = r * 0.22 + Math.abs(oy) * 0.25;
     const opacity = unit.temporary !== undefined ? 0.7 : 1;
@@ -938,7 +938,7 @@ export function drawSelectedPaths() {
   if (!picked.length) return;
   ctx.save();
   ctx.setLineDash([6, 5]);
-  ctx.lineDashOffset = -(performance.now() / 40) % 11;
+  ctx.lineDashOffset = -(animationTimeMs() / 40) % 11;
   ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const s of picked) {
     const way = s.path && s.path.length ? s.path : s.orderSpot && Math.hypot(s.orderSpot.x - s.x, s.orderSpot.y - s.y) > 8 ? [s.orderSpot] : null;
@@ -980,7 +980,7 @@ export function drawSettlers(only = null, bare = false) {
       return;
     }
     // an idle undead sways where it stands (#199): drawn a little to and fro
-    const sway = s.swaying ? Math.sin(performance.now() / 450 + s.id) * 2.5 : 0;
+    const sway = s.swaying ? Math.sin(animationTimeMs() / 450 + s.id) * 2.5 : 0;
     if (sway) { ctx.save(); ctx.translate(sway, 0); }
     const r = s.visualRadius, top = s.y - r * 1.45; // (the top of its head)
     // the possessed one: a white ring on the ground round its feet

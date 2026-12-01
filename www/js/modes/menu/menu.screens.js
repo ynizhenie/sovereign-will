@@ -1,7 +1,7 @@
-// The main menu's screens: home, Endless setup and saves, settings (language, frame rate, sound, music), and the opening
+// The main menu's screens: home, Endless setup and saves, settings (language, frame rates, sound, music), and the opening
 
 import { LANGUAGES } from '../../content/language/index.js';
-import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetting, setLanguage, setMusicVolume, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
+import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetting, setAnimationFps, setLanguage, setMusicVolume, setRenderFps, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
 import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
@@ -426,7 +426,20 @@ export function initMenuScreens() {
   fpsOptions.forEach(button => button.dataset.fps && onTap(button, () => {
     loop.frameRate = button.dataset.fps;
     saveSetting('fps', loop.frameRate);
+    setRenderFps(loop.frameRate);
     markFps();
+  }));
+  const animationFpsOptions = document.querySelectorAll('.fps-option[data-animation-fps]');
+  const markAnimationFps = () => {
+    const value = loadSetting('animationFps', '60') === '30' ? '30' : '60';
+    animationFpsOptions.forEach(button => button.classList.toggle('active', button.dataset.animationFps === value));
+  };
+  markAnimationFps();
+  animationFpsOptions.forEach(button => onTap(button, () => {
+    const value = button.dataset.animationFps || '60';
+    setAnimationFps(value);
+    saveSetting('animationFps', value);
+    markAnimationFps();
   }));
   // (#322) VSYNC: remembered, used from the next start (the canvas is made with it)
   const markVsync = value => document.querySelectorAll('[data-vsync]').forEach(b => b.classList.toggle('active', b.dataset.vsync === value));
