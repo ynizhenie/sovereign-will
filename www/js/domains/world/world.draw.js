@@ -50,7 +50,9 @@ const FADE_MS = 220;
 // (the whole map's pictures for zooming out, see the end of drawChunks: this fine, in these layers; the still shadows
 // go with the sun, so they're not kept ahead)
 const FAR_RES = 0.25, FAR_PREFIX = `${FAR_RES}|`, FAR_LAYERS = new Set(['grass', 'terrain', 'nature', 'tufts']);
-const FAR_LOOKS = 6; // (pieces looked at a frame for one to paint: working out a piece's stamp costs too)
+const FAR_LOOKS = 6;
+// (a piece on or round the screen of any layer wanted painting this frame / the frame before)
+let nearWanted = false, nearWantedLast = true; // (pieces looked at a frame for one to paint: working out a piece's stamp costs too)
 const FAR_SPARE_PIXELS = 4e6; // (a layer's far spares, see spareLayers: all of a large map's, 256 tiles across)
 /** @type {Map<string, number>} */
 const farCursor = new Map();
@@ -137,6 +139,7 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
     // (a zoom out brings a ring of new pieces onto the screen at once, all round it: painted as many as the frame's time
     // allows, as when still, not one a frame as in a pan, where they came in turn and showed their previews, then popped
     // in one by one, the sides last)
+    nearWantedLast = nearWanted; nearWanted = false;
     frameOf++; stats.holes = 0; stats.late = 0; stats.pending = 0; stats.warmReady = 0; stats.warmTotal = 0; framePaints = 0; framePaintMs = 0; shadowPaints = 0; framePaintLimit = moving && !zooming ? 1 : STILL_PAINTS_PER_FRAME; priorityPassed = false;
     const layers = scale < 0.7 ? ['grass', 'terrain', 'nature', 'tufts'] : scale < 0.95 ? ['grass', 'terrain', 'nature'] : ['grass', 'terrain'];
     if (areShadowsEnabled() && getSun().alpha >= MIN_SHADOW_ALPHA) layers.push('shadows');
@@ -265,11 +268,13 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
         const invalidated = typeof stamp.dirty === 'function' && stamp.dirty(cx, cy);
         // (off the screen: only painted ahead while there's time this frame, and its stamp only worked out then)
         if (!shown) {
+          if (!chunk) nearWanted = true; // (a piece round the screen with no picture yet: the far ones wait)
           if (free) {
             const now = `${game.COLS}x${game.ROWS}|${stamp(cx, cy)}`;
             const back = chunk && chunk.stamp === now ? null : fromSpare(key, now, x0, y0, x1, y1, chunk);
             if (back) { chunks.delete(key); chunks.set(key, back); }
             else if (!chunk || chunk.stamp !== now) {
+              nearWanted = true;
               const done = painted(key, x0, y0, x1, y1, now, pieceRes, chunk);
               if (done) { chunks.delete(key); chunks.set(key, done); } else if (chunk) chunk.frame = frameOf;
               framePaints++; if (layer === 'shadows') shadowPaints++;
@@ -287,10 +292,12 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
           if (chunk && chunk.stamp === now) ready = chunk;
           else if ((ready = fromSpare(key, now, x0, y0, x1, y1, chunk))) { /* (its picture before, put back) */ }
           else {
+            nearWanted = true;
             ready = painted(key, x0, y0, x1, y1, now, pieceRes, chunk);
             framePaints++; stats.late++; if (layer === 'shadows') shadowPaints++;
           }
         }
+        if (!ready) nearWanted = true;
         if (ready) {
           // (shown without a picture of its own before: it fades in over its preview or old picture, not popped in)
           if (waiting.delete(`${cx},${cy}`) && !prewarmingChunks) ready.fadeAt = clock;
@@ -327,7 +334,9 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
   // The whole map's far pictures, small, painted with the time a frame has left once nothing on the screen waits:
   // zoomed out, every piece then has a picture to show at once till its own is painted (they came in one by one, the
   // sides last, half a second on a Mac and longer on a phone: a piece of trees takes longer than a frame has to spare)
-  if (FAR_LAYERS.has(layer) && !prewarmingChunks && stats.pending === 0 && framePaints < framePaintLimit && framePaintMs < PAINT_MS &&
+  // (and only once the frame before had nothing on or round the screen of any layer still to paint: painted on the first
+  // layer's spare time, they left the later layers' ring round the screen waiting, and a step of the camera found it bare)
+  if (FAR_LAYERS.has(layer) && !prewarmingChunks && stats.pending === 0 && !nearWanted && !nearWantedLast && framePaints < framePaintLimit && framePaintMs < PAINT_MS &&
       (layer === framePaintLayer || priorityPassed)) {
     const across = lastX + 1, total = across * (lastY + 1);
     let cursor = farCursor.get(layer) || 0;
