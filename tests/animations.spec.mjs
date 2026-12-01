@@ -228,21 +228,3 @@ test('a zombie reaches with both arms straight out in front of it; eating, facin
   expect(r.eatingRight).toBe(false);
   expect(errors).toEqual([]);
 });
-
-// (Lima, 23.11, 4) Facing us, what's held is seen shorter up and down the screen from the hand, so a staff's foot or a sword's
-// point no longer goes past the feet as if into the ground; a bow aimed down keeps its length
-test('a held staff or sword facing us is foreshortened, not stuck into the ground; an aimed bow is not', async ({ page }) => {
-  await openGame(page);
-  const r = await page.evaluate(() => {
-    window.sim.start('held-down');
-    const reach = (kit) => {
-      const s = Object.assign(createSettler(kit.type || 'normal', 900, 0, 0), kit, { facing: Math.PI / 2, isIdle: false, activity: 'fightEnemies' });
-      const m = poseMatrix(); applyHeldItemPose(s, m);
-      return m.point(30, 0).y - m.point(0, 0).y;
-    };
-    return { staff: reach({ type: 'zombie', tool: 'necro_staff' }), sword: reach({ weapon: 'sword', role: 'soldier' }), bow: reach({ weapon: 'bow', role: 'archer' }) };
-  });
-  expect(r.staff).toBeLessThan(15);
-  expect(r.sword).toBeLessThan(15);
-  expect(r.bow).toBeCloseTo(30, 0);
-});

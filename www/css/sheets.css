@@ -67,9 +67,10 @@
 /* a lock in the corner of a tile: its name keeps clear of it */
 #sheet-frame .btn.tile:has(.tile-lock) .tile-name { padding-right: 12px; }
 
-/* ---- A phone: the colony's sheet half the screen; its groups plain (no frame), four tiles across (Craft three) */
+/* ---- A phone: the colony's sheet a third of the screen as on a computer, scrolled (half of it hid too much of the map,
+   Lima); its groups plain (no frame), four tiles across (Craft three) */
 @media (max-width: 600px) {
-  #sheet-frame:has(> #bottom-panel.open) { height: 50vh; width: 100%; }
+  #sheet-frame:has(> #bottom-panel.open) { height: 30vh; width: 100%; }
   .sheet-group { flex-basis: 100%; padding: 0; background: none; border: 0; border-radius: 0; }
   .sheet-group .tile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #tab-craft .sheet-group .tile-grid, #tab-units .tile-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
