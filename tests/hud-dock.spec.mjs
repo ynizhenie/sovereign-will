@@ -124,8 +124,8 @@ test('picking a building puts the sheet away and shows its chip: a tap brings th
   await esc(page); // then the sheet
   expect(await body(page)).toEqual({ sheet: false, placing: false, stock: false });
 
-  await page.click('[data-arg="tab-build"]');
-  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Действия');
+  await page.click('[data-arg="tab-actions"]'); // (the technical things' own tab, 2026-11-30)
+  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Постройки');
   await expect(page.locator('#build-action-controls #btn-demolish, #build-action-controls #btn-repair-all')).toHaveCount(2);
   await page.click('#btn-demolish');
   await expect(page.locator('#placing-chip')).toBeVisible();
@@ -201,7 +201,7 @@ test.describe('on a touch screen', () => {
 test('battle: a category opens its sheet, picking a unit shows it on the chip; the top bar counts both sides', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.click('#mode-battles');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await page.click('#battle-play'); // (#417: Battles opens its settings first)
   await expect(page.locator('#placing-chip')).toBeVisible(); // what a tap places, from the start
   await page.click('[data-battle-category="units"]');
@@ -235,7 +235,7 @@ test('editor: a category opens its sheet, a tool or the eraser shows on the chip
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.click('#mode-editor');
-  await page.click('#editor-new-empty');
+  await page.evaluate(() => newEditorMap(false));
   await expect(page.locator('#editor-map-label')).toHaveText('Новая карта');
   await page.click('[data-editor-category="nature"]');
   await page.click('#editor-tools [data-tool="tree"]');
@@ -261,7 +261,8 @@ test('the open sheet shows the stock of what its prices ask for, by the prices (
   await page.click('[data-arg="tab-craft"]'); // Craft's Tools: they take wood and stone
   await expect(page.locator('#sheet-stock [data-res="stone"]')).toBeVisible();
   await expect(page.locator('#sheet-stock [data-res="iron"]')).toBeVisible(); // (the iron axe)
-  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible(); // (gear too, all in one, #279)
+  await page.click('[data-craft-kind="gear"]'); // (a tab for each kind, 2026-11-30: its own prices)
+  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible();
 });
 
 test('Point action takes the selection off the settler without a dock button (#232)', async ({ page }) => {
@@ -281,6 +282,10 @@ test('a tap on the town hall opens its card with the hiring; a damaged building\
   await expect(page.locator('#building-card')).toBeVisible();
   await expect(page.locator('#card-title')).toContainText('Ратуша');
   const settlers0 = await page.evaluate(() => settlers.length);
+  // (the bottom panel slides up from below the screen as a game begins: tapped once it's there and still, or the
+  // press and the release fall on different things and it's no click)
+  await expect(page.locator('#btn-hire-normal')).toBeInViewport();
+  await page.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running'));
   await page.click('#btn-hire-normal');
   // (if nobody was hired, the failure says what the game answered)
   const hired = await page.evaluate(() => ({ count: settlers.length, said: document.getElementById('toast-notification').textContent }));

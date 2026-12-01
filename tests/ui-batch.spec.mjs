@@ -24,12 +24,12 @@ test('the Building tab is in sections, and the other tabs have headings (#181)',
   expect(headings).toHaveLength(3);
   const sections = await page.$$eval('#build-actions .panel-section', els => els.map(s => s.querySelectorAll('button').length));
   expect(sections.every(n => n > 0)).toBe(true);
-  // a wall is in the first (defense) section, the warehouse in the last
+  // a wall is in the first (defense) section, the warehouse in the second (economy; homes, small, last)
   const where = await page.evaluate(() => {
     const sectionOf = id => [...document.querySelectorAll('#build-actions .panel-section')].findIndex(s => s.querySelector(`[data-id="${id}"], [data-mode="${id}"]`) || [...s.querySelectorAll('button')].some(b => b.textContent.includes(GAME_CONFIG.buildings[id].label)));
     return { wall: sectionOf('wall_wood'), warehouse: sectionOf('warehouse') };
   });
-  expect(where).toEqual({ wall: 0, warehouse: 2 });
+  expect(where).toEqual({ wall: 0, warehouse: 1 });
   expect(await page.locator('#craft-tools .panel-heading').count()).toBeGreaterThan(0);
   expect(await page.locator('#craft-weapons .panel-heading').count()).toBeGreaterThan(0);
 });

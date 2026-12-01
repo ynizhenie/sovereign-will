@@ -60,7 +60,7 @@ test('Battles have no blight; the fog\'s dark a tile past the map\'s edge; enemy
   });
   expect(r.outside).toEqual([false, false, false]);
   expect([r.enemyDemons, r.enemyStart, r.redSide]).toEqual(['#c0392b', '#c0392b', '#c0392b']);
-  const rows = await page.evaluate(() => { showMenuScreen('endless'); const tops = [...document.querySelectorAll('#colors-enemy .color-swatch')].map(s => Math.round(s.getBoundingClientRect().top)); return new Set(tops).size; });
+  const rows = await page.evaluate(() => { showMenuScreen('endless'); document.getElementById('colors-enemy').hidden = false; const tops = [...document.querySelectorAll('#colors-enemy .color-swatch')].map(s => Math.round(s.getBoundingClientRect().top)); return new Set(tops).size; });
   expect(rows).toBe(1);
   expect(errors).toEqual([]);
 });

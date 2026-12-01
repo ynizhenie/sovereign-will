@@ -3,7 +3,7 @@
 
 import { openTab, runLoading } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { loadData, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
+import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
 import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/factions/index.js';
 import { resetGameSteps } from '../../app/index.js';
@@ -16,7 +16,7 @@ export const playButton = document.getElementById('play-button');
 
 export const waveOptions = document.querySelectorAll('[data-wave-interval]');
 
-export const waveCustom = document.getElementById('wave-custom');
+export const waveCustom = /** @type {HTMLInputElement} */ (document.getElementById('wave-custom'));
 
 export const mapOptions = document.querySelectorAll('.map-option');
 
@@ -28,7 +28,13 @@ export const clampInput = (input, fallback) => {
 };
 
 // wave interval: a preset, or "custom" with its own number of seconds
-export const applyCustomWave = () => { game.waveInterval = clampInput(waveCustom, 300); game.waveTimer = game.waveInterval; };
+// (its own in minutes, as the presets are shown: kept in the game as seconds)
+export const applyCustomWave = () => {
+  const minutes = Number(waveCustom.value);
+  game.waveInterval = Number.isFinite(minutes) && minutes > 0 ? Math.round(Math.max(Number(waveCustom.min), Math.min(Number(waveCustom.max), minutes)) * 60) : 300;
+  waveCustom.value = String(game.waveInterval / 60);
+  game.waveTimer = game.waveInterval;
+};
 
 // map size in tiles: a preset square, or "custom" width x height (used by the next resetGame)
 export const mapColsInput = document.getElementById('map-cols'), mapRowsInput = document.getElementById('map-rows');
@@ -123,6 +129,9 @@ export function renderFactionPicker() {
     }
     const colors = document.getElementById(`colors-${side}`);
     colors.innerHTML = '';
+    // (the side's colour a single circle beside its factions; its others drop from it)
+    const current = /** @type {HTMLElement | null} */ (document.querySelector(`[data-color-pick="${side}"]`));
+    if (current) current.style.background = sides[side].color;
     const other = side === 'player' ? sides.enemy.color : sides.player.color;
     for (const color of GAME_CONFIG.factionColors) {
       const swatch = document.createElement('button');
@@ -131,14 +140,34 @@ export function renderFactionPicker() {
       swatch.dataset.color = color;
       swatch.disabled = color === other;
       swatch.setAttribute('aria-label', color);
-      onTap(swatch, () => setSideColor(side, color));
+      onTap(swatch, () => { setSideColor(side, color); closeColorPops(); });
       colors.appendChild(swatch);
     }
   }
 }
 
+function closeColorPops() {
+  document.querySelectorAll('.color-pop').forEach(pop => { /** @type {HTMLElement} */ (pop).hidden = true; });
+}
+
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSetup() {
+  // a side's colour circle: its others drop from it; a tap anywhere else puts them away
+  document.querySelectorAll('[data-color-pick]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
+    const pop = /** @type {HTMLElement} */ (document.getElementById(`colors-${/** @type {HTMLElement} */ (button).dataset.colorPick}`));
+    const open = pop.hidden;
+    closeColorPops();
+    pop.hidden = !open;
+  }));
+  document.addEventListener('pointerdown', e => {
+    if (!/** @type {Element} */ (e.target).closest?.('.color-pick')) closeColorPops();
+  });
+  // More (the rest of the settings): left open or shut as it was last
+  const more = /** @type {HTMLDetailsElement | null} */ (document.querySelector('.endless-more'));
+  if (more) {
+    more.open = loadSetting('endlessMore', 'shut') === 'open';
+    more.addEventListener('toggle', () => saveSetting('endlessMore', more.open ? 'open' : 'shut'));
+  }
   waveOptions.forEach(button => {
       const selectWave = () => {
           const custom = button.dataset.waveInterval === 'custom';
@@ -203,7 +232,8 @@ export function restoreEndlessChoices() {
   if (!screen) return;
   const saved = loadData('endlessChoices', null);
   if (saved) {
-    if (saved.waveCustom) waveCustom.value = saved.waveCustom;
+    // (one saved before was in seconds)
+    if (saved.waveCustom) waveCustom.value = String(Number(saved.waveCustom) > 60 ? Number(saved.waveCustom) / 60 : saved.waveCustom);
     if (saved.mapCols) mapColsInput.value = saved.mapCols;
     if (saved.mapRows) mapRowsInput.value = saved.mapRows;
     for (const name of CHOICES) {

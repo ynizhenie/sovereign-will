@@ -6,7 +6,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await page.locator('[data-difficulty="hard"]').click();
   await page.locator('[data-cards="on"]').click();
   await page.locator('[data-wave-interval="custom"]').click();
-  await page.locator('#wave-custom').fill('444');
+  await page.locator('#wave-custom').fill('7.5'); // (minutes)
   await page.locator('#wave-custom').dispatchEvent('change');
   await page.locator('[data-map-size="custom"]').click();
   await page.locator('#map-cols').fill('160');
@@ -24,7 +24,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('[data-difficulty="hard"]')).toHaveClass(/active/);
   await expect(page.locator('[data-cards="on"]')).toHaveClass(/active/);
   await expect(page.locator('[data-wave-interval="custom"]')).toHaveClass(/active/);
-  await expect(page.locator('#wave-custom')).toHaveValue('444');
+  await expect(page.locator('#wave-custom')).toHaveValue('7.5');
   await expect(page.locator('[data-map-size="custom"]')).toHaveClass(/active/);
   await expect(page.locator('#map-cols')).toHaveValue('160');
   await expect(page.locator('#map-rows')).toHaveValue('176');
@@ -37,6 +37,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
 test('battle settings survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await page.locator('[data-dock="battle-settings"]').click();
@@ -49,6 +50,7 @@ test('battle settings survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
   await page.locator('#mode-battles').click();
   await page.locator('#battle-play').click(); // (#417: Battles opens its settings first)
   await expect(page.locator('#battle-panel')).toHaveAttribute('data-category', 'buildings');
@@ -63,7 +65,10 @@ test('battle settings survive reload', async ({ page }) => {
 test('map-editor setup choices survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
+  await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
+  await page.locator('#editor-open-new').click();
   await page.locator('[data-editor-size="custom"]').click();
   await page.locator('#editor-map-cols').fill('208');
   await page.locator('#editor-map-cols').dispatchEvent('change');
@@ -74,7 +79,10 @@ test('map-editor setup choices survive reload', async ({ page }) => {
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="start"] [data-back]').click(); // (New game / Load game, then the modes)
+  await page.locator('[data-screen="modes"] [data-back]').click(); // (a mode's Back is to the modes)
   await page.locator('#mode-editor').click();
+  await page.locator('#editor-open-new').click();
   await expect(page.locator('[data-editor-size="custom"]')).toHaveClass(/active/);
   await expect(page.locator('#editor-map-cols')).toHaveValue('208');
   await expect(page.locator('#editor-map-rows')).toHaveValue('224');

@@ -7,7 +7,7 @@
 // load at its blueprint...). Saved, such a pointer becomes { $ref: 'list:index' } (or '$hall'), and
 // loading puts the real object back in its place.
 
-import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud } from '../../ui/index.js';
+import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud, renameButton } from '../../ui/index.js';
 import { camera, clampCamera, exportFile, loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
@@ -262,9 +262,17 @@ function currentSaveKey(mode) {
   return save && seedOf(save) === game.worldSeed.value ? key : null;
 }
 
+/** @param {string} key */
+function setSavesTitle(key) {
+  const title = /** @type {HTMLElement} */ (document.getElementById('saves-title'));
+  title.dataset.i18n = key;
+  title.textContent = t(key);
+}
+
 function openSaveMenuFromPause() {
   saveManagerMode = game.plagueMode ? 'plague' : 'endless';
   setSaveBackTarget(saveManagerMode);
+  setSavesTitle('menu.saves');
   document.getElementById('pause-menu').hidden = true;
   const menu = document.getElementById('main-menu');
   menu.style.display = '';
@@ -276,12 +284,13 @@ function openSaveMenuFromPause() {
 /** @param {SaveMode} mode */
 function openSaveMenu(mode) {
   saveManagerMode = mode;
-  setSaveBackTarget(mode);
+  setSaveBackTarget('start');
+  setSavesTitle('menu.loadGame');
   showMenuScreen('saves');
   renderSaveList(mode);
 }
 
-/** @param {SaveMode} mode */
+/** @param {string} mode (the screen Back goes to) */
 function setSaveBackTarget(mode) {
   const back = document.querySelector('[data-screen="saves"] [data-back]');
   if (!back) throw new Error('The save menu back button is missing');
@@ -298,8 +307,33 @@ export function saveCurrentGame() {
   return saveNow(currentSaveKey(mode), mode).catch(e => { console.error(e); showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); });
 }
 
-/** @param {string | null} overwriteKey @param {SaveMode} [mode] */
-async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endless') {
+// ---- Autosave: into the game's save (the one loaded or last saved, or a new one for this world), quietly, when a
+// wave is beaten, when the app goes to the background and when the game is left for the menu (a phone's app closed
+// lost everything since the last save made by hand)
+/** @type {{ seed: string | null, wave: number }} */
+const autosaved = { seed: null, wave: -1 };
+export function autosave() {
+  if (game.gameMode !== 'endless' || !game.gameStarted) return;
+  const mode = game.plagueMode ? 'plague' : 'endless';
+  // (not in a raid's camp, as by hand; not a game that's lost)
+  if (mode === 'endless' && isInCamp()) return;
+  if (townHall.hp <= 0 || game.settlers.length === 0) return;
+  autosaved.seed = game.worldSeed.value; autosaved.wave = game.waveNum;
+  return saveNow(currentSaveKey(mode), mode, true).catch(e => console.error(e));
+}
+
+// Each frame: a wave's enemies all gone (killed, or run), the game saved, once a wave
+export function tickAutosave() {
+  if (game.gameMode !== 'endless' || !game.gameStarted || game.isPaused) return;
+  // (another world, a game loaded or begun: its wave as it is now counts as saved)
+  if (autosaved.seed !== game.worldSeed.value) { autosaved.seed = game.worldSeed.value; autosaved.wave = game.waveNum; return; }
+  if (game.waveNum <= autosaved.wave) return;
+  const fighting = game.enemies.some(enemy => enemy.fromWave) || game.enemyRafts.some(raft => raft.units.length) || game.portalQueue.length > 0;
+  if (!fighting) autosave();
+}
+
+/** @param {string | null} overwriteKey @param {SaveMode} [mode] @param {boolean} [quiet] (an autosave: nothing said of it) */
+async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endless', quiet = false) {
   const now = new Date();
   const seed = game.worldSeed.value;
   const saves = loadSaves(mode);
@@ -308,10 +342,9 @@ async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endles
   const name = previous?.nameEdited ? previous.name : seed;
   const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: game.waveNum, ...(await squeeze(serializeGame())) };
   saves[targetKey] = save;
-  if (!storeSaves(saves, mode)) { showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); return; }
+  if (!storeSaves(saves, mode)) { if (!quiet) { showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); } return; }
   activeSaveKeys[mode] = targetKey;
-  showSaveStatus(t('save.done'), true);
-  flashSaveButton(t('save.done'), true);
+  if (!quiet) { showSaveStatus(t('save.done'), true); flashSaveButton(t('save.done'), true); }
   renderSaveList(mode);
 }
 
@@ -396,7 +429,7 @@ export function renderSaveList(mode = saveManagerMode) {
     const exportButton = document.createElement('button');
     exportButton.className = 'btn tile-act save-export';
     exportButton.dataset.exportSave = key;
-    exportButton.textContent = t('save.export');
+    exportButton.textContent = t('list.export');
     onTap(exportButton, () => exportSave(key));
     const del = document.createElement('button');
     del.className = 'btn tile-act save-delete';
@@ -421,7 +454,7 @@ export function renderSaveList(mode = saveManagerMode) {
     // (#420) laid out as the saved maps are: the tile, its name, then Export and the × side by side
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.append(exportButton, del);
+    actions.append(renameButton(wrap, nameInput, 'renameSave', key), exportButton, del);
     wrap.append(tile, nameInput, actions);
     list.appendChild(wrap);
   }
@@ -516,6 +549,9 @@ async function importSaveFile(file) {
 
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSaves() {
+  // (the app to the background: a phone may close it there)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
+  window.addEventListener('pagehide', () => autosave());
   onTap(document.getElementById('save-game-button'), openSaveMenuFromPause);
   onTap(document.getElementById('save-overwrite-button'), () => {
     if (game.gameMode !== 'endless' || !game.gameStarted) return;
@@ -528,8 +564,7 @@ export function initEndlessSaves() {
     if (mode === 'endless' && isInCamp()) { showSaveStatus(t('save.inCamp'), false); return; }
     return saveNow(null, mode).catch(error => { console.error(error); showSaveStatus(t('save.failed'), false); });
   });
-  onTap(document.getElementById('open-saves'), () => openSaveMenu('endless'));
-  onTap(document.getElementById('plague-open-saves'), () => openSaveMenu('plague'));
+  onTap(document.getElementById('start-load'), () => openSaveMenu(/** @type {HTMLElement} */ (document.querySelector('[data-screen="start"]')).dataset.mode === 'plague' ? 'plague' : 'endless'));
   const importButton = document.getElementById('import-save-button');
   const importInput = /** @type {HTMLInputElement} */ (document.getElementById('import-save-file'));
   onTap(importButton, () => importInput.click());

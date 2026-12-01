@@ -4,6 +4,7 @@
 export { activeTab, createConfigButton, isTabShown, makeTile, openTab, rebuildConfigHud, renderConfigHud, renderedFaction, tileMark } from './bottom-panel.js';
 export { renderSheetStock, updateSeedHud, updateUI } from './hud.js';
 export { updateUnitsTab } from './units-tab.js';
+export { dimGlide, initGlide } from './glide.js';
 export { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
 export { drawIcon, escapeHtml, fillRichText, getResourceIcon, getResourceIconName, iconHtml, initIcons, plainText, richText, setRichText } from './icons.js';
 export { initMapInput, setMode } from './map-input.js';
@@ -15,5 +16,5 @@ export { flagHtml } from './flags.js';
 export { setText } from './text.js';
 export { runLoading } from './loading.js';
 export { showNotification } from './toasts.js';
-export { initWidgets, labelButton, refreshAffordability, renderItemList } from './widgets.js';
+export { initWidgets, labelButton, refreshAffordability, renameButton, renderItemList } from './widgets.js';
 export { closeWorldMap, initWorldMap, isWorldMapOpen, openWorldMap } from './world-map.js';

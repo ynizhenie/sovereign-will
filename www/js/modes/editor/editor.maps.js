@@ -7,7 +7,7 @@ import { createBuildingBlueprint } from '../../domains/economy/building/index.js
 import { placeBeaches, setStartingWeather } from '../../domains/world/index.js';
 import { addMapResource } from '../../domains/economy/gathering/index.js';
 import { makeAppleTree } from '../../domains/economy/farming/index.js';
-import { escapeHtml, iconHtml, renderItemList } from '../../ui/index.js';
+import { escapeHtml, iconHtml, renderItemList, renameButton } from '../../ui/index.js';
 import { showMenuScreen } from '../menu/index.js';
 import { editor } from './editor.tools.js';
 
@@ -283,7 +283,7 @@ export function renderMapManager(list, options) {
   const refresh = () => renderMapManager(list, options);
   const maps = loadSavedMaps();
   list.innerHTML = '';
-  list.className = 'tile-grid save-tiles map-manager-tiles';
+  list.className = 'save-tiles map-manager-tiles';
   const names = Object.keys(maps);
   if (!names.length) {
     const empty = document.createElement('div');
@@ -340,11 +340,11 @@ export function renderMapManager(list, options) {
     const exportButton = document.createElement('button');
     exportButton.className = 'btn tile-act save-export';
     exportButton.dataset.exportMap = name;
-    exportButton.textContent = t('editor.exportMap');
+    exportButton.textContent = t('list.export');
     onTap(exportButton, () => exportMap(loadSavedMaps()[name]));
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.appendChild(exportButton);
+    actions.append(renameButton(wrap, nameInput, 'renameMap', name), exportButton);
     const removeButton = document.createElement('button');
     removeButton.className = 'btn tile-act save-delete';
     removeButton.dataset.deleteMap = name;
@@ -404,7 +404,7 @@ export function initMapManager(actions) {
   /** @param {'editor' | 'endless'} mode */
   const open = mode => {
     origin = mode;
-    back.dataset.backTo = mode;
+    back.dataset.backTo = mode === 'editor' ? 'editor-hub' : mode; // (the editor's maps are from its first screen)
     showMapManagerStatus('');
     showMenuScreen('maps');
     render();

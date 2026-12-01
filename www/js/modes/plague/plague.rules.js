@@ -11,7 +11,7 @@ import { canUseShield, isRangedWeapon } from '../../domains/colony/equipment/ind
 import { getPlayerFaction, sides } from '../../domains/factions/index.js';
 import { showNotification } from '../../ui/index.js';
 import { playSound, resetGame, resetGameSteps, setPaused } from '../../app/index.js';
-import { mainMenu, showMenuScreen } from '../menu/index.js';
+import { mainMenu, openStart, showMenuScreen } from '../menu/index.js';
 import { runLoading } from '../../ui/index.js';
 
 const STARTING_ENERGY = 15;
@@ -82,7 +82,9 @@ function savePlagueSettings() {
   const rangeFromMenu = kind => {
     const box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
     const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
-    const custom = !!box.querySelector('[data-plague-range-mode="custom"].active');
+    // (the two numbers as they're typed: the standard ones are what the fields begin with)
+    const [from, to] = SPAWN_RANGES[kind].default;
+    const custom = Number(inputs[0].value) !== from || Number(inputs[1].value) !== to;
     return spawnRange(kind, { custom, from: inputs[0].value, to: inputs[1].value });
   };
   const settings = {
@@ -102,12 +104,6 @@ function showSpawnRanges(settings) {
     const range = settings[kind], box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
     const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
     inputs[0].value = String(range.from); inputs[1].value = String(range.to);
-    box.querySelectorAll('[data-plague-range-mode]').forEach(button =>
-      button.classList.toggle('active', (button.getAttribute('data-plague-range-mode') === 'custom') === range.custom));
-    const [from, to] = SPAWN_RANGES[kind].default;
-    const label = box.querySelector('[data-plague-range-mode="default"]');
-    if (label) label.textContent = t('plague.rangeDefault', { from, to });
-    /** @type {HTMLElement} */ (box.querySelector('.plague-range-fields')).hidden = !range.custom;
   }
 }
 
@@ -728,16 +724,12 @@ export function updatePlagueHud() {
 }
 
 export function initPlagueRules() {
-  onTap(document.getElementById('mode-plague'), () => showMenuScreen('plague'));
+  onTap(document.getElementById('mode-plague'), () => openStart('plague'));
   onTap(document.getElementById('plague-play'), startPlagueGame);
   const plagueSettings = readPlagueSettings();
   showSpawnRanges(plagueSettings);
   game.plagueSettings = plagueSettings;
   document.querySelectorAll('[data-plague-range]').forEach(box => {
-    box.querySelectorAll('[data-plague-range-mode]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
-      box.querySelectorAll('[data-plague-range-mode]').forEach(option => option.classList.toggle('active', option === button));
-      savePlagueSettings();
-    }));
     box.querySelectorAll('input').forEach(input => input.addEventListener('change', savePlagueSettings));
   });
   document.querySelectorAll('#plague-difficulty-options [data-plague-difficulty]').forEach(button => {

@@ -33,7 +33,7 @@ test('the menu sets map size and a custom wave interval for the next game (#21)'
   await page.locator('#map-rows').dispatchEvent('change');
   await page.locator('#map-cols').dispatchEvent('change');
   await page.click('.wave-option[data-wave-interval="custom"]');
-  await page.fill('#wave-custom', '240');
+  await page.fill('#wave-custom', '4'); // (minutes)
   await page.locator('#wave-custom').dispatchEvent('change');
   await page.click('#play-button');
   const r = await page.evaluate(() => ({ cols: COLS, rows: ROWS, width: WORLD_WIDTH, waveInterval, waveTimer }));
@@ -41,7 +41,7 @@ test('the menu sets map size and a custom wave interval for the next game (#21)'
   expect(r.waveTimer).toBeGreaterThan(230); // counting down from 240 in real time
   // out-of-range input is clamped
   await page.evaluate(() => exitToMainMenu());
-  await page.click('#mode-endless');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
   await page.fill('#map-cols', '900');
   await page.locator('#map-cols').dispatchEvent('change');
   expect(await page.evaluate(() => mapSettings.cols)).toBe(512);

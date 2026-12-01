@@ -70,29 +70,12 @@ export function getDarkness() {
   return c.darkness * ((t - c.morning - c.day) / c.evening);
 }
 
-function staffLightPosition(unit) {
-  const radius = unit.visualRadius || unit.radius || 11, facing = unit.facing || 0;
-  const big = radius > 14 ? 1.3 : 1;
-  let angle = 0, push = 0;
-  if (unit.swingT > 0) {
-    const progress = 1 - unit.swingT / (unit.swingLen || 0.3);
-    const arc = Math.sin(Math.PI * progress);
-    angle = (-1.6 + 2.3 * progress * progress) * big;
-    push = 3 * arc;
-  } else if (unit.working > 0) {
-    const beat = Math.sin(game.pathTick * 0.3);
-    if (unit.workKind === 'build' || (unit.crafting && unit.crafting.until >= game.pathTick)) angle = -0.9 + 0.9 * Math.abs(beat);
-    else if (unit.workKind === 'butcher') push = 4 + 3 * beat;
-    else if (unit.workKind === 'pick') { angle = 0.2 * beat; push = 6 + 4 * Math.abs(beat); }
-    else if (unit.workKind === 'heal') { angle = 0.3; push = 6 + 3 * beat; }
-    else angle = 0.8 * beat - 0.3;
-  }
-  const rotation = facing + angle, along = push + radius * 0.72 + 21, across = radius * 0.5;
-  return {
-    x: unit.x + Math.cos(rotation) * along - Math.sin(rotation) * across,
-    y: unit.y + Math.sin(rotation) * along + Math.cos(rotation) * across
-  };
-}
+// Where a necromancer's staff's stone is, in the world (Lima, 30.11: worked out through the moves its staff is drawn with,
+// settlers.draw.js staffTipAt, which says it here: the world's code doesn't reach into the colony's)
+/** @type {(unit: any) => { x: number, y: number }} */
+let staffTip = unit => ({ x: unit.x, y: unit.y });
+/** @param {(unit: any) => { x: number, y: number }} fn */
+export function setStaffTip(fn) { staffTip = fn; }
 
 // What gives light, and how far (px): [{ x, y, r, color? }]
 export function getLights() {
@@ -108,12 +91,12 @@ export function getLights() {
   for (const t of game.enemyTents) if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
   const staff = u => !!(getDefinition('tools', u.tool) || {}).necromancer;
   for (const s of game.settlers) {
-    if (staff(s)) lights.push({ ...staffLightPosition(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });
+    if (staff(s)) lights.push({ ...staffTip(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });
     else if (s.torchInHand) lights.push({ x: s.x, y: s.y, r: c.handTorchTiles * TILE_SIZE });
   }
   for (const en of game.enemies) {
     if (!isVisible(en.x, en.y)) continue; // (#326: its torch isn't seen in the fog)
-    if (en.enemyKey === 'undead_necromancer') lights.push({ ...staffLightPosition(en), r: c.staffLightTiles * TILE_SIZE, color: getEnemyColor(en) });
+    if (en.enemyKey === 'undead_necromancer') lights.push({ ...staffTip(en), r: c.staffLightTiles * TILE_SIZE, color: getEnemyColor(en) });
     else if (en.torch) lights.push({ x: en.x, y: en.y, r: c.handTorchTiles * TILE_SIZE });
   }
   return lights;
@@ -260,7 +243,16 @@ export const MIN_SHADOW_ALPHA = 0.1;
 // (#425: half the screen's CSS pixels, so on a dense screen a quarter of its canvas: as soft as on an ordinary one, and a
 // phone blending it and handing it to the graphics card does a quarter of the pixels it did)
 const shadowScale = () => 0.5 / Math.max(1, screenPixelRatio);
-/** @typedef {{ path: Path2D, at: DOMMatrix, alpha: number, filter: string }} KeptShadow */
+// sig: what the shadow is (its shape and place, as a number from who cast it, see drawShadowPath): the picture's key is made of them,
+// so a shadow that moved or changed shape while nothing else did (the hall moved or of another faction in the editor, whose clock
+// stands still: Lima) makes it again. 0: not told
+/** @typedef {{ path: Path2D, at: DOMMatrix, alpha: number, filter: string, sig: number }} KeptShadow */
+// (a caught shadow's path is the same object till its picture is painted again: a number of its own for it)
+/** @type {WeakMap<Path2D, number>} */
+const pathSigs = new WeakMap();
+let nextPathSig = 1;
+/** @param {Path2D} path */
+const pathSig = path => { let sig = pathSigs.get(path); if (!sig) pathSigs.set(path, (sig = nextPathSig++)); return sig; };
 /** @type {{ canvas: HTMLCanvasElement, g: CanvasRenderingContext2D } | null} */
 let shadowLayer = null;
 /** @type {KeptShadow[]} */
@@ -290,7 +282,7 @@ export function castCaught(list) {
   const sun = getSun();
   for (const s of list) {
     const alpha = s.share * sun.alpha;
-    if (alpha >= MIN_SHADOW_ALPHA) keptShadows.push({ path: s.path, at: s.at, alpha, filter: s.filter });
+    if (alpha >= MIN_SHADOW_ALPHA) keptShadows.push({ path: s.path, at: s.at, alpha, filter: s.filter, sig: pathSig(s.path) });
   }
 }
 // (#425) the picture is made again only when the view moved (it's in the screen's pixels), a building's shadow came or
@@ -327,7 +319,11 @@ function fillShadow(g, transform, shape, sunAlpha) {
 // This frame's shadows laid on the ground (with c's transform the world's): drawStill(g) lays the still things' pictures
 // into the shadows' picture g (which has the world's transform), drawNow() draws the figures' shadows
 /** @param {(g: CanvasRenderingContext2D) => void} drawStill @param {() => void} drawNow */
-export function drawShadowLayer(drawStill, drawNow, c = ctx) {
+// (after the still things changed, the picture is made again for SETTLE_FRAMES: their pieces are painted again one a frame)
+const SETTLE_FRAMES = 30;
+let stillSeen = -1, settleLeft = 0;
+/** @param {(g: CanvasRenderingContext2D) => void} drawStill @param {() => void} drawNow @param {CanvasRenderingContext2D} [c] @param {() => number} [stillVersion] */
+export function drawShadowLayer(drawStill, drawNow, c = ctx, stillVersion) {
   if (!shadowsEnabled || typeof document === 'undefined') return;
   const sun = getSun();
   if (sun.alpha * c.globalAlpha < MIN_SHADOW_ALPHA) return;
@@ -340,8 +336,13 @@ export function drawShadowLayer(drawStill, drawNow, c = ctx) {
   }
   const { canvas: layer, g } = shadowLayer;
   const m = c.getTransform(), pose = Math.floor(game.pathTick / REMAKE_STEPS);
-  const key = `${width}x${height}|${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}|${lastShadows.length}|${Math.round(sun.dx * 20)},${Math.round(sun.dy * 20)}`;
-  const remade = c !== ctx || key !== layerFor.key || pose !== layerFor.pose;
+  let shapes = 0;
+  for (const s of lastShadows) if (s.sig) shapes = (Math.imul(shapes, 31) + s.sig + Math.round(s.at.e * 4) * 7 + Math.round(s.at.f * 4) * 13) | 0;
+  const key = `${width}x${height}|${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}|${lastShadows.length}|${shapes}|${Math.round(sun.dx * 20)},${Math.round(sun.dy * 20)}`;
+  const version = stillVersion ? stillVersion() : 0;
+  if (version !== stillSeen) { stillSeen = version; settleLeft = SETTLE_FRAMES; }
+  const remade = c !== ctx || key !== layerFor.key || pose !== layerFor.pose || settleLeft > 0;
+  if (settleLeft > 0) settleLeft--;
   if (remade) {
     layerFor = { key, pose };
     if (layer.width !== width || layer.height !== height) { layer.width = width; layer.height = height; }
@@ -386,9 +387,9 @@ export function drawShadowLayer(drawStill, drawNow, c = ctx) {
 
 // A shadow of the shape path (with c's transform) as dark as alpha. In the world it goes into the frame's shadows (see
 // above); anywhere else (a thing's picture, a portrait) it's filled where it is
-// moving: of a thing that moves on its own (see movingShadows)
-/** @param {CanvasRenderingContext2D} c @param {Path2D} path @param {number} alpha @param {boolean} [moving] */
-export function drawShadowPath(c, path, alpha, moving = false) {
+// moving: of a thing that moves on its own (see movingShadows); sig: a number for its shape and place (see KeptShadow)
+/** @param {CanvasRenderingContext2D} c @param {Path2D} path @param {number} alpha @param {boolean} [moving] @param {number} [sig] */
+export function drawShadowPath(c, path, alpha, moving = false, sig = 0) {
   if (catching) {
     catching.list.push({ path, at: catching.inverse.multiply(c.getTransform()), share: alpha * c.globalAlpha / Math.max(1e-6, getSun().alpha), filter: c.filter });
     return;
@@ -402,7 +403,7 @@ export function drawShadowPath(c, path, alpha, moving = false) {
     return;
   }
   if (c === ctx && worldInverse) {
-    (moving ? movingShadows : keptShadows).push({ path, at: worldInverse.multiply(c.getTransform()), alpha: alpha * c.globalAlpha, filter: c.filter });
+    (moving ? movingShadows : keptShadows).push({ path, at: worldInverse.multiply(c.getTransform()), alpha: alpha * c.globalAlpha, filter: c.filter, sig });
     return;
   }
   c.save();

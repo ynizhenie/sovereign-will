@@ -7,7 +7,7 @@ import { openGame } from './helpers.mjs';
 async function openBattle(page) {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.click('#mode-battles');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await page.click('#battle-play'); // (#417: Battles opens its settings first)
   await page.waitForSelector('body[data-hud="battle"]'); // (the bars take the mode's row on the next frame)
   await page.evaluate(() => {
@@ -47,16 +47,20 @@ test('any unit but a pet can be big, on either side; a big one gets a shield; ev
   expect(errors).toEqual([]);
 });
 
-test('each side\'s count stands by its broom, either side of the phase (#326, 27.10, 33)', async ({ page }) => {
+test('each side\'s count either side of the phase; each side\'s Clear, in words, on its side of Fight! (#326, 27.10, 33)', async ({ page }) => {
   const errors = await openBattle(page);
   const r = await page.evaluate(() => {
     put('humans:sword', 6, 8); put('humans:sword', 6, 10); put('humans:sword', 30, 8);
     updateBattleTop();
     const order = [...document.querySelectorAll('.top-battle > *')].map(el => el.id);
+    const actions = [...document.querySelectorAll('#battle-actions > :not([hidden])')].filter(el => getComputedStyle(el).display !== 'none').map(el => el.id);
     const x = id => document.getElementById(id).getBoundingClientRect().left;
-    return { order, green: document.getElementById('battle-count-green').textContent, red: document.getElementById('battle-count-red').textContent,
-      leftToRight: x('battle-count-green') < x('battle-clear-green') && x('battle-clear-green') < x('battle-phase-label') && x('battle-phase-label') < x('battle-clear-red') && x('battle-clear-red') < x('battle-count-red') };
+    return { order, actions, green: document.getElementById('battle-count-green').textContent, red: document.getElementById('battle-count-red').textContent,
+      clear: [document.getElementById('battle-clear-green').innerText.trim(), document.getElementById('battle-clear-red').innerText.trim()],
+      leftToRight: x('battle-count-green') < x('battle-phase-label') && x('battle-phase-label') < x('battle-count-red') &&
+        x('battle-clear-green') < x('battle-fight') && x('battle-fight') < x('battle-clear-red') };
   });
-  expect(r).toEqual({ order: ['battle-count-green', 'battle-clear-green', 'battle-phase-label', 'battle-clear-red', 'battle-count-red'], green: '2', red: '1', leftToRight: true });
+  expect(r).toEqual({ order: ['battle-count-green', 'battle-phase-label', 'battle-count-red'], actions: ['battle-clear-green', 'battle-fight', 'battle-clear-red'],
+    green: '2', red: '1', clear: ['Очистить', 'Очистить'], leftToRight: true });
   expect(errors).toEqual([]);
 });

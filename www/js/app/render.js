@@ -1,17 +1,17 @@
 // One frame: the ground, then everything on it, layer by layer, then the marks over it
 
 import { TILE_SIZE, forEachInRect, game, getTileIndex, townHall } from '../engine/world/index.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glBeginFrame, glCamera, glEndFrame, glReady } from '../engine/platform/index.js';
+import { camera, canvas, ctx, getViewRect, getViewScale, glBeginFrame, glCamera, glEndFrame, glReady, viewOrigin } from '../engine/platform/index.js';
 import { drawEnemies, drawEnemyRafts, drawEnemyShadows, drawEnemyTentSites, drawEnemyTents, drawLoot, getEnemyDef } from '../domains/conflict/waves/index.js';
-import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSettlerShadows, drawSettlers, getUnitDisplayProgressionTrack, getUnitLevel, hasUnitProgression, simpleUnit, newPictureFrame } from '../domains/colony/settlers/index.js';
+import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSettlerShadows, drawSettlers, getUnitDisplayProgressionTrack, getUnitLevel, hasUnitProgression, simpleUnit, newPictureFrame, staffTipAt } from '../domains/colony/settlers/index.js';
 import { drawPiles, drawStoreContents } from '../domains/colony/storage/index.js';
 import { drawBoars, drawWallows } from '../domains/economy/hunting/index.js';
 import { drawBaseZoneBoundary, drawFarmPlots, drawFarmZones } from '../domains/economy/farming/index.js';
-import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees } from '../domains/economy/gathering/index.js';
+import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees, stillShadowsVersion } from '../domains/economy/gathering/index.js';
 import { drawBlueprints, drawBuildGrid, drawBuildings, drawLitWindows, drawMenuOutpostHealthBar, drawTownHall, drawUpgrades } from '../domains/economy/building/index.js';
 import { drawBloodOnGround, drawCorpses, drawProjectiles } from '../domains/conflict/combat/index.js';
 import { drawBlight, drawPlagueReviveEffects, drawRaising, drawSouls } from '../domains/factions/undead/index.js';
-import { beginShadowFrame, drawDarkness, drawFireflies, drawFog, drawGrassGround, drawMapBorder, drawPaths, drawShadowLayer, endShadowFrame, drawRocks, drawSand, drawTerritory, drawWater, drawWeatherScreen, drawWeatherWorld, isContinentMap, isVisible, setPrewarmingChunks } from '../domains/world/index.js';
+import { beginShadowFrame, drawDarkness, drawFireflies, drawFog, drawGrassGround, drawMapBorder, drawPaths, drawShadowLayer, endShadowFrame, drawRocks, drawSand, drawTerritory, drawWater, drawWeatherScreen, drawWeatherWorld, isContinentMap, isVisible, setPrewarmingChunks, setStaffTip } from '../domains/world/index.js';
 import { isDefeated } from '../modes/endless/index.js';
 import { battle, drawBackroomsFloor, drawBattleOverlay, drawBattleResult } from '../modes/battle/index.js';
 import { drawMoraleMarks } from '../domains/conflict/morale/index.js';
@@ -19,6 +19,8 @@ import { perfMark } from './perfmon.js';
 
 /** @type {{ depth: number, order: number, actor: any, draw: (actor: any) => void }[]} */
 const sceneItems = [];
+// (a necromancer's staff's light from its stone as drawn: the world's lights don't reach into the colony's drawing)
+setStaffTip(staffTipAt);
 
 export function render() {
   newPictureFrame(); // (#425: the units' pictures painted this frame, counted from here)
@@ -33,15 +35,16 @@ export function render() {
   else { ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.save();
   const viewScale = getViewScale();
-  ctx.translate(canvas.width / 2 - camera.x * viewScale, canvas.height / 2 - camera.y * viewScale);
+  const origin = viewOrigin(viewScale);
+  ctx.translate(origin.x, origin.y);
   ctx.scale(viewScale, viewScale);
-  if (onCard) { glCamera(viewScale, canvas.width / 2 - camera.x * viewScale, canvas.height / 2 - camera.y * viewScale); keepNatureOnCard(); }
+  if (onCard) { glCamera(viewScale, origin.x, origin.y); keepNatureOnCard(); }
+  // the map on the screen, on whole pixels: a fractional edge leaves a resampling fringe outside it
+  const transform = ctx.getTransform();
+  const left = Math.ceil(transform.e), top = Math.ceil(transform.f);
+  const right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
+  const bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
   if (isContinentMap()) {
-    const transform = ctx.getTransform();
-    // Keep the clip edge on screen pixels; fractional edges leave a resampling fringe outside the map.
-    const left = Math.ceil(transform.e), top = Math.ceil(transform.f);
-    const right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
-    const bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
     ctx.beginPath();
     ctx.rect((left - transform.e) / transform.a, (top - transform.f) / transform.d,
       (right - left) / transform.a, (bottom - top) / transform.d);
@@ -70,7 +73,7 @@ export function render() {
   drawEditorOutposts();
   perfMark('d:terrain');
   // all the shadows at once, on the ground under everything that stands on it (world.daytime.js)
-  drawShadowLayer(drawStillShadows, () => { drawSettlerShadows(); drawEnemyShadows(); });
+  drawShadowLayer(drawStillShadows, () => { drawSettlerShadows(); drawEnemyShadows(); }, undefined, stillShadowsVersion);
   perfMark('d:shadows');
   drawWallows(); // (the ground boars dug, on the ground, #326)
   drawSelectedPaths(); // (where the picked ones are going, #326)
@@ -112,6 +115,17 @@ export function render() {
   perfMark('d:weather/fog');
 
   ctx.restore();
+  // (the graphics card's canvas isn't clipped to the map: its ground's pieces land on the nearest pixel and its wavelets reach past
+  // the edge tiles, so a pixel of sea showed round the map past the fog when the camera went past the edge (Lima). Outside the
+  // map: the fog's own dark over it, as without the card)
+  if (onCard) {
+    ctx.fillStyle = '#0b0f14';
+    const w = canvas.width, h = canvas.height, x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(w, right), y1 = Math.min(h, bottom);
+    if (y0 > 0) ctx.fillRect(0, 0, w, y0);
+    if (y1 < h) ctx.fillRect(0, y1, w, h - y1);
+    if (x0 > 0) ctx.fillRect(0, y0, x0, y1 - y0);
+    if (x1 < w) ctx.fillRect(x1, y0, w - x1, y1 - y0);
+  }
   if (onCard) glEndFrame();
   perfMark('d:gl');
   drawDarkness(); // (night, with its lights, #257)
