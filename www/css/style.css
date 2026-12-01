@@ -1618,8 +1618,8 @@ body.menu-ui-hidden #menu-flags { display: none; }
 /* (glide.js) the soft light sliding under the mouse along a row of options */
 .glide { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; border-radius: 6px; opacity: 0;
   background: rgba(255, 236, 190, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 228, 160, 0.45), 0 0 10px rgba(255, 220, 140, 0.18);
-  /* only what the graphics card moves by itself (transform, opacity): smooth while the scene behind keeps the page busy */
-  will-change: transform, opacity; transition: transform 0.22s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.18s ease; }
+  /* (placed in shares of its row, as the tracks' thumb: in pixels it came out a menu's zoom off in some browsers) */
+  will-change: left, opacity; transition: left 0.22s cubic-bezier(0.22, 0.9, 0.3, 1), top 0.22s ease, width 0.22s ease, opacity 0.18s ease; }
 .glide.on { opacity: 1; }
 /* An Off / On setting as a switch: its name on the left, a track with a knob on the right. The two buttons are still
    there (its halves, their words hidden), so a tap on either half works; a tap on the chosen half flips it
