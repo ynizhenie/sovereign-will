@@ -437,6 +437,41 @@ export function initMenuScreens() {
   });
   exitButton.hidden = !nativeApp;
   onTap(exitButton, () => { if (nativeApp) nativeApp.exitApp(); });
+  const capacitor = window.Capacitor;
+  const orientationPlugin = nativeApp && typeof capacitor?.registerPlugin === 'function'
+    ? capacitor.registerPlugin('ScreenOrientation') : undefined;
+  const orientationSetting = document.getElementById('screen-orientation-setting');
+  if (!orientationSetting) throw new Error('The screen orientation setting is missing');
+  const canChangeOrientation = Boolean(nativeApp && orientationPlugin && typeof orientationPlugin.setOrientation === 'function');
+  orientationSetting.hidden = !canChangeOrientation;
+  const orientationOptions = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-screen-orientation]'));
+  const markOrientation = orientation => orientationOptions.forEach(button =>
+    button.classList.toggle('active', button.dataset.screenOrientation === orientation));
+  const storedOrientation = loadSetting('screenOrientation', 'portrait');
+  let currentOrientation = storedOrientation === 'landscape' ? 'landscape' : 'portrait';
+  markOrientation(currentOrientation);
+  if (nativeApp && orientationPlugin && typeof orientationPlugin.setOrientation === 'function') {
+    orientationPlugin.setOrientation({ orientation: currentOrientation }).catch(error => {
+      console.error('Could not restore the saved screen orientation.', error);
+    });
+    orientationOptions.forEach(button => onTap(button, async () => {
+      const selected = button.dataset.screenOrientation;
+      if (selected !== 'portrait' && selected !== 'landscape') return;
+      markOrientation(selected);
+      try {
+        await orientationPlugin.setOrientation({ orientation: selected });
+      } catch (error) {
+        console.error('Could not change the screen orientation.', error);
+        markOrientation(currentOrientation);
+        showNotification(t('settings.orientationApplyError'), true);
+        return;
+      }
+      currentOrientation = selected;
+      if (!saveSetting('screenOrientation', selected)) {
+        showNotification(t('settings.orientationSaveError'), true);
+      }
+    }));
+  }
   const animationFpsOptions = document.querySelectorAll('.fps-option[data-animation-fps]');
   const markAnimationFps = () => {
     const capped = loop.frameRate === '30';

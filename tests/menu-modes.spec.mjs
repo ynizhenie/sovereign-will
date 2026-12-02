@@ -78,6 +78,7 @@ test('the main menu shows the modes; Endless and Settings open their screens and
   await expect(page.locator('#mode-battles')).toBeEnabled(); // #38
   await expect(page.locator('#mode-editor')).toBeEnabled(); // #37
   await expect(page.locator('#exit-app')).toBeHidden(); // a browser tab can't close itself
+  await expect(page.locator('#screen-orientation-setting')).toBeHidden(); // native-only setting
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await expect(page.locator('#play-button')).toBeVisible();
   await expect(home).toBeHidden();
@@ -90,6 +91,75 @@ test('the main menu shows the modes; Endless and Settings open their screens and
   await expect(page.locator('#fps-options')).toBeVisible();
   await expect(page.locator('#language-options')).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('secondary menus on phones cannot be dragged sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFresh(page);
+  for (const name of ['modes', 'endless', 'plague', 'settings', 'generator']) {
+    await page.evaluate(screen => showMenuScreen(screen), name);
+    const overflow = await page.evaluate(screen => {
+      const root = document.getElementById('main-menu');
+      const panel = document.querySelector(`#main-menu .main-menu-content[data-screen="${screen}"]`);
+      return {
+        root: getComputedStyle(root).overflowX,
+        panel: getComputedStyle(panel).overflowX,
+        rootTouchAction: getComputedStyle(root).touchAction,
+        panelTouchAction: getComputedStyle(panel).touchAction
+      };
+    }, name);
+    expect(overflow.root).toBe('hidden');
+    expect(overflow.panel).toBe('hidden');
+    expect(overflow.rootTouchAction).toBe('pan-y');
+    expect(overflow.panelTouchAction).toBe('pan-y');
+  }
+
+  await page.evaluate(() => showMenuScreen('settings'));
+  await page.click('[data-settings-group="general"]');
+  await expect(page.locator('.settings-drawer:not([hidden])')).toHaveCSS('overflow-x', 'hidden');
+});
+
+test('screen orientation can be selected and remembered in the native app settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__orientationCalls = [];
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        App: {},
+      },
+      registerPlugin: () => ({
+        setOrientation: ({ orientation }) => {
+          window.__orientationCalls.push(orientation);
+          return Promise.resolve();
+        }
+      })
+    };
+  });
+  await openFresh(page);
+  await page.click('#open-settings');
+  await page.click('[data-settings-group="general"]');
+  await expect(page.locator('#screen-orientation-setting')).toBeVisible();
+  await expect(page.locator('[data-screen-orientation="portrait"]')).toHaveClass(/active/);
+  await page.waitForFunction(() => {
+    const thumb = document.querySelector('#screen-orientation-options .segment-thumb');
+    return thumb && thumb.style.left !== '';
+  });
+  const portraitThumbLeft = await page.locator('#screen-orientation-options .segment-thumb').evaluate(thumb => thumb.style.left);
+
+  await page.click('[data-screen-orientation="landscape"]');
+  await expect(page.locator('[data-screen-orientation="landscape"]')).toHaveClass(/active/);
+  await page.waitForFunction(previous => {
+    const thumb = document.querySelector('#screen-orientation-options .segment-thumb');
+    return thumb && thumb.style.left !== previous;
+  }, portraitThumbLeft);
+  await page.waitForFunction(() => window.__orientationCalls.includes('landscape'));
+  expect(await page.evaluate(() => localStorage.getItem('sovereign-will-screenOrientation'))).toBe('landscape');
+
+  await page.reload();
+  await page.click('#open-settings');
+  await page.click('[data-settings-group="general"]');
+  await expect(page.locator('[data-screen-orientation="landscape"]')).toHaveClass(/active/);
+  await page.waitForFunction(() => window.__orientationCalls.length === 1 && window.__orientationCalls[0] === 'landscape');
 });
 
 test('each mode title opens an information screen that returns to its menu', async ({ page }) => {

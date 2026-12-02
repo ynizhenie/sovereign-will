@@ -280,7 +280,7 @@ button.btn-no { animation: btn-no 0.35s ease; }
   color: #eee;
 }
 /* behind the main menu: a little world of the game's own (#193, menu-scene.js), the game's panels hidden */
-#main-menu { background: #0b0c0e; overflow-y: auto; }
+#main-menu { background: #0b0c0e; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
 /* the world behind the menu steps back (darker, duller, darker still at the edges) so the menu stands out;
    no blur (#256) */
 body.menu-world #main-menu { background: transparent; }
@@ -340,7 +340,9 @@ body.menu-world #defeat-overlay { display: none !important; }
   width: min(420px, calc(94vw / var(--menu-zoom)));
   max-width: none;
   max-height: var(--menu-room);
+  overflow-x: hidden;
   overflow-y: auto;
+  touch-action: pan-y;
   gap: 9px;
   padding: 14px;
 }
@@ -792,7 +794,7 @@ body[data-hud="editor"] .editor-only { display: inline-flex; }
 .editor-visibility-setting { margin: 6px 0; }
 
 /* lists of saved maps and presets (#143): a row each, with its own delete that asks first */
-.item-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; flex-shrink: 0; }
+.item-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-x: hidden; overflow-y: auto; flex-shrink: 0; }
 .item-row { display: flex; align-items: center; gap: 4px; }
 .item-row .item-name { flex: 1; min-width: 0; text-align: left; padding: 7px 10px; background: #252830; border: 1px solid #353a46;
   border-radius: 5px; color: #ddd; font-size: 12px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -882,7 +884,9 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .main-menu-content {
   position: relative;
   max-height: var(--menu-room);
+  overflow-x: hidden;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 #main-menu .main-menu-content.generator-screen[data-screen="generator"] {
   max-height: min(calc(75vh / var(--menu-zoom)), var(--menu-room));
@@ -919,7 +923,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
   transform: rotate(45deg); transition: transform 0.2s; }
 #preset-pick[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
 /* the list drops down over what's under it */
-.preset-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 100%; max-height: 260px; overflow: auto;
+.preset-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 100%; max-height: 260px; overflow-x: hidden; overflow-y: auto;
   display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 8px; background: #2a3322; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); }
 .preset-menu[hidden] { display: none; }
 .preset-menu #preset-standard { flex: none; height: 35px; padding: 0 14px; text-align: left; }
@@ -1698,6 +1702,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .language-list .language-option { justify-content: center; }
 /* (a developers' row, hidden: its class's display mustn't show it) */
 .dev-setting[hidden] { display: none; }
+#screen-orientation-setting[hidden] { display: none; }
 /* (glide.js) the soft light sliding under the mouse along a row of options */
 .glide { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; border-radius: 6px; opacity: 0;
   background: rgba(255, 236, 190, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 228, 160, 0.45), 0 0 10px rgba(255, 220, 140, 0.18);
@@ -1767,7 +1772,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
   font-size: 18px;
   color: var(--text-bright);
 }
-#main-menu .settings-drawer:not([hidden]) { position: fixed; z-index: 2; margin: 0; overflow-y: auto; max-width: none;
+#main-menu .settings-drawer:not([hidden]) { position: fixed; z-index: 2; margin: 0; overflow-x: hidden; overflow-y: auto; max-width: none;
   top: var(--drawer-top); left: var(--drawer-left); width: var(--drawer-width); max-height: var(--drawer-max-height);
   background: rgba(30, 50, 34, 0.42); transform-origin: left center; animation: drawer-out 0.36s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 #main-menu .settings-drawer.below:not([hidden]) { transform-origin: center top; animation-name: drawer-down; }
@@ -1834,7 +1839,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .language-option .flag { flex: none; }
 
 /* (#326) the music player in Settings: a long list that scrolls inside the panel */
-#music-player { max-height: 38vh; overflow-y: auto; text-align: left; padding-right: 2px; }
+#music-player { max-height: 38vh; overflow-x: hidden; overflow-y: auto; text-align: left; padding-right: 2px; }
 .music-group { margin: 10px 0 4px; font-size: 12px; font-weight: bold; color: #e8c76a; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .music-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .music-row.off .music-name { opacity: 0.45; }
