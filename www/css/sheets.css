@@ -57,6 +57,8 @@
    Lima); its groups plain (no frame), four tiles across (Craft three) */
 @media (max-width: 600px) {
   #sheet-frame:has(> #bottom-panel.open) { height: 30vh; width: 100%; }
+  #sheet-frame:has(> #bottom-panel.open #tab-farming.active),
+  #sheet-frame:has(> #bottom-panel.open #tab-units.active) { height: auto; }
   .sheet-group { flex-basis: 100%; padding: 0; background: none; border: 0; border-radius: 0; }
   .sheet-group .tile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #tab-craft .sheet-group .tile-grid, #tab-units .tile-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }

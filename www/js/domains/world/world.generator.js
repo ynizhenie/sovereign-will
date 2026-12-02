@@ -973,13 +973,12 @@ function placeRockClusters() {
 
 // Sand on one stretch of each lake's shore: the tiles touching the water on one side of the lake.
 // The side comes from the lake's own shape, not rand(), so the rest of the seeded map doesn't change.
-// Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground.
+// Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground; rocks can sit on top of it.
 export const BEACH_SPREAD = Math.PI * 0.4; // how far around the lake from the chosen side the sand reaches
 
 function placeBeachesAlong(waters) {
   const key = (x, y) => `${x},${y}`;
   const water = new Set(game.waterTiles.map(w => key(w.x, w.y)));
-  const rock = new Set(game.naturalRocks.map(r => key(r.x, r.y)));
   const beach = new Set(game.beachTiles.map(t => key(t.x, t.y)));
   const added = [];
   const seen = new Set();
@@ -1003,7 +1002,7 @@ function placeBeachesAlong(waters) {
         for (let dy = -1; dy <= 1; dy++) {
           const x = w.x + dx * TILE_SIZE, y = w.y + dy * TILE_SIZE;
           const g = getGridPos(x, y);
-          if (water.has(key(x, y)) || rock.has(key(x, y)) || beach.has(key(x, y)) ||
+          if (water.has(key(x, y)) || beach.has(key(x, y)) ||
               thingAt(game.desertTiles, x, y) || isBorderZone(g.gx, g.gy)) continue;
           let off = Math.abs(Math.atan2(y - cy, x - cx) - side) % (Math.PI * 2);
           if (off > Math.PI) off = Math.PI * 2 - off;

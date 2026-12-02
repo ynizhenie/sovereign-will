@@ -85,3 +85,27 @@ test('every weapon and tool drawn in hand, at work and eating, with no error (#2
   });
   expect(errors).toEqual([]);
 });
+
+test('the secret battle rifle sights connect to its receiver and barrel', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const segments = [];
+    const moveTo = ctx.moveTo, lineTo = ctx.lineTo;
+    let from = null;
+    ctx.moveTo = function (x, y) { from = [x, y]; return moveTo.call(this, x, y); };
+    ctx.lineTo = function (x, y) {
+      if (from) segments.push([from, [x, y]]);
+      from = [x, y];
+      return lineTo.call(this, x, y);
+    };
+    try { drawHeldWeapon('rifle', 0.6); } finally { ctx.moveTo = moveTo; ctx.lineTo = lineTo; }
+    const hasSegment = (x1, y1, x2, y2) => segments.some(([[ax, ay], [bx, by]]) =>
+      ax === x1 && ay === y1 && bx === x2 && by === y2);
+    return {
+      rearSightAttached: hasSegment(12, -3.2, 12, -5),
+      frontSightAttached: hasSegment(25, -1.15, 25, -2.8)
+    };
+  });
+  expect(result).toEqual({ rearSightAttached: true, frontSightAttached: true });
+  expect(errors).toEqual([]);
+});

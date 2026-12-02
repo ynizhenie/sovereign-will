@@ -1211,7 +1211,8 @@ export function markFishingChanged() { fishingVersion++; }
 // a sine from a table (a fish's swimming: a thousand of them a frame, a hundred-odd times a second)
 const SINE = Array.from({ length: 256 }, (_, i) => Math.sin(i / 256 * Math.PI * 2));
 const sinOf = x => SINE[((x * (256 / (Math.PI * 2))) & 255)];
-const mayHaveFish = w => tileVariantHash(w.x, w.y) % 7 === 0;
+const mayHaveFish = w => tileVariantHash(w.x, w.y) % 7 === 0 &&
+  (!w.isOcean || tileVariantHash(w.x + 1, w.y + 1) % 2 === 0);
 function fishyWater() {
   const lists = listStamp(game.waterTiles);
   if (lists.length !== fishy.lists.length || lists.some((v, i) => v !== fishy.lists[i])) fishy = { lists, list: game.waterTiles.filter(mayHaveFish) };

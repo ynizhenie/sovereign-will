@@ -123,14 +123,14 @@ export const mapConfig = {
     rockClusterHeight: { min: 1, max: 10 }
   },
 
-  // (#299) a map this big (tiles a side, the shorter) or bigger is a continent (world.continent.js): land
-  // in the sea, its shape by noise, sea all round (margin: the share of the map's side that's sea at least).
+  // (#299) a map this big (tiles a side, the shorter) or bigger is a continent (world.continent.js): a selected
+  // seeded outline in the sea, with sea all round (margin: the share of the map's side that's sea at least).
   // Of the land: mountains (rock) the highest `mountains` share, desert the driest `desert`, forest the
   // wettest `forest`, savanna the next-driest `savanna`, the rest grassland; lakes in the low wet hollows (`lakes` of the land). The start: on
   // grassland, as far from the sea as startCoast tiles at least, rock and ore within startNear. grow: the chance
   // of each thing on each biome's tile (the foot of the mountains its own)
   // nearBase (#326): how many of each small thing on top of the rest within nearBaseTiles of the hall
-  continent: { from: 96, margin: 0.07, mountains: 0.07, desert: 0.16, savanna: 0.18, forest: 0.3, lakes: 0.025, startCoast: 14, startNear: 24,
+  continent: { from: 96, shape: 'classic', margin: 0.07, mountains: 0.07, desert: 0.16, savanna: 0.18, forest: 0.3, lakes: 0.025, startCoast: 14, startNear: 24,
     nearBase: { grass: 16, berry_bush: 8, stick: 15, pebble: 14 }, nearBaseTiles: 16,
     grow: {
       grassland: { tree: 0.015, grass: 0.014, berry_bush: 0.005, stick: 0.009, pebble: 0.006, boulder: 0.01, boar: 0.0025 },

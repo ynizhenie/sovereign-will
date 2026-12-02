@@ -6,8 +6,10 @@ test('animation rate is capped by the render rate, with display treated as 60 FP
   setAnimationFps('60');
   setRenderFps('30');
   expect(getAnimationFps()).toBe(30);
+  expect([0, 1, 2, 3].map(animationTick)).toEqual([0, 0, 2, 2]);
   setRenderFps('display');
   expect(getAnimationFps()).toBe(60);
+  expect([0, 1, 2, 3].map(animationTick)).toEqual([0, 1, 2, 3]);
   setAnimationFps('30');
   expect(getAnimationFps()).toBe(30);
   expect(animationTick(17)).toBe(16);

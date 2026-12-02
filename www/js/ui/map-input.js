@@ -1,7 +1,7 @@
 // A tap on the map, by the mode the panel set: select a settler, mark a resource, order, build, mark zones
 
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
-import { canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
+import { cameraDragMoved, canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
 import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHall } from '../engine/world/index.js';
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
@@ -439,6 +439,7 @@ export function setMode(mode) {
 export function initMapInput() {
   canvas.addEventListener('pointerup', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && cameraDragMoved) return;
 
     if (e.pointerType === 'touch' && !isTap) return;
     closeOverlays(); // a tap on the map closes the open sheet (a drag to look around doesn't)

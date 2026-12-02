@@ -56,25 +56,109 @@ test('a continent gives beaches to its internal lakes without replacing the sea 
         if (water.has(nextKey) && !sea.has(nextKey)) { sea.add(nextKey); queue.push(next); }
       }
     }
+    const oceanTagged = waterTiles.filter(tile => sea.has(key(tile))).every(tile => tile.isOcean);
+    const lakeTagged = waterTiles.filter(tile => !sea.has(key(tile))).every(tile => !tile.isOcean);
     const touches = (tile, group) => [-1, 0, 1].some(dx => [-1, 0, 1].some(dy =>
       group.has(`${tile.x + dx * TILE_SIZE},${tile.y + dy * TILE_SIZE}`)));
     const lake = new Set(waterTiles.filter(tile => !sea.has(key(tile))).map(key));
     const lakeBeaches = beachTiles.filter(tile => touches(tile, lake));
     const seaBeaches = beachTiles.filter(tile => touches(tile, sea));
-    const rock = new Set(naturalRocks.map(key));
     return {
       lakes: lake.size,
       lakeBeaches: lakeBeaches.length,
       seaBeaches: seaBeaches.length,
+      oceanTagged,
+      lakeTagged,
       lakeBeachesTouchWater: lakeBeaches.every(tile => touches(tile, water)),
-      beachesAvoidRockAndWater: beachTiles.every(tile => !water.has(key(tile)) && !rock.has(key(tile)))
+      beachesAvoidWater: beachTiles.every(tile => !water.has(key(tile)))
     };
   });
   expect(r.lakes).toBeGreaterThan(0);
   expect(r.lakeBeaches).toBeGreaterThan(0);
   expect(r.seaBeaches).toBeGreaterThan(0);
+  expect(r.oceanTagged).toBe(true);
+  expect(r.lakeTagged).toBe(true);
   expect(r.lakeBeachesTouchWater).toBe(true);
-  expect(r.beachesAvoidRockAndWater).toBe(true);
+  expect(r.beachesAvoidWater).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the central lake has a varied shore and a two-tile rock-free margin', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'lake';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('lake-shape-and-rock-margin');
+    const key = tile => `${tile.x},${tile.y}`;
+    const water = new Set(waterTiles.map(key));
+    const sea = new Set(['15,15']), queue = [[15, 15]];
+    for (let i = 0; i < queue.length; i++) {
+      for (const [dx, dy] of [[TILE_SIZE, 0], [-TILE_SIZE, 0], [0, TILE_SIZE], [0, -TILE_SIZE]]) {
+        const next = [queue[i][0] + dx, queue[i][1] + dy], nextKey = `${next[0]},${next[1]}`;
+        if (water.has(nextKey) && !sea.has(nextKey)) { sea.add(nextKey); queue.push(next); }
+      }
+    }
+    const inland = new Set(waterTiles.filter(tile => !sea.has(key(tile))).map(key));
+    const seen = new Set(), lakes = [];
+    for (const first of inland) {
+      if (seen.has(first)) continue;
+      const component = [first];
+      seen.add(first);
+      for (let i = 0; i < component.length; i++) {
+        const [x, y] = component[i].split(',').map(Number);
+        for (const [dx, dy] of [[TILE_SIZE, 0], [-TILE_SIZE, 0], [0, TILE_SIZE], [0, -TILE_SIZE]]) {
+          const next = `${x + dx},${y + dy}`;
+          if (inland.has(next) && !seen.has(next)) { seen.add(next); component.push(next); }
+        }
+      }
+      lakes.push(component);
+    }
+    const central = lakes.sort((a, b) => b.length - a.length)[0] || [];
+    const cells = new Set(central.map(tile => {
+      const [x, y] = tile.split(',').map(Number);
+      return `${(x - 15) / TILE_SIZE},${(y - 15) / TILE_SIZE}`;
+    }));
+    const noRock = new Set();
+    for (const tile of cells) {
+      const [x, y] = tile.split(',').map(Number);
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) noRock.add(`${x + dx},${y + dy}`);
+    }
+    const rocksNearLake = naturalRocks.some(rock => noRock.has(`${(rock.x - 15) / TILE_SIZE},${(rock.y - 15) / TILE_SIZE}`));
+    const xs = [...cells].map(tile => Number(tile.split(',')[0]));
+    const ys = [...cells].map(tile => Number(tile.split(',')[1]));
+    const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const radiusX = (Math.max(...xs) - Math.min(...xs) + 1) / 2;
+    const radiusY = (Math.max(...ys) - Math.min(...ys) + 1) / 2;
+    const edge = [...cells].filter(tile => {
+      const [x, y] = tile.split(',').map(Number);
+      return ![[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => cells.has(`${x + dx},${y + dy}`));
+    });
+    const shoreline = new Set();
+    for (const tile of cells) {
+      const [x, y] = tile.split(',').map(Number);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = `${(x + dx) * TILE_SIZE + 15},${(y + dy) * TILE_SIZE + 15}`;
+        if (!water.has(next)) shoreline.add(next);
+      }
+    }
+    const beach = new Set(beachTiles.map(key));
+    const radii = edge.map(tile => {
+      const [x, y] = tile.split(',').map(Number);
+      return Math.hypot((x - centerX) / radiusX, (y - centerY) / radiusY);
+    });
+    const beachCoverage = [...shoreline].filter(tile => beach.has(tile)).length / shoreline.size;
+    return {
+      lakeTiles: central.length,
+      rocksNearLake,
+      edgeVariation: Math.max(...radii) - Math.min(...radii),
+      beachCoverage
+    };
+  });
+  expect(result.lakeTiles).toBeGreaterThan(0);
+  expect(result.rocksNearLake).toBe(false);
+  expect(result.edgeVariation).toBeGreaterThan(0.1);
+  expect(result.beachCoverage).toBeGreaterThan(0.6);
   expect(errors).toEqual([]);
 });
 

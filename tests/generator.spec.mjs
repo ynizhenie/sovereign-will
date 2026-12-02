@@ -31,6 +31,97 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
   expect(r.smallBiomes).toBe(false);
 });
 
+test('six continent shapes are shared by Endless, the editor and generator settings, and preview follows the seed', async ({ page }) => {
+  await openGame(page);
+  const endlessPreview = page.locator('[data-screen="endless"] [data-world-preview]');
+  await expect(page.locator('#endless-continent-shape option')).toHaveCount(5);
+  const previewFrames = await page.locator('[data-world-preview]').evaluateAll(canvases => canvases.map(canvas => {
+    const frame = getComputedStyle(canvas.parentElement);
+    return { border: frame.borderTopWidth, padding: frame.paddingTop };
+  }));
+  expect(previewFrames.every(frame => frame.border !== '0px' && frame.padding !== '0px')).toBe(true);
+  const firstPreview = await endlessPreview.evaluate(canvas => canvas.toDataURL());
+  await page.locator('#seed-input').fill('preview-seed-a');
+  const firstSeedPreview = await endlessPreview.evaluate(canvas => ({ seed: canvas.dataset.seed, image: canvas.toDataURL() }));
+  await page.locator('#seed-input').fill('preview-seed-b');
+  const secondSeedPreview = await endlessPreview.evaluate(canvas => ({ seed: canvas.dataset.seed, image: canvas.toDataURL() }));
+  expect(firstSeedPreview.seed).toBe('preview-seed-a');
+  expect(secondSeedPreview.seed).toBe('preview-seed-b');
+  expect(secondSeedPreview.image).not.toBe(firstPreview);
+  expect(secondSeedPreview.image).not.toBe(firstSeedPreview.image);
+
+  await page.locator('[data-continent-shape-options="endless-continent-shape"] [data-shape="lake"]').click();
+  await expect(page.locator('#endless-continent-shape')).toHaveValue('lake');
+  expect(await page.evaluate(() => GAME_CONFIG.continent.shape)).toBe('lake');
+  await page.evaluate(() => showMenuScreen('editor'));
+  await page.locator('[data-continent-shape-options="editor-continent-shape"] [data-shape="boomerang"]').click();
+  await expect(page.locator('#editor-continent-shape')).toHaveValue('boomerang');
+  expect(await page.evaluate(() => GAME_CONFIG.continent.shape)).toBe('boomerang');
+  await page.click('#editor-open-generator');
+  await expect(page.locator('#generator-continent-shape')).toHaveValue('boomerang');
+  await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="bays"]').click();
+  await expect(page.locator('#generator-continent-shape')).toHaveValue('bays');
+  expect(await page.evaluate(() => loadData('generator-settings', {}).continent.shape)).toBe('bays');
+  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-shape', 'bays');
+  await page.evaluate(() => showMenuScreen('endless'));
+  await expect(page.locator('#endless-continent-shape')).toHaveValue('bays');
+  await page.evaluate(() => showMenuScreen('editor'));
+  await expect(page.locator('#editor-continent-shape')).toHaveValue('bays');
+});
+
+test('mobile continent menus do not scroll into blank space and fit the classic shape label', async ({ page }) => {
+  await openGame(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const screenName of ['endless', 'editor']) {
+    await page.evaluate(name => showMenuScreen(name), screenName);
+    const layout = await page.evaluate(name => {
+      const menu = document.getElementById('main-menu');
+      const panel = document.querySelector(`[data-screen="${name}"]`);
+      const classic = panel.querySelector('[data-shape="classic"]');
+      panel.scrollTop = panel.scrollHeight;
+      const lastContent = [...panel.children].filter(child =>
+        !child.hidden && getComputedStyle(child).display !== 'none').slice(-1)[0];
+      const bottomGap = panel.getBoundingClientRect().bottom - lastContent.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(panel).paddingBottom);
+      return {
+        menuScroll: menu.scrollHeight,
+        menuHeight: menu.clientHeight,
+        bottomGap,
+        classicWidth: classic.clientWidth,
+        classicTextWidth: classic.scrollWidth
+      };
+    }, screenName);
+    expect(layout.menuScroll).toBeLessThanOrEqual(layout.menuHeight + 1);
+    expect(layout.bottomGap).toBeLessThanOrEqual(8);
+    expect(layout.classicTextWidth).toBeLessThanOrEqual(layout.classicWidth);
+  }
+});
+
+test('each continent shape produces its own seeded land outline', async ({ page }) => {
+  test.setTimeout(60000);
+  await openGame(page);
+  const outlines = await page.evaluate(() => {
+    const shapes = ['classic', 'linked', 'lake', 'bays', 'boomerang'];
+    const results = [];
+    for (const shape of shapes) {
+      GAME_CONFIG.continent.shape = shape;
+      mapSettings = { cols: 128, rows: 128 };
+      window.sim.start('same-shape-seed');
+      const water = new Set(waterTiles.map(tile => `${tile.x},${tile.y}`));
+      let outline = '';
+      for (let gy = 0; gy < 128; gy += 4) for (let gx = 0; gx < 128; gx += 4) {
+        outline += water.has(`${gx * TILE_SIZE + 15},${gy * TILE_SIZE + 15}`) ? '0' : '1';
+      }
+      results.push({ shape, outline, landShare: (128 * 128 - waterTiles.length) / (128 * 128) });
+    }
+    GAME_CONFIG.continent.shape = 'classic';
+    mapSettings = { cols: 40, rows: 40 };
+    return results;
+  });
+  expect(new Set(outlines.map(map => map.outline)).size).toBe(5);
+  expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+});
+
 test('a setting changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
   await openGame(page);
   await page.click('#open-generator');

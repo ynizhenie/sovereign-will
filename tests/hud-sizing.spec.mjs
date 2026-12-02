@@ -43,3 +43,16 @@ test('bottom sheets fit their contents and unit status does not resize its tile'
   expect(Math.abs(after.height - before.height)).toBeLessThan(0.01);
   expect(errors).toEqual([]);
 });
+
+test('on a phone, the Zones and Units sheets shrink to fit their contents', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.click('#play-button');
+
+  for (const tab of ['tab-farming', 'tab-units']) {
+    await page.click(`[data-arg="${tab}"]`);
+    const height = await page.locator('#sheet-frame').evaluate(element => element.getBoundingClientRect().height);
+    expect(height).toBeLessThan(300);
+  }
+  expect(errors).toEqual([]);
+});

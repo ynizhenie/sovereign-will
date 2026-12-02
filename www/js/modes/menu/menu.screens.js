@@ -5,7 +5,10 @@ import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetti
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
 import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
-import { createDefaultSeed } from '../../engine/world/index.js';
+import { createDefaultSeed, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
+import { renderWorldPreviews } from './menu.preview.js';
+import { syncContinentShapePicker } from './menu.continent-picker.js';
+import { GAME_CONFIG } from '../../content/configs/index.js';
 
 export const mainMenu = document.getElementById('main-menu');
 const MODE_INFO = {
@@ -193,6 +196,16 @@ export function showMenuScreen(name) {
     screen.hidden = screen.dataset.screen !== name;
   });
   document.getElementById('main-menu').dataset.menuScreen = name; // the title shows on the first screen
+  const shape = isContinentShape(GAME_CONFIG.continent.shape) ? GAME_CONFIG.continent.shape : DEFAULT_CONTINENT_SHAPE;
+  if (name === 'endless' || name === 'editor') {
+    document.querySelectorAll('[data-continent-shape]').forEach(select => {
+      /** @type {HTMLSelectElement} */ (select).value = shape;
+      syncContinentShapePicker(/** @type {HTMLSelectElement} */ (select));
+    });
+  }
+  if (name === 'endless' || name === 'editor' || name === 'generator') {
+    renderWorldPreviews(seedInput.value, shape, GAME_CONFIG.continent);
+  }
   placeGlass();
 }
 
@@ -323,7 +336,9 @@ export function initMenuScreens() {
     const clean = seedInput.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 24);
     if (clean !== seedInput.value) seedInput.value = clean;
     saveSetting('worldSeed', seedInput.value);
+    renderWorldPreviews(seedInput.value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   });
+  renderWorldPreviews(seedInput.value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
 
   // the opening animation, once, as the page loads (style.css: #main-menu.intro)
   document.getElementById('main-menu').classList.add('intro');
@@ -422,21 +437,28 @@ export function initMenuScreens() {
   });
   exitButton.hidden = !nativeApp;
   onTap(exitButton, () => { if (nativeApp) nativeApp.exitApp(); });
+  const animationFpsOptions = document.querySelectorAll('.fps-option[data-animation-fps]');
+  const markAnimationFps = () => {
+    const capped = loop.frameRate === '30';
+    const preferred = loadSetting('animationFps', '60') === '30' ? '30' : '60';
+    const value = capped ? '30' : preferred;
+    animationFpsOptions.forEach(button => {
+      button.disabled = capped && button.dataset.animationFps === '60';
+      button.classList.toggle('active', button.dataset.animationFps === value);
+    });
+  };
   markFps();
+  markAnimationFps();
   fpsOptions.forEach(button => button.dataset.fps && onTap(button, () => {
     loop.frameRate = button.dataset.fps;
     saveSetting('fps', loop.frameRate);
     setRenderFps(loop.frameRate);
     markFps();
+    markAnimationFps();
   }));
-  const animationFpsOptions = document.querySelectorAll('.fps-option[data-animation-fps]');
-  const markAnimationFps = () => {
-    const value = loadSetting('animationFps', '60') === '30' ? '30' : '60';
-    animationFpsOptions.forEach(button => button.classList.toggle('active', button.dataset.animationFps === value));
-  };
-  markAnimationFps();
   animationFpsOptions.forEach(button => onTap(button, () => {
     const value = button.dataset.animationFps || '60';
+    if (loop.frameRate === '30' && value === '60') return;
     setAnimationFps(value);
     saveSetting('animationFps', value);
     markAnimationFps();

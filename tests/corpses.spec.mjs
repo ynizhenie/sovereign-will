@@ -95,6 +95,40 @@ test('the worms on an old corpse crawl and wriggle as the game goes on', async (
   expect(errors).toEqual([]);
 });
 
+test('worms on corpses animate at the selected 30 or 60 FPS rate', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('worm-fps-test');
+    const corpse = { x: townHall.x + 60, y: townHall.y + 60, radius: 11, side: 'settler', kind: 'normal',
+      age: GAME_CONFIG.corpses.seconds * 0.6, big: false, wormsTaken: false };
+    corpses = [corpse];
+    setRenderFps('60');
+    const points = () => {
+      const found = [], original = ctx.lineTo;
+      ctx.lineTo = function (x, y) {
+        if (String(ctx.strokeStyle) === '#e91e63') found.push([x, y]);
+        return original.call(this, x, y);
+      };
+      try { drawCorpses(); } finally { ctx.lineTo = original; }
+      return found[0];
+    };
+    const samples = fps => {
+      setAnimationFps(String(fps));
+      const result = [];
+      for (let tick = 600; tick < 606; tick++) { pathTick = tick; result.push(points()); }
+      return result;
+    };
+    const at60 = samples(60), at30 = samples(30);
+    setAnimationFps('60');
+    return { at60, at30 };
+  });
+  expect(result.at60[0]).not.toEqual(result.at60[1]);
+  expect(result.at30[0]).toEqual(result.at30[1]);
+  expect(result.at30[2]).toEqual(result.at30[3]);
+  expect(result.at30[1]).not.toEqual(result.at30[2]);
+  expect(errors).toEqual([]);
+});
+
 test('Endless resource rewards and successful item drops lie by the corpse and decay with it', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {

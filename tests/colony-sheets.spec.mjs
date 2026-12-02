@@ -27,10 +27,11 @@ test('a settler picked in the Units list is followed by the camera until the map
   expect(follows).toBeLessThan(20);
   // the map dragged by hand: it lets go
   const box = await page.locator('#gameCanvas').boundingBox();
+  const beforeDrag = await page.evaluate(() => ({ x: camera.x, y: camera.y }));
   await page.mouse.move(box.x + box.width / 2, box.y + 120);
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 150, box.y + 160, { steps: 5 });
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up();
   const after = await page.evaluate(() => {
     const id = Number(document.querySelector('#tab-units .unit-tile').dataset.unit);
     const s = settlers.find(o => o.id === id);
@@ -41,6 +42,8 @@ test('a settler picked in the Units list is followed by the camera until the map
     isPaused = true;
     return Math.hypot(camera.x - before.x, camera.y - before.y);
   });
+  const afterDrag = await page.evaluate(() => ({ x: camera.x, y: camera.y }));
+  expect(Math.hypot(afterDrag.x - beforeDrag.x, afterDrag.y - beforeDrag.y)).toBeGreaterThan(1);
   expect(after).toBeLessThan(1);
   expect(errors).toEqual([]);
 });

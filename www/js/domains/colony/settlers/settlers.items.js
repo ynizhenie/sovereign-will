@@ -105,8 +105,9 @@ export function drawHeldWeapon(weapon, k = 1, pull = 0) {
     ctx.strokeStyle = '#252b29'; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(-1, 2.8); ctx.quadraticCurveTo(3.2, 3.2, 3, 5.2); ctx.lineTo(1, 5.2); ctx.stroke(); // trigger guard
     ctx.strokeStyle = '#252b29'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(12, -3); ctx.lineTo(12, -5); ctx.lineTo(15, -5); ctx.stroke(); // rear sight
+    ctx.beginPath(); ctx.moveTo(12, -3.2); ctx.lineTo(12, -5); ctx.lineTo(15, -5); ctx.stroke(); // rear sight fixed to the receiver
     ctx.beginPath(); ctx.moveTo(25, -2.8); ctx.lineTo(25, -4.4); ctx.lineTo(27, -4.4); ctx.stroke(); // front sight
+    ctx.beginPath(); ctx.moveTo(25, -1.15); ctx.lineTo(25, -2.8); ctx.stroke(); // front sight fixed to the barrel
     rect(4, -4.1, 6, 1.1, '#252b29'); // top rail
     rect(5, -4.8, 4, 0.8, '#747a74');
     ctx.fillStyle = '#adb5a6'; ctx.beginPath(); ctx.arc(0.5, -1.4, 0.65, 0, Math.PI * 2); ctx.fill(); // bolt

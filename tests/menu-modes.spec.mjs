@@ -210,26 +210,23 @@ test('the frame-rate setting is remembered (#39)', async ({ page }) => {
   await expect(page.locator('.fps-option[data-fps].active')).toHaveAttribute('data-fps', '30');
 });
 
-test('the animation frame-rate setting is remembered (#39)', async ({ page }) => {
+test('30 FPS caps animation rate temporarily and remembers the chosen animation setting (#39)', async ({ page }) => {
   await openFresh(page);
   await page.click('#open-settings');
   await page.click('[data-settings-group="graphics"]');
+  await page.click('.fps-option[data-animation-fps="60"]');
   await page.click('.fps-option[data-fps="30"]');
+
+  await expect(page.locator('.fps-option[data-animation-fps="30"]')).toHaveClass(/active/);
+  await expect(page.locator('.fps-option[data-animation-fps="60"]')).toBeDisabled();
+  await page.evaluate(() => document.querySelector('.fps-option[data-animation-fps="60"]').click());
+  expect(await page.evaluate(() => localStorage.getItem('sovereign-will-animationFps'))).toBe('60');
+
+  await page.click('.fps-option[data-fps="60"]');
+  await expect(page.locator('.fps-option[data-animation-fps="60"]')).toBeEnabled();
+  await expect(page.locator('.fps-option[data-animation-fps="60"]')).toHaveClass(/active/);
+
   await page.click('.fps-option[data-animation-fps="30"]');
-  const styles = await page.evaluate(() => {
-    const read = selector => {
-      const row = document.querySelector(selector);
-      const button = row.querySelector('button.active');
-      const thumb = row.querySelector('.segment-thumb');
-      return {
-        background: getComputedStyle(button).backgroundColor,
-        color: getComputedStyle(button).color,
-        thumb: !!thumb && getComputedStyle(thumb).backgroundImage
-      };
-    };
-    return { fps: read('#fps-options'), animation: read('#animation-fps-options') };
-  });
-  expect(styles.animation).toEqual(styles.fps);
   await page.reload();
   await page.click('#open-settings');
   await page.click('[data-settings-group="graphics"]');

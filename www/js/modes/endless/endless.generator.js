@@ -6,8 +6,9 @@
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
+import { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
 import { renderItemList } from '../../ui/index.js';
-import { showMenuScreen } from '../menu/index.js';
+import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncContinentShapePicker } from '../menu/index.js';
 
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
@@ -15,7 +16,7 @@ export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map))
 const CONTINENT_SHARE_KEYS = ['margin', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
-const continentSettings = () => ({ ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
+const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
 export const STANDARD_CONTINENT_SETTINGS = JSON.parse(JSON.stringify(continentSettings()));
 // GAME_CONFIG.map's a continent uses, in groups (the rest were the small maps' own, 27.10, 18)
 /** @type {[string, string[]][]} */
@@ -64,6 +65,8 @@ export function renderGeneratorFields() {
   for (const [group, keys] of GENERATOR_GROUPS) {
     grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(generatorField));
   }
+  syncContinentShapePickers();
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   updatePresetSelection();
 }
 
@@ -72,6 +75,7 @@ export function renderGeneratorFields() {
 function renderContinentFields(container) {
   const C = GAME_CONFIG.continent;
   grid(card(container, 'land', t('gen.group.cland')), [
+    continentShapeField(),
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
@@ -86,6 +90,45 @@ function renderContinentFields(container) {
       return percentField(t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }, remaining, '0.1');
     }), t(`gen.group.grow.${biome}`));
   }
+}
+
+function continentShapeField() {
+  const row = document.createElement('label');
+  row.className = 'generator-field';
+  const name = document.createElement('span');
+  name.textContent = t('gen.c.shape');
+  name.dataset.i18n = 'gen.c.shape';
+  const select = document.createElement('select');
+  select.className = 'continent-shape-select';
+  select.dataset.continentShape = '';
+  select.id = 'generator-continent-shape';
+  for (const shape of CONTINENT_SHAPES) {
+    const option = document.createElement('option');
+    option.value = shape;
+    option.textContent = t(`gen.shape.${shape}`);
+    option.dataset.i18n = `gen.shape.${shape}`;
+    select.appendChild(option);
+  }
+  row.append(name, select);
+  enhanceContinentShapePicker(select);
+  return row;
+}
+
+function syncContinentShapePickers() {
+  const shape = isContinentShape(GAME_CONFIG.continent.shape) ? GAME_CONFIG.continent.shape : DEFAULT_CONTINENT_SHAPE;
+  document.querySelectorAll('[data-continent-shape]').forEach(select => {
+    /** @type {HTMLSelectElement} */ (select).value = shape;
+    syncContinentShapePicker(/** @type {HTMLSelectElement} */ (select));
+  });
+}
+
+function setContinentShape(shape) {
+  if (!isContinentShape(shape)) return;
+  GAME_CONFIG.continent.shape = shape;
+  syncContinentShapePickers();
+  rememberSettings();
+  updatePresetSelection();
+  renderWorldPreviews(document.getElementById('seed-input').value, shape, GAME_CONFIG.continent);
 }
 
 // A field of a share, shown and typed as a percent (the value kept as a share, 0..max)
@@ -252,6 +295,7 @@ export function applyMapSettings(settings) {
   Object.assign(GAME_CONFIG.map, JSON.parse(JSON.stringify(STANDARD_MAP_SETTINGS)), JSON.parse(JSON.stringify(map)));
   // the continent's: the Standard first, then the preset's (a preset from before keeps the continent as it is: Standard)
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
+  GAME_CONFIG.continent.shape = isContinentShape(wanted.shape) ? wanted.shape : DEFAULT_CONTINENT_SHAPE;
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
   GAME_CONFIG.continent.startCoast = wanted.startCoast ?? STANDARD_CONTINENT_SETTINGS.startCoast;
   for (const biome of CONTINENT_BIOMES) {
@@ -291,6 +335,13 @@ export function openGenerator(from) {
 export function initEndlessGenerator() {
   const saved = loadData('generator-settings', null);
   if (saved && typeof saved === 'object' && saved.map && saved.continent) applyMapSettings(saved);
+  document.querySelectorAll('[data-continent-shape]').forEach(select => enhanceContinentShapePicker(/** @type {HTMLSelectElement} */ (select)));
+  syncContinentShapePickers();
+  document.getElementById('main-menu').addEventListener('change', event => {
+    const select = /** @type {Element} */ (event.target).closest?.('[data-continent-shape]');
+    if (select) setContinentShape(/** @type {HTMLSelectElement} */ (select).value);
+  });
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   onTap(document.getElementById('open-generator'), () => openGenerator('endless'));
   document.querySelectorAll('#main-menu [data-back-to]').forEach(button => onTap(button, () => showMenuScreen(button.dataset.backTo)));
   onTap(document.getElementById('preset-pick'), () => setPresetMenu(document.getElementById('preset-menu').hidden));

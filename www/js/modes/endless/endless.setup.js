@@ -212,8 +212,9 @@ export function initEndlessSetup() {
   onTap(playButton, startGame);
   // the small button next to the seed: a new random seed
   onTap(document.getElementById('seed-reroll'), () => {
-    document.getElementById('seed-input').value = createDefaultSeed();
-    saveSetting('worldSeed', document.getElementById('seed-input').value);
+    const seed = document.getElementById('seed-input');
+    seed.value = createDefaultSeed();
+    seed.dispatchEvent(new Event('input', { bubbles: true }));
   });
   document.querySelectorAll('[data-map-source]').forEach(button => onTap(button, () => setMapSource(button.dataset.mapSource)));
   onTap(document.getElementById('mode-endless'), renderCustomMapList); // maps may have changed in the editor

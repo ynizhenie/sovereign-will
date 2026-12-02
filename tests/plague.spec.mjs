@@ -29,6 +29,30 @@ test('Plague camera is not interpolated twice between frames', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('Plague defeat camera flies to the fallen player, not the town hall', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(() => {
+    const hero = game.settlers.find(unit => unit.plagueHero);
+    hero.x = townHall.x + 150;
+    hero.y = townHall.y + 90;
+    hero.hp = 0;
+    const player = { x: hero.x, y: hero.y };
+    removeDeadSettlers();
+    updateDefeat(DEFEAT_FLY_SECONDS);
+    return {
+      corpseMarked: game.corpses.some(corpse => corpse.plagueHero),
+      camera: { x: camera.x, y: camera.y },
+      player,
+      hall: { x: townHall.x, y: townHall.y }
+    };
+  });
+  expect(result.corpseMarked).toBe(true);
+  expect(result.camera).toEqual(result.player);
+  expect(Math.hypot(result.camera.x - result.hall.x, result.camera.y - result.hall.y)).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+
 test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play under the settings', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));

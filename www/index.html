@@ -126,7 +126,19 @@
             </div>
         </div>
 
-        <div data-seed-slot="endless">
+        <div class="wave-settings continent-shape-choice random-map-only">
+            <label for="endless-continent-shape" data-i18n="gen.c.shape">Continent shape:</label>
+            <select id="endless-continent-shape" class="continent-shape-select" data-continent-shape>
+                <option value="classic" data-i18n="gen.shape.classic">Classic</option>
+                <option value="linked" data-i18n="gen.shape.linked">Twin continents</option>
+                <option value="lake" data-i18n="gen.shape.lake">Great lake</option>
+                <option value="bays" data-i18n="gen.shape.bays">Coastal bays</option>
+                <option value="boomerang" data-i18n="gen.shape.boomerang">Boomerang</option>
+            </select>
+        </div>
+
+        <div class="world-preview-row">
+          <div data-seed-slot="endless">
             <div id="seed-settings" class="seed-settings">
                 <label for="seed-input" data-i18n="menu.seed">World seed</label>
                 <div class="seed-row">
@@ -134,6 +146,10 @@
                     <button id="seed-reroll" type="button" data-i18n-title="menu.newSeed" aria-label="New random seed"><i class="ic ic-reroll"></i></button>
                 </div>
             </div>
+          </div>
+          <div class="world-preview-panel random-map-only">
+            <canvas class="battle-preview continent-preview" data-world-preview width="112" height="112" data-i18n-title="gen.preview" aria-label="World preview"></canvas>
+          </div>
         </div>
         <!-- the rest, folded under More: the main choices above it, at a glance -->
         <details class="endless-more">
@@ -239,7 +255,7 @@
             </div>
         </div>
         <div class="wave-settings switch-row">
-            <div data-i18n="editor.generateLand">Generate land:</div>
+            <div data-i18n="editor.generateLand">Generate world:</div>
             <span class="switch-with-gear">
                 <!-- (#326, 27.10, 19) the generator's settings for a generated map -->
                 <button id="editor-open-generator" class="menu-gear" data-i18n-title="menu.generator" aria-label="Map generator"><i class="ic ic-gear"></i></button>
@@ -249,7 +265,22 @@
                 </span>
             </span>
         </div>
-        <div data-seed-slot="editor"></div>
+        <div class="wave-settings continent-shape-choice">
+            <label for="editor-continent-shape" data-i18n="gen.c.shape">Continent shape:</label>
+            <select id="editor-continent-shape" class="continent-shape-select" data-continent-shape>
+                <option value="classic" data-i18n="gen.shape.classic">Classic</option>
+                <option value="linked" data-i18n="gen.shape.linked">Twin continents</option>
+                <option value="lake" data-i18n="gen.shape.lake">Great lake</option>
+                <option value="bays" data-i18n="gen.shape.bays">Coastal bays</option>
+                <option value="boomerang" data-i18n="gen.shape.boomerang">Boomerang</option>
+            </select>
+        </div>
+        <div class="world-preview-row">
+          <div data-seed-slot="editor"></div>
+          <div class="world-preview-panel">
+            <canvas class="battle-preview continent-preview" data-world-preview width="112" height="112" data-i18n-title="gen.preview" aria-label="World preview"></canvas>
+          </div>
+        </div>
     </div>
 
     <div class="main-menu-content plague-menu" data-screen="plague" hidden>
@@ -302,6 +333,9 @@
                 </div>
             </div>
             <button id="preset-save" class="fps-option" data-i18n="gen.save">Save</button>
+        </div>
+        <div class="generator-preview">
+            <canvas class="battle-preview continent-preview" data-world-preview width="112" height="112" data-i18n-title="gen.preview" aria-label="World preview"></canvas>
         </div>
         <div id="generator-fields" class="generator-fields"></div>
     </div>
