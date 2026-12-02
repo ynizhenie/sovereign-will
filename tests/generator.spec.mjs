@@ -550,3 +550,226 @@ test('a new preset is saved under the name typed for it', async ({ page }) => {
   await expect(page.locator('#preset-list [data-preset="Острова"]')).toHaveCount(1);
   await expect(page.locator('#preset-save')).toBeDisabled();
 });
+
+test('Endless maps default to four ruins and keep the starting ruin inside the territory', async ({ page }) => {
+  await openGame(page);
+  const options = await page.evaluate(() => ({
+    ruins: [...document.querySelectorAll('.ruin-count-option')].map(button => Number(button.dataset.ruinCount)),
+    selected: Number(document.querySelector('.ruin-count-option.active')?.dataset.ruinCount),
+    ruinLimit: GAME_CONFIG.ruins.maxCount,
+    campOptions: [...document.querySelectorAll('.camp-count-option')].map(button => Number(button.dataset.enemyCampCount))
+  }));
+  expect(options).toEqual({ ruins: [0, 1, 2, 3, 4, 5, 6], selected: 4, ruinLimit: 6, campOptions: [0, 1, 2, 3] });
+  const reports = await page.evaluate(() => {
+    const sizes = [40, 40, 40, 40, 40, 128];
+    return sizes.map((size, i) => {
+      game.gameMode = 'endless';
+      game.ruinCount = GAME_CONFIG.ruins.defaultCount;
+      mapSettings = { cols: size, rows: size };
+      window.sim.start(`guaranteed-ruin-${size}-${i}`);
+      const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+      const groups = new Map();
+      for (const wall of ruinWalls) {
+        if (!groups.has(wall.ruinId)) groups.set(wall.ruinId, []);
+        groups.get(wall.ruinId).push(wall);
+      }
+      const startingRuins = [...groups].filter(([id, walls]) => walls.every(wall => {
+        const tile = getGridPos(wall.x, wall.y);
+        return tile.gx >= Math.ceil(hall.gx - half) && tile.gx < hall.gx + half &&
+          tile.gy >= Math.ceil(hall.gy - half) && tile.gy < hall.gy + half;
+      }));
+      const startRuinId = startingRuins[0]?.[0];
+      const startRuinObjects = startRuinId
+        ? [...groups.get(startRuinId), ...naturalRocks.filter(rock => rock.ruinId === startRuinId),
+          ...loot.filter(cache => cache.ruinId === startRuinId)]
+        : [];
+      const startBarriers = startRuinId
+        ? [...groups.get(startRuinId), ...naturalRocks.filter(rock => rock.ruinId === startRuinId && rock.ruinWallReplacement)]
+        : [];
+      const territoryMinX = Math.ceil(hall.gx - half), territoryMaxX = Math.floor(hall.gx + half);
+      const territoryMinY = Math.ceil(hall.gy - half), territoryMaxY = Math.floor(hall.gy + half);
+      return {
+        ruins: groups.size,
+        startingRuins: startingRuins.length,
+        startingRuinInsideZone: startRuinObjects.every(object => {
+          const tile = getGridPos(object.x, object.y);
+          return tile.gx >= territoryMinX && tile.gx < territoryMaxX &&
+            tile.gy >= territoryMinY && tile.gy < territoryMaxY;
+        }),
+        startingRuinAtEdge: (() => {
+          const tiles = startBarriers.map(object => getGridPos(object.x, object.y));
+          if (!tiles.length) return false;
+          const minX = Math.min(...tiles.map(tile => tile.gx)), maxX = Math.max(...tiles.map(tile => tile.gx));
+          const minY = Math.min(...tiles.map(tile => tile.gy)), maxY = Math.max(...tiles.map(tile => tile.gy));
+          return Math.min(minX - territoryMinX, territoryMaxX - 1 - maxX,
+            minY - territoryMinY, territoryMaxY - 1 - maxY) <= 3;
+        })(),
+        wallCounts: [...groups].map(([id, walls]) => walls.length +
+          naturalRocks.filter(rock => rock.ruinId === id && rock.ruinWallReplacement).length),
+        caches: [...groups].map(([id]) => loot.filter(cache => cache.ruinId === id).length),
+        rubble: [...groups].map(([id]) => naturalRocks.filter(rock => rock.ruinId === id && rock.ruinRubble).length),
+        interiorRubble: [...groups].map(([id]) => naturalRocks.filter(rock => rock.ruinId === id && rock.ruinInteriorRubble).length),
+        wallReplacements: [...groups].map(([id]) => naturalRocks.filter(rock => rock.ruinId === id && rock.ruinWallReplacement).length),
+        mossyWalls: [...groups].flatMap(([, walls]) => walls.filter(wall => wall.ruinMossy)),
+        mossyWallsYieldHerbs: [...groups].every(([, walls]) => walls.filter(wall => wall.ruinMossy)
+          .every(wall => wall.yield.herbs > 0 && wall.yield.stone >= 4)),
+        cachesHaveNoFood: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
+          .every(cache => Object.keys(cache.yield).length > 0 &&
+            Object.keys(cache.yield).every(resource => !GAME_CONFIG.foodKinds[resource]) &&
+            cache.yield.wood > 0 && !cache.yield.wheatSeeds && !cache.yield.riceSeeds)),
+        cacheItemsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
+          .every(cache => cache.items.every(item =>
+            ['tools:iron_axe', 'tools:iron_pickaxe', 'weapons:iron_sword', 'weapons:iron_spear',
+              'gear:shield', 'gear:helmet', 'gear:armor'].includes(item))))
+      };
+    });
+  });
+  expect(reports.every(report => report.ruins === GAME_CONFIG.ruins.defaultCount)).toBe(true);
+  expect(reports.every(report => report.startingRuins >= 1)).toBe(true);
+  expect(reports.every(report => report.startingRuinInsideZone && report.startingRuinAtEdge)).toBe(true);
+  expect(new Set(reports.flatMap(report => report.wallCounts)).size).toBeGreaterThan(1);
+  expect(reports.every(report => report.wallCounts.every(count => count >= 12 && count <= 32))).toBe(true);
+  expect(reports.every(report => report.caches.every(count => count >= 1 && count <= 2))).toBe(true);
+  expect(reports.every(report => report.rubble.every(count => count >= 1))).toBe(true);
+  expect(reports.every(report => report.interiorRubble.every(count => count >= 2 && count <= 4))).toBe(true);
+  expect(reports.some(report => report.wallReplacements.some(count => count > 0))).toBe(true);
+  expect(reports.some(report => report.mossyWalls.length > 0)).toBe(true);
+  expect(reports.every(report => report.mossyWallsYieldHerbs)).toBe(true);
+  expect(reports.every(report => report.cachesHaveNoFood)).toBe(true);
+  expect(reports.every(report => report.cacheItemsValid)).toBe(true);
+});
+
+test('editor ruin markers have their own limit and persist in saved maps', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { EDITOR_TOOLS, applyEditorTool } = await import('/js/modes/editor/editor.tools.js');
+    const { loadCustomMap, serializeMap } = await import('/js/modes/editor/editor.maps.js');
+    const { applyMapSettings } = await import('/js/modes/endless/endless.generator.js');
+    applyMapSettings({ ruins: { min: 0, max: 4, defaultCount: 4 } });
+    game.gameMode = 'editor';
+    game.editorRuins = [];
+    game.editorOutposts = [];
+    const ruin = EDITOR_TOOLS.find(tool => tool.id === 'ruin');
+    for (let i = 0; i < GAME_CONFIG.ruins.maxCount + 1; i++) applyEditorTool(ruin, 8 + i, 8, false);
+    game.editorOutposts = [{ x: 15 * TILE_SIZE + 15, y: 9 * TILE_SIZE + 15 },
+      { x: 16 * TILE_SIZE + 15, y: 9 * TILE_SIZE + 15 },
+      { x: 17 * TILE_SIZE + 15, y: 9 * TILE_SIZE + 15 }];
+    const saved = serializeMap('Ruin markers');
+    game.editorRuins = [];
+    loadCustomMap(saved);
+    return {
+      markerCount: saved.ruins.length,
+      restoredCount: game.editorRuins.length,
+      independentOutpostCount: game.editorOutposts.length,
+      markerTiles: game.editorRuins.map(marker => [Math.floor(marker.x / TILE_SIZE), Math.floor(marker.y / TILE_SIZE)])
+    };
+  });
+  expect(result.markerCount).toBe(6);
+  expect(result.restoredCount).toBe(6);
+  expect(result.independentOutpostCount).toBe(3);
+  expect(result.markerTiles).toEqual([[8, 8], [9, 8], [10, 8], [11, 8], [12, 8], [13, 8]]);
+});
+
+test('ruin walls need their own mark and their chests yield no food', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    game.gameMode = 'endless';
+    mapSettings = { cols: 40, rows: 40 };
+    window.sim.start('ruin-entry-gathering');
+    const cache = loot.find(item => item.ruinCache);
+    const walls = ruinWalls.filter(wall => wall.ruinId === cache.ruinId);
+    const entrance = walls.find(wall => wall.ruinEntrance);
+    window.sim.helpers.clearResources();
+    ruinWalls = walls;
+    loot = [cache];
+    cache.priority = 1;
+    const contents = Object.keys(cache.yield);
+    const noFood = contents.length > 0 && contents.every(id => !GAME_CONFIG.foodKinds[id]);
+    cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2 };
+    cache.items = ['tools:iron_pickaxe'];
+    const deliveredKinds = Object.keys(cache.yield);
+    const stockBefore = Object.fromEntries(deliveredKinds.map(id => [id, stock[id] || 0]));
+    const armoryBefore = game.armory['tools:iron_pickaxe'] || 0;
+    const worker = window.sim.helpers.makeSettler(9001, entrance.x, entrance.y + TILE_SIZE);
+    worker.tool = 'pickaxe';
+    settlers = [worker];
+    resetTileIndex();
+    invalidateAllPaths();
+    window.sim.run(5);
+    const stayedClosedWithoutWallMark = ruinWalls.includes(entrance);
+    entrance.priority = 1;
+    window.sim.run(45);
+    return {
+      stayedClosedWithoutWallMark,
+      entranceBroken: !ruinWalls.includes(entrance),
+      cacheCollected: !loot.includes(cache),
+      contents,
+      noFood,
+      contentsDelivered: deliveredKinds.every(id => stock[id] > stockBefore[id]),
+      itemDelivered: game.armory['tools:iron_pickaxe'] > armoryBefore
+    };
+  });
+  expect(result.stayedClosedWithoutWallMark).toBe(true);
+  expect(result.entranceBroken).toBe(true);
+  expect(result.cacheCollected).toBe(true);
+  expect(result.noFood).toBe(true);
+  expect(result.contentsDelivered).toBe(true);
+  expect(result.itemDelivered).toBe(true);
+});
+
+test('enemy camps avoid ruin walls and chests when choosing a location', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    game.gameMode = 'endless';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ruin-camp-clearance');
+    createEnemyCamps(1);
+    const camp = game.enemyCamps[0];
+    if (!camp) return { campCreated: false, overlapsRuins: true };
+    const centre = getGridPos(camp.x, camp.y), clearance = camp.radius + 1;
+    const overlaps = [...ruinWalls, ...loot].some(object => {
+      const tile = getGridPos(object.x, object.y);
+      return Math.abs(tile.gx - centre.gx) <= clearance && Math.abs(tile.gy - centre.gy) <= clearance;
+    });
+    return { campCreated: true, overlapsRuins: overlaps };
+  });
+  expect(result.campCreated).toBe(true);
+  expect(result.overlapsRuins).toBe(false);
+});
+
+test('fences and doors do not connect to rocks or ore', async ({ page }) => {
+  await openGame(page);
+  const masks = await page.evaluate(async () => {
+    const { wallLinks } = await import('/js/domains/economy/building/building.draw.js');
+    game.naturalRocks = [
+      { x: 315, y: 285 },
+      { x: 345, y: 315, oreSpawner: 'iron' }
+    ];
+    game.ironOres = [{ x: 315, y: 345 }];
+    game.coalOres = [{ x: 285, y: 315 }];
+    return ['wall_wood', 'wall_stone', 'door', 'iron_door'].map(type => {
+      const piece = { type, x: 315, y: 315 };
+      game.buildings = [piece];
+      resetTileIndex();
+      return wallLinks([piece]).links.get(piece);
+    });
+  });
+  expect(masks).toEqual([0, 0, 0, 0]);
+});
+
+test('ruin walls yield extra stone and mine slightly faster than natural rock', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const wall = GAME_CONFIG.mapResources.ruin_wall;
+    const rock = GAME_CONFIG.mapResources.natural_rock;
+    return {
+      stone: wall.yield.stone,
+      boulderStone: GAME_CONFIG.mapResources.boulder.yield.stone,
+      wallSeconds: wall.hp / wall.work.drain.pickaxe,
+      rockSeconds: rock.hp / rock.work.drain.pickaxe
+    };
+  });
+  expect(result.stone).toBeGreaterThan(result.boulderStone);
+  expect(result.wallSeconds).toBeLessThan(result.rockSeconds);
+  expect(result.wallSeconds).toBeGreaterThan(result.rockSeconds * 0.75);
+});

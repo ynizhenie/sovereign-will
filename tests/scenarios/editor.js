@@ -63,6 +63,22 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  async function generatedContinentBeachSave({ seed = 'editor-continent-beaches' } = {}) {
+    document.getElementById('seed-input').value = seed;
+    await startEditor({ cols: 128, rows: 128, generate: true });
+    const beachesBefore = beachTiles.length;
+    document.getElementById('editor-name').value = 'Continent beach test';
+    const saved = saveEditorMap();
+    const map = loadSavedMaps()['Continent beach test'];
+    const savedBeaches = map?.beachRuns?.reduce((sum, run) => sum + run[2], 0) || 0;
+    const beachesAfterSave = beachTiles.length;
+    const maps = loadSavedMaps();
+    delete maps['Continent beach test'];
+    storeSavedMaps(maps);
+    leaveEditor();
+    return { saved, beachesBefore, savedBeaches, beachesAfterSave };
+  }
+
   async function generatedSavedMapWithoutCameraMove({ seed = 'editor-beaches-no-pan' } = {}) {
     game.mapSettings = { cols: 40, rows: 40 };
     document.getElementById('seed-input').value = seed;
@@ -117,5 +133,5 @@ Object.assign(window.sim, (() => {
     return { markersSaved: map.outposts.length, placed, none };
   }
 
-  return { handMadeMap, generatedRoundTrip, generatedSavedMapWithoutCameraMove, toggleClear, outpostCamps };
+  return { handMadeMap, generatedRoundTrip, generatedContinentBeachSave, generatedSavedMapWithoutCameraMove, toggleClear, outpostCamps };
 })());

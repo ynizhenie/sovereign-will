@@ -263,9 +263,9 @@ export function drawUpgrades() {
   }
 }
 
-// (#326) Walls and doors join: a piece's neighbours (the four tiles round it that hold a wall or a door)
+// (#326) Walls and doors join their neighbouring wall pieces.
 const isWallPiece = b => b.type === 'wall_wood' || b.type === 'wall_stone' || b.type === 'door' || b.type === 'iron_door';
-function wallLinks(buildings = game.buildings) {
+export function wallLinks(buildings = game.buildings) {
   const at = new Map();
   for (const b of buildings) if (isWallPiece(b)) at.set(`${Math.round(b.x / TILE_SIZE)},${Math.round(b.y / TILE_SIZE)}`, b);
   const links = new Map(), doorLinks = new Map();

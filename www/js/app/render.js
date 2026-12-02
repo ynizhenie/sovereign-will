@@ -253,4 +253,19 @@ function drawEditorOutposts() {
     ctx.fillText(String(i + 1), outpost.x, outpost.y);
     ctx.restore();
   });
+  game.editorRuins.forEach((ruin, i) => {
+    ctx.save();
+    ctx.fillStyle = '#34495e';
+    ctx.strokeStyle = '#d4ac0d';
+    ctx.lineWidth = 2;
+    ctx.fillRect(ruin.x - 10, ruin.y - 8, 20, 16);
+    ctx.strokeRect(ruin.x - 10, ruin.y - 8, 20, 16);
+    ctx.beginPath(); ctx.moveTo(ruin.x - 10, ruin.y - 2); ctx.lineTo(ruin.x + 10, ruin.y - 2); ctx.stroke();
+    ctx.fillStyle = '#f9e79f';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), ruin.x, ruin.y + 3);
+    ctx.restore();
+  });
 }

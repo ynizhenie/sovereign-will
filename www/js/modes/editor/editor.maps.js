@@ -52,7 +52,6 @@ const countRunTiles = runs => runs.reduce((count, run) => count + run[2], 0);
 
 // The world as plain data: tiles by grid position
 export function serializeMap(name) {
-  placeBeaches();
   const tile = o => [Math.floor(o.x / TILE_SIZE), Math.floor(o.y / TILE_SIZE)];
   const resources = {};
   for (const [kind, def] of Object.entries(GAME_CONFIG.mapResources)) {
@@ -71,6 +70,7 @@ export function serializeMap(name) {
     spawners: game.naturalRocks.filter(r => r.oreSpawner).map(r => [...tile(r), r.oreSpawner]),
     boars: game.boars.filter(b => !b.isCarcass).map(tile),
     outposts: game.editorOutposts.map(tile),
+    ruins: game.editorRuins.map(tile),
     buildings: game.buildings.map(b => [b.type, ...tile(b)])
   };
 }
@@ -82,8 +82,8 @@ export function loadCustomMap(map) {
 
 export function* loadCustomMapSteps(map) {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.beachTiles = []; game.forests = [];
-  game.trees = []; game.cacti = []; game.boulders = []; game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.stumps = [];
-  game.ironOres = []; game.coalOres = []; game.boars = []; game.buildings = []; game.editorOutposts = [];
+  game.trees = []; game.cacti = []; game.boulders = []; game.ruinWalls = []; game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.stumps = [];
+  game.ironOres = []; game.coalOres = []; game.boars = []; game.buildings = []; game.editorOutposts = []; game.editorRuins = [];
   const at = ([gx, gy]) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
   if (map.hall) { townHall.x = map.hall[0]; townHall.y = map.hall[1]; }
   const water = map.waterRuns ? fromRuns(map.waterRuns) : map.water || [];
@@ -92,13 +92,14 @@ export function* loadCustomMapSteps(map) {
   const resources = Object.entries(map.resources || {}).filter(([kind]) => !!GAME_CONFIG.mapResources[kind]);
   const apples = map.apples || [], spawners = map.spawners || [], boars = map.boars || [];
   const buildings = map.buildings || [], outposts = (map.outposts || []).slice(0, 3);
+  const ruins = (map.ruins || []).slice(0, GAME_CONFIG.ruins.maxCount);
   const hasBeachRuns = !!map.beachRuns?.length;
   const beaches = hasBeachRuns ? fromRuns(map.beachRuns) : [];
   const count = (runs, entries) => runs ? countRunTiles(runs) : entries.length;
   const total = Math.max(1, count(map.waterRuns, map.water || []) + count(map.sandRuns, map.sand || []) +
     count(map.savannaRuns, map.savanna || []) +
     resources.reduce((sum, [, tiles]) => sum + tiles.length, 0) + apples.length + spawners.length +
-    boars.length + buildings.length + outposts.length + (hasBeachRuns ? countRunTiles(map.beachRuns) : 0));
+    boars.length + buildings.length + outposts.length + ruins.length + (hasBeachRuns ? countRunTiles(map.beachRuns) : 0));
   let completed = 0, lastYield = 0;
   const loadEntries = function* (entries, load) {
     for (const entry of entries) {
@@ -149,8 +150,9 @@ export function* loadCustomMapSteps(map) {
     game.buildings.push(makeBuilt(type, p.x, p.y));
   });
   game.editorOutposts = outposts.map(at);
-  completed += outposts.length;
-  if (outposts.length) yield 0.1 + 0.75 * completed / total;
+  game.editorRuins = ruins.map(at);
+  completed += outposts.length + ruins.length;
+  if (outposts.length || ruins.length) yield 0.1 + 0.75 * completed / total;
   camera.x = townHall.x; camera.y = townHall.y;
   if (hasBeachRuns) {
     yield* loadEntries(beaches, t => game.beachTiles.push(at(t)));
@@ -241,6 +243,7 @@ function isValidSavedMap(map) {
     Array.isArray(map.spawners) && map.spawners.every(row =>
       Array.isArray(row) && row.length === 3 && points([row.slice(0, 2)], cols, rows) && typeof row[2] === 'string') &&
     points(map.boars || [], cols, rows) && points(map.outposts || [], cols, rows) &&
+    points(map.ruins || [], cols, rows) && (map.ruins || []).length <= GAME_CONFIG.ruins.maxCount &&
     Array.isArray(map.buildings) && map.buildings.every(row =>
       Array.isArray(row) && row.length === 3 && typeof row[0] === 'string' && points([row.slice(1)], cols, rows));
 }

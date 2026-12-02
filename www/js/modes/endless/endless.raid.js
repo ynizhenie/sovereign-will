@@ -175,12 +175,15 @@ function destroyEnemyCamp(camp = currentRaidCamp(), notify = true) {
 /** @param {import('../../engine/world/types.js').Point | null} [at] */
 function findEnemyCampCentre(at = null) {
   const radius = config().campRadiusTiles;
+  const clear = radius + 1;
   const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
   const blocked = new Set([...game.waterTiles, ...game.naturalRocks, ...game.buildings]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
+  const ruins = new Set([...game.ruinWalls, ...game.loot.filter(object => object.ruinCache)]
+    .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
   for (const camp of camps()) {
     const centre = getGridPos(camp.x, camp.y);
-    for (let dy = -radius - 1; dy <= radius + 1; dy++) for (let dx = -radius - 1; dx <= radius + 1; dx++) {
+    for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
       blocked.add(`${centre.gx + dx},${centre.gy + dy}`);
     }
   }
@@ -194,6 +197,9 @@ function findEnemyCampCentre(at = null) {
       const gx = centre.gx + dx, gy = centre.gy + dy;
       if (blocked.has(`${gx},${gy}`) || inTerritory(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15)) return null;
     }
+    for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
+      if (ruins.has(`${centre.gx + dx},${centre.gy + dy}`)) return null;
+    }
     if (getReachSteps(reach, centre.gx, centre.gy) < 0) return null;
     return { gx: centre.gx, gy: centre.gy, radius };
   }
@@ -205,6 +211,11 @@ function findEnemyCampCentre(at = null) {
         for (let dx = -radius; dx <= radius; dx++) {
           const x = gx + dx, y = gy + dy;
           if (blocked.has(`${x},${y}`) || inTerritory(x * TILE_SIZE + 15, y * TILE_SIZE + 15)) { available = false; break; }
+        }
+      }
+      for (let dy = -clear; dy <= clear && available; dy++) {
+        for (let dx = -clear; dx <= clear; dx++) {
+          if (ruins.has(`${gx + dx},${gy + dy}`)) { available = false; break; }
         }
       }
       if (!available || getReachSteps(reach, gx, gy) < 0) continue;

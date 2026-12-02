@@ -9,6 +9,7 @@ import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/fa
 import { resetGameSteps } from '../../app/index.js';
 import { mainMenu } from '../menu/index.js';
 import { loadSavedMaps } from '../editor/index.js';
+import { placeRuinsAt } from '../../domains/world/index.js';
 import { createEnemyCamps } from './endless.raid.js';
 import { clearActiveSave, selectActiveSaveForSeed } from './endless.saves.js';
 
@@ -44,6 +45,8 @@ export const applyCustomMap = () => { game.mapSettings = { cols: clampInput(mapC
 // difficulty (Endless)
 export const difficultyOptions = document.querySelectorAll('#difficulty-options .difficulty-option');
 const enemyCampCountOptions = document.querySelectorAll('.camp-count-option');
+const ruinCountContainer = document.getElementById('ruin-count');
+const ruinCountOptions = () => ruinCountContainer.querySelectorAll('.ruin-count-option');
 const fogEnabledOptions = document.querySelectorAll('.fog-option');
 
 let starting = false;
@@ -69,9 +72,12 @@ export const startGame = async (e) => {
       // (#299) the size picked in the menu (its default one too, never tapped)
       const picked = /** @type {HTMLElement | null} */ (document.querySelector('.map-option.active'));
       if (picked) { if (picked.dataset.mapSize === 'custom') applyCustomMap(); else game.mapSettings = { cols: Number(picked.dataset.mapSize), rows: Number(picked.dataset.mapSize) }; }
+      const selectedRuinCount = /** @type {HTMLElement | null} */ (document.querySelector('.ruin-count-option.active'));
+      game.ruinCount = Math.max(0, Math.min(GAME_CONFIG.ruins.maxCount, Number(selectedRuinCount?.dataset.ruinCount ?? GAME_CONFIG.ruins.defaultCount)));
       await runLoading('loading.world', resetGameSteps(), () => {
         const selectedCampCount = /** @type {HTMLElement | null} */ (document.querySelector('.camp-count-option.active'));
         game.enemyCampCount = Math.max(0, Math.min(3, Number(selectedCampCount?.dataset.enemyCampCount ?? 1)));
+        if (game.customMap && game.editorRuins.length) placeRuinsAt(game.editorRuins);
         const selectedFog = /** @type {HTMLElement | null} */ (document.querySelector('.fog-option.active'));
         game.fogEnabled = selectedFog?.dataset.fogEnabled !== 'false';
         createEnemyCamps(game.enemyCampCount);
@@ -152,6 +158,18 @@ function closeColorPops() {
 
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSetup() {
+  ruinCountContainer.innerHTML = '';
+  for (let count = 0; count <= GAME_CONFIG.ruins.maxCount; count++) {
+    const button = document.createElement('button');
+    button.className = `wave-option ruin-count-option${count === game.ruinCount ? ' active' : ''}`;
+    button.dataset.ruinCount = String(count);
+    button.textContent = String(count);
+    onTap(button, () => {
+      game.ruinCount = count;
+      ruinCountOptions().forEach(option => option.classList.toggle('active', option === button));
+    });
+    ruinCountContainer.appendChild(button);
+  }
   // a side's colour circle: its others drop from it; a tap anywhere else puts them away
   document.querySelectorAll('[data-color-pick]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
     const pop = /** @type {HTMLElement} */ (document.getElementById(`colors-${/** @type {HTMLElement} */ (button).dataset.colorPick}`));
@@ -226,7 +244,7 @@ export function initEndlessSetup() {
 // (#326) What's picked on the Endless screen kept from one visit to the next: the difficulty, the cards, the waves' interval,
 // the map's size and where it comes from, the custom numbers (the sides, factions and colours, are kept by factions/). Put
 // back as if tapped, once every screen's buttons are set up (app/boot.js)
-const CHOICES = ['difficulty', 'cards', 'waveInterval', 'mapSize', 'mapSource', 'enemyCampCount', 'fogEnabled'];
+const CHOICES = ['difficulty', 'cards', 'waveInterval', 'mapSize', 'mapSource', 'enemyCampCount', 'ruinCount', 'fogEnabled'];
 const attrOf = name => `data-${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
 export function restoreEndlessChoices() {
   const screen = document.querySelector('[data-screen="endless"]');

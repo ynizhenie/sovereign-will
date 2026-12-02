@@ -422,6 +422,7 @@
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
+ * @property {Point[]} editorRuins ruin markers in a custom map
  * @property {Object | null} worldSeed
  * @property {number} COLS
  * @property {number} ROWS
@@ -447,6 +448,7 @@
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)
  * @property {Object[]} cacti
  * @property {Object[]} boulders
+ * @property {Object[]} ruinWalls
  * @property {Object[]} grassList
  * @property {Object[]} berryBushes
  * @property {Object[]} farmPlots
@@ -507,6 +509,7 @@
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number } | null} enemyCamp the enemy's persistent camp on the Endless map
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number }[]} enemyCamps persistent enemy camps
  * @property {number} enemyCampCount number of persistent camps selected in Endless
+ * @property {number} ruinCount number of generated ruins selected in Endless
  * @property {boolean} fogEnabled whether the Endless map's unexplored area is hidden
  * @property {number | null} raidCampId the camp currently selected for raid or scouting
  * @property {boolean} enemyCampDestroyed

@@ -778,6 +778,24 @@ export const ICONS = {
     icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
     icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
   },
+  ruin_wall: c => {
+    icRect(c, '#35434b', 3, 11, 26, 12);
+    icRect(c, '#71818a', 4, 12, 24, 10);
+    for (const x of [5, 11, 17, 23]) icRect(c, '#4b5961', x, 12, 1, 10);
+    icRect(c, '#52616a', 12, 7, 8, 18);
+    icRect(c, '#71818a', 13, 8, 6, 16);
+    icLine(c, 'rgba(255, 255, 255, 0.35)', 1, [[13, 9], [18, 9]]);
+    icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
+    icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
+  },
+  ruin_chest: c => {
+    icRect(c, '#4e342e', 3, 11, 26, 17);
+    icRect(c, '#8e5a2b', 4, 8, 24, 8);
+    icLine(c, '#c49a58', 1.3, [[5, 10], [27, 10], [27, 15]]);
+    icLine(c, '#5c3a17', 1.2, [[4, 17], [28, 17]]);
+    icRect(c, '#d4ac0d', 14, 15, 4, 8);
+    icRect(c, '#f4d03f', 15, 16, 2, 4);
+  },
   // (#306) as in the world: a wooden base, iron points on it
   spikes: c => {
     icRect(c, '#6d4c2f', 3, 3, 26, 26);

@@ -1,6 +1,22 @@
 import { test, expect } from './helpers.mjs';
 import { openGame } from './helpers.mjs';
 
+test('Endless cards setting sits to the right of fog of war', async ({ page }) => {
+  await openGame(page);
+  const layout = await page.evaluate(() => {
+    const fogCell = document.querySelector('#fog-options').parentElement;
+    const cardsCell = document.querySelector('#cards-options').parentElement;
+    const fogButton = document.querySelector('#fog-options button').getBoundingClientRect();
+    const cardsButton = document.querySelector('#cards-options button').getBoundingClientRect();
+    return {
+      sameGrid: fogCell.parentElement === cardsCell.parentElement,
+      cardsRight: cardsCell.getBoundingClientRect().left > fogCell.getBoundingClientRect().left,
+      sameButtonHeight: fogButton.height === cardsButton.height
+    };
+  });
+  expect(layout).toEqual({ sameGrid: true, cardsRight: true, sameButtonHeight: true });
+});
+
 test('Endless setup and map-generator choices survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-difficulty="hard"]').click();

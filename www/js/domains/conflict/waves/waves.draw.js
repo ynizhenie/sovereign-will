@@ -75,6 +75,11 @@ export function drawLoot(corpseDropsOnly = false) {
     if ((pile.corpseDropAge !== undefined) === corpseDropsOnly) visible.push(pile);
   });
   for (const pile of visible) {
+    if (pile.ruinCache) {
+      castShadow(ctx, pile.x, pile.y + 5, 11, 4, 6);
+      drawIcon(ctx, 'ruin_chest', pile.x, pile.y, 26);
+      continue;
+    }
     const key = (pile.items || [])[0];
     const [category, id] = key ? key.split(':') : [];
     const item = key && GAME_CONFIG[category] && GAME_CONFIG[category][id];

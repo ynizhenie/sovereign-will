@@ -25,6 +25,8 @@ export const mapConfig = {
       work: { chop: { normal: 1.5, big: 2.5 }, toolBonus: { iron_axe: 1.9 } } },
     boulder: { list: 'boulders', blocksArrows: true, tool: 'pickaxe', hp: 4, yield: { stone: 3 }, regrow: 'anywhere',
       work: { chop: { normal: 1.5, big: 2.5 } } },
+    ruin_wall: { list: 'ruinWalls', blocksArrows: true, tool: 'pickaxe', markOnly: true, hp: 80, yield: { stone: 4 }, clearsPath: true,
+      work: { drain: { pickaxe: 24, iron_pickaxe: 36 } } },
     iron_ore: { list: 'ironOres', blocksArrows: true, tool: 'pickaxe', hp: 5, yield: { ironOre: 3 }, regrow: 'spawner',
       work: { seconds: { pickaxe: 3.0, iron_pickaxe: 2.0 } } },
     coal_ore: { list: 'coalOres', blocksArrows: true, tool: 'pickaxe', hp: 5, yield: { coal: 3 }, regrow: 'spawner',

@@ -8,6 +8,7 @@
 // loading puts the real object back in its place.
 
 import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud, renameButton } from '../../ui/index.js';
+import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, exportFile, loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
@@ -96,6 +97,7 @@ export function serializeGame() {
   const world = {};
   for (const [list, value] of WORLD_LISTS.map(list => [list, game[list]])) world[list] = Array.isArray(value) ? packList(value.map(o => encode(o))) : encode(value);
   world.enemyCampCount = game.enemyCampCount;
+  world.ruinCount = game.ruinCount;
   world.fogEnabled = game.fogEnabled;
   world.raidCampId = game.raidCampId;
   return {
@@ -181,9 +183,11 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   game.worldSeed.setState(data.seed.state);
   for (const [list, value] of Object.entries(data.world)) game[list] = unpackList(value);
   if (!data.world.savannaTiles) game.savannaTiles = [];
+  if (!data.world.ruinWalls) game.ruinWalls = [];
   game.enemyCamps = game.enemyCamps || (game.enemyCamp ? [game.enemyCamp] : []);
   game.enemyCamp = game.enemyCamp || game.enemyCamps[0] || null;
   game.enemyCampCount = data.world.enemyCampCount ?? game.enemyCampCount ?? 1;
+  game.ruinCount = data.world.ruinCount ?? game.ruinCount ?? GAME_CONFIG.ruins.defaultCount;
   game.fogEnabled = data.world.fogEnabled !== false;
   game.raidCampId = data.world.raidCampId ?? game.enemyCamps[0]?.id ?? null;
   if (!data.world.logs) game.logs = []; // (a save from before #298)

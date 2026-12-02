@@ -78,7 +78,7 @@ export function getTileIndex() {
   // into a tree) says so with markTilesChanged()
   let signature = game.COLS * 1000 + game.ROWS; // a new map size invalidates everything cached by signature
   signature = (signature * 31 + tilesVersion) | 0;
-  for (const list of [game.naturalRocks, game.waterTiles, game.trees, game.cacti, game.boulders, game.ironOres, game.coalOres, game.buildings, game.enemyTents]) {
+  for (const list of [game.naturalRocks, game.waterTiles, game.trees, game.cacti, game.boulders, game.ruinWalls, game.ironOres, game.coalOres, game.buildings, game.enemyTents]) {
     signature = (signature * 31 + idOf(list)) | 0;
     signature = (signature * 31 + list.length) | 0;
     if (list.length) signature = ((signature * 31 + idOf(list[0])) * 31 + idOf(list[list.length - 1])) | 0;
@@ -94,10 +94,10 @@ export function getTileIndex() {
     water: [[game.waterTiles], () => keys(game.waterTiles)],
     trees: [[game.trees, tilesVersion], () => keys(game.trees.filter(t => !t.isGrowing))],
     cacti: [[game.cacti], () => keys(game.cacti)],
-    boulders: [[game.boulders], () => keys(game.boulders)],
+    boulders: [[game.boulders, game.ruinWalls], () => keys([...game.boulders, ...game.ruinWalls])],
     ores: [[game.ironOres, game.coalOres], () => keys([...game.ironOres, ...game.coalOres])],
     rockAndOre: [[game.naturalRocks, game.ironOres, game.coalOres], () => keys([...game.naturalRocks, ...game.ironOres, ...game.coalOres])], // rock tiles that draw joined up
-    solids: [[game.boulders, game.cacti, game.ironOres, game.coalOres], () => keys([...game.boulders, ...game.cacti, ...game.ironOres, ...game.coalOres])],
+    solids: [[game.boulders, game.ruinWalls, game.cacti, game.ironOres, game.coalOres], () => keys([...game.boulders, ...game.ruinWalls, ...game.cacti, ...game.ironOres, ...game.coalOres])],
     buildings: [[game.buildings], () => keys(game.buildings)],
     // (doors are walked through, spikes and traps walked over: none of them a wall)
     walls: [[game.buildings, game.enemyTents], () => keys([

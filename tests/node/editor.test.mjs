@@ -20,6 +20,14 @@ test('a generated map saved from the editor loads back exactly (#37)', async () 
   expect(r.beachRunsPreserved).toBe(true);
 });
 
+test('saving a generated continent keeps its shoreline sand', async () => {
+  const result = await sim.generatedContinentBeachSave();
+  expect(result.saved).toBe(true);
+  expect(result.beachesBefore).toBeGreaterThan(0);
+  expect(result.savedBeaches).toBe(result.beachesBefore);
+  expect(result.beachesAfterSave).toBe(result.beachesBefore);
+});
+
 test('a generated map saves its beaches before the camera moves, then loads them in Endless', async () => {
   const result = await sim.generatedSavedMapWithoutCameraMove();
   expect(result.saved).toBe(true);

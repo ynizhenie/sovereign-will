@@ -37,8 +37,9 @@ window.sim = (() => {
 
   // Leaves plain grass: removes every gatherable resource, rock, water and sand from the map
   function clearResources() {
-    for (const list of [trees, cacti, boulders, grassList, berryBushes, sticks, pebbles, ironOres, coalOres, boars,
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, ironOres, coalOres, boars,
       naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles]) list.length = 0;
+    loot.length = 0;
     desertRegion = null;
     invalidateAllPaths();
   }

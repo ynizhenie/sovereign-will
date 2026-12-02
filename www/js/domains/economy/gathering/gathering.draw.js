@@ -1,11 +1,12 @@
 // How far a resource is worked through
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
-import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
+import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
 import { ctx, drawProgressBar, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
 import { CHUNK, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
+import { drawWallShadows, LINK } from '../building/building.art.js';
 
 export function getHarvestMaxHp(resource) {
   if (resource.maxHp) return resource.maxHp;
@@ -394,6 +395,18 @@ function drawTreeNear(t, overPicture = false) {
 
 // Cacti, boulders, grass and berry bushes
 export function drawCactiBouldersGrassBushes() {
+  const wallAt = new Map(game.ruinWalls.map(wall =>
+    [`${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`, wall.ruinId]));
+  const linksOf = wall => {
+    const gx = Math.floor(wall.x / TILE_SIZE), gy = Math.floor(wall.y / TILE_SIZE), id = wall.ruinId;
+    return (wallAt.get(`${gx},${gy - 1}`) === id ? LINK.n : 0) |
+      (wallAt.get(`${gx + 1},${gy}`) === id ? LINK.e : 0) |
+      (wallAt.get(`${gx},${gy + 1}`) === id ? LINK.s : 0) |
+      (wallAt.get(`${gx - 1},${gy}`) === id ? LINK.w : 0);
+  };
+  const ruinWalls = seenOf(game.ruinWalls);
+  drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })));
+  for (const wall of ruinWalls) { drawRuinWallArt(wall, linksOf(wall)); drawHarvestProgress(wall, 28); }
   if (pictured()) {
     drawPicturedNature();
     if (tuftsPictured()) {
@@ -419,7 +432,7 @@ export function drawPriorityMarks() {
   if (marks.world !== worldEpoch()) { marks.world = worldEpoch(); marks.tick = -Infinity; marks.list = []; }
   if (game.pathTick - marks.tick >= 6 || game.pathTick < marks.tick) {
     marks.tick = game.pathTick;
-    const lists = [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.loot,
+    const lists = [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.loot,
       game.ironOres, game.coalOres, game.naturalRocks, game.farmPlots];
     marks.list = [];
     for (const list of lists) for (const r of list) if (r.priority > 0 && !r.isGrowing && (list !== game.farmPlots || r.growth >= 100)) marks.list.push(r);

@@ -38,7 +38,7 @@ export function renderEditorPanel() {
   tools.innerHTML = '';
   let chosen = '';
   const shown = EDITOR_TOOLS.filter(tl => tl.category === editor.category);
-  const landmarks = new Set(['town_hall', 'outpost']);
+  const landmarks = new Set(['town_hall', 'outpost', 'ruin']);
   const groups = editor.category === 'buildings'
     ? [
       { title: t('editor.section.hallAndOutpost'), section: '', tools: shown.filter(tl => landmarks.has(tl.id)) },

@@ -11,7 +11,7 @@ import { playSound } from '../../../app/index.js';
 export function getPlacedResources(includeGrowingTrees = true) {
   return [
     ...(includeGrowingTrees ? game.trees : game.trees.filter(tree => !tree.isGrowing)),
-    ...game.cacti, ...game.boulders, ...game.grassList, ...game.berryBushes,
+    ...game.cacti, ...game.boulders, ...game.ruinWalls, ...game.grassList, ...game.berryBushes,
     ...game.sticks, ...game.pebbles, ...game.logs, ...game.loot, ...game.ironOres, ...game.coalOres, ...game.naturalRocks
   ];
 }
@@ -35,7 +35,7 @@ const BOAR_STRAY = 12;
 export function getWorkableResources(found = () => {}) {
   const box = getTerritoryBox(), all = [];
   const take = list => o => { if (inTerritory(o.x, o.y)) { all.push(o); found(o, list); } };
-  for (const list of [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs,
+  for (const list of [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs,
     game.loot, game.ironOres, game.coalOres, game.naturalRocks]) {
     const add = take(list);
     forEachInRect(list, box.x0, box.y0, box.x1, box.y1, o => { if (list !== game.trees || !o.isGrowing) add(o); });

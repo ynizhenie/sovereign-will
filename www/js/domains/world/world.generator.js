@@ -646,12 +646,271 @@ function placeSavannaPlants() {
   }
 }
 
+const RUIN_FLOOR_SHAPES = [
+  [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]],
+  [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2]],
+  [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2], [0, 3], [1, 3], [2, 3]],
+  [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]],
+  [[1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2]],
+  [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2], [3, 2]]
+];
+
+function makeRuinLayout() {
+  const floor = RUIN_FLOOR_SHAPES[Math.floor(rand() * RUIN_FLOOR_SHAPES.length)];
+  const floorKeys = new Set(floor.map(([x, y]) => `${x},${y}`));
+  const wallKeys = new Set();
+  for (const [x, y] of floor) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (floorKeys.has(`${x + dx},${y + dy}`)) continue;
+      wallKeys.add(`${x + dx},${y + dy}`);
+    }
+  }
+  const points = [...floor, ...[...wallKeys].map(key => key.split(',').map(Number))];
+  const minX = Math.min(...points.map(([x]) => x)), minY = Math.min(...points.map(([, y]) => y));
+  const maxX = Math.max(...points.map(([x]) => x)), maxY = Math.max(...points.map(([, y]) => y));
+  const normalize = ([x, y]) => [x - minX, y - minY];
+  const floors = floor.map(normalize);
+  const walls = [...wallKeys].map(key => normalize(key.split(',').map(Number)));
+  const bottom = walls.filter(([x, y]) => y === maxY - minY && floorKeys.has(`${x + minX},${y + minY - 1}`));
+  const middleX = (maxX - minX) / 2;
+  bottom.sort((a, b) => Math.abs(a[0] - middleX) - Math.abs(b[0] - middleX));
+  return {
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+    floors,
+    walls,
+    entrance: bottom[0]
+  };
+}
+
+function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null) {
+  if (game.gameMode !== 'endless') return;
+  const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
+  count = Math.max(0, Math.min(maxRuins, Math.floor(Number(count) || 0)));
+  if (markers === null && count === 0) return;
+  const extraCount = markers === null ? count - 1 : 0;
+  const sites = [], hall = getGridPos(townHall.x, townHall.y);
+  const startHalf = GAME_CONFIG.territory.startTiles / 2;
+
+  const overlaps = site => sites.some(other =>
+    site.gx < other.gx + other.layout.width + 3 && site.gx + site.layout.width + 3 > other.gx &&
+    site.gy < other.gy + other.layout.height + 3 && site.gy + site.layout.height + 3 > other.gy);
+  const validSite = (gx, gy, layout) => {
+    if (gx < BORDER_MARGIN + 1 || gy < BORDER_MARGIN + 1 ||
+        gx > game.COLS - BORDER_MARGIN - layout.width - 1 || gy > game.ROWS - BORDER_MARGIN - layout.height - 1) return null;
+    const center = {
+      x: (gx + (layout.width - 1) / 2) * TILE_SIZE + 15,
+      y: (gy + (layout.height - 1) / 2) * TILE_SIZE + 15
+    };
+    const site = { gx, gy, center, layout };
+    if (overlaps(site)) return null;
+    for (let dy = 0; dy < layout.height; dy++) {
+      for (let dx = 0; dx < layout.width; dx++) {
+        const x = (gx + dx) * TILE_SIZE + 15, y = (gy + dy) * TILE_SIZE + 15;
+        if (isWithinTownHallResourceBuffer(x, y) || inEnemyTerritory(x, y) ||
+            anyWithin(game.waterTiles, x, y, 20) ||
+            anyWithin(game.buildings, x, y, 20) || anyWithin(game.blueprints, x, y, 20) ||
+            anyWithin(game.enemyTents, x, y, 20) || anyWithin(game.ironOres, x, y, 20) ||
+            anyWithin(game.coalOres, x, y, 20) || game.naturalRocks.some(r => r.oreSpawner && Math.hypot(r.x - x, r.y - y) < 20) ||
+            anyWithin(game.editorOutposts, x, y, 20) ||
+            anyWithin(game.boars, x, y, 20) || anyWithin(game.loot, x, y, 20) ||
+            anyWithin(game.corpses, x, y, 20) || anyWithin(game.settlers, x, y, 20) ||
+            anyWithin(game.enemies, x, y, 20)) return null;
+      }
+    }
+    return site;
+  };
+  const isFree = site => {
+    for (let dy = 0; dy < site.layout.height; dy++) for (let dx = 0; dx < site.layout.width; dx++) {
+      if (!isSpawnSpotFree((site.gx + dx) * TILE_SIZE + 15, (site.gy + dy) * TILE_SIZE + 15)) return false;
+    }
+    return true;
+  };
+  const carveSite = site => {
+    const inside = o => {
+      const gx = Math.floor(o.x / TILE_SIZE), gy = Math.floor(o.y / TILE_SIZE);
+      return gx >= site.gx && gx < site.gx + site.layout.width &&
+        gy >= site.gy && gy < site.gy + site.layout.height;
+    };
+    for (const def of Object.values(GAME_CONFIG.mapResources)) {
+      const list = game[def.list];
+      if (Array.isArray(list)) game[def.list] = list.filter(o => !inside(o));
+    }
+    game.naturalRocks = game.naturalRocks.filter(rock => !inside(rock));
+    game.stumps = game.stumps.filter(stump => !inside(stump));
+  };
+  const placeRubble = (site, ruinId, cacheCells, starting = false) => {
+    const cacheKeys = new Set(cacheCells.map(([x, y]) => `${x},${y}`));
+    const entranceFloor = [site.layout.entrance[0], site.layout.entrance[1] - 1];
+    const entranceKey = `${entranceFloor[0]},${entranceFloor[1]}`;
+    const floorKeys = new Set(site.layout.floors.map(([x, y]) => `${x},${y}`));
+    const canReachCaches = rocks => {
+      const blocked = new Set([...cacheKeys, ...rocks.map(([x, y]) => `${x},${y}`)]);
+      if (blocked.has(entranceKey)) return false;
+      const reachable = new Set([entranceKey]), queue = [entranceFloor];
+      for (let i = 0; i < queue.length; i++) {
+        const [x, y] = queue[i];
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nx = x + dx, ny = y + dy, key = `${nx},${ny}`;
+          if (floorKeys.has(key) && !blocked.has(key) && !reachable.has(key)) {
+            reachable.add(key);
+            queue.push([nx, ny]);
+          }
+        }
+      }
+      return cacheCells.every(([x, y]) =>
+        [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => reachable.has(`${x + dx},${y + dy}`)));
+    };
+    const available = site.layout.floors.filter(([x, y]) =>
+      !cacheKeys.has(`${x},${y}`) && `${x},${y}` !== entranceKey);
+    const targetCount = Math.min(available.length, 2 + Math.floor(rand() * 3)), insideRubble = [];
+    for (let i = 0; i < targetCount && available.length; i++) {
+      let placed = false;
+      while (available.length) {
+        const candidate = available.splice(Math.floor(rand() * available.length), 1)[0];
+        if (!canReachCaches([...insideRubble, candidate])) continue;
+        insideRubble.push(candidate);
+        placed = true;
+        break;
+      }
+      if (!placed) break;
+    }
+    for (const [dx, dy] of insideRubble) {
+      const rock = addMapResource('natural_rock', (site.gx + dx) * TILE_SIZE + 15, (site.gy + dy) * TILE_SIZE + 15);
+      rock.ruinId = ruinId;
+      rock.ruinRubble = true;
+      rock.ruinInteriorRubble = true;
+    }
+    const outer = [];
+    for (let gy = site.gy - 2; gy < site.gy + site.layout.height + 2; gy++) {
+      for (let gx = site.gx - 2; gx < site.gx + site.layout.width + 2; gx++) {
+        if (gx >= site.gx && gx < site.gx + site.layout.width &&
+            gy >= site.gy && gy < site.gy + site.layout.height) continue;
+        if (Math.min(gx, gy, game.COLS - 1 - gx, game.ROWS - 1 - gy) < BORDER_MARGIN + 1) continue;
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if ((!starting || inStartTerritory(x, y, hall, startHalf)) &&
+            !isWithinTownHallResourceBuffer(x, y) && !inEnemyTerritory(x, y) && isSpawnSpotFree(x, y)) outer.push([gx, gy]);
+      }
+    }
+    const outerCount = Math.min(outer.length, 1 + Math.floor(rand() * 3));
+    for (let i = 0; i < outerCount; i++) {
+      const [gx, gy] = outer.splice(Math.floor(rand() * outer.length), 1)[0];
+      const rock = addMapResource('natural_rock', gx * TILE_SIZE + 15, gy * TILE_SIZE + 15);
+      rock.ruinId = ruinId;
+      rock.ruinRubble = true;
+    }
+  };
+  const placeSite = (site, starting = false) => {
+    const ruinId = `${site.center.x},${site.center.y}`;
+    for (const [dx, dy] of site.layout.walls) {
+      const x = (site.gx + dx) * TILE_SIZE + 15, y = (site.gy + dy) * TILE_SIZE + 15;
+      const entrance = dx === site.layout.entrance[0] && dy === site.layout.entrance[1];
+      if (!entrance && rand() < 0.18) {
+        const rock = addMapResource('natural_rock', x, y);
+        rock.ruinId = ruinId;
+        rock.ruinWallReplacement = true;
+      } else {
+        const wall = addMapResource('ruin_wall', x, y);
+        wall.ruinId = ruinId;
+        wall.ruinEntrance = entrance;
+        wall.ruinMossy = rand() < 0.18;
+        if (wall.ruinMossy) wall.yield = { stone: 4, herbs: 1 };
+      }
+    }
+
+    const entranceFloorKey = `${site.layout.entrance[0]},${site.layout.entrance[1] - 1}`;
+    const floorCells = site.layout.floors.filter(([dx, dy]) => `${dx},${dy}` !== entranceFloorKey), cacheCells = [];
+    const cacheCount = 1 + Math.floor(rand() * 2);
+    for (let cache = 0; cache < cacheCount; cache++) {
+      const [dx, dy] = floorCells.splice(Math.floor(rand() * floorCells.length), 1)[0];
+      cacheCells.push([dx, dy]);
+      const lootConfig = GAME_CONFIG.ruins.loot;
+      const roll = range => range.min + Math.floor(rand() * (range.max - range.min + 1));
+      const yieldContents = { wood: roll(lootConfig.wood) };
+      const finds = lootConfig.resources.slice();
+      const findCount = Math.min(finds.length, roll(lootConfig.extraResourceCount));
+      for (let i = 0; i < findCount; i++) {
+        const key = finds.splice(Math.floor(rand() * finds.length), 1)[0];
+        yieldContents[key] = roll(lootConfig.resourceAmount);
+      }
+      const items = rand() < lootConfig.ironEquipmentChance
+        ? [lootConfig.ironEquipment[Math.floor(rand() * lootConfig.ironEquipment.length)]]
+        : [];
+      game.loot.push({
+        x: (site.gx + dx) * TILE_SIZE + 15,
+        y: (site.gy + dy) * TILE_SIZE + 15,
+        hp: 1, maxHp: 1, priority: 0, yield: yieldContents, items, ruinId, ruinCache: true
+      });
+    }
+    placeRubble(site, ruinId, cacheCells, starting);
+    sites.push(site);
+  };
+
+  if (markers !== null) {
+    for (const marker of markers.slice(0, maxRuins)) {
+      const layout = makeRuinLayout(), grid = getGridPos(marker.x, marker.y);
+      const gx = grid.gx - Math.floor((layout.width - 1) / 2);
+      const gy = grid.gy - Math.floor((layout.height - 1) / 2);
+      const site = validSite(gx, gy, layout);
+      if (!site) continue;
+      if (!isFree(site)) carveSite(site);
+      placeSite(site);
+    }
+    resetTileIndex();
+    return;
+  }
+
+  const startLayout = makeRuinLayout();
+  const territoryMinX = Math.ceil(hall.gx - startHalf), territoryMaxX = Math.floor(hall.gx + startHalf);
+  const territoryMinY = Math.ceil(hall.gy - startHalf), territoryMaxY = Math.floor(hall.gy + startHalf);
+  const minStartX = Math.max(BORDER_MARGIN + 1, territoryMinX);
+  const maxStartX = Math.min(game.COLS - BORDER_MARGIN - startLayout.width - 1, territoryMaxX - startLayout.width);
+  const minStartY = Math.max(BORDER_MARGIN + 1, territoryMinY);
+  const maxStartY = Math.min(game.ROWS - BORDER_MARGIN - startLayout.height - 1, territoryMaxY - startLayout.height);
+  if (minStartX > maxStartX || minStartY > maxStartY) throw new Error('Map is too small to place the guaranteed starting ruin');
+  const startingSites = [];
+  for (let gy = minStartY; gy <= maxStartY; gy++) {
+    for (let gx = minStartX; gx <= maxStartX; gx++) {
+      if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
+      const site = validSite(gx, gy, startLayout);
+      if (site) startingSites.push(site);
+    }
+  }
+  const freeStartingSites = startingSites.filter(isFree);
+  const options = freeStartingSites.length ? freeStartingSites : startingSites;
+  const startSite = options[Math.floor(rand() * options.length)];
+  if (!startSite) throw new Error('Could not find a valid starting-zone ruin site');
+  if (!freeStartingSites.length) carveSite(startSite);
+  placeSite(startSite, true);
+
+  for (let n = 0; n < extraCount; n++) {
+    const layout = makeRuinLayout();
+    let site = null;
+    for (let attempt = 0; attempt < 800 && !site; attempt++) {
+      const gx = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.COLS - 2 * BORDER_MARGIN - layout.width - 1));
+      const gy = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.ROWS - 2 * BORDER_MARGIN - layout.height - 1));
+      const candidate = validSite(gx, gy, layout);
+      if (candidate) site = candidate;
+    }
+    if (site) {
+      if (!isFree(site)) carveSite(site);
+      placeSite(site);
+    }
+  }
+  resetTileIndex();
+}
+
+export function placeRuinsAt(markers) {
+  placeRuins(0, markers);
+}
+
 // (#326) The map made in steps, each yielding how far along it is (a loading screen draws a frame between them)
 export function* generateMapSteps() {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.trees = []; game.cacti = []; game.boulders = [];
+  game.ruinWalls = [];
   game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.ironOres = []; game.coalOres = []; game.boars = []; game.beachTiles = []; // (#326: the last map's beaches gone before anything's placed)
   yield 0.1;
-  if (isContinentMap()) { yield* generateContinent(); return; } // (#299: a big map, a continent)
+  if (isContinentMap()) { yield* generateContinent(); placeRuins(); return; } // (#299: a big map, a continent)
 
   placeLakes();
   yield 0.2;
@@ -734,6 +993,7 @@ export function* generateMapSteps() {
   placeAppleTrees();
   markDesertUnderRocks();
   wrapDesertsInSavanna();
+  placeRuins();
 }
 
 export function markStartingZoneResources() {

@@ -410,6 +410,7 @@ body.menu-world #defeat-overlay { display: none !important; }
 }
 .endless-world-settings .wave-options { gap: 3px; margin-top: 3px; }
 .endless-world-settings .wave-option { padding: 5px 0; font-size: 11px; }
+.endless-world-settings .cards-option { padding: 5px 0; font-size: 11px; }
 
 /* the game's name on the main menu's first screen (no plate behind it): the buttons in the middle of the
    screen, the name in the middle of the space above them. --title-size is its letters' height: 10% of
