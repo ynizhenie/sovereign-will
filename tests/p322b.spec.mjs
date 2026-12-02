@@ -46,7 +46,7 @@ test('the terrain is drawn from its pictures at every zoom, zoomed in too; the p
   expect(errors).toEqual([]);
 });
 
-test('ocean shoals show half as many fish as lakes', async ({ page }) => {
+test('ocean shoals show a quarter as many fish as lakes', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
   const result = await page.evaluate(() => {
@@ -59,7 +59,7 @@ test('ocean shoals show half as many fish as lakes', async ({ page }) => {
     }
     camera.x = 64 * TILE_SIZE;
     camera.y = 64 * TILE_SIZE;
-    setZoom(getMinZoom());
+    setZoom(getMaxZoom() * 0.6);
     const countShoals = isOcean => {
       waterTiles = coords.map(tile => ({ ...tile, isOcean, isFishing: false, fishCount: 1 }));
       resetTileIndex();
@@ -77,8 +77,8 @@ test('ocean shoals show half as many fish as lakes', async ({ page }) => {
   });
   expect(result.lake).toBeGreaterThan(0);
   expect(result.ocean).toBeGreaterThan(0);
-  expect(result.lake / result.ocean).toBeGreaterThan(1.8);
-  expect(result.lake / result.ocean).toBeLessThan(2.2);
+  expect(result.lake / result.ocean).toBeGreaterThan(3.6);
+  expect(result.lake / result.ocean).toBeLessThan(4.4);
   expect(errors).toEqual([]);
 });
 

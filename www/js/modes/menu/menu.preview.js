@@ -94,7 +94,7 @@ function smoothLand(land, elevation) {
   }
 }
 
-function removeSmallBlobs(land, cols, rows) {
+function removeSmallBlobs(land, cols, rows, keepOnlyMain = false) {
   const visited = new Uint8Array(land.length), queue = new Int32Array(land.length), blobs = [];
   for (let start = 0; start < land.length; start++) {
     if (!land[start] || visited[start]) continue;
@@ -117,7 +117,9 @@ function removeSmallBlobs(land, cols, rows) {
   for (const i of mainBlob) mainLand[i] = 1;
   const largest = mainBlob.length;
   const minimum = Math.max(1, Math.round(30 * SIZE * SIZE / (cols * rows)));
-  for (const blob of blobs) if (blob.length !== largest && blob.length < minimum) for (const i of blob) land[i] = 0;
+  for (const blob of blobs) {
+    if (blob !== mainBlob && (keepOnlyMain || blob.length < minimum)) for (const i of blob) land[i] = 0;
+  }
   return mainLand;
 }
 
@@ -193,7 +195,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     }
   }
   smoothLand(land, elevation);
-  const mainland = removeSmallBlobs(land, cols, rows);
+  const mainland = removeSmallBlobs(land, cols, rows, shape === 'archipelago');
   for (let i = 0; i < land.length; i++) if (!land[i]) lake[i] = 0;
   if (shape === 'lake') {
     const lakeInterior = new Uint8Array(land.length), walkable = new Uint8Array(land.length);

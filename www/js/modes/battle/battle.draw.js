@@ -4,16 +4,19 @@
 
 import { canvas, ctx, screenPixelRatio, t } from '../../engine/platform/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { game } from '../../engine/world/index.js';
+import { game, TILE_SIZE } from '../../engine/world/index.js';
 import { sides } from '../../domains/factions/index.js';
-import { battle } from './battle.setup.js';
+import { areShadowsEnabled, getSun } from '../../domains/world/index.js';
+import { drawBackroomsWall } from '../../domains/economy/building/index.js';
+import { battle, getBackroomsMazeVersion } from './battle.setup.js';
 
+/** @type {{ key: string, canvas: HTMLCanvasElement | null }} */
 let backroomsFloor = { key: '', canvas: null };
 
 export function drawBackroomsFloor() {
-  const key = `${game.WORLD_WIDTH}x${game.WORLD_HEIGHT}`;
+  const key = `${game.WORLD_WIDTH}x${game.WORLD_HEIGHT}:${battle.time}:${areShadowsEnabled()}:${getBackroomsMazeVersion()}`;
   let floor = backroomsFloor.canvas;
-  if (backroomsFloor.key !== key) {
+  if (!floor || backroomsFloor.key !== key) {
     const canvas = document.createElement('canvas');
     canvas.width = game.WORLD_WIDTH;
     canvas.height = game.WORLD_HEIGHT;
@@ -35,10 +38,28 @@ export function drawBackroomsFloor() {
         if ((hash & 7) === 0) g.fillRect(x + 18, y + 20, 3, 1);
       }
     }
+    const walls = game.buildings.filter(wall => wall.battleMazeWall);
+    if (areShadowsEnabled() && walls.length) {
+      const sun = getSun(), height = 18, ox = sun.dx * height, oy = sun.dy * height;
+      const shadow = new Path2D();
+      for (const wall of walls) {
+        shadow.rect(wall.x - TILE_SIZE / 2 + Math.min(0, ox), wall.y - TILE_SIZE / 2 + Math.min(0, oy),
+          TILE_SIZE + Math.abs(ox), TILE_SIZE + Math.abs(oy));
+      }
+      g.save();
+      g.globalAlpha = sun.alpha;
+      g.fillStyle = '#000';
+      g.fill(shadow);
+      g.restore();
+    }
+    for (const wall of walls) drawBackroomsWall(wall.x, wall.y, wall.battleMazeMask || 0, g);
     backroomsFloor = { key, canvas };
     floor = canvas;
   }
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(floor, 0, 0, game.WORLD_WIDTH, game.WORLD_HEIGHT);
+  ctx.restore();
 }
 
 export function drawBattleOverlay() {

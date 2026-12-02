@@ -1212,7 +1212,7 @@ export function markFishingChanged() { fishingVersion++; }
 const SINE = Array.from({ length: 256 }, (_, i) => Math.sin(i / 256 * Math.PI * 2));
 const sinOf = x => SINE[((x * (256 / (Math.PI * 2))) & 255)];
 const mayHaveFish = w => tileVariantHash(w.x, w.y) % 7 === 0 &&
-  (!w.isOcean || tileVariantHash(w.x + 1, w.y + 1) % 2 === 0);
+  (!w.isOcean || tileVariantHash(w.x + 1, w.y + 1) % 4 === 0);
 function fishyWater() {
   const lists = listStamp(game.waterTiles);
   if (lists.length !== fishy.lists.length || lists.some((v, i) => v !== fishy.lists[i])) fishy = { lists, list: game.waterTiles.filter(mayHaveFish) };
@@ -1262,7 +1262,7 @@ export function drawWater(terrain) {
     const hash = tileVariantHash(w.x, w.y);
     // (#322) a shoal is one path and one fill, no save and restore (ten canvas calls each, a thousand of them on a big lake), and not
     // nor all of them when the view's wide: the fish that show are enough
-    if (fishShown && (hash % 7 === 0) && (hash % fishEvery === 0) && (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0) {
+    if (fishShown && mayHaveFish(w) && (hash % fishEvery === 0) && (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0) {
       const phase = clock + (hash % 100) / 13;
       const swim = sinOf(phase) * 6, f = sinOf(phase + 1.5708) < 0 ? -1 : 1;
       const fx = w.x + swim, fy = w.y + sinOf(phase * 0.7 + 1.5708) * 3;

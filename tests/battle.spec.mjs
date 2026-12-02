@@ -208,7 +208,7 @@ test('Battles can zoom out enough to see the whole field', async ({ page }) => {
   expect(r.view.y1).toBeGreaterThan(r.height);
 });
 
-test('one Units sheet for both sides, every faction under its heading in the same order; armour, shield and banner for units; buildings everyone\'s, then each faction\'s (#142, #279, #326)', async ({ page }) => {
+test('one Units sheet for both sides; battle buildings use Endless Build categories (#142, #279, #326)', async ({ page }) => {
   await openBattle(page);
   await showCategory(page, 'units');
   const sheet = await page.evaluate(() => {
@@ -230,10 +230,22 @@ test('one Units sheet for both sides, every faction under its heading in the sam
   await expect(page.locator('[data-battle-gear="banner"]')).toBeVisible();
   await showCategory(page, 'buildings');
   await expect(page.locator('[data-battle-gear="armor"]')).toBeHidden();
-  const headings = await page.locator('#battle-presets .panel-heading').allInnerTexts();
-  expect(headings[0]).toBe('Общие');
+  const groups = await page.locator('#battle-presets > .sheet-group').evaluateAll(elements => elements.map(group => ({
+    heading: group.querySelector('.panel-heading')?.textContent,
+    tiles: [...group.querySelectorAll('[data-preset]')].map(button => button.dataset.preset)
+  })));
+  expect(groups.map(group => group.heading)).toEqual(['Оборона', 'Хозяйство', 'Жильё']);
+  const buildStyle = await page.locator('#battle-presets').evaluate(element => ({
+    display: getComputedStyle(element).display,
+    frame: getComputedStyle(element.firstElementChild).borderTopStyle,
+    radius: getComputedStyle(element.firstElementChild).borderTopLeftRadius
+  }));
+  expect(buildStyle).toEqual({ display: 'flex', frame: 'solid', radius: '8px' });
   const shown = await page.$$eval('#battle-presets .tile', bs => bs.map(b => b.dataset.preset));
   expect(shown).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'grave', 'portal', 'sacrifice_circle']));
+  expect(groups[0].tiles).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'dummy', 'torch']));
+  expect(groups[1].tiles).toEqual(expect.arrayContaining(['warehouse', 'workshop', 'corpse_pit']));
+  expect(groups[2].tiles).toEqual(expect.arrayContaining(['tent', 'grave', 'portal']));
 });
 
 test('holding Units for five seconds unlocks the battle rifle and releasing resets progress', async ({ page }) => {
@@ -393,27 +405,39 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
     const walls = buildings.filter(building => building.battleMazeWall);
     const columns = Math.floor((game.COLS - 6) / 3) + 1;
     const rows = Math.floor((game.ROWS - 6) / 3) + 1;
-    const start = { x: 2 * TILE_SIZE + 15, y: 2 * TILE_SIZE + 15 };
-    const finish = {
-      x: (2 + (columns - 1) * 3) * TILE_SIZE + 15,
-      y: (2 + (rows - 1) * 3) * TILE_SIZE + 15
-    };
+    const roomXs = Array.from({ length: columns }, (_, cx) => 2 + cx * 3);
+    const roomYs = Array.from({ length: rows }, (_, cy) => 2 + cy * 3);
+    roomXs[columns - 1] = game.COLS - BORDER_MARGIN - 2;
+    roomYs[rows - 1] = game.ROWS - BORDER_MARGIN - 2;
+    const room = (cx, cy) => ({ x: roomXs[cx], y: roomYs[cy] });
+    const startRoom = room(0, 0), finishRoom = room(columns - 1, rows - 1);
+    const start = { x: startRoom.x * TILE_SIZE + 15, y: startRoom.y * TILE_SIZE + 15 };
+    const finish = { x: finishRoom.x * TILE_SIZE + 15, y: finishRoom.y * TILE_SIZE + 15 };
     const playerPath = findPathAStar(start.x, start.y, finish.x, finish.y);
     const enemyPath = findPathAStar(start.x, start.y, finish.x, finish.y, true);
     const before = walls.length;
     // (looked at before the taps below: the second one puts a wall on the open floor)
     const lineupCleared = battle.lineup.length === 0 && settlers.length === 0 && enemies.length === 0;
     const wallKeys = new Set(walls.map(building => `${getGridPos(building.x, building.y).gx},${getGridPos(building.x, building.y).gy}`));
+    const wallMasksComplete = walls.every(building => {
+      const { gx, gy } = getGridPos(building.x, building.y);
+      return Boolean(building.battleMazeMask & 1) === wallKeys.has(`${gx},${gy - 1}`) &&
+        Boolean(building.battleMazeMask & 2) === wallKeys.has(`${gx + 1},${gy}`) &&
+        Boolean(building.battleMazeMask & 4) === wallKeys.has(`${gx},${gy + 1}`) &&
+        Boolean(building.battleMazeMask & 8) === wallKeys.has(`${gx - 1},${gy}`);
+    });
     const middleRoom = Math.ceil(columns / 2);
-    const crossingX = 2 + (middleRoom - 1) * 3 + 2;
-    const crossings = Array.from({ length: rows }, (_, row) => 2 + row * 3)
+    const crossingX = room(middleRoom - 1, 0).x + 2;
+    const crossings = roomYs
       .filter(y => !wallKeys.has(`${crossingX},${y}`) && !wallKeys.has(`${crossingX + 1},${y}`) &&
         !wallKeys.has(`${crossingX},${y + 1}`) && !wallKeys.has(`${crossingX + 1},${y + 1}`)).length;
+    const playableEdgeFilled = [finishRoom.x, finishRoom.x + 1].every(x =>
+      [finishRoom.y, finishRoom.y + 1].every(y => !wallKeys.has(`${x},${y}`)));
     const internalPassages = (firstColumn, lastColumn) => {
       let edges = 0;
       for (let cy = 0; cy < rows; cy++) {
         for (let cx = firstColumn; cx <= lastColumn; cx++) {
-          const x = 2 + cx * 3, y = 2 + cy * 3;
+          const { x, y } = room(cx, cy);
           if (cx < lastColumn && !wallKeys.has(`${x + 2},${y}`) && !wallKeys.has(`${x + 2},${y + 1}`)) edges++;
           if (cy < rows - 1 && !wallKeys.has(`${x},${y + 2}`) && !wallKeys.has(`${x + 1},${y + 2}`)) edges++;
         }
@@ -435,7 +459,12 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
     });
     battleTap(wall.x, wall.y);
     const placementRejected = battle.lineup.length === 0;
+    battle.category = 'units';
+    const wallObjectsBeforePlacement = new Set(walls);
+    const buildingListBeforePlacement = game.buildings;
     battleTap(start.x, start.y);
+    const wallsReusedAfterPlacement = buildings.filter(building => building.battleMazeWall).every(building => wallObjectsBeforePlacement.has(building));
+    const buildingListReusedAfterPlacement = game.buildings === buildingListBeforePlacement;
     const guardedWall = buildings.find(building => building.battleMazeWall && !isBorderZone(getGridPos(building.x, building.y).gx, getGridPos(building.x, building.y).gy));
     const hpBeforeEnemy = guardedWall.hp;
     const enemy = createConfiguredEnemy({ x: guardedWall.x - 25, y: guardedWall.y }, 'raider');
@@ -459,8 +488,12 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
       savedChoice: loadData('battle-choices', null)?.field,
       walls: before,
       wallsAfterReset: buildings.filter(building => building.battleMazeWall).length,
+      wallMasksComplete,
+      wallsReusedAfterPlacement,
+      buildingListReusedAfterPlacement,
       placementRejected,
       crossings,
+      playableEdgeFilled,
       playerCanNavigate: playerPath.path.length > 0 && !playerPath.isBlockedPath,
       enemyCanNavigate: enemyPath.path.length > 0 && !enemyPath.isBlockedPath,
       wallUnaffectedByEnemy,
@@ -490,9 +523,13 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
   expect(maze.savedChoice).toBe('desert');
   expect(maze.walls).toBeGreaterThan(100);
   expect(maze.wallsAfterReset).toBe(maze.walls);
+  expect(maze.wallMasksComplete).toBe(true);
+  expect(maze.wallsReusedAfterPlacement).toBe(true);
+  expect(maze.buildingListReusedAfterPlacement).toBe(true);
   expect(maze.placementRejected).toBe(true);
   expect(maze.crossings).toBeGreaterThanOrEqual(2);
   expect(maze.crossings).toBeLessThanOrEqual(4);
+  expect(maze.playableEdgeFilled).toBe(true);
   expect(maze.secondLayoutDiffers).toBe(true);
   expect(maze.playerCanNavigate).toBe(true);
   expect(maze.enemyCanNavigate).toBe(true);

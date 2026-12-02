@@ -136,7 +136,9 @@ export function* generateContinent() {
     sizes.push(queue.length);
   }
   const main = sizes.indexOf(Math.max(...sizes));
-  for (let i = 0; i < n; i++) if (land[i] && mass[i] !== main && sizes[mass[i]] < 30) land[i] = 0;
+  for (let i = 0; i < n; i++) {
+    if (land[i] && mass[i] !== main && (shape === 'archipelago' || sizes[mass[i]] < 30)) land[i] = 0;
+  }
   const mainland = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (land[i] && mass[i] === main) mainland[i] = 1;
 

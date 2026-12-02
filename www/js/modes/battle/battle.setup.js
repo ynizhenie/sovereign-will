@@ -9,7 +9,7 @@ import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, loadData, saveData, setZoom } from '../../engine/platform/index.js';
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, isBorderZone, newWorldEpoch, rand, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { canUseShield, isRangedWeapon, putOnGear } from '../../domains/colony/equipment/index.js';
-import { createBuildingBlueprint, pickDummyVariant } from '../../domains/economy/building/index.js';
+import { createBuildingBlueprint, LINK, pickDummyVariant } from '../../domains/economy/building/index.js';
 import { createConfiguredEnemy, getEnemyDef, presetEnemyKey } from '../../domains/conflict/waves/index.js';
 import { setStandingWeather, timeOfPhase } from '../../domains/world/index.js';
 import { closeOverlays } from '../../ui/index.js';
@@ -75,6 +75,24 @@ const BATTLE_DEFAULTS = {
 
 let lastNonSecretBattleField = 'glade';
 let backroomsMazeLayout = /** @type {string[]} */ ([]);
+let backroomsMazeWalls = [];
+let backroomsMazeWallKeys = new Set();
+let backroomsMazeVersion = 0;
+let battleBuildingsCacheKey = null;
+
+export function getBackroomsMazeVersion() {
+  return backroomsMazeVersion;
+}
+
+function setBackroomsMazeLayout(layout) {
+  backroomsMazeLayout = layout;
+  backroomsMazeWalls = makeBattleMazeWalls();
+  backroomsMazeWallKeys = new Set(backroomsMazeWalls.map(wall => {
+    const { gx, gy } = getGridPos(wall.x, wall.y);
+    return `${gx},${gy}`;
+  }));
+  backroomsMazeVersion++;
+}
 
 function normalizeBattleSize(size, cols, rows) {
   if (Object.hasOwn(BATTLE_SIZE_PRESETS, size)) return { size, ...BATTLE_SIZE_PRESETS[size] };
@@ -232,6 +250,7 @@ function battleRifleEnemyKey(factionId) {
 export function setUpBattleField() {
   game.mapSettings = { cols: battle.fieldCols, rows: battle.fieldRows };
   resetGame();
+  battleBuildingsCacheKey = null;
   for (const list of [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.ironOres, game.coalOres, game.boars,
     game.naturalRocks, game.waterTiles, game.farmPlots, game.desertTiles, game.savannaTiles, game.beachTiles]) list.length = 0;
   resetTileIndex();
@@ -256,36 +275,46 @@ export function setUpBattleField() {
 }
 
 // The line-up as placed: units standing still until Fight
-export function resetBattleUnits() {
+export function resetBattleUnits(forceBuildings = false) {
   game.settlers = []; game.enemies = []; game.projectiles = []; game.stuckArrows = []; game.corpses = []; game.bloodSplats = []; game.dung = [];
-  game.buildings = battle.field === 'backrooms' ? makeBattleMazeWalls() : [];
-  for (const entry of battle.lineup) {
-    if (entry.building) {
-      // built at once: a building, not a blueprint
-      const b = /** @type {any} */ (createBuildingBlueprint(entry.building, entry.x, entry.y));
-      if (entry.variant) b.variant = entry.variant;
-      delete b.progress;
-      delete b.maxProgress;
-      if (battleSide(entry.x) === 'red') b.side = 'red'; // (#326) the red side's: it keeps off its spikes, the green breaks it
-      if (b.type === 'torch' && isDark()) b.lit = true;
-      game.buildings.push(b);
-    } else {
-      makeBattleUnit(entry);
-    }
-  }
+  resetBattleBuildings(forceBuildings);
+  for (const entry of battle.lineup) if (!entry.building) makeBattleUnit(entry);
   invalidateAllPaths();
+}
+
+function resetBattleBuildings(force = false) {
+  const entries = battle.lineup.filter(entry => entry.building);
+  const key = JSON.stringify([battle.field, battle.time, backroomsMazeVersion,
+    entries.map(entry => [entry.building, entry.variant || '', entry.x, entry.y])]);
+  if (!force && key === battleBuildingsCacheKey) return;
+  game.buildings = battle.field === 'backrooms' ? backroomsMazeWalls.slice() : [];
+  for (const entry of entries) {
+    // Built at once: a building, not a blueprint.
+    const b = /** @type {any} */ (createBuildingBlueprint(entry.building, entry.x, entry.y));
+    if (entry.variant) b.variant = entry.variant;
+    delete b.progress;
+    delete b.maxProgress;
+    if (battleSide(entry.x) === 'red') b.side = 'red'; // (#326) the red side's: it keeps off its spikes, the green breaks it
+    if (b.type === 'torch' && isDark()) b.lit = true;
+    game.buildings.push(b);
+  }
+  battleBuildingsCacheKey = key;
 }
 
 function makeBattleMazeWalls() {
   const occupied = new Set(battle.lineup.map(entry => `${Math.floor(entry.x / TILE_SIZE)},${Math.floor(entry.y / TILE_SIZE)}`));
-  return backroomsMazeLayout
-    .filter(key => !occupied.has(key))
-    .map(key => {
-      const [gx, gy] = key.split(',').map(Number);
-      const wall = /** @type {any} */ (createBuildingBlueprint('wall_stone', gx * TILE_SIZE + 15, gy * TILE_SIZE + 15));
-      wall.battleMazeWall = true;
-      return wall;
-    });
+  const cells = new Set(backroomsMazeLayout.filter(key => !occupied.has(key)));
+  return [...cells].map(key => {
+    const [gx, gy] = key.split(',').map(Number);
+    const wall = /** @type {any} */ (createBuildingBlueprint('wall_stone', gx * TILE_SIZE + 15, gy * TILE_SIZE + 15));
+    wall.battleMazeWall = true;
+    wall.battleMazeMask =
+      (cells.has(`${gx},${gy - 1}`) ? LINK.n : 0) |
+      (cells.has(`${gx + 1},${gy}`) ? LINK.e : 0) |
+      (cells.has(`${gx},${gy + 1}`) ? LINK.s : 0) |
+      (cells.has(`${gx - 1},${gy}`) ? LINK.w : 0);
+    return wall;
+  });
 }
 
 // (at least two ways from one half to the other: a layout with fewer is made again)
@@ -302,8 +331,12 @@ function makeBattleMazeLayout() {
   }
   const columns = Math.floor((game.COLS - 6) / 3) + 1;
   const rows = Math.floor((game.ROWS - 6) / 3) + 1;
+  const roomXs = Array.from({ length: columns }, (_, cx) => 2 + cx * 3);
+  const roomYs = Array.from({ length: rows }, (_, cy) => 2 + cy * 3);
+  roomXs[columns - 1] = game.COLS - BORDER_MARGIN - 2;
+  roomYs[rows - 1] = game.ROWS - BORDER_MARGIN - 2;
   const open = (gx, gy) => walls.delete(`${gx},${gy}`);
-  const room = (cx, cy) => ({ x: 2 + cx * 3, y: 2 + cy * 3 });
+  const room = (cx, cy) => ({ x: roomXs[cx], y: roomYs[cy] });
   const roomKey = point => `${point.x},${point.y}`;
   const passageKey = (from, to) => [roomKey(from), roomKey(to)].sort().join('|');
   const random = max => Math.floor(rand() * max);
@@ -318,9 +351,15 @@ function makeBattleMazeLayout() {
     includeRoom(from);
     includeRoom(to);
     if (from.x !== to.x) {
-      for (let offset = 0; offset < 2; offset++) tiles.push([Math.min(from.x, to.x) + 2, from.y + offset]);
+      const left = from.x < to.x ? from : to, right = from.x < to.x ? to : from;
+      for (let gx = left.x + 2; gx < right.x; gx++) {
+        for (let offset = 0; offset < 2; offset++) tiles.push([gx, left.y + offset]);
+      }
     } else {
-      for (let offset = 0; offset < 2; offset++) tiles.push([from.x + offset, Math.min(from.y, to.y) + 2]);
+      const top = from.y < to.y ? from : to, bottom = from.y < to.y ? to : from;
+      for (let gy = top.y + 2; gy < bottom.y; gy++) {
+        for (let offset = 0; offset < 2; offset++) tiles.push([top.x + offset, gy]);
+      }
     }
     return tiles;
   };
@@ -352,12 +391,14 @@ function makeBattleMazeLayout() {
     openRoom(from);
     openRoom(to);
     if (from.x !== to.x) {
-      for (let offset = 0; offset < 2; offset++) {
-        open(Math.min(from.x, to.x) + 2, from.y + offset);
+      const left = from.x < to.x ? from : to, right = from.x < to.x ? to : from;
+      for (let gx = left.x + 2; gx < right.x; gx++) {
+        for (let offset = 0; offset < 2; offset++) open(gx, left.y + offset);
       }
     } else {
-      for (let offset = 0; offset < 2; offset++) {
-        open(from.x + offset, Math.min(from.y, to.y) + 2);
+      const top = from.y < to.y ? from : to, bottom = from.y < to.y ? to : from;
+      for (let gy = top.y + 2; gy < bottom.y; gy++) {
+        for (let offset = 0; offset < 2; offset++) open(top.x + offset, gy);
       }
     }
     return true;
@@ -426,7 +467,7 @@ export function startBattleMode() {
   if (battle.preset.endsWith(':rifle')) battle.preset = 'humans:sword';
   if (battle.field === 'backrooms') {
     battle.field = lastNonSecretBattleField;
-    backroomsMazeLayout = [];
+    setBackroomsMazeLayout([]);
   }
   if (game.gameMode !== 'battle') battle.savedMapSettings = game.mapSettings; // (the Endless choice comes back)
   game.gameMode = 'battle';
@@ -450,7 +491,7 @@ export function leaveBattleMode() {
   if (battle.preset.endsWith(':rifle')) battle.preset = 'humans:sword';
   if (battle.field === 'backrooms') {
     battle.field = lastNonSecretBattleField;
-    backroomsMazeLayout = [];
+    setBackroomsMazeLayout([]);
   }
   game.gameMode = 'endless';
   battle.phase = 'off';
@@ -467,7 +508,7 @@ export function battleTap(x, y) {
   const g = getGridPos(x, y);
   if (isBorderZone(g.gx, g.gy)) return;
   const cx = g.gx * TILE_SIZE + 15, cy = g.gy * TILE_SIZE + 15;
-  if (game.buildings.some(b => b.battleMazeWall && b.x === cx && b.y === cy)) return;
+  if (backroomsMazeWallKeys.has(`${g.gx},${g.gy}`)) return;
   const existing = battle.lineup.find(e => e.x === cx && e.y === cy);
   if (existing) {
     battle.lineup.splice(battle.lineup.indexOf(existing), 1);
@@ -505,7 +546,7 @@ export function setBattleDifficulty(level) {
 export function setBattleField(field) {
   if ((battle.phase !== 'setup' && battle.phase !== 'off') || field === battle.field || !['glade', 'desert', 'savanna'].includes(field)) return;
   battle.field = field;
-  backroomsMazeLayout = [];
+  setBackroomsMazeLayout([]);
   lastNonSecretBattleField = field;
   if (battle.phase === 'setup') {
     setUpBattleField();
@@ -565,7 +606,7 @@ export function setBattleFieldSize(size, cols = battle.fieldCols, rows = battle.
   battle.fieldRows = next.rows;
   if (dimensionsChanged && battle.phase === 'setup') {
     setUpBattleField();
-    backroomsMazeLayout = battle.field === 'backrooms' ? generateBattleMazeLayout() : [];
+    setBackroomsMazeLayout(battle.field === 'backrooms' ? generateBattleMazeLayout() : []);
     resetBattleUnits();
   }
   saveBattleChoices();
@@ -576,7 +617,7 @@ export function activateBattleBackrooms() {
   battle.field = 'backrooms';
   battle.lineup = [];
   setUpBattleField();
-  backroomsMazeLayout = generateBattleMazeLayout();
+  setBackroomsMazeLayout(generateBattleMazeLayout());
   resetBattleUnits();
 }
 

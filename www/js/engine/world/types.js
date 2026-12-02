@@ -318,6 +318,7 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {number | null} [builderId] who of the party builds it
  * @property {number} x              its tile's centre
@@ -340,6 +341,7 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {boolean} [enemyCampOutpost] the camp warehouse that supplies its firekeeper
  * @property {number} [campId] the persistent camp this building belongs to

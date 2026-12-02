@@ -338,7 +338,7 @@ export function drawBuildings() {
   // Wall links and building art only need this view and its neighbours. Scanning all
   // buildings on every frame made camera movement scale with the whole map.
   const v = getViewRect(90), nearby = [];
-  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => nearby.push(b));
+  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => { if (!b.battleMazeWall) nearby.push(b); });
   const { links, doorLinks } = wallLinks(nearby);
   const doorStates = new Map();
   const wallShadows = nearby.filter(b => isWallPiece(b)).map(b => {

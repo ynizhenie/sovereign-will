@@ -1,5 +1,19 @@
-export const CONTINENT_SHAPES = ['classic', 'linked', 'lake', 'bays', 'boomerang'];
+export const CONTINENT_SHAPES = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago'];
 export const DEFAULT_CONTINENT_SHAPE = 'classic';
+
+const ARCHIPELAGO_ISLANDS = [
+  [-0.58, -0.55, 0.19], [-0.25, -0.62, 0.18], [0.12, -0.55, 0.2], [0.55, -0.47, 0.19],
+  [-0.65, -0.18, 0.18], [-0.28, -0.2, 0.21], [0.16, -0.12, 0.19], [0.58, -0.08, 0.18],
+  [-0.6, 0.18, 0.19], [-0.2, 0.15, 0.2], [0.26, 0.26, 0.18], [0.62, 0.3, 0.2],
+  [-0.48, 0.55, 0.18], [-0.05, 0.55, 0.21], [0.32, 0.55, 0.19], [0.65, 0.62, 0.18]
+];
+const ARCHIPELAGO_LINKS = [
+  [0, 1, 0.17], [1, 2, 0.21], [2, 3, 0.16],
+  [1, 5, 0.22], [2, 6, 0.16],
+  [4, 5, 0.18], [5, 9, 0.23], [8, 9, 0.16], [9, 13, 0.21], [12, 13, 0.18],
+  [5, 6, 0.15], [6, 10, 0.22], [10, 9, 0.17],
+  [6, 7, 0.19], [10, 11, 0.24], [10, 14, 0.16], [13, 14, 0.23], [14, 15, 0.18]
+];
 
 export function isContinentShape(shape) {
   return CONTINENT_SHAPES.includes(shape);
@@ -15,6 +29,15 @@ function distanceToSegment(x, y, ax, ay, bx, by) {
 export function continentShapeElevation(shape, x, y, noise) {
   const jitter = noise - 0.5;
   const oval = 1 - Math.hypot(x, y);
+  if (shape === 'archipelago') {
+    let islands = -Infinity, bridges = -Infinity;
+    for (const [cx, cy, radius] of ARCHIPELAGO_ISLANDS) islands = Math.max(islands, radius - Math.hypot(x - cx, y - cy));
+    for (const [from, to, width] of ARCHIPELAGO_LINKS) {
+      const [ax, ay] = ARCHIPELAGO_ISLANDS[from], [bx, by] = ARCHIPELAGO_ISLANDS[to];
+      bridges = Math.max(bridges, width - distanceToSegment(x, y, ax, ay, bx, by));
+    }
+    return Math.max(islands, bridges) + jitter * 0.05;
+  }
   if (shape === 'linked') {
     const west = 1 - Math.hypot((x + 0.48) / 0.46, y / 0.76);
     const east = 1 - Math.hypot((x - 0.48) / 0.46, y / 0.76);

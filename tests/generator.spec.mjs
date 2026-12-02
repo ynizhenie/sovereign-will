@@ -34,7 +34,11 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
 test('six continent shapes are shared by Endless, the editor and generator settings, and preview follows the seed', async ({ page }) => {
   await openGame(page);
   const endlessPreview = page.locator('[data-screen="endless"] [data-world-preview]');
-  await expect(page.locator('#endless-continent-shape option')).toHaveCount(5);
+  await expect(page.locator('#endless-continent-shape option')).toHaveCount(6);
+  const shapeOptions = await page.locator('#endless-continent-shape option').evaluateAll(options =>
+    options.map(option => ({ value: option.value, label: option.textContent.trim() })));
+  expect(shapeOptions.map(option => option.value)).toEqual(['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago']);
+  expect(shapeOptions.every(option => !option.label.toLowerCase().includes('материк'))).toBe(true);
   const previewFrames = await page.locator('[data-world-preview]').evaluateAll(canvases => canvases.map(canvas => {
     const frame = getComputedStyle(canvas.parentElement);
     return { border: frame.borderTopWidth, padding: frame.paddingTop };
@@ -59,14 +63,15 @@ test('six continent shapes are shared by Endless, the editor and generator setti
   expect(await page.evaluate(() => GAME_CONFIG.continent.shape)).toBe('boomerang');
   await page.click('#editor-open-generator');
   await expect(page.locator('#generator-continent-shape')).toHaveValue('boomerang');
-  await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="bays"]').click();
-  await expect(page.locator('#generator-continent-shape')).toHaveValue('bays');
-  expect(await page.evaluate(() => loadData('generator-settings', {}).continent.shape)).toBe('bays');
-  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-shape', 'bays');
+  await expect(page.locator('#generator-continent-shape option[value="archipelago"]')).toHaveText('Архипелаг');
+  await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="archipelago"]').click();
+  await expect(page.locator('#generator-continent-shape')).toHaveValue('archipelago');
+  expect(await page.evaluate(() => loadData('generator-settings', {}).continent.shape)).toBe('archipelago');
+  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-shape', 'archipelago');
   await page.evaluate(() => showMenuScreen('endless'));
-  await expect(page.locator('#endless-continent-shape')).toHaveValue('bays');
+  await expect(page.locator('#endless-continent-shape')).toHaveValue('archipelago');
   await page.evaluate(() => showMenuScreen('editor'));
-  await expect(page.locator('#editor-continent-shape')).toHaveValue('bays');
+  await expect(page.locator('#editor-continent-shape')).toHaveValue('archipelago');
 });
 
 test('mobile continent menus do not scroll into blank space and fit the classic shape label', async ({ page }) => {
@@ -101,7 +106,7 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   test.setTimeout(60000);
   await openGame(page);
   const outlines = await page.evaluate(() => {
-    const shapes = ['classic', 'linked', 'lake', 'bays', 'boomerang'];
+    const shapes = ['classic', 'linked', 'lake', 'bays', 'boomerang', 'archipelago'];
     const results = [];
     for (const shape of shapes) {
       GAME_CONFIG.continent.shape = shape;
@@ -118,8 +123,42 @@ test('each continent shape produces its own seeded land outline', async ({ page 
     mapSettings = { cols: 40, rows: 40 };
     return results;
   });
-  expect(new Set(outlines.map(map => map.outline)).size).toBe(5);
+  expect(new Set(outlines.map(map => map.outline)).size).toBe(6);
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+});
+
+test('the archipelago keeps all its island land connected', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'archipelago';
+    GAME_CONFIG.continent.lakes = 0;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('connected-archipelago');
+    const water = new Set(waterTiles.map(({ x, y }) => `${Math.round((x - 15) / TILE_SIZE)},${Math.round((y - 15) / TILE_SIZE)}`));
+    const land = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 0; gx < game.COLS; gx++) {
+        if (!water.has(`${gx},${gy}`)) land.push(gy * game.COLS + gx);
+      }
+    }
+    const seen = new Uint8Array(game.COLS * game.ROWS);
+    const queue = [land[0]];
+    seen[land[0]] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head], gx = i % game.COLS, gy = Math.floor(i / game.COLS);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = gx + dx, y = gy + dy;
+        if (x < 0 || y < 0 || x >= game.COLS || y >= game.ROWS) continue;
+        const next = y * game.COLS + x;
+        if (seen[next] || water.has(`${x},${y}`)) continue;
+        seen[next] = 1;
+        queue.push(next);
+      }
+    }
+    return { land: land.length, connected: queue.length };
+  });
+  expect(result.land).toBeGreaterThan(0);
+  expect(result.connected).toBe(result.land);
 });
 
 test('a setting changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
