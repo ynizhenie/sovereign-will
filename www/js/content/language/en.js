@@ -1101,6 +1101,8 @@ export const enLanguage = {
       'gen.shape.bays': 'Coastal bays',
       'gen.shape.boomerang': 'Boomerang',
       'gen.shape.archipelago': 'Archipelago',
+      'gen.shape.crescent': 'Crescent',
+      'gen.shape.star': 'Star',
       'gen.preview': 'World preview',
       'gen.res.tree': 'Trees',
       'gen.res.grass': 'Grass',

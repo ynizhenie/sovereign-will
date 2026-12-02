@@ -94,7 +94,7 @@ function renderContinentFields(container) {
 
 function continentShapeField() {
   const row = document.createElement('label');
-  row.className = 'generator-field';
+  row.className = 'generator-field continent-shape-field';
   const name = document.createElement('span');
   name.textContent = t('gen.c.shape');
   name.dataset.i18n = 'gen.c.shape';

@@ -1101,6 +1101,8 @@ export const ukLanguage = {
       'gen.shape.bays': 'Берег із затоками',
       'gen.shape.boomerang': 'Бумеранг',
       'gen.shape.archipelago': 'Архіпелаг',
+      'gen.shape.crescent': 'Півмісяць',
+      'gen.shape.star': 'Зірка',
       'gen.preview': 'Попередній перегляд світу',
       'gen.res.tree': 'Дерева',
       'gen.res.grass': 'Трава',

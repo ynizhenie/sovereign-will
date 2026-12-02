@@ -1101,6 +1101,8 @@ export const ruLanguage = {
       'gen.shape.bays': 'Берег с заливами',
       'gen.shape.boomerang': 'Бумеранг',
       'gen.shape.archipelago': 'Архипелаг',
+      'gen.shape.crescent': 'Полумесяц',
+      'gen.shape.star': 'Звезда',
       'gen.preview': 'Предпросмотр мира',
       'gen.res.tree': 'Деревья',
       'gen.res.grass': 'Трава',

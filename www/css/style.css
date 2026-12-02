@@ -700,10 +700,12 @@ body.menu-world #defeat-overlay { display: none !important; }
 
 .continent-shape-choice { width: 100%; text-align: left; }
 .continent-shape-choice > label { padding-left: 4px; color: #d4cfb6; }
-.continent-shape-options { gap: 3px; width: 100%; }
+.continent-shape-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%; }
 .continent-shape-option { min-width: 0; padding: 6px 2px; font-size: 10px; line-height: 1.15; white-space: normal; }
 .continent-shape-native { display: none !important; }
-.generator-field .continent-shape-options { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.generator-field.continent-shape-field { display: block; }
+.generator-field.continent-shape-field > span:first-child { display: block; }
+.generator-field.continent-shape-field .continent-shape-options { gap: 4px; margin-top: 4px; }
 .world-preview-row { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 .world-preview-row > [data-seed-slot] { flex: 1; min-width: 0; }
 .world-preview-row .seed-settings { min-width: 0; }

@@ -1,4 +1,4 @@
-export const CONTINENT_SHAPES = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago'];
+export const CONTINENT_SHAPES = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago', 'crescent', 'star'];
 export const DEFAULT_CONTINENT_SHAPE = 'classic';
 
 const ARCHIPELAGO_ISLANDS = [
@@ -56,6 +56,19 @@ export function continentShapeElevation(shape, x, y, noise) {
     const upperArm = 0.28 - distanceToSegment(x, y, -0.48, 0, 0.82, -0.64);
     const lowerArm = 0.28 - distanceToSegment(x, y, -0.48, 0, 0.82, 0.64);
     return Math.max(upperArm, lowerArm) + jitter * 0.16;
+  }
+  if (shape === 'crescent') {
+    const outer = 1 - Math.hypot(x, y);
+    const inner = Math.hypot((x - 0.44) / 0.94, y / 0.75) - 0.58;
+    return Math.min(outer, inner) + jitter * 0.1;
+  }
+  if (shape === 'star') {
+    let arms = -Infinity;
+    for (let i = 0; i < 5; i++) {
+      const angle = -Math.PI / 2 + i * Math.PI * 2 / 5;
+      arms = Math.max(arms, 0.22 - distanceToSegment(x, y, 0, 0, Math.cos(angle) * 0.82, Math.sin(angle) * 0.82));
+    }
+    return Math.max(0.3 - Math.hypot(x, y), arms) + jitter * 0.12;
   }
   return oval + jitter * 0.9;
 }
