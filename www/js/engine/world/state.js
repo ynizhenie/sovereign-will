@@ -53,6 +53,7 @@ export const game = {
   editorOutposts: [],       // editor markers that become enemy camps when their map is played
   ruinCount: 4,             // selected generated ruin count, 0..GAME_CONFIG.ruins.maxCount
   editorRuins: [],          // editor markers that become ruins when their map is played
+  editorRuinCount: 0,       // editor menu count used while generating markers for a new map
   fogEnabled: true,
   raidCampId: null,
   enemyCampDestroyed: false,

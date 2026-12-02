@@ -26,6 +26,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="savanna"]')).toEqual(['[[savanna]] Саванна']);
   await page.locator('[data-editor-category="buildings"]').click();
   await expect(page.locator('#editor-tools [data-tool="wall_stone"]')).toContainText('Каменная стена');
+  await expect(page.locator('#editor-tools [data-tool="ruin"] .ic-ruin_chest')).toHaveCount(1);
 
   // a tap on the map with the Water tool puts water there
   await page.locator('[data-editor-category="terrain"]').click();
@@ -182,4 +183,38 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.locator('#map-manager-list [data-delete-map="Озерцо"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Озерцо"]').click();
   await expect(page.locator('#map-manager-list')).toContainText('Сохранённых карт пока нет');
+});
+
+test('new editor maps place the selected camp and ruin markers', async ({ page }) => {
+  await openGame(page);
+  await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="modes"] [data-back]').click();
+  await page.locator('#mode-editor').click();
+  const markerButtonStyles = await page.evaluate(() => {
+    const style = selector => {
+      const button = document.querySelector(selector);
+      const computed = getComputedStyle(button);
+      return [computed.paddingTop, computed.paddingBottom, computed.fontSize, computed.borderRadius, computed.fontWeight];
+    };
+    return [
+      style('#enemy-camp-count .camp-count-option'),
+      style('#editor-camp-count .editor-camp-count-option'),
+      style('#ruin-count .ruin-count-option'),
+      style('#editor-ruin-count .editor-ruin-count-option')
+    ];
+  });
+  expect(markerButtonStyles[1]).toEqual(markerButtonStyles[0]);
+  expect(markerButtonStyles[3]).toEqual(markerButtonStyles[2]);
+  await expect(page.locator('#editor-camp-count')).toHaveClass(/segmented/);
+  await expect(page.locator('#editor-camp-count .segment-thumb')).toHaveCount(1);
+  await expect(page.locator('#editor-ruin-count')).toHaveClass(/segmented/);
+  await expect(page.locator('#editor-ruin-count .segment-thumb')).toHaveCount(1);
+  await page.locator('[data-editor-size="128"]').click();
+  await page.locator('[data-editor-generate="off"]').click();
+  await page.locator('[data-editor-enemy-camp-count="2"]').click();
+  await page.locator('[data-editor-ruin-count="3"]').click();
+  await page.locator('#editor-new').click();
+  await expect(page.locator('#loading-screen')).toBeVisible();
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+  expect(await page.evaluate(() => [editorOutposts.length, editorRuins.length])).toEqual([2, 3]);
 });

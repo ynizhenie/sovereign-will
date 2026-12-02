@@ -7,7 +7,7 @@ import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
-import { showMenuScreen } from '../menu/index.js';
+import { initSegmentedOptions, showMenuScreen } from '../menu/index.js';
 import { openGenerator, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';
 import { EDITOR_TOOLS, clearEditorMap, editor, redoEditor, saveEditorMap, startEditor, undoEditor } from './editor.tools.js';
@@ -100,16 +100,21 @@ export function updateEditorTitle() {
 
 export let editorNewSize = 192;
 let editorUsesCustomSize = false;
+let editorCampCount = 1;
+let editorRuinCount = GAME_CONFIG.ruins.defaultCount;
 const editorCustomSize = /** @type {HTMLElement} */ (document.getElementById('editor-map-custom'));
 const editorMapCols = /** @type {HTMLInputElement} */ (document.getElementById('editor-map-cols'));
 const editorMapRows = /** @type {HTMLInputElement} */ (document.getElementById('editor-map-rows'));
 // (the tool to begin with: the hand, the map moved and nothing put down till something's picked)
-const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan', hideTimeAndWeather: true };
+const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, enemyCampCount: 1, ruinCount: GAME_CONFIG.ruins.defaultCount,
+  hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan', hideTimeAndWeather: true };
 const rememberEditorChoices = () => saveData('editor-choices', {
   size: editorNewSize,
   custom: editorUsesCustomSize,
   cols: editorMapCols.value,
   rows: editorMapRows.value,
+  enemyCampCount: editorCampCount,
+  ruinCount: editorRuinCount,
   hallFaction: editor.hallFaction,
   startTime: editor.startTime,
   hideTimeAndWeather: editor.hideTimeAndWeather,
@@ -125,6 +130,8 @@ const editorDimensions = () => {
   };
   return { cols: dimension(editorMapCols), rows: dimension(editorMapRows) };
 };
+const editorCountChoice = (value, max, fallback) => Number.isInteger(Number(value))
+  ? Math.max(0, Math.min(max, Number(value))) : fallback;
 
 function renderEditorHallFaction() {
   const picker = document.getElementById('editor-hall-faction');
@@ -147,12 +154,16 @@ function renderEditorHallFaction() {
 // What this file sets up as the game starts (called by app/boot.js)
 // A new map in the editor, the land generated or bare, at the size chosen
 /** @param {boolean} generate */
-export function newEditorMap(generate) { startEditor({ ...editorDimensions(), generate }); }
+export function newEditorMap(generate) {
+  startEditor({ ...editorDimensions(), generate, enemyCampCount: editorCampCount, ruinCount: editorRuinCount });
+}
 
 export function initEditorPanel() {
   const saved = loadData('editor-choices', EDITOR_DEFAULTS);
   editorNewSize = [128, 192, 256].includes(Number(saved.size)) ? Number(saved.size) : EDITOR_DEFAULTS.size;
   editorUsesCustomSize = !!saved.custom;
+  editorCampCount = editorCountChoice(saved.enemyCampCount, 3, EDITOR_DEFAULTS.enemyCampCount);
+  editorRuinCount = editorCountChoice(saved.ruinCount, GAME_CONFIG.ruins.maxCount, EDITOR_DEFAULTS.ruinCount);
   editorMapCols.value = String(Math.max(128, Math.min(512, Number(saved.cols) || EDITOR_DEFAULTS.cols)));
   editorMapRows.value = String(Math.max(128, Math.min(512, Number(saved.rows) || EDITOR_DEFAULTS.rows)));
   const savedHallFaction = saved.hallFaction || saved.faction;
@@ -174,6 +185,31 @@ export function initEditorPanel() {
     document.querySelectorAll('[data-editor-size]').forEach(b => b.classList.toggle('active', b === button));
     rememberEditorChoices();
   }));
+  const editorRuinCountContainer = document.getElementById('editor-ruin-count');
+  editorRuinCountContainer.innerHTML = '';
+  for (let count = 0; count <= GAME_CONFIG.ruins.maxCount; count++) {
+    const button = document.createElement('button');
+    button.className = `wave-option editor-ruin-count-option${count === editorRuinCount ? ' active' : ''}`;
+    button.dataset.editorRuinCount = String(count);
+    button.textContent = String(count);
+    onTap(button, () => {
+      editorRuinCount = count;
+      editorRuinCountContainer.querySelectorAll('.editor-ruin-count-option')
+        .forEach(option => option.classList.toggle('active', option === button));
+      rememberEditorChoices();
+    });
+    editorRuinCountContainer.appendChild(button);
+  }
+  initSegmentedOptions(editorRuinCountContainer);
+  const editorCampCountOptions = document.querySelectorAll('.editor-camp-count-option');
+  editorCampCountOptions.forEach(button => {
+    button.classList.toggle('active', Number(button.dataset.editorEnemyCampCount) === editorCampCount);
+    onTap(button, () => {
+      editorCampCount = Number(button.dataset.editorEnemyCampCount);
+      editorCampCountOptions.forEach(option => option.classList.toggle('active', option === button));
+      rememberEditorChoices();
+    });
+  });
   [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', rememberEditorChoices));
   document.getElementById('mode-editor').disabled = false;
   onTap(document.getElementById('mode-editor'), () => showMenuScreen('editor'));

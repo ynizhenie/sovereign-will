@@ -27,9 +27,11 @@ let seedScreen = 'endless';
 
 // A row of options as one segmented track (style.css .segmented): the chosen one's plank a thumb sliding under it,
 // placed where the chosen option is whenever the choice or the row's size changes (shown at last, say)
-function initSegments() {
+/** @param {HTMLElement | null} [singleRow] */
+function initSegments(singleRow = null) {
   // (every row of options in the menu that's only its options' buttons, not the On / Off switches)
-  for (const row of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#main-menu .wave-options:not(.switch)'))) {
+  const rows = singleRow ? [singleRow] : /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#main-menu .wave-options:not(.switch)'));
+  for (const row of rows) {
     const options = [...row.children];
     // (choices only: a row of actions, buttons with names of their own like the editor's Empty map, stays as it is)
     if (options.length < 2 || !options.every(el => el.tagName === 'BUTTON' && !el.id)) continue;
@@ -55,6 +57,11 @@ function initSegments() {
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(place).observe(row);
     place();
   }
+}
+
+/** @param {HTMLElement} row */
+export function initSegmentedOptions(row) {
+  initSegments(row);
 }
 
 // An Off / On setting drawn as a switch (style.css .wave-options.switch): a tap on the half already chosen flips it to

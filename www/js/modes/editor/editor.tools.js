@@ -11,14 +11,14 @@ import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, setZoom, t } from '../../engine/platform/index.js';
 import { TILE_SIZE, applySeedFromUI, game, getGridPos, isBorderZone, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { isTileOccupied } from '../../domains/economy/building/index.js';
-import { isWaterReachable, setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
+import { isWaterReachable, placeEditorRuins, setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
 import { closeOverlays, runLoading, showNotification } from '../../ui/index.js';
 import { addMapResource, getMapResourceDef } from '../../domains/economy/gathering/index.js';
 import { makeAppleTree } from '../../domains/economy/farming/index.js';
 import { exitToMainMenu, resetGameSteps } from '../../app/index.js';
 import { invalidateAllPaths } from '../../engine/movement/index.js';
 import { showMenuScreen } from '../menu/index.js';
-import { setMapSource, startGame } from '../endless/index.js';
+import { placeEditorOutposts, setMapSource, startGame } from '../endless/index.js';
 import { loadSavedMaps, makeBuilt, placeBoar, serializeMap, storeSavedMaps } from './editor.maps.js';
 import { renderEditorPanel } from './editor.panel.js';
 
@@ -47,7 +47,7 @@ export const EDITOR_TOOLS = [
   { id: 'coal_spawner', icon: 'coal_spawner', spawner: 'coal', category: 'terrain', section: 'ore' },
   { id: 'town_hall', icon: 'hall', category: 'buildings', section: 'hall' },
   { id: 'outpost', icon: 'enemyTent', category: 'buildings', section: 'outposts' },
-  { id: 'ruin', icon: 'chest', category: 'buildings', section: 'outposts' },
+  { id: 'ruin', icon: 'ruin_chest', category: 'buildings', section: 'outposts' },
   // buildings, except crops (those are planted in farm zones)
   ...Object.values(GAME_CONFIG.buildings)
     .filter(b => !Object.values(GAME_CONFIG.farming.crops).includes(b.id))
@@ -296,7 +296,7 @@ export const EDITOR_LISTS = ['trees', 'cacti', 'boulders', 'grassList', 'berryBu
 
 // ---- Opening and leaving the editor
 
-// source: { map } a saved map, or { cols, rows, generate } a new one (generate: from the generator, else empty)
+// source: { map } a saved map, or { cols, rows, generate, enemyCampCount, ruinCount } for a new one.
 let startingEditor = false;
 export async function startEditor(source) {
   if (startingEditor) return;
@@ -304,6 +304,8 @@ export async function startEditor(source) {
   game.gameMode = 'editor';
   const endlessSize = game.mapSettings;
   try {
+    const placeMarkers = !source.map && Number.isInteger(source.enemyCampCount) && Number.isInteger(source.ruinCount);
+    game.editorRuinCount = placeMarkers ? source.ruinCount : 0;
     if (source.map) {
       editor.name = source.map.name;
       editor.startTime = source.map.startTime || 'morning';
@@ -323,6 +325,10 @@ export async function startEditor(source) {
       game.editorHideTimeAndWeather = editor.hideTimeAndWeather;
       game.settlers = []; game.enemies = []; game.corpses = [];
       game.waveTimer = Infinity; game.boarRespawnTimer = Infinity;
+      if (placeMarkers) {
+        if (!source.generate) placeEditorRuins(source.ruinCount);
+        placeEditorOutposts(source.enemyCampCount);
+      }
       resetTileIndex();
       setZoom(0); clampCamera();
       game.gameStarted = true;

@@ -50,6 +50,33 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('#generator-fields input[data-key="ironSpawners"]').first()).toHaveValue('12');
 });
 
+test('custom map locks camp and ruin counts to its markers', async ({ page }) => {
+  await openGame(page);
+  await page.locator('[data-enemy-camp-count="3"]').click();
+  await page.locator('.ruin-count-option[data-ruin-count="5"]').click();
+  await page.evaluate(() => {
+    const map = { name: 'Marker counts', cols: 128, rows: 128, outposts: [[10, 10], [20, 20]], ruins: [[30, 30], [40, 40]] };
+    localStorage.setItem('sovereign-will-maps', JSON.stringify({ [map.name]: map }));
+  });
+  await page.locator('[data-map-source="custom"]').click();
+
+  await expect(page.locator('.camp-count-option.active')).toHaveAttribute('data-enemy-camp-count', '2');
+  await expect(page.locator('.ruin-count-option.active')).toHaveAttribute('data-ruin-count', '2');
+  const locked = await page.locator('.camp-count-option, .ruin-count-option').evaluateAll(options => options.every(option => option.disabled));
+  expect(locked).toBe(true);
+  const savedCounts = await page.evaluate(() => {
+    const choices = loadData('endlessChoices', {});
+    return [choices.enemyCampCount, choices.ruinCount];
+  });
+  expect(savedCounts).toEqual(['3', '5']);
+
+  await page.locator('[data-map-source="random"]').click();
+  await expect(page.locator('.camp-count-option.active')).toHaveAttribute('data-enemy-camp-count', '3');
+  await expect(page.locator('.ruin-count-option.active')).toHaveAttribute('data-ruin-count', '5');
+  const unlocked = await page.locator('.camp-count-option, .ruin-count-option').evaluateAll(options => options.every(option => !option.disabled));
+  expect(unlocked).toBe(true);
+});
+
 test('battle settings survive reload', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-screen="endless"] [data-back]').click();

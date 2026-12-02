@@ -683,8 +683,8 @@ function makeRuinLayout() {
   };
 }
 
-function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null) {
-  if (game.gameMode !== 'endless') return;
+function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null, editorMarkers = false) {
+  if (game.gameMode !== 'endless' && !editorMarkers) return;
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
   count = Math.max(0, Math.min(maxRuins, Math.floor(Number(count) || 0)));
   if (markers === null && count === 0) return;
@@ -801,6 +801,11 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     }
   };
   const placeSite = (site, starting = false) => {
+    if (editorMarkers) {
+      game.editorRuins.push(site.center);
+      sites.push(site);
+      return;
+    }
     const ruinId = `${site.center.x},${site.center.y}`;
     for (const [dx, dy] of site.layout.walls) {
       const x = (site.gx + dx) * TILE_SIZE + 15, y = (site.gy + dy) * TILE_SIZE + 15;
@@ -860,6 +865,21 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     return;
   }
 
+  if (editorMarkers) {
+    for (let n = 0; n < count; n++) {
+      const layout = makeRuinLayout();
+      let site = null;
+      for (let attempt = 0; attempt < 800 && !site; attempt++) {
+        const gx = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.COLS - 2 * BORDER_MARGIN - layout.width - 1));
+        const gy = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.ROWS - 2 * BORDER_MARGIN - layout.height - 1));
+        site = validSite(gx, gy, layout);
+      }
+      if (site) placeSite(site);
+    }
+    resetTileIndex();
+    return;
+  }
+
   const startLayout = makeRuinLayout();
   const territoryMinX = Math.ceil(hall.gx - startHalf), territoryMaxX = Math.floor(hall.gx + startHalf);
   const territoryMinY = Math.ceil(hall.gy - startHalf), territoryMaxY = Math.floor(hall.gy + startHalf);
@@ -904,13 +924,22 @@ export function placeRuinsAt(markers) {
   placeRuins(0, markers);
 }
 
+export function placeEditorRuins(count) {
+  placeRuins(count, null, true);
+}
+
 // (#326) The map made in steps, each yielding how far along it is (a loading screen draws a frame between them)
 export function* generateMapSteps() {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.trees = []; game.cacti = []; game.boulders = [];
   game.ruinWalls = [];
   game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.ironOres = []; game.coalOres = []; game.boars = []; game.beachTiles = []; // (#326: the last map's beaches gone before anything's placed)
   yield 0.1;
-  if (isContinentMap()) { yield* generateContinent(); placeRuins(); return; } // (#299: a big map, a continent)
+  if (isContinentMap()) {
+    yield* generateContinent();
+    const editorMarkers = game.gameMode === 'editor';
+    placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
+    return;
+  } // (#299: a big map, a continent)
 
   placeLakes();
   yield 0.2;
@@ -993,7 +1022,8 @@ export function* generateMapSteps() {
   placeAppleTrees();
   markDesertUnderRocks();
   wrapDesertsInSavanna();
-  placeRuins();
+  const editorMarkers = game.gameMode === 'editor';
+  placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
 }
 
 export function markStartingZoneResources() {

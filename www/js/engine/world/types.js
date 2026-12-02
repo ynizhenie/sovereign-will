@@ -423,6 +423,7 @@
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
  * @property {Point[]} editorRuins ruin markers in a custom map
+ * @property {number} editorRuinCount ruin markers to place when creating a map in the editor
  * @property {Object | null} worldSeed
  * @property {number} COLS
  * @property {number} ROWS

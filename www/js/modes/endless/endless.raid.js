@@ -177,12 +177,30 @@ function findEnemyCampCentre(at = null) {
   const radius = config().campRadiusTiles;
   const clear = radius + 1;
   const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
+  const hall = getGridPos(townHall.x, townHall.y);
+  const startHalf = GAME_CONFIG.territory.startTiles / 2;
+  // inTerritory treats every tile outside Endless as buildable, so editor markers avoid the starting square directly.
+  const inProtectedTerritory = (gx, gy) => game.gameMode === 'editor'
+    ? gx >= Math.ceil(hall.gx - startHalf) && gx < hall.gx + startHalf &&
+      gy >= Math.ceil(hall.gy - startHalf) && gy < hall.gy + startHalf
+    : inTerritory(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15);
   const blocked = new Set([...game.waterTiles, ...game.naturalRocks, ...game.buildings]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
   const ruins = new Set([...game.ruinWalls, ...game.loot.filter(object => object.ruinCache)]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
+  for (const marker of game.editorRuins) {
+    const grid = getGridPos(marker.x, marker.y);
+    ruins.add(`${grid.gx},${grid.gy}`);
+  }
   for (const camp of camps()) {
     const centre = getGridPos(camp.x, camp.y);
+    for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
+      blocked.add(`${centre.gx + dx},${centre.gy + dy}`);
+    }
+  }
+  for (const marker of game.editorOutposts) {
+    const centre = getGridPos(marker.x, marker.y);
+    if (at && centre.gx === getGridPos(at.x, at.y).gx && centre.gy === getGridPos(at.x, at.y).gy) continue;
     for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
       blocked.add(`${centre.gx + dx},${centre.gy + dy}`);
     }
@@ -195,7 +213,7 @@ function findEnemyCampCentre(at = null) {
     const centre = getGridPos(at.x, at.y);
     for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
       const gx = centre.gx + dx, gy = centre.gy + dy;
-      if (blocked.has(`${gx},${gy}`) || inTerritory(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15)) return null;
+      if (blocked.has(`${gx},${gy}`) || inProtectedTerritory(gx, gy)) return null;
     }
     for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
       if (ruins.has(`${centre.gx + dx},${centre.gy + dy}`)) return null;
@@ -210,7 +228,7 @@ function findEnemyCampCentre(at = null) {
       for (let dy = -radius; dy <= radius && available; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
           const x = gx + dx, y = gy + dy;
-          if (blocked.has(`${x},${y}`) || inTerritory(x * TILE_SIZE + 15, y * TILE_SIZE + 15)) { available = false; break; }
+          if (blocked.has(`${x},${y}`) || inProtectedTerritory(x, y)) { available = false; break; }
         }
       }
       for (let dy = -clear; dy <= clear && available; dy++) {
@@ -271,6 +289,19 @@ export function createEnemyCamps(count = game.enemyCampCount ?? 1) {
   game.enemyCampDestroyed = game.enemyCamps.length === 0;
   game.raidCampId = game.enemyCamps[0]?.id ?? null;
   return game.enemyCamps;
+}
+
+export function placeEditorOutposts(count) {
+  if (game.gameMode !== 'editor') return;
+  count = Math.max(0, Math.min(3, Math.floor(Number(count) || 0)));
+  for (let i = 0; i < count; i++) {
+    const centre = findEnemyCampCentre();
+    if (!centre) break;
+    game.editorOutposts.push({
+      x: centre.gx * TILE_SIZE + TILE_SIZE / 2,
+      y: centre.gy * TILE_SIZE + TILE_SIZE / 2
+    });
+  }
 }
 
 function layWorldCamp(midX, midY, camp) {
