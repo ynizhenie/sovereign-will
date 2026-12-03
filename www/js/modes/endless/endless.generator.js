@@ -240,7 +240,7 @@ function labelledNumber(label, value, onChange, min, max, step, unit) {
     });
     valueInput.addEventListener('change', () => {
       if (valueInput.value === '') { valueInput.value = input.value; return; }
-      onChange(valueInput.value);
+      onChange(input.value);
     });
     const unitLabel = document.createElement('span');
     unitLabel.className = 'gen-percent-unit';

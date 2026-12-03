@@ -86,6 +86,7 @@ test('percent sliders can also be edited with the adjacent number input', async 
   const natureSelector = '#generator-fields [data-card="nature"] .generator-grid:first-of-type';
   const natureBefore = await page.locator(`${natureSelector} input[type="range"]`).evaluateAll(inputs =>
     inputs.slice(1).map(input => input.value));
+  await page.locator('#generator-fields [data-card="nature"] > summary').click();
   const natureValue = page.locator(`${natureSelector} input.gen-value`).first();
   await natureValue.fill('75');
   await natureValue.dispatchEvent('change');
@@ -549,6 +550,9 @@ test('editor and Endless generate the same seeded terrain and starting boars', a
     const make = (mode, size) => {
       game.gameMode = mode;
       game.mapSettings = { cols: size, rows: size };
+      game.customMap = null;
+      game.ruinCount = 0;
+      game.editorRuinCount = 0;
       window.sim.start('editor-endless-map-parity');
       const lists = [naturalRocks, waterTiles, desertTiles, savannaTiles, trees, cacti, boulders, ironOres, coalOres, berryBushes, grassList, sticks, pebbles, boars];
       return { lists: lists.map(list => list.map(o => ({ ...o }))), rng: game.worldSeed.getState() };
@@ -772,7 +776,7 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
   await page.click('#preset-pick');
   await page.click('#preset-list [data-preset="Пресет 1"]');
   expect(await page.evaluate(() => [GAME_CONFIG.continent.mountains, GAME_CONFIG.continent.forest])).toEqual([0, 0]);
-  // a biome's chances can't add up to more than its tiles
+  // Nature sliders are per-resource chances, not shares that must total 100%.
   const over = await page.evaluate(() => { const t = GAME_CONFIG.continent.grow.forest; const keys = Object.keys(t); return keys.length; });
   expect(over).toBeGreaterThan(3);
 });
