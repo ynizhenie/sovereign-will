@@ -401,6 +401,7 @@ export function* generateContinent() {
       const totalChance = entries.reduce((sum, [, chance]) => sum + chance, 0);
       if (!totalChance) continue;
       const roll = rand();
+      // Keep independent chances until they overflow a tile; then choose one by relative weight.
       if (totalChance <= 1 && roll >= totalChance) continue;
       let chosen = totalChance <= 1 ? roll : roll * totalChance;
       const [kind] = entries.find(([, chance]) => (chosen -= chance) < 0) || entries[entries.length - 1];

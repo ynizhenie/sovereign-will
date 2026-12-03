@@ -57,8 +57,9 @@ test('pause opens a menu with Continue and Main menu (#19)', async ({ page }) =>
 });
 
 test('the home and pause menus can scroll to their last button in landscape', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
+  await page.setViewportSize({ width: 844, height: 300 });
   await openGame(page);
+  await page.evaluate(() => showMenuScreen('home'));
   const homeExit = await page.evaluate(() => {
     const menu = document.getElementById('main-menu');
     const exit = document.getElementById('exit-app');
@@ -66,11 +67,12 @@ test('the home and pause menus can scroll to their last button in landscape', as
     menu.scrollTop = menu.scrollHeight;
     return {
       scrollable: menu.scrollHeight > menu.clientHeight,
-      visible: exit.getBoundingClientRect().bottom <= innerHeight
+      visible: exit.getBoundingClientRect().bottom <= innerHeight,
     };
   });
   expect(homeExit).toEqual({ scrollable: true, visible: true });
 
+  await page.evaluate(() => showMenuScreen('endless'));
   await page.click('#play-button');
   await page.click('#btn-pause-toggle');
   const pauseExit = await page.evaluate(() => {
