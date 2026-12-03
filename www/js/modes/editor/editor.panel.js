@@ -38,8 +38,10 @@ export function renderEditorPanel() {
   tools.innerHTML = '';
   let chosen = '';
   const shown = EDITOR_TOOLS.filter(tl => tl.category === editor.category);
+  const groupedBuildings = editor.category === 'buildings';
+  tools.classList.toggle('sheet-groups', groupedBuildings);
   const landmarks = new Set(['town_hall', 'outpost', 'ruin']);
-  const groups = editor.category === 'buildings'
+  const groups = groupedBuildings
     ? [
       { title: t('editor.section.hallAndOutpost'), section: '', tools: shown.filter(tl => landmarks.has(tl.id)) },
       { title: t('battle.buildingsCommon'), section: '', tools: shown.filter(tl =>
@@ -52,11 +54,16 @@ export function renderEditorPanel() {
       tools: shown.filter(tl => (tl.section || '') === section)
     }));
   for (const group of groups) {
-    if (editor.category === 'buildings' || groups.length > 1 || group.section) {
+    const section = groupedBuildings ? document.createElement('div') : tools;
+    if (groupedBuildings) {
+      section.className = 'sheet-group panel-section';
+      if (typeof section.style?.setProperty === 'function') section.style.setProperty('--n', String(group.tools.length));
+    }
+    if (groupedBuildings || groups.length > 1 || group.section) {
       const heading = document.createElement('div');
       heading.className = 'panel-heading';
       heading.textContent = group.title || t(`editor.section.${group.section}`);
-      tools.appendChild(heading);
+      section.appendChild(heading);
     }
     const grid = document.createElement('div');
     grid.className = 'tile-grid';
@@ -71,7 +78,8 @@ export function renderEditorPanel() {
       grid.appendChild(button);
       if (editor.tool === tool.id) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
     }
-    tools.appendChild(grid);
+    section.appendChild(grid);
+    if (groupedBuildings) tools.appendChild(section);
   }
   document.querySelectorAll('[data-start-time]').forEach(b => b.classList.toggle('on', b.dataset.startTime === editor.startTime));
   document.querySelectorAll('[data-editor-weather]').forEach(b => b.classList.toggle('on', b.dataset.editorWeather === editor.weather));

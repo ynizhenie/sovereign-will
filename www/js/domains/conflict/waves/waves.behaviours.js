@@ -581,7 +581,7 @@ function holdGuardPost(en, dt) {
       faceTowards(partner, en.x, en.y);
     }
   } else if (en.campPatrolTarget && Math.hypot(en.campPatrolTarget.x - en.x, en.campPatrolTarget.y - en.y) > 6) {
-    moveEntityTowards(en, en.campPatrolTarget.x, en.campPatrolTarget.y, en.speed * 0.6, true, dt);
+    moveEntityTowards(en, en.campPatrolTarget.x, en.campPatrolTarget.y, en.speed * 0.6, true, dt, false, blocksPlayerTerritory);
   } else {
     faceTowards(en, partner?.x ?? en.campPatrolTarget?.x ?? camp.x, partner?.y ?? en.campPatrolTarget?.y ?? camp.y);
   }

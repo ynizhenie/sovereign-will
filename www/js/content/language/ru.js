@@ -567,6 +567,7 @@ export const ruLanguage = {
       'editor.brush1': 'Кисть 1',
       'editor.mapHeading': 'Карта',
       'editor.hallAppearance': 'Внешний вид ратуши',
+      'editor.clearHeading': 'Очистка карты',
       'editor.play': '[[play]] Играть',
       'editor.clear': 'Очистить карту',
       'editor.clearAsk': '[[warn]] Убрать всё с карты? Нажмите ещё раз',

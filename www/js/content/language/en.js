@@ -567,6 +567,7 @@ export const enLanguage = {
       'editor.brush1': 'Brush 1',
       'editor.mapHeading': 'Map',
       'editor.hallAppearance': 'Town hall appearance',
+      'editor.clearHeading': 'Clear map',
       'editor.play': '[[play]] Play',
       'editor.clear': 'Clear the map',
       'editor.clearAsk': '[[warn]] Clear everything off the map? Press again to do it',

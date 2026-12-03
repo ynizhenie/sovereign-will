@@ -2,7 +2,7 @@
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
 import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
-import { ctx, drawProgressBar, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
+import { ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
 import { CHUNK, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
@@ -406,7 +406,39 @@ export function drawCactiBouldersGrassBushes() {
   };
   const ruinWalls = seenOf(game.ruinWalls);
   drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })));
-  for (const wall of ruinWalls) { drawRuinWallArt(wall, linksOf(wall)); drawHarvestProgress(wall, 28); }
+  const wallsByChunk = new Map();
+  for (const wall of game.ruinWalls) {
+    const links = linksOf(wall), item = { wall, links };
+    const cx0 = Math.floor((wall.x - 32) / (CHUNK * TILE_SIZE));
+    const cx1 = Math.floor((wall.x + 32) / (CHUNK * TILE_SIZE));
+    const cy0 = Math.floor((wall.y - 32) / (CHUNK * TILE_SIZE));
+    const cy1 = Math.floor((wall.y + 32) / (CHUNK * TILE_SIZE));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const key = `${cx},${cy}`;
+      if (!wallsByChunk.has(key)) wallsByChunk.set(key, []);
+      wallsByChunk.get(key).push(item);
+    }
+  }
+  const wallStamp = (cx, cy) => (wallsByChunk.get(`${cx},${cy}`) || [])
+    .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0}`).join(';');
+  wallStamp.empty = (cx, cy) => !wallsByChunk.has(`${cx},${cy}`);
+  const wallScale = Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max(getViewScale(), 0.01)))));
+  drawChunks('ruin-walls', wallScale, wallStamp, (g, x0, y0, x1, y1) => {
+    const was = drawingOn(g);
+    paintOn(g);
+    try {
+      for (const wall of game.ruinWalls) {
+        if (wall.x + 32 < x0 || wall.x - 32 > x1 || wall.y + 32 < y0 || wall.y - 32 > y1) continue;
+        drawRuinWallArt(wall, linksOf(wall));
+      }
+    } finally {
+      paintOn(null);
+      drawingOn(was);
+    }
+  });
+  for (const wall of ruinWalls) {
+    drawHarvestProgress(wall, 28);
+  }
   if (pictured()) {
     drawPicturedNature();
     if (tuftsPictured()) {

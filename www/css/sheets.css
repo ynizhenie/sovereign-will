@@ -26,6 +26,8 @@
 /* the words under a tile (Give, Take apart, Details): small planks, their words whole */
 #sheet-frame .btn.tile-act { font-size: 11px; padding: 2px 4px; min-height: 22px; line-height: 1.1; color: var(--text); }
 #sheet-frame .btn.tile-act.on { background: var(--plank-green) center / cover; color: var(--text-bright); }
+#tab-craft .row-give { background: var(--plank-green) center / cover !important; color: var(--text-bright) !important; }
+#tab-craft .row-apart { background: var(--plank-red) center / cover !important; color: var(--text-bright) !important; }
 
 /* ---- Craft: a kind's heading across the sheet, its places as groups under it; a place not built yet says so */
 #tab-craft .craft-kind { margin: 8px 0 4px; font-size: 13px; color: #f5f0e1; text-transform: none; letter-spacing: 0.3px; }
@@ -65,4 +67,8 @@
   #sheet-frame .btn.tile { font-size: 11px; padding: 3px 5px; }
   .sheet-group > .panel-heading { margin-bottom: 2px; }
   .craft-tabs .sub-tab { font-size: 11px; padding: 3px 2px; letter-spacing: 0; white-space: normal; line-height: 1.1; }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  #sheet-frame:has(> #bottom-panel.open) { height: 40vh; max-height: 40vh; }
 }

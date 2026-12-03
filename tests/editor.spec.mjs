@@ -86,6 +86,17 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => [waterTiles.length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 0]);
 
   await page.locator('[data-dock="editor-map"]').click();
+  const mapControls = await page.evaluate(() => ({
+    hallButtonHeights: [...document.querySelectorAll('#editor-hall-faction .faction-option')]
+      .map(button => button.getBoundingClientRect().height),
+    standardButtonHeight: document.getElementById('editor-save').getBoundingClientRect().height,
+    clearHeading: document.getElementById('editor-clear').parentElement.previousElementSibling.dataset.i18n,
+    clearBackground: getComputedStyle(document.getElementById('editor-clear')).backgroundImage
+  }));
+  expect(mapControls.hallButtonHeights.length).toBeGreaterThan(0);
+  expect(Math.max(...mapControls.hallButtonHeights)).toBeLessThanOrEqual(mapControls.standardButtonHeight + 2);
+  expect(mapControls.clearHeading).toBe('editor.clearHeading');
+  expect(mapControls.clearBackground).toContain('frame-red.webp');
   await page.locator('[data-editor-weather="fog"]').click();
   expect(await page.evaluate(() => getWeather().kind)).toBe('clear');
   await page.locator('[data-hide-time-weather="off"]').click();

@@ -87,59 +87,63 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  function generatedRockMapWaveRoute({ seed = '79SL-DR5J', lakes = 0.215, size = 192 } = {}) {
+  function campGuardPatrolRockRoute({ seed = '79SL-DR5J', lakes = 0.215, size = 256 } = {}) {
     game.mapSettings = { cols: size, rows: size };
     GAME_CONFIG.continent.shape = 'classic';
     GAME_CONFIG.continent.lakes = lakes;
     start(seed);
     createEnemyCamp();
-    game.waveNum = 12;
-    startNextWave();
-    game.waveTimer = 999;
-    const wave = enemies.filter(enemy => enemy.fromWave);
-    game.wavePreparation = { wave: game.waveNum, stage: 'gather' };
-    for (const enemy of wave) {
-      enemy.prepWave = game.waveNum;
-      enemy.path = null;
-      enemy.pathTarget = null;
-      enemy.pathRetryTimer = 0;
+    const camp = game.enemyCamps[0] || game.enemyCamp;
+    if (!camp) throw new Error('Expected generated enemy camp');
+    const guards = enemies.filter(enemy => enemy.campGuard && enemy.campId === camp.id);
+    const guard = guards[0];
+    if (!guard) throw new Error('Expected a generated camp guard');
+    const territory = getTerritoryBox();
+    const minGX = Math.floor(territory.x0 / TILE_SIZE), maxGX = Math.ceil(territory.x1 / TILE_SIZE) - 1;
+    const minGY = Math.floor(territory.y0 / TILE_SIZE), gapGY = minGY + 2;
+    const wallGX = Math.floor((minGX + maxGX) / 2);
+    const startGX = minGX - 6, targetGX = maxGX + 6;
+    const startPos = { x: startGX * TILE_SIZE + 15, y: gapGY * TILE_SIZE + 15 };
+    const patrolTarget = { x: targetGX * TILE_SIZE + 15, y: gapGY * TILE_SIZE + 15 };
+    const clearTiles = new Set([`${wallGX},${gapGY}`, `${startGX},${gapGY}`, `${targetGX},${gapGY}`]);
+    for (const listName of ['trees', 'cacti', 'boulders', 'waterTiles', 'ruinWalls', 'ironOres', 'coalOres', 'enemyTents', 'buildings']) {
+      game[listName] = game[listName].filter(item => {
+        const tile = getGridPos(item.x, item.y);
+        return !clearTiles.has(`${tile.gx},${tile.gy}`);
+      });
     }
-    const startPoints = wave.map(enemy => ({ x: enemy.x, y: enemy.y }));
+    game.naturalRocks = game.naturalRocks.filter(rock => Math.floor(rock.x / TILE_SIZE) !== wallGX);
+    for (let gy = 1; gy < game.ROWS - 1; gy++) {
+      if (gy !== gapGY) game.naturalRocks.push({ x: wallGX * TILE_SIZE + 15, y: gy * TILE_SIZE + 15, hp: 100, maxHp: 100 });
+    }
+    camp.x = startPos.x;
+    camp.y = startPos.y;
+    camp.radius = 2;
+    guard.x = startPos.x;
+    guard.y = startPos.y;
+    resetTileIndex();
+    const path = findPathAStar(guard.x, guard.y, patrolTarget.x, patrolTarget.y, true).path;
+    const pathCrossesPlayerZone = path.some(point => inTerritory(point.x, point.y));
+    if (!pathCrossesPlayerZone) throw new Error(`Expected unblocked patrol route through player territory: ${JSON.stringify({ territory, wallGX, gapGY, path })}`);
+    guard.guard = { x: startPos.x, y: startPos.y };
+    guard.guardOff = false;
+    guard.asleep = false;
+    guard.campPatrolTarget = patrolTarget;
+    guard.campPatrolWait = 100;
+    guard.campFireKeeper = false;
+    delete guard.campSleepSpot;
+    guard.path = null;
+    guard.pathTarget = null;
+    guard.pathRetryTimer = 0;
+    settlers = [];
+    enemies = [guard];
     let enteredPlayerZone = false;
-    let firstEntry = null;
-    for (let frame = 0; frame < 60 * 25; frame++) {
+    for (let frame = 0; frame < 60 * 60; frame++) {
       game.pathTick++;
-      for (const enemy of wave) {
-        if (!enemies.includes(enemy)) continue;
-        tickEnemy(enemy, 1 / 60);
-        if (inTerritory(enemy.x, enemy.y)) {
-          enteredPlayerZone = true;
-          if (!firstEntry) {
-            const tile = getGridPos(enemy.x, enemy.y);
-            firstEntry = {
-              frame,
-              enemy: { x: enemy.x, y: enemy.y },
-              tile,
-              target: enemy.muster,
-              nextRoute: enemy.musterRoute?.slice(0, 3),
-              path: enemy.path?.slice(0, 6),
-              pathTarget: enemy.pathTarget,
-              blockedByZone: getTerritoryMask()[tile.gy * game.COLS + tile.gx]
-            };
-          }
-        }
-      }
+      tickEnemy(guard, 1 / 60);
+      if (inTerritory(guard.x, guard.y)) enteredPlayerZone = true;
     }
-    return {
-      camp: game.enemyCamps.map(({ x, y }) => ({ x, y })),
-      hall: { x: townHall.x, y: townHall.y },
-      waveCount: wave.length,
-      enteredPlayerZone,
-      firstEntry,
-      moved: wave.map((enemy, i) => Math.hypot(enemy.x - startPoints[i].x, enemy.y - startPoints[i].y) > 10),
-      rocks: naturalRocks.length,
-      lakes: waterTiles.filter(tile => !tile.isOcean).length
-    };
+    return { guards: guards.length, pathCrossesPlayerZone, enteredPlayerZone };
   }
 
   function waveBuilderStartsNearRally({ seed = 'wave-builder-rally' } = {}) {
@@ -700,5 +704,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, generatedRockMapWaveRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
+  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, campLayouts, campPreservesBeach, scoutTheCamp };
 })());

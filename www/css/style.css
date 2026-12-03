@@ -898,6 +898,17 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
   overflow-y: auto;
   touch-action: pan-y;
 }
+@media (orientation: landscape) and (max-height: 600px) {
+  #main-menu .main-menu-content[data-screen="home"] {
+    max-height: none;
+    overflow: visible;
+  }
+  #pause-menu .main-menu-content {
+    max-height: calc(100vh / var(--ui-scale, 1) - 24px);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+}
 #main-menu .main-menu-content.generator-screen[data-screen="generator"] {
   max-height: min(calc(75vh / var(--menu-zoom)), var(--menu-room));
   overflow-y: auto;
@@ -1669,6 +1680,8 @@ body[data-hud="endless"] .day-clock { display: block; }
 /* (#279) what's not the faction's in the Zones tab stays hidden (a tile's display would show it) */
 #tab-farming .eats-only[hidden], #tab-farming .farm-only[hidden], #tab-farming .undead-only[hidden] { display: none !important; }
 #tab-farming .undead-only { margin-top: 6px; }
+#tab-farming .btn.tile { flex-direction: row; align-items: center; gap: 4px; }
+#tab-farming .btn-demolish, #build-action-controls .btn-demolish { background: var(--plank-red) center / cover !important; }
 .settings-note { font-size: 12px; color: #f1c40f; margin-top: 4px; }
 
 /* (#326) while the game starts: only the dark background, not the menu half made */
@@ -1873,6 +1886,8 @@ body.editor-mode:not(.menu-world) #editor-brush { display: flex; zoom: var(--ui-
 .editor-map-grid { display: grid; grid-template-columns: 1fr; gap: 6px 22px; }
 @media (min-width: 700px) { .editor-map-grid { grid-template-columns: 1fr 1fr; } }
 .editor-map-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#editor-hall-faction { flex: none; }
+#editor-clear { background: var(--plank-red) center / cover !important; }
 
 /* the saves' and maps' screens wide enough for a row of a save and its buttons */
 #main-menu .main-menu-content.save-manager:not([hidden]) { width: min(420px, calc(94vw / var(--menu-zoom))); max-width: none; }

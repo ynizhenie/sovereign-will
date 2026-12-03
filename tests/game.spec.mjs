@@ -56,6 +56,35 @@ test('pause opens a menu with Continue and Main menu (#19)', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('the home and pause menus can scroll to their last button in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openGame(page);
+  const homeExit = await page.evaluate(() => {
+    const menu = document.getElementById('main-menu');
+    const exit = document.getElementById('exit-app');
+    exit.hidden = false;
+    menu.scrollTop = menu.scrollHeight;
+    return {
+      scrollable: menu.scrollHeight > menu.clientHeight,
+      visible: exit.getBoundingClientRect().bottom <= innerHeight
+    };
+  });
+  expect(homeExit).toEqual({ scrollable: true, visible: true });
+
+  await page.click('#play-button');
+  await page.click('#btn-pause-toggle');
+  const pauseExit = await page.evaluate(() => {
+    const panel = document.querySelector('#pause-menu .main-menu-content');
+    const exit = document.getElementById('exit-to-menu-button');
+    panel.scrollTop = panel.scrollHeight;
+    return {
+      scrollable: panel.scrollHeight > panel.clientHeight,
+      visible: exit.getBoundingClientRect().bottom <= innerHeight
+    };
+  });
+  expect(pauseExit).toEqual({ scrollable: true, visible: true });
+});
+
 test('the defeat screen restart button works with the camera moved and zoomed (#47, #191)', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

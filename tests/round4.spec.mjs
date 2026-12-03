@@ -43,6 +43,12 @@ test('Craft: Tools, Weapons, Gear and Supplies one after the other, each by wher
   await page.evaluate(() => { armory['weapons:club'] = 2; updateUI(); });
   await expect(page.locator('#btn-club .tile-count')).toHaveText('×2');
   await expect(page.locator('[data-item="weapons:club"] .tile-acts')).toBeVisible();
+  const actionColors = await page.evaluate(() => ({
+    give: getComputedStyle(document.querySelector('[data-item="weapons:club"] .row-give')).backgroundImage,
+    apart: getComputedStyle(document.querySelector('[data-item="weapons:club"] .row-apart')).backgroundImage
+  }));
+  expect(actionColors.give).toContain('plank-green.webp');
+  expect(actionColors.apart).toContain('frame-red.webp');
   await page.click('[data-item="weapons:club"] .row-apart');
   expect(await page.evaluate(() => armory['weapons:club'])).toBe(1);
 });

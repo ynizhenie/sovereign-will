@@ -567,6 +567,7 @@ export const ukLanguage = {
       'editor.brush1': 'Пензель 1',
       'editor.mapHeading': 'Мапа',
       'editor.hallAppearance': 'Вигляд ратуші',
+      'editor.clearHeading': 'Очищення мапи',
       'editor.play': '[[play]] Грати',
       'editor.clear': 'Очистити мапу',
       'editor.clearAsk': '[[warn]] Прибрати все з мапи? Натисніть ще раз',

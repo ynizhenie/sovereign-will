@@ -74,6 +74,18 @@ test('the dock sheet stays the same size when the units roster grows', async ({ 
   expect(buildHeight).toBeCloseTo(unitsSize.height, 0);
 });
 
+test('a dock sheet can open to 40% of the screen in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openGame(page);
+  await page.click('#play-button');
+  await page.click('[data-arg="tab-build"]');
+  const size = await page.locator('#sheet-frame').evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    viewport: innerHeight
+  }));
+  expect(size.height).toBeCloseTo(size.viewport * 0.4, 0);
+});
+
 test('the Units dock icon follows the faction and its Give menu closes with the sheet or tab', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');

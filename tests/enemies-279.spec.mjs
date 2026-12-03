@@ -52,13 +52,11 @@ test('wave enemies path around player territory while moving to their preparatio
   expect(errors).toEqual([]);
 });
 
-test('wave enemies stay out of player territory on the rocky 79SL-DR5J continent during preparation', async ({ page }) => {
+test('a camp guard patrols around natural rocks without entering the player zone', async ({ page }) => {
   const errors = await openGame(page);
-  const result = await sim(page, 'generatedRockMapWaveRoute', {});
-  console.log(result);
-  expect(result.waveCount).toBeGreaterThan(0);
-  expect(result.rocks).toBeGreaterThan(0);
-  expect(result.lakes).toBeGreaterThan(0);
+  const result = await sim(page, 'campGuardPatrolRockRoute', {});
+  expect(result.guards).toBeGreaterThan(0);
+  expect(result.pathCrossesPlayerZone).toBe(true);
   expect(result.enteredPlayerZone).toBe(false);
   expect(errors).toEqual([]);
 });

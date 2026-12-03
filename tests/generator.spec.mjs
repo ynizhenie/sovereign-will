@@ -981,6 +981,31 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
   expect(result.itemDelivered).toBe(true);
 });
 
+test('breaking a ruin wall refreshes its cached wall art', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    mapSettings = { cols: 40, rows: 40 };
+    window.sim.start('ruin-wall-cache');
+    game.gameMode = 'endless';
+    game.gameStarted = true;
+    game.enemies = [];
+    const wall = game.ruinWalls[0];
+    if (!wall) throw new Error('Expected generated ruin walls');
+    camera.x = wall.x;
+    camera.y = wall.y;
+    setZoom(1);
+    const { render } = await import('/js/app/render.js');
+    const { chunkPaintTotals } = await import('/js/domains/world/index.js');
+    for (let i = 0; i < 12; i++) render();
+    const before = chunkPaintTotals().count;
+    game.ruinWalls = game.ruinWalls.filter(item => item !== wall);
+    resetTileIndex();
+    render();
+    return { before, after: chunkPaintTotals().count };
+  });
+  expect(result.after).toBeGreaterThan(result.before);
+});
+
 test('enemy camps avoid ruin walls and chests when choosing a location', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {

@@ -54,6 +54,16 @@ test('the zones sheet keeps Remove and the base border apart; the town hall grou
   await page.click('#tab-btn-farming');
   const other = page.locator('#tab-farming .sheet-group-other');
   await expect(other.locator('#btn-zone_clear')).toBeVisible();
+  const styles = await page.evaluate(() => ({
+    demolish: getComputedStyle(document.querySelector('#btn-demolish')).backgroundImage,
+    removeZone: getComputedStyle(document.querySelector('#btn-zone_clear')).backgroundImage,
+    zoneLayout: getComputedStyle(document.querySelector('#btn-zone_post')).flexDirection,
+    zoneAlignment: getComputedStyle(document.querySelector('#btn-zone_post')).alignItems
+  }));
+  expect(styles.demolish).toContain('frame-red.webp');
+  expect(styles.removeZone).toContain('frame-red.webp');
+  expect(styles.zoneLayout).toBe('row');
+  expect(styles.zoneAlignment).toBe('center');
   await expect(other.locator('#btn-base-zone')).toHaveText('Граница базы');
   await page.click('#btn-base-zone');
   await expect(page.locator('#btn-base-zone')).toHaveClass(/\bon\b/);
