@@ -79,16 +79,18 @@ function renderContinentFields(container) {
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
-  grid(card(container, 'biomes', t('gen.group.cbiomes')), ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k =>
-    percentField(t(`gen.c.${k}`), () => C[k], v => { C[k] = v; })));
+  grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(
+    ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k => ({
+      label: t(`gen.c.${k}`),
+      get: () => C[k],
+      set: v => { C[k] = v; }
+    }))));
   const nature = card(container, 'nature', t('gen.group.nature'));
   for (const biome of CONTINENT_BIOMES) {
     const table = C.grow[biome];
-    grid(nature, Object.keys(table).map(kind => {
-      const others = Object.entries(table).filter(([k]) => k !== kind).reduce((a, [, c]) => a + c, 0);
-      const remaining = Math.max(0, 1 - others);
-      return percentField(t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }, remaining, '0.1');
-    }), t(`gen.group.grow.${biome}`));
+    grid(nature, Object.keys(table).map(kind => percentField(
+      t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }
+    )), t(`gen.group.grow.${biome}`));
   }
 }
 
@@ -142,6 +144,61 @@ function percentField(label, get, set, max = 1, step = 'any') {
   }, 0, Math.round(max * 100), step, '%');
 }
 
+// A set of weights shown as percentages; changing one keeps the group's total and the other weights' ratio
+function percentageGroupFields(fields) {
+  const weights = () => fields.map(field => Math.max(0, Number(field.get()) || 0));
+  const percentages = (values, fixedIndex = null, fixedValue = 0) => {
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (!total) return values.map(() => 0);
+    const candidates = values.map((_, index) => index).filter(index => index !== fixedIndex);
+    const largest = candidates.length
+      ? candidates.reduce((best, index) => values[index] > values[best] ? index : best, candidates[0])
+      : fixedIndex;
+    const result = values.map((weight, index) => {
+      if (index === fixedIndex) return Math.round(fixedValue * 2) / 2;
+      return index === largest ? 0 : Math.round(weight / total * 200) / 2;
+    });
+    result[largest] = 100 - result.reduce((sum, value) => sum + value, 0);
+    return result;
+  };
+  const rows = fields.map((field, index) => {
+    const row = labelledNumber(field.label, percentages(weights())[index], raw => {
+      updateGroup(index, raw);
+      rememberSettings();
+      renderGeneratorFields();
+    }, 0, 100, 0.5, '%');
+    /** @type {HTMLInputElement} */ (row.querySelector('input')).addEventListener('input', event => {
+      updateGroup(index, /** @type {HTMLInputElement} */ (event.currentTarget).value);
+    });
+    return row;
+  });
+  function updateGroup(index, raw) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    const current = weights();
+    const currentTotal = current.reduce((sum, weight) => sum + weight, 0);
+    if (!currentTotal && value <= 0) return;
+    const total = currentTotal || 1;
+    const otherTotal = currentTotal - current[index];
+    const remainder = total * (1 - Math.min(100, Math.max(0, value)) / 100);
+    fields.forEach((field, fieldIndex) => {
+      const next = fieldIndex === index
+        ? total - remainder
+        : otherTotal
+          ? remainder * current[fieldIndex] / otherTotal
+          : remainder / (fields.length - 1);
+      field.set(next);
+    });
+    const displayed = percentages(weights(), index, Math.min(100, Math.max(0, value)));
+    rows.forEach((row, fieldIndex) => {
+      const input = /** @type {HTMLInputElement} */ (row.querySelector('input'));
+      input.value = String(displayed[fieldIndex]);
+      if (input.nextElementSibling) updateRangeDisplay(input, 100);
+    });
+  }
+  return rows;
+}
+
 // A field of a whole number, up to max
 function numberField(label, get, set, max) {
   return labelledNumber(label, get(), raw => {
@@ -168,15 +225,38 @@ function labelledNumber(label, value, onChange, min, max, step, unit) {
   input.addEventListener('change', () => onChange(input.value));
   boxes.appendChild(input);
   if (input.type === 'range') {
-    const shown = document.createElement('i');
-    shown.className = 'gen-value';
-    const show = () => { shown.textContent = `${input.value}%`; input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`); };
+    const valueInput = document.createElement('input');
+    valueInput.type = 'number';
+    valueInput.className = 'gen-value';
+    valueInput.min = input.min;
+    valueInput.max = input.max;
+    valueInput.step = input.step;
+    valueInput.value = input.value;
+    valueInput.setAttribute('aria-label', `${label} (%)`);
+    valueInput.addEventListener('input', () => {
+      if (valueInput.value === '') return;
+      input.value = valueInput.value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    valueInput.addEventListener('change', () => {
+      if (valueInput.value === '') { valueInput.value = input.value; return; }
+      onChange(valueInput.value);
+    });
+    const unitLabel = document.createElement('span');
+    unitLabel.className = 'gen-percent-unit';
+    unitLabel.textContent = '%';
+    boxes.append(valueInput, unitLabel);
+    const show = () => updateRangeDisplay(input, max);
     input.addEventListener('input', show);
     show();
-    boxes.appendChild(shown);
   } else if (unit) boxes.appendChild(document.createTextNode(` ${unit}`));
   row.append(name, boxes);
   return row;
+}
+
+function updateRangeDisplay(input, max) {
+  if (input.nextElementSibling instanceof HTMLInputElement) input.nextElementSibling.value = input.value;
+  input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`);
 }
 
 // One labelled field: "from - to" for a range, a single box for a number

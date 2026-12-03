@@ -397,18 +397,16 @@ export function* generateContinent() {
       if (!BIOME_TABLE[b] || Math.hypot(gx + 0.5 - hall.gx, gy + 0.5 - hall.gy) < 5) continue;
       // (#326: a beach grows only pebbles and stones)
       const table = b !== DESERT && sand[i] ? C.grow.beach : (b !== DESERT && nearMountain(gx, gy)) ? C.grow.foothills : C.grow[BIOME_TABLE[b]];
-      const roll = rand();
-      let sum = 0;
-      for (const [kind, chance] of Object.entries(table)) {
-        sum += chance;
-        if (roll >= sum) continue;
-        const { x, y } = tile(gx, gy);
-        if (kind === 'boar') {
-          if (!inStartTerritory(gx, gy)) game.boars.push({ x, y, hp: boar.hp, maxHp: boar.hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y });
-        }
-        else addMapResource(kind, x, y);
-        break;
-      }
+      const candidates = Object.entries(table).filter(([kind, chance]) =>
+        !(kind === 'boar' && inStartTerritory(gx, gy)) && rand() < chance);
+      if (!candidates.length) continue;
+      const totalChance = candidates.reduce((sum, [, chance]) => sum + chance, 0);
+      let chosen = rand() * totalChance;
+      const [kind] = candidates.find(([, chance]) => (chosen -= chance) < 0) || candidates[candidates.length - 1];
+      const { x, y } = tile(gx, gy);
+      if (kind === 'boar') {
+        game.boars.push({ x, y, hp: boar.hp, maxHp: boar.hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y });
+      } else addMapResource(kind, x, y);
     }
   }
 
