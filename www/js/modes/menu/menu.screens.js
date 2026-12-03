@@ -216,6 +216,10 @@ export function showMenuScreen(name) {
   placeGlass();
 }
 
+export function refreshWorldPreviews() {
+  renderWorldPreviews(seedInput.value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
+}
+
 // (#326) The player in Settings: each track of the game by where it plays, with its name, when it plays, a button to listen to it
 // (again: stops) and a switch (off: it's never picked)
 export function renderMusicPlayer() {

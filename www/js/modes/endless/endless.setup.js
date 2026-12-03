@@ -7,7 +7,7 @@ import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../en
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
 import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/factions/index.js';
 import { resetGameSteps } from '../../app/index.js';
-import { mainMenu } from '../menu/index.js';
+import { mainMenu, refreshWorldPreviews, renderSavedMapPreview } from '../menu/index.js';
 import { loadSavedMaps } from '../editor/index.js';
 import { placeRuinsAt } from '../../domains/world/index.js';
 import { createEnemyCamps } from './endless.raid.js';
@@ -126,6 +126,14 @@ export function renderCustomMapList() {
     mapsButton.textContent = t('editor.savedMaps');
     mapsButton.removeAttribute('title');
   }
+  const randomPreview = /** @type {HTMLCanvasElement | null} */ (document.getElementById('endless-world-preview'));
+  const customPreview = /** @type {HTMLCanvasElement | null} */ (document.getElementById('endless-custom-map-preview'));
+  if (!randomPreview || !customPreview) throw new Error('The Endless map previews are missing');
+  const selectedMap = mapSource === 'custom' ? game.customMap : null;
+  randomPreview.hidden = !!selectedMap;
+  customPreview.hidden = !selectedMap;
+  if (selectedMap) renderSavedMapPreview(customPreview, selectedMap);
+  else refreshWorldPreviews();
   updateMapCountOptions();
 }
 

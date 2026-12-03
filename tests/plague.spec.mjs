@@ -132,6 +132,13 @@ test('Plague groups can use crossbow presets', async ({ page }) => {
 test('Plague maps keep deserts inside savanna and cap each biome at half the map', async ({ page }) => {
   const errors = await openGame(page);
   await startPlague(page);
+  const generatedStructures = await page.evaluate(() => ({
+    ruinWalls: game.ruinWalls.length,
+    ruinCaches: game.loot.filter(item => item.ruinCache).length,
+    enemyCampStructures: game.enemyTents.filter(tent => tent.campStructure).length,
+    enemyCamps: game.enemyCamps.length
+  }));
+  expect(generatedStructures).toEqual({ ruinWalls: 0, ruinCaches: 0, enemyCampStructures: 0, enemyCamps: 0 });
   const terrain = await page.evaluate(() => ({
     total: game.COLS * game.ROWS,
     savanna: game.savannaTiles.length,

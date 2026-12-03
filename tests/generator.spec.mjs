@@ -557,9 +557,10 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
     ruins: [...document.querySelectorAll('.ruin-count-option')].map(button => Number(button.dataset.ruinCount)),
     selected: Number(document.querySelector('.ruin-count-option.active')?.dataset.ruinCount),
     ruinLimit: GAME_CONFIG.ruins.maxCount,
+    defaultRuinCount: GAME_CONFIG.ruins.defaultCount,
     campOptions: [...document.querySelectorAll('.camp-count-option')].map(button => Number(button.dataset.enemyCampCount))
   }));
-  expect(options).toEqual({ ruins: [0, 1, 2, 3, 4, 5, 6], selected: 4, ruinLimit: 6, campOptions: [0, 1, 2, 3] });
+  expect(options).toEqual({ ruins: [0, 1, 2, 3, 4, 5, 6], selected: 4, ruinLimit: 6, defaultRuinCount: 4, campOptions: [0, 1, 2, 3] });
   const reports = await page.evaluate(() => {
     const sizes = [40, 40, 40, 40, 40, 128];
     return sizes.map((size, i) => {
@@ -613,18 +614,24 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
         mossyWalls: [...groups].flatMap(([, walls]) => walls.filter(wall => wall.ruinMossy)),
         mossyWallsYieldHerbs: [...groups].every(([, walls]) => walls.filter(wall => wall.ruinMossy)
           .every(wall => wall.yield.herbs > 0 && wall.yield.stone >= 4)),
-        cachesHaveNoFood: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
-          .every(cache => Object.keys(cache.yield).length > 0 &&
-            Object.keys(cache.yield).every(resource => !GAME_CONFIG.foodKinds[resource]) &&
-            cache.yield.wood > 0 && !cache.yield.wheatSeeds && !cache.yield.riceSeeds)),
+        cacheRewardsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
+          .every(cache => {
+            const values = Object.entries(cache.yield);
+            return cache.items.length <= 1 && (cache.items.length > 0 || values.length > 0) &&
+              cache.items.every(item => GAME_CONFIG.ruins.loot.ironEquipment.includes(item)) &&
+              values.every(([resource, amount]) => GAME_CONFIG.ruins.loot.valuables.includes(resource) &&
+                amount >= GAME_CONFIG.ruins.loot.valuableAmount.min && amount <= GAME_CONFIG.ruins.loot.valuableAmount.max);
+          })),
+        cacheOutcomes: [...groups].flatMap(([id]) => loot.filter(cache => cache.ruinId === id)
+          .map(cache => ({ equipment: cache.items.length > 0, valuables: Object.keys(cache.yield).length > 0 }))),
         cacheItemsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
           .every(cache => cache.items.every(item =>
             ['tools:iron_axe', 'tools:iron_pickaxe', 'weapons:iron_sword', 'weapons:iron_spear',
-              'gear:shield', 'gear:helmet', 'gear:armor'].includes(item))))
+              'weapons:crossbow', 'gear:shield', 'gear:helmet', 'gear:armor'].includes(item))))
       };
     });
   });
-  expect(reports.every(report => report.ruins === GAME_CONFIG.ruins.defaultCount)).toBe(true);
+  expect(reports.every(report => report.ruins === options.defaultRuinCount)).toBe(true);
   expect(reports.every(report => report.startingRuins >= 1)).toBe(true);
   expect(reports.every(report => report.startingRuinInsideZone && report.startingRuinAtEdge)).toBe(true);
   expect(new Set(reports.flatMap(report => report.wallCounts)).size).toBeGreaterThan(1);
@@ -635,8 +642,13 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
   expect(reports.some(report => report.wallReplacements.some(count => count > 0))).toBe(true);
   expect(reports.some(report => report.mossyWalls.length > 0)).toBe(true);
   expect(reports.every(report => report.mossyWallsYieldHerbs)).toBe(true);
-  expect(reports.every(report => report.cachesHaveNoFood)).toBe(true);
+  expect(reports.every(report => report.cacheRewardsValid)).toBe(true);
   expect(reports.every(report => report.cacheItemsValid)).toBe(true);
+  const cacheOutcomes = reports.flatMap(report => report.cacheOutcomes);
+  expect(cacheOutcomes.every(outcome => outcome.equipment || outcome.valuables)).toBe(true);
+  expect(cacheOutcomes.some(outcome => outcome.equipment && !outcome.valuables)).toBe(true);
+  expect(cacheOutcomes.some(outcome => !outcome.equipment && outcome.valuables)).toBe(true);
+  expect(cacheOutcomes.some(outcome => outcome.equipment && outcome.valuables)).toBe(true);
 });
 
 test('editor ruin markers have their own limit and persist in saved maps', async ({ page }) => {
@@ -684,7 +696,8 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
     loot = [cache];
     cache.priority = 1;
     const contents = Object.keys(cache.yield);
-    const noFood = contents.length > 0 && contents.every(id => !GAME_CONFIG.foodKinds[id]);
+    const noFood = contents.every(id => !GAME_CONFIG.foodKinds[id]);
+    const hasReward = contents.length > 0 || cache.items.length > 0;
     cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2 };
     cache.items = ['tools:iron_pickaxe'];
     const deliveredKinds = Object.keys(cache.yield);
@@ -705,6 +718,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
       cacheCollected: !loot.includes(cache),
       contents,
       noFood,
+      hasReward,
       contentsDelivered: deliveredKinds.every(id => stock[id] > stockBefore[id]),
       itemDelivered: game.armory['tools:iron_pickaxe'] > armoryBefore
     };
@@ -713,6 +727,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
   expect(result.entranceBroken).toBe(true);
   expect(result.cacheCollected).toBe(true);
   expect(result.noFood).toBe(true);
+  expect(result.hasReward).toBe(true);
   expect(result.contentsDelivered).toBe(true);
   expect(result.itemDelivered).toBe(true);
 });

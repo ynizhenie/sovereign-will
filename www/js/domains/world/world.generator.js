@@ -684,7 +684,7 @@ function makeRuinLayout() {
 }
 
 function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null, editorMarkers = false) {
-  if (game.gameMode !== 'endless' && !editorMarkers) return;
+  if (!editorMarkers && (game.gameMode !== 'endless' || game.plagueMode)) return;
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
   count = Math.max(0, Math.min(maxRuins, Math.floor(Number(count) || 0)));
   if (markers === null && count === 0) return;
@@ -831,14 +831,22 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       cacheCells.push([dx, dy]);
       const lootConfig = GAME_CONFIG.ruins.loot;
       const roll = range => range.min + Math.floor(rand() * (range.max - range.min + 1));
-      const yieldContents = { wood: roll(lootConfig.wood) };
-      const finds = lootConfig.resources.slice();
-      const findCount = Math.min(finds.length, roll(lootConfig.extraResourceCount));
-      for (let i = 0; i < findCount; i++) {
-        const key = finds.splice(Math.floor(rand() * finds.length), 1)[0];
-        yieldContents[key] = roll(lootConfig.resourceAmount);
+      let dropEquipment = rand() < lootConfig.equipmentChance;
+      let dropValuables = rand() < lootConfig.valuablesChance;
+      if (!dropEquipment && !dropValuables) {
+        if (rand() < 0.5) dropEquipment = true;
+        else dropValuables = true;
       }
-      const items = rand() < lootConfig.ironEquipmentChance
+      const yieldContents = {};
+      if (dropValuables) {
+        const finds = lootConfig.valuables.slice();
+        const findCount = Math.min(finds.length, roll(lootConfig.valuableTypeCount));
+        for (let i = 0; i < findCount; i++) {
+          const key = finds.splice(Math.floor(rand() * finds.length), 1)[0];
+          yieldContents[key] = roll(lootConfig.valuableAmount);
+        }
+      }
+      const items = dropEquipment
         ? [lootConfig.ironEquipment[Math.floor(rand() * lootConfig.ironEquipment.length)]]
         : [];
       game.loot.push({

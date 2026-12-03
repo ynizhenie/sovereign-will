@@ -1,7 +1,9 @@
-import { DEFAULT_CONTINENT_SHAPE, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const GRASS_SHADES = ['#2d4a22', '#2f4d25', '#2a4620', '#31501f', '#294419', '#2e4b28'];
+const hexColor = color => [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16));
 
 function seedHash(seed) {
   let hash = 2166136261;
@@ -59,7 +61,7 @@ function makeNoise(random) {
 function mapDimensions() {
   const active = document.querySelector('#main-menu .main-menu-content[data-screen]:not([hidden])');
   let mode = active?.dataset.screen || 'endless';
-  if (mode === 'generator') mode = active.querySelector('[data-back-to]')?.dataset.backTo || 'endless';
+  if (mode === 'generator') mode = active?.querySelector('[data-back-to]')?.dataset.backTo || 'endless';
   const customSize = mode === 'editor'
     ? document.querySelector('[data-editor-size="custom"].active')
     : document.querySelector('[data-map-size="custom"].active');
@@ -151,11 +153,153 @@ function quantile(values, share) {
   return values[Math.min(values.length - 1, Math.max(0, Math.floor(share * values.length)))];
 }
 
+function tileVariantHash(gx, gy) {
+  let hash = Math.imul(gx, 374761393) + Math.imul(gy, 668265263);
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+
+function worldPreviewViewport(cols, rows, width, height, padding = 0) {
+  const scale = Math.min((width - 1 - padding * 2) / Math.max(1, cols - 1),
+    (height - 1 - padding * 2) / Math.max(1, rows - 1));
+  const mapWidth = (cols - 1) * scale, mapHeight = (rows - 1) * scale;
+  return {
+    scale, mapWidth, mapHeight,
+    left: (width - mapWidth) / 2,
+    top: (height - mapHeight) / 2
+  };
+}
+
+function drawEmptyEditorPreview(canvas, cols, rows) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const image = context.createImageData(SIZE, SIZE);
+  const colors = GRASS_SHADES.map(hexColor);
+  const viewport = worldPreviewViewport(cols, rows, SIZE, SIZE, 4);
+  for (let y = 0; y < SIZE; y++) {
+    const py = y + 0.5, gy = Math.floor((py - viewport.top) / viewport.scale);
+    for (let x = 0; x < SIZE; x++) {
+      const px = x + 0.5, gx = Math.floor((px - viewport.left) / viewport.scale);
+      const inside = px >= viewport.left && py >= viewport.top && px <= viewport.left + viewport.mapWidth &&
+        py <= viewport.top + viewport.mapHeight && gx >= 0 && gy >= 0 && gx < cols && gy < rows;
+      const color = inside ? colors[tileVariantHash(gx, gy) % colors.length] : [0, 0, 0];
+      const pixel = (y * SIZE + x) * 4;
+      image.data[pixel] = color[0];
+      image.data[pixel + 1] = color[1];
+      image.data[pixel + 2] = color[2];
+      image.data[pixel + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  canvas.dataset.previewKind = 'empty-editor';
+  canvas.dataset.cols = String(cols);
+  canvas.dataset.rows = String(rows);
+}
+
+function drawSavedMapPreview(canvas, map) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const cols = Number.isInteger(map.cols) && map.cols > 0 ? map.cols : 128;
+  const rows = Number.isInteger(map.rows) && map.rows > 0 ? map.rows : 128;
+  const seed = seedHash(String(map.name || 'saved-map'));
+  const pad = 4, scale = Math.min((canvas.width - pad * 2) / cols, (canvas.height - pad * 2) / rows);
+  const mapWidth = cols * scale, mapHeight = rows * scale;
+  const left = (canvas.width - mapWidth) / 2, top = (canvas.height - mapHeight) / 2;
+  const terrain = new Uint8Array(cols * rows);
+  const setTile = (gx, gy, type) => {
+    if (Number.isInteger(gx) && Number.isInteger(gy) && gx >= 0 && gy >= 0 && gx < cols && gy < rows)
+      terrain[gy * cols + gx] = type;
+  };
+  const setPoints = (points, type) => {
+    if (!Array.isArray(points)) return;
+    for (const point of points) if (Array.isArray(point)) setTile(point[0], point[1], type);
+  };
+  const setRuns = (runs, type) => {
+    if (!Array.isArray(runs)) return;
+    for (const run of runs) {
+      if (!Array.isArray(run) || run.length !== 3) continue;
+      const [gy, gx, count] = run;
+      if (!Number.isInteger(gy) || !Number.isInteger(gx) || !Number.isInteger(count) || count <= 0 ||
+          gy < 0 || gy >= rows || gx >= cols || gx + count <= 0) continue;
+      for (let x = Math.max(0, gx); x < Math.min(cols, gx + count); x++) setTile(x, gy, type);
+    }
+  };
+  const setTerrain = (runs, points, type) => {
+    if (Array.isArray(runs) && runs.length) setRuns(runs, type);
+    else setPoints(points, type);
+  };
+  setTerrain(map.beachRuns, map.beaches, 4);
+  setTerrain(map.savannaRuns, map.savanna, 3);
+  setTerrain(map.sandRuns, map.sand, 2);
+  setTerrain(map.waterRuns, map.water, 1);
+
+  const image = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const gx = Math.floor((px - left) / scale), gy = Math.floor((py - top) / scale);
+      const inside = px >= left && py >= top && gx >= 0 && gy >= 0 && gx < cols && gy < rows;
+      const tile = inside ? terrain[gy * cols + gx] : 0;
+      const biome = tile === 2 ? 'desert' : tile === 3 ? 'savanna' : 'grass';
+      const color = inside ? palette(seed, x, y, tile !== 1, tile === 4, false, biome) : [0, 0, 0];
+      const pixel = (y * canvas.width + x) * 4;
+      image.data[pixel] = color[0];
+      image.data[pixel + 1] = color[1];
+      image.data[pixel + 2] = color[2];
+      image.data[pixel + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+
+  const point = (gx, gy, color) => {
+    if (!Number.isFinite(gx) || !Number.isFinite(gy)) return;
+    const x = left + (gx + 0.5) * scale, y = top + (gy + 0.5) * scale;
+    context.fillStyle = color;
+    context.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+  };
+  const points = (list, color) => {
+    if (!Array.isArray(list)) return;
+    for (const entry of list) if (Array.isArray(entry)) point(Number(entry[0]), Number(entry[1]), color);
+  };
+  const resources = map.resources && typeof map.resources === 'object' ? map.resources : {};
+  for (const [kind, tiles] of Object.entries(resources)) {
+    const color = kind.includes('tree') || kind === 'berryBush' ? '#5d9b4a' :
+      kind.includes('rock') || kind.includes('ore') ? '#b5b7a9' : '#cbb26f';
+    points(tiles, color);
+  }
+  points(map.apples, '#9ccf57');
+  points(Array.isArray(map.spawners) ? map.spawners.map(entry => Array.isArray(entry) ? entry.slice(0, 2) : []) : [], '#e4bb63');
+  points(map.boars, '#d4c098');
+  points(Array.isArray(map.buildings) ? map.buildings.map(entry => Array.isArray(entry) ? entry.slice(1) : []) : [], '#e7d29a');
+  points(map.outposts, '#f0443e');
+  points(map.ruins, '#ffe04a');
+  if (Array.isArray(map.hall) && map.hall.length === 2)
+    point(Math.floor(Number(map.hall[0]) / TILE_SIZE), Math.floor(Number(map.hall[1]) / TILE_SIZE), '#f4e3b0');
+  canvas.dataset.previewKind = 'saved-map';
+  canvas.dataset.cols = String(cols);
+  canvas.dataset.rows = String(rows);
+}
+
 export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const shape = isContinentShape(requestedShape) ? requestedShape : DEFAULT_CONTINENT_SHAPE;
   const canvases = [...document.querySelectorAll('[data-world-preview]')]
-    .filter(element => !element.closest('[data-screen]')?.hidden);
+    .filter(element => !element.hidden && !element.closest('[data-screen]')?.hidden);
   if (!canvases.length) return;
+
+  const active = document.querySelector('#main-menu .main-menu-content[data-screen]:not([hidden])');
+  let mode = active?.dataset.screen || 'endless';
+  if (mode === 'generator') mode = active?.querySelector('[data-back-to]')?.dataset.backTo || 'endless';
+  const { cols, rows } = mapDimensions();
+  const emptyEditor = mode === 'editor' && document.querySelector('[data-editor-generate="off"]')?.classList.contains('active');
+  if (emptyEditor) {
+    canvases.forEach(element => {
+      const canvas = /** @type {HTMLCanvasElement} */ (element);
+      if (canvas.width !== SIZE) canvas.width = SIZE;
+      if (canvas.height !== SIZE) canvas.height = SIZE;
+      drawEmptyEditorPreview(canvas, cols, rows);
+    });
+    return;
+  }
 
   const seedTextValue = String(seedText || 'default-world-seed'), seed = seedHash(seedTextValue);
   const random = createWorldSeed(seedTextValue).random;
@@ -163,7 +307,8 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const heightNoise = makeNoise(random), wetNoise = makeNoise(random);
   // Keep the map parameters on the same RNG state as generation, which also creates hollow noise.
   makeNoise(random);
-  const { cols, rows } = mapDimensions(), side = Math.min(cols, rows), scale = 6 / side;
+  const side = Math.min(cols, rows), scale = 6 / side;
+  const viewport = worldPreviewViewport(cols, rows, SIZE, SIZE);
   const cx = cols * (0.5 + (random() - 0.5) * 0.08), cy = rows * (0.5 + (random() - 0.5) * 0.08);
   const turn = random() * Math.PI, rx = cols * (0.41 + random() * 0.05), ry = rows * (0.35 + random() * 0.07);
   const marginValue = Number(continent.margin);
@@ -174,7 +319,12 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const height = new Float32Array(SIZE * SIZE), wetness = new Float32Array(SIZE * SIZE);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      const gx = x / (SIZE - 1) * (cols - 1), gy = y / (SIZE - 1) * (rows - 1);
+      const i = y * SIZE + x;
+      const px = x + 0.5, py = y + 0.5;
+      const inside = px >= viewport.left && py >= viewport.top &&
+        px <= viewport.left + viewport.mapWidth && py <= viewport.top + viewport.mapHeight;
+      if (!inside) { elevation[i] = -1; continue; }
+      const gx = (px - viewport.left) / viewport.scale, gy = (py - viewport.top) / viewport.scale;
       const wx = gx + (warpNoise(gx * scale * 1.5, gy * scale * 1.5) - 0.5) * cols * 0.14;
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
@@ -183,7 +333,6 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < marginTiles) value = -1;
       else value -= Math.max(0, (marginTiles * 2 - fromEdge) / (marginTiles * 2)) * 0.7;
-      const i = y * SIZE + x;
       elevation[i] = value;
       height[i] = value * 0.25 + heightNoise(gx * scale * 2.6, gy * scale * 2.6) +
         (heightNoise(gx * scale * 9, gy * scale * 9) - 0.5) * 0.15;
@@ -200,7 +349,10 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   if (shape === 'lake') {
     const lakeInterior = new Uint8Array(land.length), walkable = new Uint8Array(land.length);
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
-      const gx = x / (SIZE - 1) * (cols - 1), gy = y / (SIZE - 1) * (rows - 1), i = y * SIZE + x;
+      const px = x + 0.5, py = y + 0.5;
+      if (px < viewport.left || py < viewport.top || px > viewport.left + viewport.mapWidth ||
+          py > viewport.top + viewport.mapHeight) continue;
+      const gx = (px - viewport.left) / viewport.scale, gy = (py - viewport.top) / viewport.scale, i = y * SIZE + x;
       if (Math.hypot((gx - cx) / (rx * 0.3), (gy - cy) / (ry * 0.34)) < 1.6) lakeInterior[i] = 1;
       if (land[i] && !lake[i]) walkable[i] = 1;
     }
@@ -239,10 +391,11 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const i = y * SIZE + x;
+      const inside = x + 0.5 >= viewport.left && y + 0.5 >= viewport.top &&
+        x + 0.5 <= viewport.left + viewport.mapWidth && y + 0.5 <= viewport.top + viewport.mapHeight;
       const nearSea = DIRECTIONS.some(([dx, dy]) => !land[(y + dy) * SIZE + x + dx]);
       const nearLake = shape === 'lake' && DIRECTIONS.some(([dx, dy]) => lake[(y + dy) * SIZE + x + dx]);
-      const gx = x / (SIZE - 1) * (cols - 1), gy = y / (SIZE - 1) * (rows - 1);
-      const color = palette(seed, x, y, land[i] === 1, nearSea || nearLake, lake[i] === 1, biomes[i]);
+      const color = inside ? palette(seed, x, y, land[i] === 1, nearSea || nearLake, lake[i] === 1, biomes[i]) : [0, 0, 0];
       const p = i * 4;
       pixels[p] = color[0]; pixels[p + 1] = color[1]; pixels[p + 2] = color[2]; pixels[p + 3] = 255;
     }
@@ -258,5 +411,12 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     context.putImageData(image, 0, 0);
     canvas.dataset.seed = seedTextValue;
     canvas.dataset.shape = shape;
+    canvas.dataset.previewKind = 'generated-world';
+    canvas.dataset.cols = String(cols);
+    canvas.dataset.rows = String(rows);
   });
+}
+
+export function renderSavedMapPreview(canvas, map) {
+  drawSavedMapPreview(canvas, map);
 }

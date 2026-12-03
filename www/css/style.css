@@ -722,6 +722,8 @@ body.menu-world #defeat-overlay { display: none !important; }
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 .continent-preview { display: block; image-rendering: auto; }
+.world-preview-panel [hidden] { display: none !important; }
+.world-preview-panel .saved-map-preview { width: 112px; height: 112px; border-radius: 4px; image-rendering: auto; }
 .generator-preview { display: flex; justify-content: center; align-self: center; width: max-content; }
 
 #seed-input {

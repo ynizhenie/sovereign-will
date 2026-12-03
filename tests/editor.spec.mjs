@@ -218,3 +218,102 @@ test('new editor maps place the selected camp and ruin markers', async ({ page }
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
   expect(await page.evaluate(() => [editorOutposts.length, editorRuins.length])).toEqual([2, 3]);
 });
+
+test('saved maps have terrain previews and an empty editor previews grass', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    localStorage.setItem('sovereign-will-maps', JSON.stringify({
+      'Preview map': {
+        name: 'Preview map', cols: 128, rows: 128, hall: [1920, 1920],
+        waterRuns: [[20, 20, 20]], sandRuns: [], savannaRuns: [], beachRuns: [],
+        resources: {}, apples: [], spawners: [], boars: [], outposts: [], ruins: [], buildings: []
+      }
+    }));
+    showMenuScreen('editor');
+  });
+  await page.locator('[data-editor-generate="off"]').click();
+  await page.locator('[data-editor-size="custom"]').click();
+  await page.locator('#editor-map-cols').fill('128');
+  await page.locator('#editor-map-cols').dispatchEvent('change');
+  await page.locator('#editor-map-rows').fill('512');
+  await page.locator('#editor-map-rows').dispatchEvent('change');
+  const emptyPreview = await page.locator('[data-screen="editor"] [data-world-preview]').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let minX = canvas.width, maxX = -1, minY = canvas.height, maxY = -1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 1] > pixels[i] && pixels[i + 1] > pixels[i + 2]) {
+        const pixel = i / 4, x = pixel % canvas.width, y = Math.floor(pixel / canvas.width);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    return {
+      kind: canvas.dataset.previewKind,
+      aspect: (maxX - minX + 1) / (maxY - minY + 1),
+      size: [canvas.dataset.cols, canvas.dataset.rows],
+      outside: [...pixels.slice(0, 3)]
+    };
+  });
+  expect(emptyPreview.kind).toBe('empty-editor');
+  expect(emptyPreview.size).toEqual(['128', '512']);
+  expect(emptyPreview.aspect).toBeGreaterThan(0.2);
+  expect(emptyPreview.aspect).toBeLessThan(0.3);
+  expect(emptyPreview.outside).toEqual([0, 0, 0]);
+
+  await page.locator('[data-editor-generate="on"]').click();
+  const generatedAspect = await page.locator('[data-screen="editor"] [data-world-preview]').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let minX = canvas.width, maxX = -1, minY = canvas.height, maxY = -1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 0 && pixels[i + 1] === 0 && pixels[i + 2] === 0) continue;
+      const pixel = i / 4, x = pixel % canvas.width, y = Math.floor(pixel / canvas.width);
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    return {
+      kind: canvas.dataset.previewKind,
+      aspect: (maxX - minX + 1) / (maxY - minY + 1),
+      size: [canvas.dataset.cols, canvas.dataset.rows],
+      outside: [...pixels.slice(0, 3)]
+    };
+  });
+  expect(generatedAspect.kind).toBe('generated-world');
+  expect(generatedAspect.size).toEqual(['128', '512']);
+  expect(generatedAspect.aspect).toBeGreaterThan(0.1);
+  expect(generatedAspect.aspect).toBeLessThan(0.5);
+  expect(generatedAspect.outside).toEqual([0, 0, 0]);
+
+  await page.locator('#editor-open-maps').click();
+  await expect(page.locator('#map-manager-list .saved-map-preview')).toHaveCount(0);
+  await page.locator('[data-screen="maps"] [data-back]').click();
+  await page.locator('[data-screen="editor"] [data-back]').click();
+  await page.locator('#open-modes').click();
+  await page.locator('#mode-endless').click();
+  const randomPreviewSize = await page.locator('#endless-world-preview').evaluate(canvas => {
+    const { width, height } = canvas.getBoundingClientRect();
+    return [width, height];
+  });
+  await page.locator('[data-map-source="custom"]').click();
+  await page.locator('#endless-open-maps').click();
+  await page.locator('#map-manager-list [data-map="Preview map"]').click();
+  const savedPreview = await page.locator('#endless-custom-map-preview').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const waterPixel = (20 * canvas.width + 20) * 4;
+    const { width, height } = canvas.getBoundingClientRect();
+    return {
+      kind: canvas.dataset.previewKind,
+      water: pixels[waterPixel + 2] > pixels[waterPixel + 1] && pixels[waterPixel + 1] > pixels[waterPixel],
+      waterColor: { r: pixels[waterPixel], g: pixels[waterPixel + 1], b: pixels[waterPixel + 2] },
+      outside: [...pixels.slice(0, 3)],
+      size: [width, height]
+    };
+  });
+  expect(savedPreview.kind).toBe('saved-map');
+  expect(savedPreview.water).toBe(true);
+  expect(savedPreview.waterColor).toEqual({ r: expect.any(Number), g: expect.any(Number), b: expect.any(Number) });
+  expect(savedPreview.waterColor.r).toBeLessThan(36);
+  expect(savedPreview.waterColor.g).toBeLessThan(80);
+  expect(savedPreview.waterColor.b).toBeLessThan(110);
+  expect(savedPreview.outside).toEqual([0, 0, 0]);
+  expect(savedPreview.size).toEqual(randomPreviewSize);
+});

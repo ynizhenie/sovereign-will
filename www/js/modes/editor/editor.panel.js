@@ -7,8 +7,8 @@ import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
-import { initSegmentedOptions, showMenuScreen } from '../menu/index.js';
-import { openGenerator, setMapSource } from '../endless/index.js';
+import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen } from '../menu/index.js';
+import { openGenerator, renderCustomMapList, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';
 import { EDITOR_TOOLS, clearEditorMap, editor, redoEditor, saveEditorMap, startEditor, undoEditor } from './editor.tools.js';
 
@@ -184,6 +184,7 @@ export function initEditorPanel() {
     editorCustomSize.hidden = !editorUsesCustomSize;
     document.querySelectorAll('[data-editor-size]').forEach(b => b.classList.toggle('active', b === button));
     rememberEditorChoices();
+    refreshWorldPreviews();
   }));
   const editorRuinCountContainer = document.getElementById('editor-ruin-count');
   editorRuinCountContainer.innerHTML = '';
@@ -197,6 +198,7 @@ export function initEditorPanel() {
       editorRuinCountContainer.querySelectorAll('.editor-ruin-count-option')
         .forEach(option => option.classList.toggle('active', option === button));
       rememberEditorChoices();
+      refreshWorldPreviews();
     });
     editorRuinCountContainer.appendChild(button);
   }
@@ -208,9 +210,13 @@ export function initEditorPanel() {
       editorCampCount = Number(button.dataset.editorEnemyCampCount);
       editorCampCountOptions.forEach(option => option.classList.toggle('active', option === button));
       rememberEditorChoices();
+      refreshWorldPreviews();
     });
   });
-  [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', rememberEditorChoices));
+  [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', () => {
+    rememberEditorChoices();
+    refreshWorldPreviews();
+  }));
   document.getElementById('mode-editor').disabled = false;
   onTap(document.getElementById('mode-editor'), () => showMenuScreen('editor'));
   initMapManager({
@@ -233,13 +239,18 @@ export function initEditorPanel() {
         if (!game.customMap) choices.mapSource = 'random';
         saveData('endlessChoices', choices);
         if (!game.customMap) setMapSource('random');
+        else renderCustomMapList();
       }
     }
   });
   // a new map: one button, the land generated or not by the switch beside it (remembered)
   const markGenerate = () => document.querySelectorAll('[data-editor-generate]').forEach(b => b.classList.toggle('active', (/** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on') === (loadData('editorGenerate', true) !== false)));
   markGenerate();
-  document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => { saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on'); markGenerate(); }));
+  document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => {
+    saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on');
+    markGenerate();
+    refreshWorldPreviews();
+  }));
   onTap(/** @type {HTMLElement} */ (document.getElementById('editor-new')), () => newEditorMap(loadData('editorGenerate', true) !== false));
   // (#326, 27.10, 19) the shared seed panel's generator settings
   onTap(document.getElementById('editor-open-generator'), () => openGenerator('editor'));
