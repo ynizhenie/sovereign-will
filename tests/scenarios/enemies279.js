@@ -87,6 +87,61 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function generatedRockMapWaveRoute({ seed = '79SL-DR5J', lakes = 0.215, size = 192 } = {}) {
+    game.mapSettings = { cols: size, rows: size };
+    GAME_CONFIG.continent.shape = 'classic';
+    GAME_CONFIG.continent.lakes = lakes;
+    start(seed);
+    createEnemyCamp();
+    game.waveNum = 12;
+    startNextWave();
+    game.waveTimer = 999;
+    const wave = enemies.filter(enemy => enemy.fromWave);
+    game.wavePreparation = { wave: game.waveNum, stage: 'gather' };
+    for (const enemy of wave) {
+      enemy.prepWave = game.waveNum;
+      enemy.path = null;
+      enemy.pathTarget = null;
+      enemy.pathRetryTimer = 0;
+    }
+    const startPoints = wave.map(enemy => ({ x: enemy.x, y: enemy.y }));
+    let enteredPlayerZone = false;
+    let firstEntry = null;
+    for (let frame = 0; frame < 60 * 25; frame++) {
+      game.pathTick++;
+      for (const enemy of wave) {
+        if (!enemies.includes(enemy)) continue;
+        tickEnemy(enemy, 1 / 60);
+        if (inTerritory(enemy.x, enemy.y)) {
+          enteredPlayerZone = true;
+          if (!firstEntry) {
+            const tile = getGridPos(enemy.x, enemy.y);
+            firstEntry = {
+              frame,
+              enemy: { x: enemy.x, y: enemy.y },
+              tile,
+              target: enemy.muster,
+              nextRoute: enemy.musterRoute?.slice(0, 3),
+              path: enemy.path?.slice(0, 6),
+              pathTarget: enemy.pathTarget,
+              blockedByZone: getTerritoryMask()[tile.gy * game.COLS + tile.gx]
+            };
+          }
+        }
+      }
+    }
+    return {
+      camp: game.enemyCamps.map(({ x, y }) => ({ x, y })),
+      hall: { x: townHall.x, y: townHall.y },
+      waveCount: wave.length,
+      enteredPlayerZone,
+      firstEntry,
+      moved: wave.map((enemy, i) => Math.hypot(enemy.x - startPoints[i].x, enemy.y - startPoints[i].y) > 10),
+      rocks: naturalRocks.length,
+      lakes: waterTiles.filter(tile => !tile.isOcean).length
+    };
+  }
+
   function waveBuilderStartsNearRally({ seed = 'wave-builder-rally' } = {}) {
     const previousFaction = sides.enemy.faction;
     try {
@@ -645,5 +700,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
+  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, generatedRockMapWaveRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
 })());

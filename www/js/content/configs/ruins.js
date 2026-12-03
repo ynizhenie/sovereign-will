@@ -2,6 +2,7 @@ export const ruinsConfig = {
   ruins: {
     maxCount: 6,
     defaultCount: 4,
+    golem: { enemyKey: 'ancient_stone_golem', activationRadiusTiles: 7, strikeDamage: 36, strikeCooldown: 1.2, regenerationPerSecond: 1 },
     loot: {
       equipmentChance: 0.5,
       valuablesChance: 0.5,

@@ -10,6 +10,18 @@ async function startPlague(page) {
   await page.evaluate(() => { isPaused = true; });
 }
 
+test('Plague never generates ruins or ruin golems', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(() => ({
+    ruins: game.ruinWalls.length,
+    ruinCaches: game.loot.filter(item => item.ruinCache).length,
+    golems: game.enemies.filter(enemy => enemy.ancientStoneGolem).length
+  }));
+  expect(result).toEqual({ ruins: 0, ruinCaches: 0, golems: 0 });
+  expect(errors).toEqual([]);
+});
+
 test('Plague camera is not interpolated twice between frames', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

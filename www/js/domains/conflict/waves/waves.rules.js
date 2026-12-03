@@ -160,6 +160,7 @@ export function createConfiguredEnemy(pos, enemyKey, type, radius, appearance) {
     ghostly: definition.pet === 'ghost', // (#314: through everyone)
     type: type || definition.type, enemyKey, x: pos.x, y: pos.y, radius: radius || definition.radius, bigBody: !!definition.big,
     hp: definition.hp, maxHp: definition.hp,
+    ...(definition.ancientStoneGolem ? { ancientStoneGolem: true, golemActive: false } : {}),
     ...(definition.pet === 'ghost' ? {} : { experience: 0, level: 1 }),
     weapon: definition.weapon || 'sword', speed: definition.speed, damage: definition.damage,
     reward: { ...(definition.reward || {}) }, attackCooldown: 0,
@@ -192,6 +193,9 @@ export function enemyPlayerUnit(definition) {
 function unitHit(definition) {
   const unit = enemyPlayerUnit(definition);
   const kind = GAME_CONFIG.settlerTypes[unit.type];
+  if (definition.ancientStoneGolem) {
+    return { kind, hit: GAME_CONFIG.ruins.golem.strikeDamage, cooldown: GAME_CONFIG.ruins.golem.strikeCooldown };
+  }
   if (kind.bite) return { kind, hit: kind.bite.damage, cooldown: kind.bite.cooldown };
   if (kind.pet) return { kind, hit: 0, cooldown: 1 }; // (a ghost dives, it doesn't bite, #314)
   const weapon = getDefinition('weapons', unit.weapon) || GAME_CONFIG.weapons.fist;
@@ -1242,9 +1246,17 @@ export function removeDeadEnemies() {
       en.rewardGranted = true;
       markEnemyKillForPlague(en);
       if (!en.crumbled) {
-        const corpse = addCorpse(en, 'enemy', en.enemyKey);
-        const lootIndex = dropLoot(en, corpse) || 0;
-        grantEnemyReward(en, corpse, lootIndex);
+        if (en.ancientStoneGolem) {
+          playSound('death', en, true);
+          if (game.gameMode === 'endless' && !game.plagueMode) {
+            game.loot.push({ x: en.x, y: en.y, hp: 1, maxHp: 1, priority: 0,
+              yield: { stone: 3 + Math.floor(rand() * 3) }, items: [] });
+          }
+        } else {
+          const corpse = addCorpse(en, 'enemy', en.enemyKey);
+          const lootIndex = dropLoot(en, corpse) || 0;
+          grantEnemyReward(en, corpse, lootIndex);
+        }
       }
     }
   });

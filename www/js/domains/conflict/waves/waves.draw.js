@@ -6,7 +6,7 @@ import { forEachInRect, game } from '../../../engine/world/index.js';
 import { ctx, getViewRect, getViewScale } from '../../../engine/platform/index.js';
 import { getEnemyDef } from './waves.rules.js';
 import { getEnemyColor, getEnemyFaction } from '../../factions/index.js';
-import { SKIN, applyBackPose, applyHeldItemPose, drawHealSparks, drawArmor, drawFigure, drawFigureShadows, drawSleepZs, drawUnitPicture, facingStep, backBehind, bowDraw, handSide, heldBehind, drawHandTorch, drawSideTorch, drawHeldTool, drawHeldWeapon, drawOrderBubble, drawQuiver, drawShield, drawWorkTool, itemScale, simpleUnit, tinyUnit, torchAtSide, unitKin } from '../../colony/settlers/index.js';
+import { SKIN, applyBackPose, applyHeldItemPose, drawHealSparks, drawArmor, drawFigure, drawFigureShadows, drawSleepZs, drawUnitHealthBar, drawUnitPicture, facingStep, backBehind, bowDraw, handSide, heldBehind, drawHandTorch, drawSideTorch, drawHeldTool, drawHeldWeapon, drawOrderBubble, drawQuiver, drawShield, drawWorkTool, itemScale, simpleUnit, tinyUnit, torchAtSide, unitKin } from '../../colony/settlers/index.js';
 import { drawBodyBlood, drawBurning, drawTargetMark, drawWeaponBlood } from '../combat/index.js';
 import { drawStaff } from '../../factions/undead/index.js';
 import { drawPet } from '../../colony/pets/index.js';
@@ -110,7 +110,7 @@ export function drawEnemyShadows() {
   const view = getViewRect(60), seen = [];
   // (one by one: the tiles' buckets are for what stands still, see engine/world/spatial.js)
   for (const list of [game.enemies, game.scouts]) for (const en of list) if (en.x >= view.x0 && en.x <= view.x1 && en.y >= view.y0 && en.y <= view.y1 && isVisible(en.x, en.y)) seen.push(en);
-  drawFigureShadows(seen, view, en => en.radius || 11);
+  drawFigureShadows(seen, view, en => en.ancientStoneGolem ? en.visualRadius || en.radius || 11 : en.radius || 11);
 }
 
 export function drawEnemies(only = null) {
@@ -127,7 +127,10 @@ export function drawEnemies(only = null) {
     const alpha = ctx.globalAlpha;
     for (const en of enemies) if (shown(en)) {
       ctx.globalAlpha = alpha * (en.temporary !== undefined ? 0.7 : 1);
-      ctx.fillStyle = getEnemyColor(en); ctx.fillRect(en.x - dab / 2, en.y - dab, dab, dab * 2);
+      ctx.fillStyle = en.ancientStoneGolem
+        ? en.golemVariant === 1 ? '#707875' : '#858b87'
+        : getEnemyColor(en);
+      ctx.fillRect(en.x - dab / 2, en.y - dab, dab, dab * 2);
     }
     for (const en of scouts) if (shown(en)) {
       ctx.globalAlpha = alpha * (en.temporary !== undefined ? 0.7 : 1);
@@ -159,6 +162,7 @@ export function drawEnemy(en) {
     // (#298) in layers by the way it faces, as a settler: facing away, its weapon, shield and torch behind its
     // body and its quiver in front; facing us, the other way round
     const handBack = !en.asleep && heldBehind(en), backBack = backBehind(en);
+    const bodyRadius = en.ancientStoneGolem ? en.visualRadius || en.radius : en.radius;
     const at = fn => { ctx.save(); ctx.translate(en.x, en.y); fn(); ctx.restore(); };
     const healing = en.working > 0 && en.workKind === 'heal';
     const building = en.working > 0 && en.workKind === 'build';
@@ -178,12 +182,14 @@ export function drawEnemy(en) {
     const inHand = () => {
       ctx.save();
       if (torchHeld) applyBackPose(en); else applyHeldItemPose(en);
-      if (enemyDef.necromancer) drawStaff(getEnemyColor(null), getDarkness()); // (#326)
-      else if (building) drawWorkTool('hammer', itemScale(en));
-      else if (healing && enemyDef.healer && !game.plagueMode) drawWorkTool('herbs', itemScale(en));
-      else if (enemyDef.tool === 'medbag') drawHeldTool('medbag', itemScale(en), 1);
-      else drawHeldWeapon((en.swingT || 0) > 0 && en.swingWeapon ? en.swingWeapon : en.weapon, itemScale(en), torchHeld ? 0 : (bowDraw(en) || { pull: 0 }).pull); // (in its hand, as big as it, #279; drawn, #306)
-      drawWeaponBlood(en, (en.swingT || 0) > 0 && en.swingWeapon ? en.swingWeapon : en.weapon);
+      if (!en.ancientStoneGolem) {
+        if (enemyDef.necromancer) drawStaff(getEnemyColor(null), getDarkness()); // (#326)
+        else if (building) drawWorkTool('hammer', itemScale(en));
+        else if (healing && enemyDef.healer && !game.plagueMode) drawWorkTool('herbs', itemScale(en));
+        else if (enemyDef.tool === 'medbag') drawHeldTool('medbag', itemScale(en), 1);
+        else drawHeldWeapon((en.swingT || 0) > 0 && en.swingWeapon ? en.swingWeapon : en.weapon, itemScale(en), torchHeld ? 0 : (bowDraw(en) || { pull: 0 }).pull); // (in its hand, as big as it, #279; drawn, #306)
+        drawWeaponBlood(en, (en.swingT || 0) > 0 && en.swingWeapon ? en.swingWeapon : en.weapon);
+      }
       ctx.restore();
       if (torchHeld) drawHandTorch(en.facing, en.radius);
       else if (torchAside) drawSideTorch(en.facing, en.radius);
@@ -198,7 +204,13 @@ export function drawEnemy(en) {
       if (handBack) at(inHand);
       at(() => drawMedicBag(false));
     }
-    drawFigure(en, { x: en.x, y: en.y, r: en.radius, body: getEnemyColor(en), camoColor: getEnemyColor(en), camouflage: !!en.camouflage, skin: SKIN[kin], horns: kin === 'demons', hand: true, shield: !en.asleep && !!en.shield, armor: en.asleep ? null : en.armor || null, lying: !!en.asleep, otherPoint: en.asleep ? null : (bowDraw(en) || {}).other || null, simple, shadow: false });
+    const body = en.ancientStoneGolem
+      ? en.golemVariant === 1 ? '#707875' : '#858b87'
+      : getEnemyColor(en);
+    drawFigure(en, { x: en.x, y: en.y, r: bodyRadius, body, camoColor: body, camouflage: !!en.camouflage,
+      skin: en.ancientStoneGolem ? body : SKIN[kin], horns: !en.ancientStoneGolem && kin === 'demons',
+      hand: true, shield: !en.asleep && !!en.shield, armor: en.asleep ? null : en.armor || null,
+      lying: !!en.asleep && !en.ancientStoneGolem, otherPoint: en.asleep ? null : (bowDraw(en) || {}).other || null, simple, shadow: false });
     drawBodyBlood(en, en.radius);
     if (!simple && !en.asleep) {
       at(() => { if (en.shield) drawShield(en.radius, handSide(en)); }); // (its armour: drawFigure, #298)
@@ -208,19 +220,19 @@ export function drawEnemy(en) {
     }
     at(() => { if (en.captain) drawEnemyBanner(en); }); // (the flag shows even zoomed out)
     };
-    const key = `${simple ? 1 : 0}|${en.enemyKey}|${en.weapon}|${en.armor}|${en.helmet}|${en.shield ? 1 : 0}|${en.asleep ? 1 : 0}|${en.torch ? 1 : 0}|`
+    const key = `${simple ? 1 : 0}|${en.enemyKey}|${en.ancientStoneGolem ? 1 : 0}|${en.golemVariant || 0}|${en.weapon}|${en.armor}|${en.helmet}|${en.shield ? 1 : 0}|${en.asleep ? 1 : 0}|${en.torch ? 1 : 0}|`
       + `${en.captain ? 1 : 0}|${healing ? 1 : 0}|${building ? 1 : 0}|${(en.arrows || 0) > 0 ? 1 : 0}|${facingStep(en.facing)}`;
     drawUnitPicture(en, key, figure);
-    if (en.asleep) drawSleepZs(en.x + en.radius, en.y - en.radius);
+    if (en.asleep && !en.ancientStoneGolem) drawSleepZs(en.x + en.radius, en.y - en.radius);
     if ((en.burning || 0) > 0) drawBurning(en.x, en.y, en.radius);
     drawHealSparks(en); // (#326)
     if (en.orderBubble && en.orderBubble.until > game.pathTick) drawOrderBubble(en.x + en.radius, en.y - en.radius * 1.45 - 14, en.orderBubble.icon);
 
     if (en.markedTarget) drawTargetMark(en);
 
-    const top = en.y - en.radius * 1.45; // (over its head)
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(en.x - 12, top - 5, 24, 3);
-    ctx.fillStyle = '#e74c3c'; ctx.fillRect(en.x - 12, top - 5, (Math.max(0, en.hp) / en.maxHp) * 24, 3);
+    if (!en.ancientStoneGolem || en.golemActive) {
+      drawUnitHealthBar(en, '#e74c3c');
+    }
   }
   ctx.restore();
 }

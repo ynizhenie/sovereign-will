@@ -89,8 +89,18 @@ function giveChoiceBonus(settler, choice) {
 // A resource is done: the settler gets what it yields (more off a fertilised plot, #201), it's removed,
 // and queued to grow back if it does
 export function finishHarvest(settler, resource, kind) {
+  if (resource.ruinCache) {
+    for (const enemy of game.enemies) {
+      if (enemy.ancientStoneGolem && enemy.ruinId === resource.ruinId) {
+        if (!enemy.golemActive) enemy.golemActivationWave = game.waveNum;
+        enemy.golemActive = true;
+        enemy.asleep = false;
+      }
+    }
+  }
   const def = GAME_CONFIG.mapResources[kind];
   const factor = resource.fertilized ? GAME_CONFIG.fertilizer.yieldFactor : 1;
+  const lootMultiplier = resource.ruinCache && resource.ruinLootMultiplier === 2 ? 2 : 1;
   // (#279) a tree felled falls first, away from its cutter, and leaves its stump where it stood, till a tree
   // grows again (anywhere); (#298) nothing in hand yet: the log is cut up next
   const two = def.fellInTwo;
@@ -117,10 +127,14 @@ export function finishHarvest(settler, resource, kind) {
   if (two) cutIntoLogs(resource, def, two, factor);
   else {
     const cropYield = kind === 'farm' && resource.crop && GAME_CONFIG.farming.harvest[resource.crop];
-    for (const [item, amount] of Object.entries(resource.yield || cropYield || def.yield || {})) giveResourceToSettler(settler, item, amount * factor);
+    for (const [item, amount] of Object.entries(resource.yield || cropYield || def.yield || {})) {
+      giveResourceToSettler(settler, item, amount * factor * lootMultiplier);
+    }
   }
   // loot's things are carried to a storage whole, into the armory there (#210; #261: not at once)
-  for (const key of resource.items || []) giveResourceToSettler(settler, `armory:${key}`, 1);
+  for (const key of resource.items || []) {
+    for (let count = 0; count < lootMultiplier; count++) giveResourceToSettler(settler, `armory:${key}`, 1);
+  }
   if (!two) {
     addCarryLoad(settler);
     const activity = kind === 'farm' ? resource.crop === 'rice' ? 'farmedRice' : 'farmed' : 'gathered';

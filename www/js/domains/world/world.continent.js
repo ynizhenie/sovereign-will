@@ -1,11 +1,12 @@
 // (#299) A big map is a continent: land in the sea, never touching the map's edge; its selected outline is shaped by seeded noise.
 // Its land in biomes by height and wetness (GAME_CONFIG.continent): mountains (natural rock) the highest,
-// desert the driest, forest the wettest, savanna the next-driest, grassland the rest, lakes in low wet hollows; sand along coasts.
+// desert the driest, forest the wettest, savanna the next-driest, grassland the rest, lakes in low wet hollows
+// that may reach the sea; sand along coasts.
 // What grows on each biome by its own chances per tile. The base starts on grassland or savanna well away from the sea,
 // with rock and ore near by. A smaller map is made as before (world.generator.js).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentShapeElevation, game, getGridPos, isCentralContinentLake, isWithinTownHallResourceBuffer, isContinentShape, rand, reachableLandFromMainland, townHall } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, townHall } from '../../engine/world/index.js';
 import { camera } from '../../engine/platform/index.js';
 import { addMapResource } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -42,9 +43,6 @@ function makeNoise() {
   };
 }
 
-// (a lake starts this many tiles from the sea, at the nearest)
-const LAKE_FROM_SEA = 4;
-
 // A tile goes with most of the nine round it (itself too): the single notches and spurs of a coast smoothed away.
 // `allowed` says where it may become 1.
 /** @param {Uint8Array} mask @param {number} cols @param {number} rows @param {(i: number) => boolean} allowed */
@@ -79,6 +77,22 @@ function blobsOf(mask, cols, rows) {
     blobs.push(blob);
   }
   return blobs;
+}
+
+function fillTinyLandIslands(lake, land, cols, rows) {
+  const nonLakeLand = new Uint8Array(land.length);
+  for (let i = 0; i < land.length; i++) if (land[i] && !lake[i]) nonLakeLand[i] = 1;
+  for (const blob of blobsOf(nonLakeLand, cols, rows)) {
+    if (blob.length > 3) continue;
+    let enclosed = true;
+    for (const i of blob) {
+      const gx = i % cols, gy = Math.floor(i / cols);
+      for (const [x, y] of [[gx + 1, gy], [gx - 1, gy], [gx, gy + 1], [gx, gy - 1]]) {
+        if (x < 0 || y < 0 || x >= cols || y >= rows || !lake[y * cols + x]) enclosed = false;
+      }
+    }
+    if (enclosed) for (const i of blob) lake[i] = 1;
+  }
 }
 
 // The value below which `share` of the values are (of a sample of them)
@@ -174,15 +188,17 @@ export function* generateContinent() {
   const pick = (values, share) => quantile(landTiles.map(i => values[i]), share);
   const mountainAt = pick(height, 1 - C.mountains), desertAt = pick(wet, C.desert), forestAt = pick(wet, 1 - C.forest);
   const savannaAt = pick(wet, Math.min(C.desert + C.savanna, 1 - C.forest));
-  // Lakes whole, in the hollows inland: (they were cut where they came within three tiles of the sea, and the cut
-  // followed the steps of the distance from it: lakes with straight sides and a thin strip of land along the sea)
-  const inland = landTiles.filter(i => coast[i] > LAKE_FROM_SEA);
-  const lakeAt = inland.length ? quantile(inland.map(i => hollow[i]), 1 - Math.min(1, C.lakes * landTiles.length / inland.length)) : Infinity;
+  // Lakes follow the low wet hollows; ones near the shore may join the sea.
+  const lakeCandidates = landTiles;
+  const lakeShare = Math.max(0, Math.min(1, C.lakes));
+  const lakeAt = lakeCandidates.length && lakeShare
+    ? quantile(lakeCandidates.map(i => hollow[i]), 1 - Math.min(1, lakeShare * landTiles.length / lakeCandidates.length))
+    : Infinity;
   const lake = new Uint8Array(n);
-  for (const i of landTiles) if (hollow[i] >= lakeAt && height[i] < mountainAt) lake[i] = 1;
+  for (const i of lakeCandidates) if (hollow[i] >= lakeAt && height[i] < mountainAt) lake[i] = 1;
   smoothMask(lake, cols, rows, i => land[i] === 1 && height[i] < mountainAt);
   for (const blob of blobsOf(lake, cols, rows)) {
-    if (blob.length < 4 || blob.some(i => coast[i] <= LAKE_FROM_SEA)) for (const i of blob) lake[i] = 0;
+    if (blob.length < 4) for (const i of blob) lake[i] = 0;
   }
   const biome = new Uint8Array(n); // (SEA)
   const centralLake = new Uint8Array(n);
@@ -192,7 +208,6 @@ export function* generateContinent() {
   }
   if (shape === 'lake') {
     for (const i of landTiles) {
-      if (coast[i] <= LAKE_FROM_SEA) continue;
       const gx = i % cols, gy = Math.floor(i / cols);
       if (isCentralContinentLake(shape, (gx - cx) / rx, (gy - cy) / ry, shapeNoise(gx * scale * 3, gy * scale * 3))) {
         biome[i] = LAKE;
@@ -212,6 +227,24 @@ export function* generateContinent() {
       centralLake[i] = 1;
     }
   }
+
+  for (const i of landTiles) if (biome[i] === LAKE) lake[i] = 1;
+
+  // A coastal lake keeps its own shape and can spill one tile into the sea; no channel is carved to join it.
+  const lakeInSea = new Uint8Array(n);
+  for (const i of landTiles) {
+    if (biome[i] !== LAKE || coast[i] !== 1) continue;
+    const gx = i % cols, gy = Math.floor(i / cols);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = gx + dx, y = gy + dy;
+      if (x >= 0 && y >= 0 && x < cols && y < rows && !land[at(x, y)]) lakeInSea[at(x, y)] = 1;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (lakeInSea[i]) { lake[i] = 1; biome[i] = LAKE; }
+  }
+  fillTinyLandIslands(lake, land, cols, rows);
+  for (const i of landTiles) if (lake[i]) biome[i] = LAKE;
 
   // ---- The start: grassland or savanna far from the sea, with land, rock and trees round it, lakes and deserts few
   yield 0.38;
@@ -254,13 +287,14 @@ export function* generateContinent() {
     }
   }
 
-  // Lakes also stay clear of the hall: a lake that comes into its room goes whole (its tiles were moved one by one
-  // to random places: ponds of a tile all over the map, and a lake with a bite out of it)
-  const lakeMask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if (biome[i] === LAKE) lakeMask[i] = 1;
-  for (const blob of blobsOf(lakeMask, cols, rows)) {
-    if (!blob.some(i => isWithinTownHallResourceBuffer((i % cols) * TILE_SIZE + 15, Math.floor(i / cols) * TILE_SIZE + 15))) continue;
-    for (const i of blob) biome[i] = wet[i] <= desertAt ? DESERT : wet[i] >= forestAt ? FOREST : wet[i] <= savannaAt ? SAVANNA : GRASS;
+  // Keep a rough square buffer 4-6 tiles from the hall's exact center; lakes remain elsewhere in the territory.
+  const hallCenterX = townHall.x / TILE_SIZE, hallCenterY = townHall.y / TILE_SIZE;
+  for (const i of landTiles) {
+    const gx = i % cols, gy = Math.floor(i / cols);
+    const distance = Math.max(Math.abs(gx + 0.5 - hallCenterX), Math.abs(gy + 0.5 - hallCenterY));
+    const bufferRadius = 4 + 2 * shapeNoise(gx * 0.1, gy * 0.1);
+    if (biome[i] !== LAKE || distance > bufferRadius) continue;
+    biome[i] = wet[i] <= desertAt ? DESERT : wet[i] >= forestAt ? FOREST : wet[i] <= savannaAt ? SAVANNA : GRASS;
   }
 
   if (shape === 'lake') {
@@ -340,7 +374,7 @@ export function* generateContinent() {
     }
   }
   game.desertRegion = null;
-  for (const beach of placeLakeBeaches(lakeTiles)) {
+  for (const beach of placeLakeBeaches(lakeTiles, (gx, gy) => shapeNoise(gx * 0.3, gy * 0.3) > 0.55)) {
     const grid = getGridPos(beach.x, beach.y);
     sand[at(grid.gx, grid.gy)] = 1;
   }

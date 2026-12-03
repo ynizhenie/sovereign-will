@@ -108,7 +108,8 @@ export const ruLanguage = {
         demon_imp_archer: 'Чёрт-лучник',
         raider_dog: 'Боевой пёс',
         demon_beast: 'Адский пёс',
-        undead_ghost: 'Призрак'
+        undead_ghost: 'Призрак',
+        ancient_stone_golem: 'Древний каменный голем'
       },
       factions: {
         humans: 'Люди',
@@ -913,6 +914,7 @@ export const ruLanguage = {
       'dock.map': 'Карта',
       'battle.phase.setup': 'Расстановка',
       'battle.phase.fight': 'Бой',
+      'battle.neutralUnits': 'Нейтральные существа',
       'hud.selected': 'Выбран:',
       'hud.nobody': 'Никто',
       'hud.base': 'База',
@@ -1071,7 +1073,7 @@ export const ruLanguage = {
       'gen.currentPreset': 'Выбран пресет: {name}. Измените настройку, чтобы сохранить новый пресет.',
       'gen.customSettings': 'Свои настройки, без пресета',
       'gen.editingPreset': 'Редактирование пресета: {name}',
-      'gen.islandTitle': 'Настройка континента',
+      'gen.islandTitle': 'Генератор карт',
       'gen.presets': 'Пресет:',
       'gen.presetN': 'Пресет {n}',
       'gen.presetName': 'Название пресета',

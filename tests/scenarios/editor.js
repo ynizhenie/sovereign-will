@@ -118,19 +118,22 @@ Object.assign(window.sim, (() => {
   async function outpostCamps() {
     await startEditor({ cols: 128, rows: 128, generate: false });
     use('outpost', 36, 64); use('outpost', 92, 64);
+    use('ruin', 64, 36);
     const map = serializeMap('outposts');
     leaveEditor();
     gameMode = 'endless';
     game.customMap = map;
     resetGame();
+    placeRuinsAt(editorRuins);
     createEnemyCamps(0);
     const placed = enemyCamps.map(camp => [Math.floor(camp.x / TILE_SIZE), Math.floor(camp.y / TILE_SIZE)]);
+    const ruinsPlaced = ruinWalls.length;
     game.customMap = { ...map, outposts: [] };
     resetGame();
     createEnemyCamps(3);
     const none = enemyCamps.length === 0;
     game.customMap = null;
-    return { markersSaved: map.outposts.length, placed, none };
+    return { markersSaved: map.outposts.length, ruinsSaved: map.ruins.length, placed, ruinsPlaced, none };
   }
 
   return { handMadeMap, generatedRoundTrip, generatedContinentBeachSave, generatedSavedMapWithoutCameraMove, toggleClear, outpostCamps };

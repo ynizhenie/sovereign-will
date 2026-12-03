@@ -75,7 +75,8 @@ export function createSettlerTick(dt) {
   const { allResources, resourceSet, resourceKind, doorBlockers, markedResources, activeWaterSpots } = resourceState();
 
   const defendersCount = game.settlers.filter(s => s.weapon !== 'fist').length;
-  const activeEnemies = game.enemies.filter(en => !en.campGuard || (game.raidActive && en.campId === game.raidCampId));
+  const activeEnemies = game.enemies.filter(en => !(en.ancientStoneGolem && !en.golemActive) &&
+    (!en.campGuard || (game.raidActive && en.campId === game.raidCampId)));
   const activeEnemyTents = game.enemyTents.filter(tent => tent.waveActive &&
     (!tent.campStructure || (game.raidActive && tent.campId === game.raidCampId)));
   const waveEnemies = activeEnemies.filter(en => en.fromWave || en.waveSummoned);

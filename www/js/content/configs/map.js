@@ -77,8 +77,8 @@ export const mapConfig = {
 
   map: {
     lakes: { min: 1, max: 4 },
-    lakeWidth: { min: 3, max: 8 },
-    lakeHeight: { min: 3, max: 8 },
+    lakeWidth: { min: 3, max: 9 },
+    lakeHeight: { min: 3, max: 9 },
     lakeMinDistance: { min: 1, max: 3 },
 
     deserts: { min: 0, max: 2 },

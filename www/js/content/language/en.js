@@ -108,7 +108,8 @@ export const enLanguage = {
         demon_imp_archer: 'Imp archer',
         raider_dog: 'War dog',
         demon_beast: 'Hellhound',
-        undead_ghost: 'Ghost'
+        undead_ghost: 'Ghost',
+        ancient_stone_golem: 'Ancient stone golem'
       },
       factions: {
         humans: 'Humans',
@@ -913,6 +914,7 @@ export const enLanguage = {
       'dock.map': 'Map',
       'battle.phase.setup': 'Placing',
       'battle.phase.fight': 'Fight',
+      'battle.neutralUnits': 'Neutral creatures',
       'hud.selected': 'Selected:',
       'hud.nobody': 'Nobody',
       'hud.base': 'Base',
@@ -1071,7 +1073,7 @@ export const enLanguage = {
       'gen.currentPreset': 'Selected preset: {name}. Change a setting to save a new preset.',
       'gen.customSettings': 'Your own settings, no preset',
       'gen.editingPreset': 'Editing preset: {name}',
-      'gen.islandTitle': 'Continent settings',
+      'gen.islandTitle': 'Map generator',
       'gen.presets': 'Preset:',
       'gen.presetN': 'Preset {n}',
       'gen.presetName': 'Preset name',

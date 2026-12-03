@@ -10,3 +10,18 @@ test('distant buildings influence a narrow base-zone sector, capped by player te
     beyondBoundaryOutsideTerritory: true
   });
 });
+
+test('all player buildings expand territory but active enemy camp territory remains blocked', () => {
+  expect(sim.allPlayerBuildingsExpandZoneWithoutClaimingLiveEnemyCamp({})).toEqual({
+    allClaim: true,
+    whileCampIsAlive: {
+      tileExcluded: true,
+      maskExcluded: true,
+      outsideEdgeStillClaimed: true
+    },
+    campDestroyed: true,
+    enemyZoneRemoved: true,
+    formerCampTileClaimed: true,
+    formerCampMaskClaimed: true
+  });
+});

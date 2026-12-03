@@ -42,7 +42,7 @@ test('a big map is a continent in the sea: its land never at the map\'s edge, of
   expect(errors).toEqual([]);
 });
 
-test('a continent gives beaches to its internal lakes without replacing the sea shore', async ({ page }) => {
+test('coastal lakes can reach the ocean and receive a full shore without replacing the coastline', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 128, rows: 128 };
@@ -56,28 +56,46 @@ test('a continent gives beaches to its internal lakes without replacing the sea 
         if (water.has(nextKey) && !sea.has(nextKey)) { sea.add(nextKey); queue.push(next); }
       }
     }
-    const oceanTagged = waterTiles.filter(tile => sea.has(key(tile))).every(tile => tile.isOcean);
-    const lakeTagged = waterTiles.filter(tile => !sea.has(key(tile))).every(tile => !tile.isOcean);
+    const connectedLakeTiles = waterTiles.filter(tile => !tile.isOcean && sea.has(key(tile)));
+    const inlandLakeTiles = waterTiles.filter(tile => !tile.isOcean && !sea.has(key(tile)));
+    const oceanTagged = waterTiles.filter(tile => tile.isOcean).every(tile => sea.has(key(tile)));
+    const lakeTagged = connectedLakeTiles.length > 0 && connectedLakeTiles.every(tile => !tile.isOcean) &&
+      inlandLakeTiles.length > 0;
     const touches = (tile, group) => [-1, 0, 1].some(dx => [-1, 0, 1].some(dy =>
       group.has(`${tile.x + dx * TILE_SIZE},${tile.y + dy * TILE_SIZE}`)));
-    const lake = new Set(waterTiles.filter(tile => !sea.has(key(tile))).map(key));
+    const lake = new Set(waterTiles.filter(tile => !tile.isOcean).map(key));
     const lakeBeaches = beachTiles.filter(tile => touches(tile, lake));
     const seaBeaches = beachTiles.filter(tile => touches(tile, sea));
+    const beach = new Set(beachTiles.map(key));
+    const connectedLakeShore = new Set();
+    for (const tile of connectedLakeTiles) {
+      for (const [dx, dy] of [[TILE_SIZE, 0], [-TILE_SIZE, 0], [0, TILE_SIZE], [0, -TILE_SIZE]]) {
+        const x = tile.x + dx, y = tile.y + dy, gx = Math.floor(x / TILE_SIZE), gy = Math.floor(y / TILE_SIZE);
+        const next = `${x},${y}`;
+        if (!water.has(next) && !thingAt(desertTiles, x, y) && !isBorderZone(gx, gy)) connectedLakeShore.add(next);
+      }
+    }
     return {
       lakes: lake.size,
+      connectedLakeTiles: connectedLakeTiles.length,
+      inlandLakeTiles: inlandLakeTiles.length,
       lakeBeaches: lakeBeaches.length,
       seaBeaches: seaBeaches.length,
       oceanTagged,
       lakeTagged,
+      connectedLakeBeachCoverage: [...connectedLakeShore].filter(tile => beach.has(tile)).length / connectedLakeShore.size,
       lakeBeachesTouchWater: lakeBeaches.every(tile => touches(tile, water)),
       beachesAvoidWater: beachTiles.every(tile => !water.has(key(tile)))
     };
   });
   expect(r.lakes).toBeGreaterThan(0);
+  expect(r.connectedLakeTiles).toBeGreaterThan(0);
+  expect(r.inlandLakeTiles).toBeGreaterThan(0);
   expect(r.lakeBeaches).toBeGreaterThan(0);
   expect(r.seaBeaches).toBeGreaterThan(0);
   expect(r.oceanTagged).toBe(true);
   expect(r.lakeTagged).toBe(true);
+  expect(r.connectedLakeBeachCoverage).toBe(1);
   expect(r.lakeBeachesTouchWater).toBe(true);
   expect(r.beachesAvoidWater).toBe(true);
   expect(errors).toEqual([]);

@@ -258,11 +258,17 @@ function completePresetSettings(settings) {
 }
 
 function currentPreset() {
-  const current = currentSettings();
-  if (settingsMatch(current, { map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS })) return { kind: 'standard' };
+  const current = presetSettings(currentSettings());
+  if (settingsMatch(current, presetSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS }))) return { kind: 'standard' };
   const presets = loadPresets();
-  const name = Object.keys(presets).find(key => settingsMatch(current, completePresetSettings(presets[key])));
+  const name = Object.keys(presets).find(key => settingsMatch(current, presetSettings(completePresetSettings(presets[key]))));
   return name ? { kind: 'saved', name } : null;
+}
+
+function presetSettings(settings) {
+  const preset = JSON.parse(JSON.stringify(settings));
+  if (preset.continent) delete preset.continent.shape;
+  return preset;
 }
 
 function updatePresetSelection() {
@@ -295,7 +301,6 @@ export function applyMapSettings(settings) {
   Object.assign(GAME_CONFIG.map, JSON.parse(JSON.stringify(STANDARD_MAP_SETTINGS)), JSON.parse(JSON.stringify(map)));
   // the continent's: the Standard first, then the preset's (a preset from before keeps the continent as it is: Standard)
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
-  GAME_CONFIG.continent.shape = isContinentShape(wanted.shape) ? wanted.shape : DEFAULT_CONTINENT_SHAPE;
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
   GAME_CONFIG.continent.startCoast = wanted.startCoast ?? STANDARD_CONTINENT_SETTINGS.startCoast;
   for (const biome of CONTINENT_BIOMES) {
@@ -324,9 +329,9 @@ export function renderPresetList() {
 // The screen, from Endless or the editor (27.10, 19): Back goes back there
 export function openGenerator(from) {
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
-  // (from the editor, where the switch is the Continent's settings)
+  // The same map generator serves Endless and the editor.
   const title = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] h1'));
-  title.dataset.i18n = from === 'editor' ? 'gen.islandTitle' : 'menu.generator';
+  title.dataset.i18n = 'menu.generator';
   title.textContent = t(title.dataset.i18n);
   setPresetMenu(false); renderGeneratorFields(); renderPresetList(); showMenuScreen('generator');
 }
@@ -334,7 +339,10 @@ export function openGenerator(from) {
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessGenerator() {
   const saved = loadData('generator-settings', null);
-  if (saved && typeof saved === 'object' && saved.map && saved.continent) applyMapSettings(saved);
+  if (saved && typeof saved === 'object' && saved.map && saved.continent) {
+    applyMapSettings(saved);
+    if (isContinentShape(saved.continent.shape)) GAME_CONFIG.continent.shape = saved.continent.shape;
+  }
   document.querySelectorAll('[data-continent-shape]').forEach(select => enhanceContinentShapePicker(/** @type {HTMLSelectElement} */ (select)));
   syncContinentShapePickers();
   document.getElementById('main-menu').addEventListener('change', event => {
@@ -367,7 +375,7 @@ export function initEndlessGenerator() {
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     const name = nameField.value.trim() || t('gen.presetN', { n });
-    presets[name] = currentSettings();
+    presets[name] = presetSettings(currentSettings());
     savePresets(presets);
     stopNaming();
     renderPresetList();

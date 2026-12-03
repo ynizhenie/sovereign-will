@@ -44,7 +44,7 @@ export function canSettlerHarvest(s, r, tick) {
   if (r.oreSpawner && !hasMine(r)) return false; // (#326, 27.10, 26: a mine on it first)
   if (kind === 'grass' && game.boars.some(b => (b.hidden || b.hideTarget) && b.hideTarget === r)) return false;
   // loot (#210): not while an enemy is close to it
-  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, () => true)) return false; // (#306: an enemy close to it)
+  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, enemy => !enemy.ancientStoneGolem || enemy.golemActive)) return false; // (#306: an enemy close to it)
   if (isCorpseResourceLoot(r)) return true;
   if (kind === 'grass' && hasToolFamily(s.tool, 'medic')) return true; // medics gather grass for herbs
   if (kind === 'grass' && tick.idleFarmer === s) return true; // so does a farmer with nothing else to do
@@ -90,6 +90,16 @@ function workableWithGear(s, tick) {
   return list;
 }
 
+function safeFromActiveRuinGolem(resource) {
+  if (resource.priority > 0) return true;
+  const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+  return !game.enemies.some(golem => {
+    if (!golem.ancientStoneGolem || !golem.golemActive) return false;
+    const home = golem.golemHome || golem;
+    return Math.hypot(resource.x - home.x, resource.y - home.y) <= radius;
+  });
+}
+
 // Ripe apple trees on the base's land, worked out once a tick for all the free hands: a ripe tree is no
 // priority of its own, it is simply one more thing to pick, the nearest one first (see pickResourceToHarvest)
 const appleTreesOnce = onceThisTick();
@@ -132,7 +142,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const handsFreeOnce = onceThisTick();
   const handsFree = s.tool !== 'none' && handsFreeOnce(() => game.settlers.some(o => isFreeHands(o) && (!o.markTarget || !tick.markedResources.includes(o.markTarget))));
   const forHands = r => !getMapResourceDef(tick.resourceKind.get(r)).tool;
-  const marked = tick.markedResources.map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? getReachDistanceToResource(reachOf(), r) : Infinity }))
+  const marked = tick.markedResources.filter(safeFromActiveRuinGolem)
+    .map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? getReachDistanceToResource(reachOf(), r) : Infinity }))
     .filter(m => m.d < Infinity && workers(m.r) < getWorkPriority(m.r) &&
       // (nor a second pair of hands on one someone's already going for)
       !(s.tool !== 'none' && forHands(m.r) && game.settlers.some(o => o !== s && o.markTarget === m.r)));
@@ -150,7 +161,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
 
   if (!assignedRes) {
     // from the warning until the wave is beaten, nothing beyond the base's farthest building
-    const usable = r => !skipped(r) && (!r.priority || r.priority === 0) && isInSafeArea(r.x, r.y) && withinNight(r) &&
+    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && (!r.priority || r.priority === 0) && isInSafeArea(r.x, r.y) && withinNight(r) &&
       isSafeFromTentAssault(s, r, tick) && !claimedByOther(r, s);
     // (#306) from the list of what this gear can work, not from every resource on the base's land
     // (#322) the one it picked is kept for a third of a second while it's still there and it can still work it: every settler

@@ -108,7 +108,8 @@ export const ukLanguage = {
         demon_imp_archer: 'Чорт-лучник',
         raider_dog: 'Бойовий пес',
         demon_beast: 'Пекельний пес',
-        undead_ghost: 'Привид'
+        undead_ghost: 'Привид',
+        ancient_stone_golem: 'Стародавній кам’яний голем'
       },
       factions: {
         humans: 'Люди',
@@ -913,6 +914,7 @@ export const ukLanguage = {
       'dock.map': 'Мапа',
       'battle.phase.setup': 'Розстановка',
       'battle.phase.fight': 'Бій',
+      'battle.neutralUnits': 'Нейтральні істоти',
       'hud.selected': 'Обрано:',
       'hud.nobody': 'Ніхто',
       'hud.base': 'База',
@@ -1071,7 +1073,7 @@ export const ukLanguage = {
       'gen.currentPreset': 'Вибрано пресет: {name}. Змініть налаштування, щоб зберегти новий пресет.',
       'gen.customSettings': 'Власні налаштування, без пресета',
       'gen.editingPreset': 'Редагування пресету: {name}',
-      'gen.islandTitle': 'Налаштування континенту',
+      'gen.islandTitle': 'Генератор мап',
       'gen.presets': 'Пресет:',
       'gen.presetN': 'Пресет {n}',
       'gen.presetName': 'Назва пресету',

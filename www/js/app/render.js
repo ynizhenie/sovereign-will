@@ -156,6 +156,7 @@ function drawUnitLevelIndicators() {
   if (simpleUnit()) return;
   const view = getViewRect(60);
   for (const unit of game.settlers) {
+    if (unit.ancientStoneGolem && !unit.golemActive) continue;
     if (unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
     const level = levelOf(unit);
     if (!level) continue;
@@ -163,11 +164,12 @@ function drawUnitLevelIndicators() {
     drawLevelIndicator(unit.x - 18, top - 4, level);
   }
   for (const list of [game.enemies, game.scouts]) for (const unit of list) {
+    if (unit.ancientStoneGolem && !unit.golemActive) continue;
     if (!isVisible(unit.x, unit.y) || unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
     const level = levelOf(unit);
     if (!level) continue;
-    const radius = unit.radius || 11, top = unit.y - radius * 1.45;
-    drawLevelIndicator(unit.x - 15, top - 3.5, level);
+    const radius = unit.visualRadius || unit.radius || 11, top = unit.y - radius * 1.45;
+    drawLevelIndicator(unit.x - 18, top - 4, level);
   }
 }
 

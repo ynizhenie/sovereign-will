@@ -7,7 +7,7 @@ import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../en
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
 import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/factions/index.js';
 import { resetGameSteps } from '../../app/index.js';
-import { mainMenu, refreshWorldPreviews, renderSavedMapPreview } from '../menu/index.js';
+import { mainMenu, refreshWorldPreviews, renderSavedMapPreview, syncMenuGeneratorControls } from '../menu/index.js';
 import { loadSavedMaps } from '../editor/index.js';
 import { placeRuinsAt } from '../../domains/world/index.js';
 import { createEnemyCamps } from './endless.raid.js';
@@ -135,6 +135,7 @@ export function renderCustomMapList() {
   if (selectedMap) renderSavedMapPreview(customPreview, selectedMap);
   else refreshWorldPreviews();
   updateMapCountOptions();
+  syncMenuGeneratorControls();
 }
 
 export function setMapSource(source) {

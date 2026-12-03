@@ -7,7 +7,7 @@ import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
-import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen } from '../menu/index.js';
+import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen, syncMenuGeneratorControls } from '../menu/index.js';
 import { openGenerator, renderCustomMapList, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';
 import { EDITOR_TOOLS, clearEditorMap, editor, redoEditor, saveEditorMap, startEditor, undoEditor } from './editor.tools.js';
@@ -133,6 +133,25 @@ const editorDimensions = () => {
 const editorCountChoice = (value, max, fallback) => Number.isInteger(Number(value))
   ? Math.max(0, Math.min(max, Number(value))) : fallback;
 
+function syncEditorMarkerOptions() {
+  const generate = loadData('editorGenerate', true) !== false;
+  const shownCampCount = generate ? editorCampCount : 0;
+  const shownRuinCount = generate ? editorRuinCount : 0;
+  const campOptions = document.querySelectorAll('.editor-camp-count-option');
+  campOptions.forEach(button => {
+    button.classList.toggle('active', Number(button.dataset.editorEnemyCampCount) === shownCampCount);
+    /** @type {HTMLButtonElement} */ (button).disabled = !generate;
+  });
+  const ruinOptions = document.querySelectorAll('.editor-ruin-count-option');
+  ruinOptions.forEach(button => {
+    button.classList.toggle('active', Number(button.dataset.editorRuinCount) === shownRuinCount);
+    /** @type {HTMLButtonElement} */ (button).disabled = !generate;
+  });
+  document.getElementById('editor-camp-count').setAttribute('aria-disabled', String(!generate));
+  document.getElementById('editor-ruin-count').setAttribute('aria-disabled', String(!generate));
+  syncMenuGeneratorControls();
+}
+
 function renderEditorHallFaction() {
   const picker = document.getElementById('editor-hall-faction');
   picker.innerHTML = '';
@@ -155,7 +174,7 @@ function renderEditorHallFaction() {
 // A new map in the editor, the land generated or bare, at the size chosen
 /** @param {boolean} generate */
 export function newEditorMap(generate) {
-  startEditor({ ...editorDimensions(), generate, enemyCampCount: editorCampCount, ruinCount: editorRuinCount });
+  startEditor({ ...editorDimensions(), generate, enemyCampCount: generate ? editorCampCount : 0, ruinCount: generate ? editorRuinCount : 0 });
 }
 
 export function initEditorPanel() {
@@ -195,8 +214,7 @@ export function initEditorPanel() {
     button.textContent = String(count);
     onTap(button, () => {
       editorRuinCount = count;
-      editorRuinCountContainer.querySelectorAll('.editor-ruin-count-option')
-        .forEach(option => option.classList.toggle('active', option === button));
+      syncEditorMarkerOptions();
       rememberEditorChoices();
       refreshWorldPreviews();
     });
@@ -205,14 +223,14 @@ export function initEditorPanel() {
   initSegmentedOptions(editorRuinCountContainer);
   const editorCampCountOptions = document.querySelectorAll('.editor-camp-count-option');
   editorCampCountOptions.forEach(button => {
-    button.classList.toggle('active', Number(button.dataset.editorEnemyCampCount) === editorCampCount);
     onTap(button, () => {
       editorCampCount = Number(button.dataset.editorEnemyCampCount);
-      editorCampCountOptions.forEach(option => option.classList.toggle('active', option === button));
+      syncEditorMarkerOptions();
       rememberEditorChoices();
       refreshWorldPreviews();
     });
   });
+  syncEditorMarkerOptions();
   [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', () => {
     rememberEditorChoices();
     refreshWorldPreviews();
@@ -249,6 +267,7 @@ export function initEditorPanel() {
   document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => {
     saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on');
     markGenerate();
+    syncEditorMarkerOptions();
     refreshWorldPreviews();
   }));
   onTap(/** @type {HTMLElement} */ (document.getElementById('editor-new')), () => newEditorMap(loadData('editorGenerate', true) !== false));

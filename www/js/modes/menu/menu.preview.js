@@ -24,7 +24,7 @@ function randomValue(seed, x, y) {
 function palette(seed, x, y, land, shore, lake, biome) {
   const shade = 0.91 + randomValue(seed, x, y) * 0.16;
   let color;
-  if (lake) color = [41, 96, 123];
+  if (lake) color = [30, 67, 91];
   else if (!land) color = [30, 67, 91];
   else if (biome === 'mountain') color = [119, 128, 119];
   else if (shore) color = [190, 166, 110];
@@ -123,6 +123,62 @@ function removeSmallBlobs(land, cols, rows, keepOnlyMain = false) {
     if (blob !== mainBlob && (keepOnlyMain || blob.length < minimum)) for (const i of blob) land[i] = 0;
   }
   return mainLand;
+}
+
+function smoothLakeMask(lake, allowed) {
+  const was = lake.slice();
+  for (let y = 1; y < SIZE - 1; y++) {
+    for (let x = 1; x < SIZE - 1; x++) {
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) count += was[(y + dy) * SIZE + x + dx];
+      const i = y * SIZE + x;
+      lake[i] = count >= 5 && allowed(i) ? 1 : 0;
+    }
+  }
+}
+
+function removeTinyLakeBlobs(lake, minSize) {
+  const seen = new Uint8Array(lake.length), queue = new Int32Array(lake.length);
+  for (let start = 0; start < lake.length; start++) {
+    if (!lake[start] || seen[start]) continue;
+    let head = 0, tail = 0;
+    queue[tail++] = start;
+    seen[start] = 1;
+    while (head < tail) {
+      const i = queue[head++], x = i % SIZE, y = Math.floor(i / SIZE);
+      for (const [dx, dy] of DIRECTIONS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+        const next = ny * SIZE + nx;
+        if (lake[next] && !seen[next]) { seen[next] = 1; queue[tail++] = next; }
+      }
+    }
+    if (tail < minSize) for (let i = 0; i < tail; i++) lake[queue[i]] = 0;
+  }
+}
+
+function fillTinyLandIslands(lake, land) {
+  const nonLakeLand = new Uint8Array(land.length);
+  for (let i = 0; i < land.length; i++) if (land[i] && !lake[i]) nonLakeLand[i] = 1;
+  const seen = new Uint8Array(land.length), queue = new Int32Array(land.length);
+  for (let start = 0; start < nonLakeLand.length; start++) {
+    if (!nonLakeLand[start] || seen[start]) continue;
+    let head = 0, tail = 0, enclosed = true;
+    queue[tail++] = start;
+    seen[start] = 1;
+    while (head < tail) {
+      const i = queue[head++], x = i % SIZE, y = Math.floor(i / SIZE);
+      for (const [dx, dy] of DIRECTIONS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) { enclosed = false; continue; }
+        const next = ny * SIZE + nx;
+        if (nonLakeLand[next]) {
+          if (!seen[next]) { seen[next] = 1; queue[tail++] = next; }
+        } else if (!lake[next]) enclosed = false;
+      }
+    }
+    if (enclosed && tail <= 3) for (let i = 0; i < tail; i++) lake[queue[i]] = 1;
+  }
 }
 
 function distanceFromSea(land) {
@@ -304,9 +360,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const seedTextValue = String(seedText || 'default-world-seed'), seed = seedHash(seedTextValue);
   const random = createWorldSeed(seedTextValue).random;
   const shapeNoise = makeNoise(random), warpNoise = makeNoise(random);
-  const heightNoise = makeNoise(random), wetNoise = makeNoise(random);
-  // Keep the map parameters on the same RNG state as generation, which also creates hollow noise.
-  makeNoise(random);
+  const heightNoise = makeNoise(random), wetNoise = makeNoise(random), hollowNoise = makeNoise(random);
   const side = Math.min(cols, rows), scale = 6 / side;
   const viewport = worldPreviewViewport(cols, rows, SIZE, SIZE);
   const cx = cols * (0.5 + (random() - 0.5) * 0.08), cy = rows * (0.5 + (random() - 0.5) * 0.08);
@@ -316,7 +370,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const marginTiles = Math.max(5, Math.round(side * marginShare));
   const cos = Math.cos(turn), sin = Math.sin(turn);
   const land = new Uint8Array(SIZE * SIZE), lake = new Uint8Array(SIZE * SIZE), elevation = new Float32Array(SIZE * SIZE);
-  const height = new Float32Array(SIZE * SIZE), wetness = new Float32Array(SIZE * SIZE);
+  const height = new Float32Array(SIZE * SIZE), wetness = new Float32Array(SIZE * SIZE), hollow = new Float32Array(SIZE * SIZE);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const i = y * SIZE + x;
@@ -337,6 +391,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       height[i] = value * 0.25 + heightNoise(gx * scale * 2.6, gy * scale * 2.6) +
         (heightNoise(gx * scale * 9, gy * scale * 9) - 0.5) * 0.15;
       wetness[i] = wetNoise(gx * scale * 1.3, gy * scale * 1.3);
+      hollow[i] = hollowNoise(gx * scale * 3, gy * scale * 3) * (1 - Math.min(1, height[i]));
       if (value > 0.08) {
         land[i] = 1;
         if (isCentralContinentLake(shape, u, v, shapeNoise(gx * scale * 3, gy * scale * 3))) lake[i] = 1;
@@ -346,6 +401,8 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   smoothLand(land, elevation);
   const mainland = removeSmallBlobs(land, cols, rows, shape === 'archipelago');
   for (let i = 0; i < land.length; i++) if (!land[i]) lake[i] = 0;
+  const oceanCoast = distanceFromSea(land);
+  const continentLand = land.slice();
   if (shape === 'lake') {
     const lakeInterior = new Uint8Array(land.length), walkable = new Uint8Array(land.length);
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
@@ -363,11 +420,9 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       lake[i] = 1;
     }
   }
-  const coast = distanceFromSea(land);
-
   const landHeights = [], landWetness = [];
   for (let i = 0; i < land.length; i++) {
-    if (!land[i]) continue;
+    if (!continentLand[i]) continue;
     landHeights.push(height[i]);
     landWetness.push(wetness[i]);
   }
@@ -380,6 +435,31 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const desertAt = quantile(landWetness.slice(), desert);
   const forestAt = quantile(landWetness.slice(), 1 - forest);
   const savannaAt = quantile(landWetness, Math.min(desert + savanna, 1 - forest));
+  const lakeShare = share('lakes', 0.025);
+  const lakeCandidates = [];
+  for (let i = 0; i < continentLand.length; i++) if (continentLand[i]) lakeCandidates.push(i);
+  const lakeAt = lakeCandidates.length && lakeShare
+    ? quantile(lakeCandidates.map(i => hollow[i]), 1 - Math.min(1, lakeShare * landHeights.length / lakeCandidates.length))
+    : Infinity;
+  const ordinaryLakes = new Uint8Array(land.length);
+  for (const i of lakeCandidates) if (hollow[i] >= lakeAt && height[i] < mountainAt) ordinaryLakes[i] = 1;
+  smoothLakeMask(ordinaryLakes, i => continentLand[i] && height[i] < mountainAt);
+  removeTinyLakeBlobs(ordinaryLakes, Math.max(4, Math.round(4 * viewport.scale * viewport.scale)));
+  for (let i = 0; i < lake.length; i++) if (ordinaryLakes[i]) lake[i] = 1;
+  const lakeInSea = new Uint8Array(lake.length);
+  const coastalLakeDistance = Math.max(1, viewport.scale);
+  for (let i = 0; i < lake.length; i++) {
+    if (!continentLand[i] || !lake[i] || oceanCoast[i] > coastalLakeDistance) continue;
+    const x = i % SIZE, y = Math.floor(i / SIZE);
+    for (const [dx, dy] of DIRECTIONS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < SIZE && ny < SIZE && !continentLand[ny * SIZE + nx]) {
+        lakeInSea[ny * SIZE + nx] = 1;
+      }
+    }
+  }
+  for (let i = 0; i < lake.length; i++) if (lakeInSea[i]) lake[i] = 1;
+  fillTinyLandIslands(lake, continentLand);
   const biomes = new Array(SIZE * SIZE);
   for (let i = 0; i < land.length; i++) {
     if (!land[i]) continue;
@@ -394,7 +474,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       const inside = x + 0.5 >= viewport.left && y + 0.5 >= viewport.top &&
         x + 0.5 <= viewport.left + viewport.mapWidth && y + 0.5 <= viewport.top + viewport.mapHeight;
       const nearSea = DIRECTIONS.some(([dx, dy]) => !land[(y + dy) * SIZE + x + dx]);
-      const nearLake = shape === 'lake' && DIRECTIONS.some(([dx, dy]) => lake[(y + dy) * SIZE + x + dx]);
+      const nearLake = DIRECTIONS.some(([dx, dy]) => lake[(y + dy) * SIZE + x + dx]);
       const color = inside ? palette(seed, x, y, land[i] === 1, nearSea || nearLake, lake[i] === 1, biomes[i]) : [0, 0, 0];
       const p = i * 4;
       pixels[p] = color[0]; pixels[p + 1] = color[1]; pixels[p + 2] = color[2]; pixels[p + 3] = 255;

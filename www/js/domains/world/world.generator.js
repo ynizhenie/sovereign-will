@@ -455,7 +455,9 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
     let cactusOutsideDesert = type === 'cactus' && !inDesert;
     // (#326) a beach: only pebbles and stones on it
     const offBeach = type === 'pebble' || type === 'boulder' || !thingAt(game.beachTiles, tx, ty);
-    if (Math.hypot(tx - townHall.x, ty - townHall.y) > 140 && !inEnemyTerritory(tx, ty) && (!keep || keep({ x: tx, y: ty })) && isSpawnSpotFree(tx, ty) &&
+    if ((type !== 'boar' || !isInsideRuin(tx, ty)) &&
+        Math.hypot(tx - townHall.x, ty - townHall.y) > 140 && !inEnemyTerritory(tx, ty) &&
+        (!keep || keep({ x: tx, y: ty })) && isSpawnSpotFree(tx, ty) &&
         (!inDesert || desertResource) && !cactusOutsideDesert && offBeach) {
       isValid = true;
     }
@@ -471,6 +473,44 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
     }
   }
   return null;
+}
+
+let ruinBoundsCache = { walls: null, rocks: null, wallCount: -1, rockCount: -1, bounds: [] };
+function ruinBoundsOnMap() {
+  if (ruinBoundsCache.walls === game.ruinWalls && ruinBoundsCache.rocks === game.naturalRocks &&
+      ruinBoundsCache.wallCount === game.ruinWalls.length && ruinBoundsCache.rockCount === game.naturalRocks.length) {
+    return ruinBoundsCache.bounds;
+  }
+  const bounds = new Map();
+  const legacyBounds = new Set();
+  const walls = [...game.ruinWalls, ...game.naturalRocks.filter(rock => rock.ruinWallReplacement)];
+  for (const wall of walls) {
+    if (wall.ruinBounds) {
+      const b = wall.ruinBounds, key = wall.ruinId || b;
+      bounds.set(key, b);
+      continue;
+    }
+    if (!wall.ruinId) continue;
+    const b = bounds.get(wall.ruinId) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    b.x0 = Math.min(b.x0, wall.x); b.y0 = Math.min(b.y0, wall.y);
+    b.x1 = Math.max(b.x1, wall.x); b.y1 = Math.max(b.y1, wall.y);
+    bounds.set(wall.ruinId, b);
+    legacyBounds.add(wall.ruinId);
+  }
+  for (const [key, b] of bounds) if (legacyBounds.has(key)) {
+    b.x0 -= TILE_SIZE / 2; b.y0 -= TILE_SIZE / 2;
+    b.x1 += TILE_SIZE / 2; b.y1 += TILE_SIZE / 2;
+  }
+  ruinBoundsCache = {
+    walls: game.ruinWalls, rocks: game.naturalRocks,
+    wallCount: game.ruinWalls.length, rockCount: game.naturalRocks.length,
+    bounds: [...bounds.values()]
+  };
+  return ruinBoundsCache.bounds;
+}
+
+export function isInsideRuin(x, y) {
+  return ruinBoundsOnMap().some(b => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
 }
 
 export function spawnResourceCluster(type, count, centerX, centerY, spread = 180) {
@@ -691,11 +731,26 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const extraCount = markers === null ? count - 1 : 0;
   const sites = [], hall = getGridPos(townHall.x, townHall.y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
+  const startZone = {
+    minX: Math.ceil(hall.gx - startHalf), maxX: Math.ceil(hall.gx + startHalf),
+    minY: Math.ceil(hall.gy - startHalf), maxY: Math.ceil(hall.gy + startHalf)
+  };
+  const enforceStartZone = !editorMarkers;
+  const touchesStartZone = site => site.gx < startZone.maxX && site.gx + site.layout.width > startZone.minX &&
+    site.gy < startZone.maxY && site.gy + site.layout.height > startZone.minY;
+  const fitsStartZone = site => site.gx >= startZone.minX && site.gx + site.layout.width <= startZone.maxX &&
+    site.gy >= startZone.minY && site.gy + site.layout.height <= startZone.maxY;
+  const atStartZoneEdge = site => Math.min(
+    site.gx - startZone.minX,
+    site.gy - startZone.minY,
+    startZone.maxX - site.gx - site.layout.width,
+    startZone.maxY - site.gy - site.layout.height
+  ) <= BORDER_MARGIN + 1;
 
   const overlaps = site => sites.some(other =>
     site.gx < other.gx + other.layout.width + 3 && site.gx + site.layout.width + 3 > other.gx &&
     site.gy < other.gy + other.layout.height + 3 && site.gy + site.layout.height + 3 > other.gy);
-  const validSite = (gx, gy, layout) => {
+  const validSite = (gx, gy, layout, allowWater = false) => {
     if (gx < BORDER_MARGIN + 1 || gy < BORDER_MARGIN + 1 ||
         gx > game.COLS - BORDER_MARGIN - layout.width - 1 || gy > game.ROWS - BORDER_MARGIN - layout.height - 1) return null;
     const center = {
@@ -703,12 +758,14 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       y: (gy + (layout.height - 1) / 2) * TILE_SIZE + 15
     };
     const site = { gx, gy, center, layout };
+    if (enforceStartZone && touchesStartZone(site) &&
+        (!fitsStartZone(site) || !atStartZoneEdge(site))) return null;
     if (overlaps(site)) return null;
     for (let dy = 0; dy < layout.height; dy++) {
       for (let dx = 0; dx < layout.width; dx++) {
         const x = (gx + dx) * TILE_SIZE + 15, y = (gy + dy) * TILE_SIZE + 15;
         if (isWithinTownHallResourceBuffer(x, y) || inEnemyTerritory(x, y) ||
-            anyWithin(game.waterTiles, x, y, 20) ||
+            (!allowWater && anyWithin(game.waterTiles, x, y, 20)) ||
             anyWithin(game.buildings, x, y, 20) || anyWithin(game.blueprints, x, y, 20) ||
             anyWithin(game.enemyTents, x, y, 20) || anyWithin(game.ironOres, x, y, 20) ||
             anyWithin(game.coalOres, x, y, 20) || game.naturalRocks.some(r => r.oreSpawner && Math.hypot(r.x - x, r.y - y) < 20) ||
@@ -736,6 +793,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       const list = game[def.list];
       if (Array.isArray(list)) game[def.list] = list.filter(o => !inside(o));
     }
+    game.boars = game.boars.filter(boar => !inside(boar));
+    game.waterTiles = game.waterTiles.filter(tile => !inside(tile));
     game.naturalRocks = game.naturalRocks.filter(rock => !inside(rock));
     game.stumps = game.stumps.filter(stump => !inside(stump));
   };
@@ -807,16 +866,25 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       return;
     }
     const ruinId = `${site.center.x},${site.center.y}`;
+    const ruinBounds = {
+      x0: site.gx * TILE_SIZE,
+      y0: site.gy * TILE_SIZE,
+      x1: (site.gx + site.layout.width) * TILE_SIZE,
+      y1: (site.gy + site.layout.height) * TILE_SIZE
+    };
+    const ruinLootMultiplier = fitsStartZone(site) ? 1 : 2;
     for (const [dx, dy] of site.layout.walls) {
       const x = (site.gx + dx) * TILE_SIZE + 15, y = (site.gy + dy) * TILE_SIZE + 15;
       const entrance = dx === site.layout.entrance[0] && dy === site.layout.entrance[1];
       if (!entrance && rand() < 0.18) {
         const rock = addMapResource('natural_rock', x, y);
         rock.ruinId = ruinId;
+        rock.ruinBounds = ruinBounds;
         rock.ruinWallReplacement = true;
       } else {
         const wall = addMapResource('ruin_wall', x, y);
         wall.ruinId = ruinId;
+        wall.ruinBounds = ruinBounds;
         wall.ruinEntrance = entrance;
         wall.ruinMossy = rand() < 0.18;
         if (wall.ruinMossy) wall.yield = { stone: 4, herbs: 1 };
@@ -852,10 +920,38 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       game.loot.push({
         x: (site.gx + dx) * TILE_SIZE + 15,
         y: (site.gy + dy) * TILE_SIZE + 15,
-        hp: 1, maxHp: 1, priority: 0, yield: yieldContents, items, ruinId, ruinCache: true
+        hp: 1, maxHp: 1, priority: 0, yield: yieldContents, items, ruinId, ruinBounds, ruinCache: true,
+        ruinLootMultiplier
       });
     }
-    placeRubble(site, ruinId, cacheCells, starting);
+    placeRubble(site, ruinId, cacheCells, starting || (enforceStartZone && fitsStartZone(site)));
+    const cacheKeys = new Set(cacheCells.map(([x, y]) => `${x},${y}`));
+    const rubbleKeys = new Set(game.naturalRocks.filter(rock => rock.ruinId === ruinId && rock.ruinInteriorRubble)
+      .map(rock => `${Math.floor(rock.x / TILE_SIZE) - site.gx},${Math.floor(rock.y / TILE_SIZE) - site.gy}`));
+    const golemFloor = site.layout.floors
+      .filter(([dx, dy]) => !cacheKeys.has(`${dx},${dy}`) && !rubbleKeys.has(`${dx},${dy}`) &&
+        `${dx},${dy}` !== entranceFloorKey)
+      .sort((a, b) => {
+        const distance = ([dx, dy]) => Math.hypot((site.gx + dx) * TILE_SIZE + 15 - site.center.x,
+          (site.gy + dy) * TILE_SIZE + 15 - site.center.y);
+        return distance(a) - distance(b);
+      })[0];
+    if (!golemFloor) throw new Error(`No free interior tile for ruin golem at ${ruinId}`);
+    const golemDef = GAME_CONFIG.enemies[GAME_CONFIG.ruins.golem.enemyKey];
+    game.enemies.push({
+      enemyKey: golemDef.id, ancientStoneGolem: true, golemActive: false, golemLevelApplied: false,
+      golemActivationWave: null, ruinId, ruinBounds,
+      golemVariant: rand() < 0.5 ? 0 : 1,
+      golemHome: { ...site.center }, golemTarget: null, golemAggroTarget: null,
+      type: golemDef.type, bigBody: true,
+      x: (site.gx + golemFloor[0]) * TILE_SIZE + 15,
+      y: (site.gy + golemFloor[1]) * TILE_SIZE + 15,
+      hp: golemDef.hp, maxHp: golemDef.hp, radius: golemDef.radius, visualRadius: 18,
+      speed: golemDef.speed, damage: golemDef.damage, hitDamage: golemDef.damage,
+      weapon: golemDef.weapon, reward: {}, attackCooldown: 0, golemAttackCooldown: 0,
+      path: [], pathTarget: null, pathTimer: 0, buildTarget: null,
+      look: { female: false, style: 1, shade: 0 }, asleep: true
+    });
     sites.push(site);
   };
 
@@ -902,6 +998,15 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
       const site = validSite(gx, gy, startLayout);
       if (site) startingSites.push(site);
+    }
+  }
+  if (!startingSites.length) {
+    for (let gy = minStartY; gy <= maxStartY; gy++) {
+      for (let gx = minStartX; gx <= maxStartX; gx++) {
+        if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
+        const site = validSite(gx, gy, startLayout, true);
+        if (site) startingSites.push(site);
+      }
     }
   }
   const freeStartingSites = startingSites.filter(isFree);
@@ -1274,9 +1379,11 @@ function placeRockClusters() {
 // Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground; rocks can sit on top of it.
 export const BEACH_SPREAD = Math.PI * 0.4; // how far around the lake from the chosen side the sand reaches
 
-function placeBeachesAlong(waters) {
+function placeBeachesAlong(waters, secondShoreRing = null) {
   const key = (x, y) => `${x},${y}`;
-  const water = new Set(game.waterTiles.map(w => key(w.x, w.y)));
+  const watersByKey = new Map(game.waterTiles.map(w => [key(w.x, w.y), w]));
+  const water = new Set(watersByKey.keys());
+  const lakeWater = new Set(waters.map(w => key(w.x, w.y)));
   const beach = new Set(game.beachTiles.map(t => key(t.x, t.y)));
   const added = [];
   const seen = new Set();
@@ -1284,12 +1391,38 @@ function placeBeachesAlong(waters) {
     if (seen.has(key(first.x, first.y))) continue;
     // one lake: the water tiles joined to this one
     const lake = [first];
+    const connectedLake = lakeWater.has(key(first.x, first.y)) ? [first] : [];
     seen.add(key(first.x, first.y));
     for (let i = 0; i < lake.length; i++) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const x = lake[i].x + dx * TILE_SIZE, y = lake[i].y + dy * TILE_SIZE;
-        if (water.has(key(x, y)) && !seen.has(key(x, y))) { seen.add(key(x, y)); lake.push({ x, y }); }
+        if (water.has(key(x, y)) && !seen.has(key(x, y))) {
+          seen.add(key(x, y));
+          const next = watersByKey.get(key(x, y));
+          lake.push(next);
+          if (lakeWater.has(key(x, y))) connectedLake.push(next);
+        }
       }
+    }
+    if (lake.some(w => w.isOcean)) {
+      for (const w of connectedLake) {
+        const grid = getGridPos(w.x, w.y);
+        for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+          const ring = Math.abs(dx) + Math.abs(dy);
+          if (!ring || ring > 2) continue;
+          const gx = grid.gx + dx, gy = grid.gy + dy;
+          const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+          if (water.has(key(x, y)) || thingAt(game.desertTiles, x, y) || isBorderZone(gx, gy) ||
+              (ring === 2 && !secondShoreRing?.(gx, gy))) continue;
+          const tileKey = key(x, y);
+          if (beach.has(tileKey)) continue;
+          beach.add(tileKey);
+          const tile = { x, y };
+          game.beachTiles.push(tile);
+          added.push(tile);
+        }
+      }
+      continue;
     }
     const cx = lake.reduce((sum, w) => sum + w.x, 0) / lake.length;
     const cy = lake.reduce((sum, w) => sum + w.y, 0) / lake.length;
@@ -1322,7 +1455,7 @@ export function placeBeaches() {
   placeBeachesAlong(game.waterTiles);
 }
 
-/** @param {{ x: number, y: number }[]} lakeTiles */
-export function placeLakeBeaches(lakeTiles) {
-  return placeBeachesAlong(lakeTiles);
+/** @param {{ x: number, y: number }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] */
+export function placeLakeBeaches(lakeTiles, secondShoreRing) {
+  return placeBeachesAlong(lakeTiles, secondShoreRing);
 }

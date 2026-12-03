@@ -370,8 +370,10 @@ export function removeDeadSettlers() {
         addUnitExperience(s.lastAttacker, 1, s.lastAttackerTrack);
         onUnitDeath(s, 'settler');
       }
-      const corpse = !s.crumbled ? addCorpse(s, 'settler', s.type) : null; // a crumbled zombie leaves only rot
-      if (!s.fled) dropSettlerLoot(s, corpse);
+      const battleGolem = game.gameMode === 'battle' && s.ancientStoneGolem;
+      if (battleGolem) playSound('death', s, true);
+      const corpse = !s.crumbled && !battleGolem ? addCorpse(s, 'settler', s.type) : null; // a crumbled zombie leaves only rot
+      if (!s.fled && !battleGolem) dropSettlerLoot(s, corpse);
       if (game.selectedSettler === s) game.selectedSettler = null;
     }
   });

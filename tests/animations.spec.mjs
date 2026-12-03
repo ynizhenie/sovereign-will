@@ -91,6 +91,34 @@ test('a bare-handed human in a fight boxes: a guard up, a punch out, a step into
   expect(errors).toEqual([]);
 });
 
+test('a stone golem raises both arms for a crushing attack instead of punching', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const player = createSettler('big', 1, 300, 300, { ancientStoneGolem: true, facing: 0 });
+    const enemy = createConfiguredEnemy({ x: 340, y: 300 }, 'ancient_stone_golem', 'big');
+    const poseAt = (unit, progress) => {
+      unit.swingLen = 1;
+      unit.swingT = 1 - progress;
+      return ancientStoneGolemStrikePose(unit);
+    };
+    const playerRaise = poseAt(player, 0.4);
+    const playerSlam = poseAt(player, 0.8);
+    const enemyRaise = poseAt(enemy, 0.4);
+    const enemySlam = poseAt(enemy, 0.8);
+    return {
+      raise: playerRaise,
+      slam: playerSlam,
+      enemyMatches: JSON.stringify([enemyRaise, enemySlam]) === JSON.stringify([playerRaise, playerSlam]),
+      humanPunch: humanPunch(player)
+    };
+  });
+  expect(result.raise.hand.y).toBeLessThan(result.slam.hand.y);
+  expect(Math.abs(result.raise.hand.y - result.raise.guard.y)).toBeGreaterThan(8);
+  expect(result.enemyMatches).toBe(true);
+  expect(result.humanPunch).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('a held item keeps a square picture margin and redraws when facing changes', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {

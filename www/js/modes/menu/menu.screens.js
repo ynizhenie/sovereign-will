@@ -1,11 +1,11 @@
 // The main menu's screens: home, Endless setup and saves, settings (language, frame rates, sound, music), and the opening
 
 import { LANGUAGES } from '../../content/language/index.js';
-import { audio, currentLanguage, DEV_SETTINGS, GL, loadSetting, onTap, saveSetting, setAnimationFps, setLanguage, setMusicVolume, setRenderFps, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
+import { audio, currentLanguage, DEV_SETTINGS, GL, loadData, loadSetting, onTap, saveSetting, setAnimationFps, setLanguage, setMusicVolume, setRenderFps, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
 import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
-import { createDefaultSeed, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
+import { createDefaultSeed, DEFAULT_CONTINENT_SHAPE, game, isContinentShape } from '../../engine/world/index.js';
 import { renderWorldPreviews } from './menu.preview.js';
 import { syncContinentShapePicker } from './menu.continent-picker.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
@@ -24,6 +24,29 @@ if (!seedInputElement) throw new Error('The shared seed input is missing');
 const seedInput = /** @type {HTMLInputElement} */ (seedInputElement);
 /** @type {'endless' | 'editor' | 'plague' | null} */
 let seedScreen = 'endless';
+
+export function syncMenuGeneratorControls() {
+  const editorGenerationDisabled = mainMenu.dataset.menuScreen === 'editor' && loadData('editorGenerate', true) === false;
+  const customMapSelected = mainMenu.dataset.menuScreen === 'endless' && mainMenu.classList.contains('custom-map') && !!game.customMap;
+  const seedDisabled = editorGenerationDisabled || customMapSelected;
+  seedInput.disabled = seedDisabled;
+  const reroll = /** @type {HTMLButtonElement | null} */ (document.getElementById('seed-reroll'));
+  if (reroll) reroll.disabled = seedDisabled;
+  seedPanel.classList.toggle('is-disabled', seedDisabled);
+  seedPanel.setAttribute('aria-disabled', String(seedDisabled));
+
+  const shape = /** @type {HTMLSelectElement | null} */ (document.getElementById('editor-continent-shape'));
+  if (shape) {
+    shape.disabled = editorGenerationDisabled;
+    shape.closest('.continent-shape-choice')?.classList.toggle('is-disabled', editorGenerationDisabled);
+    shape.closest('.continent-shape-choice')?.setAttribute('aria-disabled', String(editorGenerationDisabled));
+    shape.nextElementSibling?.querySelectorAll('button').forEach(button => {
+      /** @type {HTMLButtonElement} */ (button).disabled = editorGenerationDisabled;
+    });
+  }
+  const generator = /** @type {HTMLButtonElement | null} */ (document.getElementById('editor-open-generator'));
+  if (generator) generator.disabled = editorGenerationDisabled;
+}
 
 // A row of options as one segmented track (style.css .segmented): the chosen one's plank a thumb sliding under it,
 // placed where the chosen option is whenever the choice or the row's size changes (shown at last, say)
@@ -203,6 +226,7 @@ export function showMenuScreen(name) {
     screen.hidden = screen.dataset.screen !== name;
   });
   document.getElementById('main-menu').dataset.menuScreen = name; // the title shows on the first screen
+  syncMenuGeneratorControls();
   const shape = isContinentShape(GAME_CONFIG.continent.shape) ? GAME_CONFIG.continent.shape : DEFAULT_CONTINENT_SHAPE;
   if (name === 'endless' || name === 'editor') {
     document.querySelectorAll('[data-continent-shape]').forEach(select => {

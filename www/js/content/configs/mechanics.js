@@ -97,10 +97,9 @@ export const mechanicsConfig = {
   // weighted choice, coming on and going off over `fade`; the wind's strength range for each; a storm's
   // lightning every boltSeconds; rain makes the fires burn rainFireBurn times faster
   // (#299) the base's land (Endless): a square of startTiles round the town hall (as big as a default map),
-  // and a circle of buildingTiles round each building but those in skip; settlers work and the player builds
-  // only on it. waveTiles: how far past it the frontier is (getFrontier: waves come in there, as from the
-  // map's edge before)
-  territory: { startTiles: 40, buildingTiles: 6, waveTiles: 14, skip: ['wall_wood', 'wall_stone', 'door', 'iron_door', 'spikes', 'iron_trap', 'torch', 'wheat', 'sapling', 'apple_sapling'] },
+  // and a circle of buildingTiles round every player building; settlers work and the player builds only on it.
+  // waveTiles: how far past it the frontier is (getFrontier: waves come in there, as from the map's edge before)
+  territory: { startTiles: 40, buildingTiles: 6, waveTiles: 14 },
   // (#299) fog of war (Endless): how far round them the town hall, a building, a watchtower and a settler see
   // (tiles); worked out every everySeconds; dim: how dark what's been seen but isn't now (0..1)
   // (#326) at night they see `nightShare` of that, but what's lit (a torch in hand, a torch post, a campfire) sees as by day;

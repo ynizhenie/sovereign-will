@@ -15,8 +15,27 @@ const isCampGuardUnavailable = en => en.campGuard &&
 const isPreparingWaveEnemy = en => !!game.wavePreparation &&
   en.fromWave && en.prepWave === game.wavePreparation.wave;
 const isPrematureWaveTarget = en => isPreparingWaveEnemy(en) && !isNearBaseStructure(en);
-const canDefendEnemy = en => !en.ghostly && !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
+const canDefendEnemy = en => !en.ghostly && (!en.ancientStoneGolem || game.gameMode === 'battle' || en.markedTarget) &&
+  !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
   (!game.wavePreparation && (en.fromWave || en.waveSummoned)));
+
+function golemBlocksSettlerPath(settler, golem) {
+  const target = settler.pathTarget;
+  if (!target || Math.hypot(target.x - settler.x, target.y - settler.y) < 1) return false;
+  const path = settler.path && settler.path.length ? [settler, ...settler.path] : [settler];
+  if (path[path.length - 1].x !== target.x || path[path.length - 1].y !== target.y) path.push(target);
+  const reach = (settler.visualRadius || settler.radius || 11) + (golem.visualRadius || golem.radius || 11);
+  for (let i = 1; i < path.length; i++) {
+    const start = path[i - 1], end = path[i];
+    const dx = end.x - start.x, dy = end.y - start.y, lengthSquared = dx * dx + dy * dy;
+    if (!lengthSquared) continue;
+    const progress = Math.max(0, Math.min(1, ((golem.x - start.x) * dx + (golem.y - start.y) * dy) / lengthSquared));
+    if (progress === 0) continue;
+    const nearestX = start.x + progress * dx, nearestY = start.y + progress * dy;
+    if (Math.hypot(golem.x - nearestX, golem.y - nearestY) < reach) return true;
+  }
+  return false;
+}
 
 // (#322) The enemies there are to fight, and which of them are inside the base: the same for every settler of a tick (they
 // move after the settlers have had theirs), so found once in it, not by each of sixty fighters for each of sixty enemies
@@ -25,7 +44,8 @@ function threatsThisTick(tick) {
   if (!tick.threats || tick.threats.enemies !== game.enemies || tick.threats.count !== game.enemies.length) {
     const inside = new Set(game.enemies.filter(isInsideBase));
     const waveStarted = !game.wavePreparation;
-    const list = game.enemies.filter(en => !en.ghostly && !en.menuStaged && !isCampGuardUnavailable(en) && !isPrematureWaveTarget(en) &&
+    const list = game.enemies.filter(en => !en.ghostly && (!en.ancientStoneGolem || game.gameMode === 'battle' || en.markedTarget) &&
+      !en.menuStaged && !isCampGuardUnavailable(en) && !isPrematureWaveTarget(en) &&
       (game.gameMode === 'battle' || en.menuThreat || inside.has(en) || (waveStarted && (en.fromWave || en.waveSummoned))));
     tick.threats = { enemies: game.enemies, count: game.enemies.length, list, inside, lists: null };
   }
@@ -100,10 +120,13 @@ export function strikeBack(s, tick) {
       (game.gameMode === 'menu' && !game.enemies.length)) return false;
   if (s.plagueUnit && game.settlers.some(master => master.id === s.masterId && master.plagueMoveTarget)) return false;
   const recentAttacker = getRetaliationTarget(s);
-  const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canDefendEnemy(recentAttacker)
+  if (recentAttacker?.ancientStoneGolem && recentAttacker.golemActive &&
+      game.gameMode !== 'battle' && !recentAttacker.markedTarget && !golemBlocksSettlerPath(s, recentAttacker)) return false;
+  const canRetaliateAgainst = enemy => canDefendEnemy(enemy) || (enemy.ancientStoneGolem && enemy.golemActive);
+  const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canRetaliateAgainst(recentAttacker)
     ? recentAttacker : getPetAttackTarget(s);
   if (attacker && isCampGuardUnavailable(attacker)) return false;
-  if (attacker && !canDefendEnemy(attacker)) return false;
+  if (attacker && !canRetaliateAgainst(attacker)) return false;
   if (!attacker || (attacker === recentAttacker && game.pathTick - (s.lastAttackedTick || 0) > 90)) return false;
   if (attacker === s.catchTarget || (attacker.toCatch && attacker.toCatch !== s.id)) return false; // (one being caught for a cage, #250)
   if (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0)) return false;

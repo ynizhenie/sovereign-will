@@ -219,11 +219,17 @@ test('one Units sheet for both sides; battle buildings use Endless Build categor
     }
     return sections;
   });
-  expect(sheet.map(s => s.name)).toEqual(['Люди', 'Демоны', 'Нежить']);
+  expect(sheet.map(s => s.name)).toEqual(['Люди', 'Демоны', 'Нежить', 'Нейтральные существа']);
   const order = ids => ids.map(id => id.split(':')[1]);
   expect(order(sheet[0].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'medic', 'pet']); // (the big ones are the Big switch's, #326)
   expect(order(sheet[1].tiles)).toEqual(order(sheet[0].tiles)); // (a medic with a bag: the demons' too)
   expect(order(sheet[2].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'necromancer', 'pet']);
+  expect(sheet[3].tiles).toEqual(['neutral:ancient_stone_golem']);
+  const golemCard = page.locator('[data-preset="neutral:ancient_stone_golem"]');
+  await expect(golemCard.locator('.tile-name b')).toHaveText('Древний каменный голем');
+  await expect(golemCard.locator('.tile-name i.ic-ancient_stone_golem')).toHaveCount(1);
+  await expect(golemCard.locator('.tile-name i.ic-giant, .tile-name i.ic-fist')).toHaveCount(0);
+  await expect(golemCard.locator('.tile-cost')).toContainText('36');
   expect(await page.locator('[data-battle-category="units"]').innerText()).toBe('Юниты');
   await expect(page.locator('#battle-factions')).toHaveCount(0); // (no sub-tabs)
   await expect(page.locator('[data-battle-gear="armor"]')).toBeVisible();
@@ -246,6 +252,22 @@ test('one Units sheet for both sides; battle buildings use Endless Build categor
   expect(groups[0].tiles).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'dummy', 'torch']));
   expect(groups[1].tiles).toEqual(expect.arrayContaining(['warehouse', 'workshop', 'corpse_pit']));
   expect(groups[2].tiles).toEqual(expect.arrayContaining(['tent', 'grave', 'portal']));
+});
+
+test('battle pet cards show their pet icons without fist icons', async ({ page }) => {
+  await openBattle(page);
+  await showCategory(page, 'units');
+  const pets = await page.locator('#battle-presets .tile[data-preset$=":pet"]').evaluateAll(tiles =>
+    tiles.map(tile => ({
+      preset: tile.dataset.preset,
+      icons: [...tile.querySelectorAll('.tile-name i')].map(icon =>
+        [...icon.classList].find(name => name.startsWith('ic-'))?.slice(3))
+    })));
+  expect(pets).toEqual([
+    { preset: 'humans:pet', icons: ['dog'] },
+    { preset: 'demons:pet', icons: ['beast'] },
+    { preset: 'undead:pet', icons: ['ghost'] }
+  ]);
 });
 
 test('holding Units for five seconds unlocks the battle rifle and releasing resets progress', async ({ page }) => {
@@ -314,7 +336,114 @@ test('any unit on either side: on the left one of yours, on the right an enemy, 
     return { wrong, count: BATTLE_PRESETS.length };
   });
   expect(r.wrong).toEqual([]);
-  expect(r.count).toBe(57); // (the big ones too, #326: 19 each; 27.10, 32: a big archer, crossbowman, medic or necromancer too)
+  expect(r.count).toBe(58); // (the big ones too, #326: 19 each; 27.10, 32: a big archer, crossbowman, medic or necromancer too)
+});
+
+test('the ancient stone golem starts active for either side in Battle', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    battle.preset = 'neutral:ancient_stone_golem';
+    battleTap(at(10).x, at(10).y);
+    battleTap(at(30).x, at(30).y);
+    battleTap(at(12).x, at(12).y);
+    battleTap(at(32).x, at(32).y);
+    const shape = unit => ({ variant: unit.golemVariant, female: unit.look.female });
+    const target = enemies[0], attacker = settlers[0];
+    attacker.x = target.x - 20;
+    attacker.y = target.y;
+    const hpBefore = target.hp;
+    performAttack(attacker, target.x, target.y, false, target);
+    return {
+      green: settlers.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, type: unit.type, ...shape(unit) })),
+      red: enemies.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, asleep: unit.asleep, type: unit.enemyKey, ...shape(unit) })),
+      damage: hpBefore - target.hp
+    };
+  });
+  expect(result).toEqual({
+    green: [
+      { golem: true, active: true, type: 'big', variant: 0, female: false },
+      { golem: true, active: true, type: 'big', variant: 1, female: false }
+    ],
+    red: [
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 0, female: false },
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 1, female: false }
+    ],
+    damage: 36
+  });
+});
+
+test('a battle golem has the same rendered height on either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.preset = 'neutral:ancient_stone_golem';
+    battleTap(10 * TILE_SIZE + 15, 10 * TILE_SIZE + 15);
+    battleTap(30 * TILE_SIZE + 15, 10 * TILE_SIZE + 15);
+    const player = settlers[0], enemy = enemies[0];
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 160;
+    const target = canvas.getContext('2d');
+    const previousContext = drawingOn(target);
+    const previousPictures = unitPictures.on;
+    const previousCamera = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    const healthBars = [];
+    const originalFillRect = target.fillRect.bind(target);
+    target.fillRect = function (x, y, width, height) {
+      if (width === 30 && height === 4) healthBars.push({ x, y, width, height });
+      return originalFillRect(x, y, width, height);
+    };
+    unitPictures.on = false;
+    camera.x = WORLD_WIDTH / 2;
+    camera.y = WORLD_HEIGHT / 2;
+    camera.zoom = 1;
+    const height = (unit, draw) => {
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.clearRect(0, 0, canvas.width, canvas.height);
+      camera.x = unit.x;
+      camera.y = unit.y;
+      target.setTransform(1, 0, 0, 1, 80 - unit.x, 80 - unit.y);
+      draw(unit);
+      const pixels = target.getImageData(0, 0, canvas.width, canvas.height).data;
+      let top = canvas.height, bottom = -1;
+      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+        if (pixels[(y * canvas.width + x) * 4 + 3]) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+      }
+      return bottom - top + 1;
+    };
+    try {
+      const playerHeight = height(player, unit => drawSettlers(unit));
+      const playerBar = healthBars.find(bar => Math.abs(bar.x - (player.x - 15)) < 1);
+      healthBars.length = 0;
+      const enemyHeight = height(enemy, drawEnemy);
+      const enemyBar = healthBars.find(bar => Math.abs(bar.x - (enemy.x - 15)) < 1);
+      return {
+        player: playerHeight,
+        enemy: enemyHeight,
+        healthBars: {
+          player: {
+            x: playerBar.x - player.x,
+            y: playerBar.y - (player.y - (player.visualRadius || player.radius) * 1.45 - 6),
+            width: playerBar.width, height: playerBar.height
+          },
+          enemy: {
+            x: enemyBar.x - enemy.x,
+            y: enemyBar.y - (enemy.y - (enemy.visualRadius || enemy.radius) * 1.45 - 6),
+            width: enemyBar.width, height: enemyBar.height
+          }
+        }
+      };
+    } finally {
+      target.fillRect = originalFillRect;
+      camera.x = previousCamera.x;
+      camera.y = previousCamera.y;
+      camera.zoom = previousCamera.zoom;
+      unitPictures.on = previousPictures;
+      drawingOn(previousContext);
+    }
+  });
+  expect(Math.abs(result.player - result.enemy)).toBeLessThanOrEqual(2);
+  expect(result.healthBars.player).toMatchObject({ width: 30, height: 4 });
+  expect(result.healthBars.enemy).toEqual(result.healthBars.player);
 });
 
 test('a battle has no commander unless the player gives a banner (#279)', async ({ page }) => {

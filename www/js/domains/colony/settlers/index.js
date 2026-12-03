@@ -2,7 +2,7 @@
 // here, never from its files directly (ESLint checks it); a name not listed is the folder's own business.
 
 export { playerControlled, tickSettlers } from './settlers.behaviours.js';
-export { applyBackPose, applyHeldItemPose, backBehind, bowDraw, drawArmor, drawDung, drawFigure, drawFigureShadows, drawHandTorch, drawHealSparks, drawLevelIndicator, drawOrderBubble, drawQuiver, drawSelectedPaths, drawSettlers, drawSettlerShadows, drawShield, drawSideTorch, drawSleepZs, facesAway, faceTowards, handSide, heldBehind, humanPunch, itemScale, simpleUnit, SKIN, staffTipAt, startSwing, tickAnimation, tinyUnit, torchAtSide, unitKin, zombieReach } from './settlers.draw.js';
+export { applyBackPose, applyHeldItemPose, ancientStoneGolemStrikePose, backBehind, bowDraw, drawArmor, drawDung, drawFigure, drawFigureShadows, drawHandTorch, drawHealSparks, drawLevelIndicator, drawOrderBubble, drawQuiver, drawSelectedPaths, drawSettlers, drawSettlerShadows, drawShield, drawSideTorch, drawSleepZs, drawUnitHealthBar, facesAway, faceTowards, handSide, heldBehind, humanPunch, itemScale, simpleUnit, SKIN, staffTipAt, startSwing, tickAnimation, tinyUnit, torchAtSide, unitKin, zombieReach } from './settlers.draw.js';
 export { drawThingPicture, drawUnitPicture, facingStep, forgetUnitPictures, newPictureFrame, POSES_PER_SECOND, unitPictures, unitPictureTotals } from './settlers.pictures.js';
 export { orderPossessed } from './settlers.orders.js';
 export { followWithCamera, getCameraFollowed, getHungerSeconds, isPossessionCameraFollowing, stopCameraFollow, renderRecruitRow, renderSettlerInfo, updatePossessionView } from './settlers.panel.js';

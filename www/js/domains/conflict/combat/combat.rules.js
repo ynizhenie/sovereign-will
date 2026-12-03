@@ -151,7 +151,9 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
     ? (getDefinition('weapons', attacker.weapon) || {}).dagger
     : null;
   const normalStats = getWeaponStats(attacker, 'combat');
-  const stats = dagger ? { ...dagger, multiplier: normalStats.multiplier } : normalStats;
+  const stats = attacker.ancientStoneGolem
+    ? { ...normalStats, damage: GAME_CONFIG.ruins.golem.strikeDamage, cooldown: GAME_CONFIG.ruins.golem.strikeCooldown, multiplier: 1 }
+    : dagger ? { ...dagger, multiplier: normalStats.multiplier } : normalStats;
   const attackCooldown = game.gameMode === 'battle' ? stats.cooldown / (attacker.battleAttackSpeed || 1) : stats.cooldown;
 
   if (rangedWeapon && !dagger && !usesDagger(attacker)) { // (#326: out of arrows, its dagger in melee)
@@ -393,6 +395,11 @@ export function damageEnemy(en, amount) {
   const helmet = helmetOf(en);
   if (helmet) damage *= 1 - helmet.damageReduction; // (#326, 27.10, 27)
   en.hp -= damage;
+  if (damage > 0 && en.ancientStoneGolem) {
+    if (!en.golemActive) en.golemActivationWave = game.waveNum;
+    en.golemActive = true;
+    en.asleep = false;
+  }
   if (damage > 0) shakeOnHit(en); // (#207)
   if (en.hp > 0 && en.hp < en.maxHp * 0.3 && !en.hurtVoiceSpoken &&
       speak(en, getEnemyFaction().id, 'hurt', true)) en.hurtVoiceSpoken = true;

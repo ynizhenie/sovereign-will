@@ -52,6 +52,17 @@ test('wave enemies path around player territory while moving to their preparatio
   expect(errors).toEqual([]);
 });
 
+test('wave enemies stay out of player territory on the rocky 79SL-DR5J continent during preparation', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'generatedRockMapWaveRoute', {});
+  console.log(result);
+  expect(result.waveCount).toBeGreaterThan(0);
+  expect(result.rocks).toBeGreaterThan(0);
+  expect(result.lakes).toBeGreaterThan(0);
+  expect(result.enteredPlayerZone).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test('wave builders start their tent or grave near the rally when the wave begins', async ({ page }) => {
   const errors = await openGame(page);
   const results = await sim(page, 'waveBuilderStartsNearRally', {});

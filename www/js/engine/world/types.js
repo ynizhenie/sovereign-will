@@ -23,6 +23,9 @@
  * @property {string} type           GAME_CONFIG.settlerTypes key ('normal', 'big', 'zombie'...)
  * @property {boolean} [plagueHero]
  * @property {boolean} [plagueUnit]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {number} [golemVariant]
  * @property {{x: number, y: number} | null} [plagueMoveTarget]
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
@@ -252,11 +255,23 @@
  * @property {number} [trappedFor]   seconds till it's free
  * @property {string} type           'normal', 'big', 'archer'...
  * @property {boolean} [bigBody]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {boolean} [golemLevelApplied]
+ * @property {number | null} [golemActivationWave]
+ * @property {boolean} [asleep]
+ * @property {number} [golemVariant]
+ * @property {string} [ruinId]
+ * @property {Point} [golemHome]
+ * @property {Enemy | null} [golemTarget]
+ * @property {Enemy | Settler | null} [golemAggroTarget]
+ * @property {number} [golemAttackCooldown]
  * @property {number} x
  * @property {number} y
  * @property {number} hp
  * @property {number} maxHp
  * @property {number} radius
+ * @property {number} [visualRadius]
  * @property {number} speed
  * @property {number} damage      a second in melee, an arrow's for an archer
  * @property {number} [attackCooldown]

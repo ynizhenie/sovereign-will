@@ -129,6 +129,142 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
 });
 
+test('the continent lake setting increases lake area for the same seed', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => { GAME_CONFIG.continent.shape = 'classic'; GAME_CONFIG.continent.lakes = 0; });
+  await page.click('#open-generator');
+  const previewLakes = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-screen="generator"] [data-world-preview]');
+    const waterCounts = () => {
+      const { width, height } = canvas;
+      const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+      const isWater = pixel => pixels[pixel] >= 25 && pixels[pixel] <= 34 &&
+        pixels[pixel + 1] >= 55 && pixels[pixel + 1] <= 79 &&
+        pixels[pixel + 2] >= 75 && pixels[pixel + 2] <= 104;
+      let total = 0;
+      for (let pixel = 0; pixel < pixels.length; pixel += 4) if (isWater(pixel)) total++;
+      const seen = new Uint8Array(width * height), queue = new Int32Array(width * height);
+      let head = 0, tail = 0;
+      const addEdge = index => {
+        if (seen[index] || !isWater(index * 4)) return;
+        seen[index] = 1;
+        queue[tail++] = index;
+      };
+      for (let x = 0; x < width; x++) {
+        addEdge(x);
+        addEdge((height - 1) * width + x);
+      }
+      for (let y = 0; y < height; y++) {
+        addEdge(y * width);
+        addEdge(y * width + width - 1);
+      }
+      while (head < tail) {
+        const index = queue[head++], x = index % width, y = Math.floor(index / width);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const next = ny * width + nx;
+          if (!seen[next] && isWater(next * 4)) {
+            seen[next] = 1;
+            queue[tail++] = next;
+          }
+        }
+      }
+      return { total, connected: tail };
+    };
+    const before = waterCounts();
+    const sliders = [...document.querySelectorAll('#generator-fields [data-card="biomes"] input[type="range"]')];
+    const slider = sliders[sliders.length - 1];
+    slider.value = '75';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    return {
+      before,
+      after: waterCounts(),
+      setting: GAME_CONFIG.continent.lakes
+    };
+  });
+  expect(previewLakes.setting).toBe(0.75);
+  expect(previewLakes.after.total).toBeGreaterThan(previewLakes.before.total);
+  expect(previewLakes.after.connected).toBeGreaterThan(previewLakes.before.connected);
+  const lakeTiles = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'classic';
+    const result = {};
+    for (const share of [0, 0.025, 0.25, 0.75]) {
+      GAME_CONFIG.continent.lakes = share;
+      mapSettings = { cols: 128, rows: 128 };
+      window.sim.start('user-lake-check');
+      result[String(share)] = waterTiles.filter(tile => !tile.isOcean).length;
+    }
+    return result;
+  });
+  expect(lakeTiles['0']).toBe(0);
+  expect(lakeTiles['0.025']).toBeGreaterThan(0);
+  expect(lakeTiles['0.25']).toBeGreaterThan(lakeTiles['0.025']);
+  expect(lakeTiles['0.75']).toBeGreaterThan(lakeTiles['0.25']);
+  const lakeDistribution = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'classic';
+    GAME_CONFIG.continent.lakes = 0.75;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('user-lake-check');
+    const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+    const lakes = waterTiles.filter(tile => !tile.isOcean);
+    const water = new Uint8Array(game.COLS * game.ROWS), lakeWater = new Uint8Array(water.length);
+    for (const tile of waterTiles) {
+      const { gx, gy } = getGridPos(tile.x, tile.y), i = gy * game.COLS + gx;
+      water[i] = 1;
+      if (!tile.isOcean) lakeWater[i] = 1;
+    }
+    const visited = new Uint8Array(water.length), queue = new Int32Array(water.length);
+    let tinyLakeIslands = 0;
+    for (let start = 0; start < water.length; start++) {
+      if (water[start] || visited[start]) continue;
+      let head = 0, tail = 0;
+      queue[tail++] = start;
+      visited[start] = 1;
+      while (head < tail) {
+        const i = queue[head++], gx = i % game.COLS, gy = Math.floor(i / game.COLS);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = gx + dx, y = gy + dy;
+          if (x < 0 || y < 0 || x >= game.COLS || y >= game.ROWS) continue;
+          const next = y * game.COLS + x;
+          if (!water[next] && !visited[next]) { visited[next] = 1; queue[tail++] = next; }
+        }
+      }
+      if (tail > 3) continue;
+      let enclosed = true;
+      for (let i = 0; i < tail; i++) {
+        const gx = queue[i] % game.COLS, gy = Math.floor(queue[i] / game.COLS);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = gx + dx, y = gy + dy;
+          if (x < 0 || y < 0 || x >= game.COLS || y >= game.ROWS || !lakeWater[y * game.COLS + x]) enclosed = false;
+        }
+      }
+      if (enclosed) tinyLakeIslands++;
+    }
+    const inStartZone = lakes.filter(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < Math.ceil(hall.gx + half) &&
+        gy >= Math.ceil(hall.gy - half) && gy < Math.ceil(hall.gy + half);
+    }).length;
+    const hallCenterX = townHall.x / TILE_SIZE, hallCenterY = townHall.y / TILE_SIZE;
+    const nearHall = lakes.filter(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return Math.max(Math.abs(gx + 0.5 - hallCenterX), Math.abs(gy + 0.5 - hallCenterY)) <= 4;
+    }).length;
+    return {
+      nearHall,
+      inStartZone,
+      outsideStartZone: lakes.length - inStartZone,
+      tinyLakeIslands
+    };
+  });
+  expect(lakeDistribution.nearHall).toBe(0);
+  expect(lakeDistribution.inStartZone).toBeGreaterThan(0);
+  expect(lakeDistribution.outsideStartZone).toBeGreaterThan(0);
+  expect(lakeDistribution.tinyLakeIslands).toBe(0);
+});
+
 test('the archipelago keeps all its island land connected', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
@@ -221,10 +357,19 @@ test('the generator identifies its active preset and keeps a typed number within
   await page.evaluate(() => showMenuScreen('endless')); // (the generator's button is on Endless's screen)
   await page.click('#open-generator');
 
+  await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
   await expect(page.locator('#preset-standard')).toHaveClass(/active/);
   await expect(page.locator('#preset-pick')).toHaveText('Стандарт');
   await expect(page.locator('#preset-save')).toBeDisabled();
   await expect(page.locator('#preset-list [data-preset]')).toHaveCount(0);
+  await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="lake"]').click();
+  await expect(page.locator('#generator-continent-shape')).toHaveValue('lake');
+  await expect(page.locator('#preset-standard')).toHaveClass(/active/);
+  await expect(page.locator('#preset-pick')).toHaveText('Стандарт');
+  await expect(page.locator('#preset-save')).toBeDisabled();
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
+  await expect(page.locator('#generator-continent-shape')).toHaveValue('lake');
   const fields = page.locator('#generator-fields input:not([data-key])');
   await fields.nth(1).fill('1000'); // (past its top: set to it)
   await fields.nth(1).dispatchEvent('change');
@@ -264,6 +409,7 @@ test('the editor shares Endless\' seed and the generator gear: a generated map i
   await page.click('#mode-editor');
   await page.click('#editor-open-generator');
   await expect(page.locator('[data-screen="generator"]')).toBeVisible();
+  await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
   await page.click('[data-screen="generator"] [data-back-to]');
   await expect(page.locator('[data-screen="editor"]')).toBeVisible();
   const modeSeeds = await page.evaluate(() => {
@@ -579,6 +725,29 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
         return tile.gx >= Math.ceil(hall.gx - half) && tile.gx < hall.gx + half &&
           tile.gy >= Math.ceil(hall.gy - half) && tile.gy < hall.gy + half;
       }));
+      const zone = {
+        minX: Math.ceil(hall.gx - half), maxX: Math.ceil(hall.gx + half),
+        minY: Math.ceil(hall.gy - half), maxY: Math.ceil(hall.gy + half)
+      };
+      const ruinsTouchingZone = [...groups].filter(([, walls]) => {
+        const bounds = walls[0].ruinBounds;
+        const x0 = bounds.x0 / TILE_SIZE, x1 = bounds.x1 / TILE_SIZE;
+        const y0 = bounds.y0 / TILE_SIZE, y1 = bounds.y1 / TILE_SIZE;
+        return x0 < zone.maxX && x1 > zone.minX && y0 < zone.maxY && y1 > zone.minY;
+      });
+      const zoneRuinsValid = ruinsTouchingZone.every(([id, walls]) => {
+        const bounds = walls[0].ruinBounds;
+        const x0 = bounds.x0 / TILE_SIZE, x1 = bounds.x1 / TILE_SIZE;
+        const y0 = bounds.y0 / TILE_SIZE, y1 = bounds.y1 / TILE_SIZE;
+        const fits = x0 >= zone.minX && x1 <= zone.maxX && y0 >= zone.minY && y1 <= zone.maxY;
+        const atEdge = Math.min(x0 - zone.minX, y0 - zone.minY, zone.maxX - x1, zone.maxY - y1) <= 3;
+        const objects = [...walls, ...naturalRocks.filter(rock => rock.ruinId === id),
+          ...loot.filter(cache => cache.ruinId === id), ...enemies.filter(enemy => enemy.ruinId === id)];
+        return fits && atEdge && objects.every(object => {
+          const tile = getGridPos(object.x, object.y);
+          return tile.gx >= zone.minX && tile.gx < zone.maxX && tile.gy >= zone.minY && tile.gy < zone.maxY;
+        });
+      });
       const startRuinId = startingRuins[0]?.[0];
       const startRuinObjects = startRuinId
         ? [...groups.get(startRuinId), ...naturalRocks.filter(rock => rock.ruinId === startRuinId),
@@ -592,6 +761,8 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
       return {
         ruins: groups.size,
         startingRuins: startingRuins.length,
+        ruinsTouchingZone: ruinsTouchingZone.length,
+        zoneRuinsValid,
         startingRuinInsideZone: startRuinObjects.every(object => {
           const tile = getGridPos(object.x, object.y);
           return tile.gx >= territoryMinX && tile.gx < territoryMaxX &&
@@ -633,6 +804,7 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
   });
   expect(reports.every(report => report.ruins === options.defaultRuinCount)).toBe(true);
   expect(reports.every(report => report.startingRuins >= 1)).toBe(true);
+  expect(reports.every(report => report.ruinsTouchingZone >= 1 && report.zoneRuinsValid)).toBe(true);
   expect(reports.every(report => report.startingRuinInsideZone && report.startingRuinAtEdge)).toBe(true);
   expect(new Set(reports.flatMap(report => report.wallCounts)).size).toBeGreaterThan(1);
   expect(reports.every(report => report.wallCounts.every(count => count >= 12 && count <= 32))).toBe(true);
@@ -682,12 +854,89 @@ test('editor ruin markers have their own limit and persist in saved maps', async
   expect(result.markerTiles).toEqual([[8, 8], [9, 8], [10, 8], [11, 8], [12, 8], [13, 8]]);
 });
 
+test('editor-placed ruins inside the player zone must fit at its edge when loaded', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    game.gameMode = 'editor';
+    game.editorRuinCount = 0;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('editor-ruin-zone-boundary');
+    game.gameMode = 'endless';
+    for (const list of ['waterTiles', 'buildings', 'blueprints', 'enemyTents', 'ironOres', 'coalOres',
+      'naturalRocks', 'editorOutposts', 'boars', 'loot', 'corpses', 'settlers', 'enemies', 'enemyCamps']) {
+      game[list] = [];
+    }
+    game.enemyCamp = null;
+    resetTileIndex();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const { placeRuinsAt } = await import('/js/domains/world/world.generator.js');
+    placeRuinsAt([{ x: (hall.gx + 9) * TILE_SIZE + 15, y: (hall.gy + 9) * TILE_SIZE + 15 }]);
+    return {
+      walls: game.ruinWalls.length,
+      caches: game.loot.filter(item => item.ruinCache).length,
+      golems: game.enemies.filter(enemy => enemy.ancientStoneGolem).length
+    };
+  });
+  expect(result).toEqual({ walls: 0, caches: 0, golems: 0 });
+});
+
+test('outside ruins keep double chest loot after a building expands the player zone over them', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    game.gameMode = 'endless';
+    game.ruinCount = 4;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('outside-ruins-double-loot');
+    game.enemies = [];
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    const startingCache = loot.find(cache => cache.ruinCache && cache.ruinLootMultiplier === 1);
+    const outsideCache = loot.find(cache => cache.ruinCache && cache.ruinLootMultiplier === 2);
+    if (!startingCache || !outsideCache) throw new Error('Expected starting and outside ruin caches');
+    const cacheTile = getGridPos(outsideCache.x, outsideCache.y);
+    const buildingTile = [[-6, 0], [6, 0], [0, -6], [0, 6]]
+      .map(([dx, dy]) => ({ gx: cacheTile.gx + dx, gy: cacheTile.gy + dy }))
+      .find(tile => tile.gx >= 0 && tile.gy >= 0 && tile.gx < game.COLS && tile.gy < game.ROWS);
+    game.buildings = [{
+      x: buildingTile.gx * TILE_SIZE + 15,
+      y: buildingTile.gy * TILE_SIZE + 15,
+      type: 'warehouse',
+      side: 'blue'
+    }];
+    const claimedByBuilding = inTerritory(outsideCache.x, outsideCache.y);
+    const collect = (cache, id) => {
+      cache.yield = { wood: 3 };
+      cache.items = ['tools:iron_pickaxe'];
+      const settler = window.sim.helpers.makeSettler(id, cache.x, cache.y);
+      finishHarvest(settler, cache, 'loot');
+      const carried = settler.carrying.items || [settler.carrying];
+      return {
+        wood: carried.find(item => item.type === 'wood')?.amount || 0,
+        tools: carried.find(item => item.type === 'armory:tools:iron_pickaxe')?.amount || 0
+      };
+    };
+    return {
+      claimedByBuilding,
+      startingLoot: collect(startingCache, 9101),
+      outsideLoot: collect(outsideCache, 9102),
+      outsideMultiplier: outsideCache.ruinLootMultiplier
+    };
+  });
+  expect(result).toEqual({
+    claimedByBuilding: true,
+    startingLoot: { wood: 3, tools: 1 },
+    outsideLoot: { wood: 6, tools: 2 },
+    outsideMultiplier: 2
+  });
+});
+
 test('ruin walls need their own mark and their chests yield no food', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
     game.gameMode = 'endless';
     mapSettings = { cols: 40, rows: 40 };
     window.sim.start('ruin-entry-gathering');
+    game.enemies = [];
     const cache = loot.find(item => item.ruinCache);
     const walls = ruinWalls.filter(wall => wall.ruinId === cache.ruinId);
     const entrance = walls.find(wall => wall.ruinEntrance);

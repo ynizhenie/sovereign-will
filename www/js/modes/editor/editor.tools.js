@@ -149,7 +149,7 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     const startRadius = GAME_CONFIG.territory.startTiles / 2;
     if (Math.abs(grid.gx - hall.gx) < startRadius && Math.abs(grid.gy - hall.gy) < startRadius) return;
     const expansion = GAME_CONFIG.territory.buildingTiles;
-    if (game.buildings.some(building => !GAME_CONFIG.territory.skip.includes(building.type) &&
+    if (game.buildings.some(building =>
       Math.hypot(getGridPos(building.x, building.y).gx - grid.gx, getGridPos(building.x, building.y).gy - grid.gy) <= expansion)) return;
     clearEditorTile(x, y);
     game.editorOutposts.push({ x, y });

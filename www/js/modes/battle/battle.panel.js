@@ -159,9 +159,11 @@ export function renderBattlePanel() {
       }
     }
   } else {
-    for (const faction of factions) {
+    for (const faction of [...factions, { id: 'neutral', label: t('battle.neutralUnits') }]) {
+      const factionPresets = getBattlePresets().filter(p => p.faction === faction.id && (p.size !== 'big' || p.ancientStoneGolem));
+      if (!factionPresets.length) continue;
       section(faction.label);
-      for (const preset of getBattlePresets().filter(p => p.faction === faction.id && p.size !== 'big')) {
+      for (const preset of factionPresets) {
         const shown = (battle.big && bigPresetOf(preset)) || preset; // (#326: as a big one, when the switch is on)
         const { icons, hp, damage } = presetStats(shown);
         add(preset.id, battle.preset === preset.id, icons, battlePresetLabel(shown), `[[heart]]${hp} [[swords]]${damage}`, () => {
@@ -272,12 +274,16 @@ function renderBattleFieldSizes() {
 function presetStats(preset) {
   const kind = GAME_CONFIG.settlerTypes[preset.type], weapon = getDefinition('weapons', preset.weapon);
   const tool = preset.tool && getDefinition('tools', preset.tool);
-  const hit = kind.bite ? kind.bite.damage : kind.pet ? 0 : preset.weapon === 'fist' && tool && tool.combatDamage ? tool.combatDamage : weapon.combat.damage;
-  const armour = kind.pet ? null : battleArmor(battle.armor);
+  const hit = preset.ancientStoneGolem ? GAME_CONFIG.ruins.golem.strikeDamage
+    : kind.bite ? kind.bite.damage : kind.pet ? 0 : preset.weapon === 'fist' && tool && tool.combatDamage ? tool.combatDamage : weapon.combat.damage;
+  const armour = kind.pet || preset.ancientStoneGolem ? null : battleArmor(battle.armor);
   const track = getUnitProgressionTrack(preset), level = track ? battle.level : 1;
   const hp = kind.hp + (armour && !isRangedWeapon(preset.weapon) ? armour.hpBonus : 0) + getUnitHealthBonus(track === 'melee' ? level : 1);
-  const damage = Math.round(hit * kind.damageMultiplier);
-  return { icons: [kind.icon, tool ? tool.icon : weapon.icon], hp: Math.round(hp), damage };
+  const damage = preset.ancientStoneGolem ? hit : Math.round(hit * kind.damageMultiplier);
+  const icons = preset.ancientStoneGolem ? ['ancient_stone_golem']
+    : kind.pet ? [kind.icon]
+      : [kind.icon, tool ? tool.icon : weapon.icon];
+  return { icons, hp: Math.round(hp), damage };
 }
 
 // The top bar's middle: placing, fighting or who won, and how many stand on each side

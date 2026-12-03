@@ -34,7 +34,7 @@ const BATTLE_SIZE_MAX = 128;
  *   shield: boolean, helmet: boolean | string, big: boolean, banner: boolean, torch: boolean, field: string, fieldSize: string,
  *   fieldCols: number, fieldRows: number, time: string, weather: string, level: number,
  *   lineup: { presetId?: string, building?: string, variant?: string, x: number, y: number, level?: number, experience?: number, progression?: Object<string, number>, armor?: boolean | string, shield?: boolean, helmet?: boolean | string, banner?: boolean, torch?: boolean,
- *   look?: { female: boolean, style: number, shade: number, coat?: number }, id?: number }[],
+ *   look?: { female: boolean, style: number, shade: number, coat?: number }, golemVariant?: number, id?: number }[],
  *   winner: string | null, resultTimer: number, nextId: number, rifleUnlocked: boolean, savedMapSettings: { cols: number, rows: number } | null,
  *   difficulty: string, savedDifficulty: string | null, fieldHighlight: string }} */
 export const battle = {
@@ -177,7 +177,34 @@ export function makeBattleUnit(entry) {
   // and a new look every time would give every unit another face — and another man or a woman
   // (#314) a pet's its own look: a coat of its kind, not a man's
   const pet = GAME_CONFIG.settlerTypes[preset.type].pet;
-  const look = entry.look || (entry.look = pet ? newPetLook(pet) : newLook(preset.faction, !!GAME_CONFIG.settlerTypes[preset.type].big));
+  const look = entry.look || (entry.look = preset.ancientStoneGolem
+    ? { female: false, style: 0, shade: 0 }
+    : pet ? newPetLook(pet) : newLook(preset.faction === 'neutral' ? 'humans' : preset.faction,
+      !!GAME_CONFIG.settlerTypes[preset.type].big));
+  if (preset.ancientStoneGolem) {
+    const sameSideGolems = battle.lineup.filter(unit => unit.presetId === entry.presetId && battleSide(unit.x) === battleSide(entry.x));
+    const golemVariant = entry.golemVariant ?? (entry.golemVariant = Math.max(0, sameSideGolems.indexOf(entry)) % 2);
+    if (battleSide(entry.x) === 'red') {
+      const en = createConfiguredEnemy({ x: entry.x, y: entry.y }, 'ancient_stone_golem', 'big', undefined, look);
+      Object.assign(en, { ancientStoneGolem: true, golemActive: true, asleep: false, battleEntry: entry,
+        golemVariant,
+        radius: GAME_CONFIG.settlerTypes.big.radius, visualRadius: GAME_CONFIG.settlerTypes.big.visualRadius,
+        speed: GAME_CONFIG.settlerTypes.big.speed, facing: Math.PI });
+      en.look = look;
+      const track = getUnitProgressionTrack(en);
+      setUnitExperience(en, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
+      game.enemies.push(en);
+    } else {
+      const id = entry.id ?? (entry.id = battle.nextId++);
+      const s = createSettler('big', id, entry.x, entry.y, { look, ancientStoneGolem: true, golemVariant });
+      Object.assign(s, { ancientStoneGolem: true, golemActive: true, asleep: false, golemVariant,
+        role: 'soldier', weapon: 'fist', tool: 'none', battleEntry: entry, facing: 0 });
+      const track = getUnitProgressionTrack(s);
+      setUnitExperience(s, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
+      game.settlers.push(s);
+    }
+    return;
+  }
   // (#326) on the red half: an enemy, the very same unit
   const enemyKey = battleSide(entry.x) === 'red'
     ? preset.preset === 'rifle' ? battleRifleEnemyKey(preset.faction) : presetEnemyKey(preset.faction, preset.preset)

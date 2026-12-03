@@ -41,7 +41,7 @@ test('the same tool again clears the tile; another thing replaces it (#143)', as
 });
 
 test('editor outposts become enemy camps at their marked tiles; no markers means no camps', async () => {
-  expect(await sim.outpostCamps({})).toEqual({
-    markersSaved: 2, placed: [[36, 64], [92, 64]], none: true
-  });
+  const result = await sim.outpostCamps({});
+  expect(result).toMatchObject({ markersSaved: 2, ruinsSaved: 1, placed: [[36, 64], [92, 64]], none: true });
+  expect(result.ruinsPlaced).toBeGreaterThan(0);
 });

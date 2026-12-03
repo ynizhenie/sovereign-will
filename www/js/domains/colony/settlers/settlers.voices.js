@@ -39,7 +39,7 @@ function voiceOf(unit) {
 // A unit says something for `event` of `faction` ('humans', 'demons', 'undead'): true if it spoke. Urgent
 // events (a wave, badly hurt) may interrupt both shared and per-unit gaps.
 export function speak(unit, faction, event, urgent = false, opponentFaction = null) {
-  if (!unit || game.gameMode === 'editor' || isPet(unit) || (unit.enemyKey && GAME_CONFIG.enemies[unit.enemyKey]?.pet)) return false; // (pets bark, they don't talk, #314)
+  if (!unit || unit.ancientStoneGolem || game.gameMode === 'editor' || isPet(unit) || (unit.enemyKey && GAME_CONFIG.enemies[unit.enemyKey]?.pet)) return false; // (pets bark, they don't talk, #314)
   const now = clock;
   if (!urgent && now - lastSpoke < VOICE.globalGap) return false;
   if (!urgent && now - (unit.spokeAt || -Infinity) < VOICE.ownGap) return false;
@@ -51,6 +51,7 @@ export function speak(unit, faction, event, urgent = false, opponentFaction = nu
 // A distinct encounter taunt is said once when this unit first sees that opponent.
 export function tauntOnSight(unit, opponent) {
   if (!unit || !opponent || unit.hp <= 0 || opponent.hp <= 0) return false;
+  if (opponent.ancientStoneGolem && !opponent.golemActive) return false;
   let opponents = taunted.get(unit);
   if (opponents?.has(opponent)) return false;
   const ownFallback = unit.enemyKey ? getEnemyFaction().id : getPlayerFaction().id;
@@ -84,7 +85,7 @@ export function phrasesFor(unit, faction, event, opponentFaction = null) {
 
 // What it says, shown and heard
 function voice(unit, text) {
-  if (!unit || isPet(unit) || (unit.enemyKey && GAME_CONFIG.enemies[unit.enemyKey]?.pet)) return false;
+  if (!unit || unit.ancientStoneGolem || isPet(unit) || (unit.enemyKey && GAME_CONFIG.enemies[unit.enemyKey]?.pet)) return false;
   const now = clock;
   unit.say = { text, until: game.pathTick + VOICE.showTicks * (text.length > 34 ? 1.6 : 1) };
   unit.spokeAt = now;
@@ -103,7 +104,7 @@ export function someoneSays(units, faction, event, urgent = false) {
 
 // A bubble with what it says, over its head (top: the top of its head)
 export function drawSpeech(ctx, unit, top) {
-  if (!unit.say || unit.say.until < game.pathTick) return;
+  if (unit.ancientStoneGolem || !unit.say || unit.say.until < game.pathTick) return;
   if (ctx.font !== 'bold 8px sans-serif') ctx.font = 'bold 8px sans-serif'; // (#322)
   // a long one (a story by the fire, #279) on two lines, broken at a space near its middle
   const full = unit.say.text.length > 70 ? `${unit.say.text.slice(0, 69)}…` : unit.say.text;
