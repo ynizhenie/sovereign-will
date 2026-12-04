@@ -405,7 +405,7 @@ export function drawCactiBouldersGrassBushes() {
       (wallAt.get(`${gx - 1},${gy}`) === id ? LINK.w : 0);
   };
   const ruinWalls = seenOf(game.ruinWalls);
-  drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })));
+  drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })), 'ruins');
   const wallsByChunk = new Map();
   for (const wall of game.ruinWalls) {
     const links = linksOf(wall), item = { wall, links };

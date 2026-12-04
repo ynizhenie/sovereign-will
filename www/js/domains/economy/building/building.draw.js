@@ -266,25 +266,15 @@ export function drawUpgrades() {
 // (#326) Walls and doors join their neighbouring wall pieces.
 const isWallPiece = b => b.type === 'wall_wood' || b.type === 'wall_stone' || b.type === 'door' || b.type === 'iron_door';
 export function wallLinks(buildings = game.buildings) {
-  const at = new Map();
-  for (const b of buildings) if (isWallPiece(b)) at.set(`${Math.round(b.x / TILE_SIZE)},${Math.round(b.y / TILE_SIZE)}`, b);
+  // (the tiles as numbers, not lines of text: this runs every frame for the walls in view)
+  const at = new Map(), K = 65536, key = (cx, cy) => (cy + 1) * K + cx + 1;
+  for (const b of buildings) if (isWallPiece(b)) at.set(key(Math.round(b.x / TILE_SIZE), Math.round(b.y / TILE_SIZE)), b);
   const links = new Map(), doorLinks = new Map();
-  for (const [key, b] of at) {
-    const [cx, cy] = key.split(',').map(Number);
-    let mask = 0;
-    if (at.has(`${cx},${cy - 1}`)) mask |= LINK.n;
-    if (at.has(`${cx + 1},${cy}`)) mask |= LINK.e;
-    if (at.has(`${cx},${cy + 1}`)) mask |= LINK.s;
-    if (at.has(`${cx - 1},${cy}`)) mask |= LINK.w;
-    links.set(b, mask);
-    if (b.type === 'wall_wood') {
-      let doorMask = 0;
-      if (['door', 'iron_door'].includes(at.get(`${cx},${cy - 1}`)?.type)) doorMask |= LINK.n;
-      if (['door', 'iron_door'].includes(at.get(`${cx + 1},${cy}`)?.type)) doorMask |= LINK.e;
-      if (['door', 'iron_door'].includes(at.get(`${cx},${cy + 1}`)?.type)) doorMask |= LINK.s;
-      if (['door', 'iron_door'].includes(at.get(`${cx - 1},${cy}`)?.type)) doorMask |= LINK.w;
-      doorLinks.set(b, doorMask);
-    }
+  const isDoor = b => b !== undefined && (b.type === 'door' || b.type === 'iron_door');
+  for (const [k, b] of at) {
+    const n = at.get(k - K), e = at.get(k + 1), s = at.get(k + K), w = at.get(k - 1);
+    links.set(b, (n ? LINK.n : 0) | (e ? LINK.e : 0) | (s ? LINK.s : 0) | (w ? LINK.w : 0));
+    if (b.type === 'wall_wood') doorLinks.set(b, (isDoor(n) ? LINK.n : 0) | (isDoor(e) ? LINK.e : 0) | (isDoor(s) ? LINK.s : 0) | (isDoor(w) ? LINK.w : 0));
   }
   return { links, doorLinks };
 }
@@ -346,7 +336,8 @@ export function drawBuildings() {
     if (b.type !== 'door' && b.type !== 'iron_door') return { x: b.x, y: b.y, type: b.type, mask };
     const state = { open: doorOpening(b, dt), swing: doorSwing(b, mask) };
     doorStates.set(b, state);
-    return { x: b.x, y: b.y, type: b.type, mask, ...state };
+    // (its shadow in eighths of the way open: the shadows' picture is made again as one moves, not every frame of a swing)
+    return { x: b.x, y: b.y, type: b.type, mask, open: Math.round(state.open * 8) / 8, swing: state.swing };
   });
   drawWallShadows(wallShadows);
   // (the sun's way in tenths: a building's picture is painted again as it moves on, its shadow with it)
