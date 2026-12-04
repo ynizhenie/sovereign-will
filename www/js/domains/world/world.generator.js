@@ -122,6 +122,18 @@ export function getOreSpotsAround(spawner, radius, keep = null, enough = Infinit
   return spots;
 }
 
+// An ore moved (where the town hall's settlers reach it, out of a ruin's way...) or its rock taken: tied to the nearest rock of its
+// kind still there, or it would grow back by nothing
+function relinkOres(kind) {
+  const spawners = getOreSpawners(kind), at = new Set(spawners.map(r => `${r.x},${r.y}`));
+  const list = game[GAME_CONFIG.mapResources[ORE_KINDS[kind].resource]?.list] || [];
+  if (spawners.length) for (const ore of list) {
+    if (ore.oreSpawnerX === undefined || at.has(`${ore.oreSpawnerX},${ore.oreSpawnerY}`)) continue;
+    const near = spawners.reduce((best, r) => Math.hypot(r.x - ore.x, r.y - ore.y) < Math.hypot(best.x - ore.x, best.y - ore.y) ? r : best);
+    ore.oreSpawnerX = near.x; ore.oreSpawnerY = near.y;
+  }
+}
+
 export function placeOre(kind, spot, spawner = null) {
   const source = spawner || getOreSpawners(kind)
     .reduce((nearest, rock) => !nearest || Math.hypot(rock.x - spot.x, rock.y - spot.y) < Math.hypot(nearest.x - spot.x, nearest.y - spot.y) ? rock : nearest, null);
@@ -425,6 +437,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     }
     if (big) someNear(game.naturalRocks, spawner.x, spawner.y, (2 * radius + 2) * TILE_SIZE, r => { room.delete(r); });
   }
+  relinkOres(kind);
   resetTileIndex();
 }
 
@@ -475,6 +488,7 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
   return null;
 }
 
+/** @type {{ walls: any[] | null, rocks: any[] | null, wallCount: number, rockCount: number, bounds: { x0: number, y0: number, x1: number, y1: number }[] }} */
 let ruinBoundsCache = { walls: null, rocks: null, wallCount: -1, rockCount: -1, bounds: [] };
 function ruinBoundsOnMap() {
   if (ruinBoundsCache.walls === game.ruinWalls && ruinBoundsCache.rocks === game.naturalRocks &&
@@ -708,6 +722,7 @@ function makeRuinLayout() {
   const points = [...floor, ...[...wallKeys].map(key => key.split(',').map(Number))];
   const minX = Math.min(...points.map(([x]) => x)), minY = Math.min(...points.map(([, y]) => y));
   const maxX = Math.max(...points.map(([x]) => x)), maxY = Math.max(...points.map(([, y]) => y));
+  /** @param {number[]} point */
   const normalize = ([x, y]) => [x - minX, y - minY];
   const floors = floor.map(normalize);
   const walls = [...wallKeys].map(key => normalize(key.split(',').map(Number)));
@@ -723,6 +738,7 @@ function makeRuinLayout() {
   };
 }
 
+/** @param {number} [count] @param {{ x: number, y: number }[] | null} [markers] @param {boolean} [editorMarkers] */
 function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null, editorMarkers = false) {
   if (!editorMarkers && (game.gameMode !== 'endless' || game.plagueMode)) return;
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
@@ -795,8 +811,14 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     }
     game.boars = game.boars.filter(boar => !inside(boar));
     game.waterTiles = game.waterTiles.filter(tile => !inside(tile));
+    const carvedSpawners = new Set(game.naturalRocks.filter(rock => rock.oreSpawner && inside(rock)).map(rock => `${rock.x},${rock.y}`));
     game.naturalRocks = game.naturalRocks.filter(rock => !inside(rock));
     game.stumps = game.stumps.filter(stump => !inside(stump));
+    // (ore round a rock that's gone with the site: it too, or it never grew back by its source)
+    if (carvedSpawners.size) for (const def of Object.values(GAME_CONFIG.mapResources)) {
+      const list = game[def.list];
+      if (Array.isArray(list)) game[def.list] = list.filter(o => o.oreSpawnerX === undefined || !carvedSpawners.has(`${o.oreSpawnerX},${o.oreSpawnerY}`));
+    }
   };
   const placeRubble = (site, ruinId, cacheCells, starting = false) => {
     const cacheKeys = new Set(cacheCells.map(([x, y]) => `${x},${y}`));
@@ -991,16 +1013,16 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const maxStartX = Math.min(game.COLS - BORDER_MARGIN - startLayout.width - 1, territoryMaxX - startLayout.width);
   const minStartY = Math.max(BORDER_MARGIN + 1, territoryMinY);
   const maxStartY = Math.min(game.ROWS - BORDER_MARGIN - startLayout.height - 1, territoryMaxY - startLayout.height);
-  if (minStartX > maxStartX || minStartY > maxStartY) throw new Error('Map is too small to place the guaranteed starting ruin');
+  // (no room for it, a map too small or the start land all water or rock: no ruin there, rather than no game)
   const startingSites = [];
-  for (let gy = minStartY; gy <= maxStartY; gy++) {
+  if (minStartX <= maxStartX && minStartY <= maxStartY) for (let gy = minStartY; gy <= maxStartY; gy++) {
     for (let gx = minStartX; gx <= maxStartX; gx++) {
       if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
       const site = validSite(gx, gy, startLayout);
       if (site) startingSites.push(site);
     }
   }
-  if (!startingSites.length) {
+  if (!startingSites.length && minStartX <= maxStartX && minStartY <= maxStartY) {
     for (let gy = minStartY; gy <= maxStartY; gy++) {
       for (let gx = minStartX; gx <= maxStartX; gx++) {
         if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
@@ -1011,10 +1033,11 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   }
   const freeStartingSites = startingSites.filter(isFree);
   const options = freeStartingSites.length ? freeStartingSites : startingSites;
-  const startSite = options[Math.floor(rand() * options.length)];
-  if (!startSite) throw new Error('Could not find a valid starting-zone ruin site');
-  if (!freeStartingSites.length) carveSite(startSite);
-  placeSite(startSite, true);
+  const startSite = options.length ? options[Math.floor(rand() * options.length)] : null;
+  if (startSite) {
+    if (!freeStartingSites.length) carveSite(startSite);
+    placeSite(startSite, true);
+  }
 
   for (let n = 0; n < extraCount; n++) {
     const layout = makeRuinLayout();
@@ -1051,6 +1074,7 @@ export function* generateMapSteps() {
     yield* generateContinent();
     const editorMarkers = game.gameMode === 'editor';
     placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
+    for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
     return;
   } // (#299: a big map, a continent)
 
@@ -1137,6 +1161,7 @@ export function* generateMapSteps() {
   wrapDesertsInSavanna();
   const editorMarkers = game.gameMode === 'editor';
   placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
+  for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
 }
 
 export function markStartingZoneResources() {
@@ -1379,6 +1404,7 @@ function placeRockClusters() {
 // Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground; rocks can sit on top of it.
 export const BEACH_SPREAD = Math.PI * 0.4; // how far around the lake from the chosen side the sand reaches
 
+/** @param {{ x: number, y: number, isOcean?: boolean }[]} waters @param {((gx: number, gy: number) => boolean) | null} [secondShoreRing] */
 function placeBeachesAlong(waters, secondShoreRing = null) {
   const key = (x, y) => `${x},${y}`;
   const watersByKey = new Map(game.waterTiles.map(w => [key(w.x, w.y), w]));
@@ -1455,7 +1481,7 @@ export function placeBeaches() {
   placeBeachesAlong(game.waterTiles);
 }
 
-/** @param {{ x: number, y: number }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] */
+/** @param {{ x: number, y: number, isOcean?: boolean }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] */
 export function placeLakeBeaches(lakeTiles, secondShoreRing) {
   return placeBeachesAlong(lakeTiles, secondShoreRing);
 }

@@ -40,6 +40,7 @@ window.sim = (() => {
     for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, ironOres, coalOres, boars,
       naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles]) list.length = 0;
     loot.length = 0;
+    for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].ancientStoneGolem) enemies.splice(i, 1); // (the ruins' golems go with their walls)
     desertRegion = null;
     invalidateAllPaths();
   }

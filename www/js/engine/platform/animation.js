@@ -27,7 +27,7 @@ export function animationTimeMs(now = performance.now()) {
     anchorTime = lastTime;
     activeRate = rate;
   }
-  const frames = Math.floor(Math.max(0, now - anchorNow) * rate / 1000);
+  const frames = Math.floor(Math.max(0, now - anchorNow) * rate / 1000 + 1e-6); // (a whole frame computed a hair short in floating point was not counted)
   lastTime = Math.max(lastTime, anchorTime + frames * 1000 / rate);
   return lastTime;
 }

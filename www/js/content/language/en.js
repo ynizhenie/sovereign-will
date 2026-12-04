@@ -395,6 +395,7 @@ export const enLanguage = {
       'settings.advanced': 'Advanced',
       'menu.exit': 'Exit',
       'menu.back': '[[back]] Back',
+      'menu.info': 'Mode information',
       'menu.close': 'Close',
       'menu.difficulty': 'Difficulty:',
       'menu.normal': 'Normal',

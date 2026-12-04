@@ -6,7 +6,7 @@ import { ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } f
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
 import { CHUNK, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
-import { drawWallShadows, LINK } from '../building/building.art.js';
+import { drawWallShadows, LINK } from '../building/index.js';
 
 export function getHarvestMaxHp(resource) {
   if (resource.maxHp) return resource.maxHp;

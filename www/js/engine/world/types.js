@@ -262,6 +262,7 @@
  * @property {boolean} [asleep]
  * @property {number} [golemVariant]
  * @property {string} [ruinId]
+ * @property {{ x0: number, y0: number, x1: number, y1: number }} [ruinBounds] the ruin it guards
  * @property {Point} [golemHome]
  * @property {Enemy | null} [golemTarget]
  * @property {Enemy | Settler | null} [golemAggroTarget]

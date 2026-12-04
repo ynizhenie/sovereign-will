@@ -395,6 +395,7 @@ export const ruLanguage = {
       'settings.advanced': 'Дополнительно',
       'menu.exit': 'Выйти',
       'menu.back': '[[back]] Назад',
+      'menu.info': 'Про режим',
       'menu.close': 'Закрыть',
       'menu.difficulty': 'Сложность:',
       'menu.normal': 'Обычная',

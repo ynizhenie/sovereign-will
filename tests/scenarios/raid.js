@@ -233,6 +233,7 @@ Object.assign(window.sim, (() => {
     let guards = campGuards();
     const last = new Map(guards.map(guard => [guard, { x: guard.x, y: guard.y }]));
     const still = new Map(guards.map(guard => [guard, 0]));
+    const firstSeen = new Map();
     const guardCount = guards.length;
     let moved = false, paused = false, talkedFaceToFace = false, patrolRadius = 0;
     const talkers = new Set();
@@ -254,6 +255,9 @@ Object.assign(window.sim, (() => {
       guards = campGuards();
       for (const guard of guards) {
         if (!last.has(guard)) { last.set(guard, { x: guard.x, y: guard.y }); still.set(guard, 0); }
+        if (!firstSeen.has(guard)) firstSeen.set(guard, { x: guard.x, y: guard.y });
+        // (walking: more than a tile from where it was first seen; a patrol's step is about a pixel a frame)
+        if (Math.hypot(guard.x - firstSeen.get(guard).x, guard.y - firstSeen.get(guard).y) > TILE_SIZE) moved = true;
         maxDistanceFromPost = Math.max(maxDistanceFromPost,
           Math.hypot(guard.x - guard.guard.x, guard.y - guard.guard.y));
         const guardGrid = getGridPos(guard.x, guard.y);
@@ -264,7 +268,7 @@ Object.assign(window.sim, (() => {
         patrolRadius = Math.max(patrolRadius, Math.abs(grid.gx - centre.gx), Math.abs(grid.gy - centre.gy));
         const previous = last.get(guard);
         const distance = Math.hypot(guard.x - previous.x, guard.y - previous.y);
-        if (distance > 2) { moved = true; still.set(guard, 0); }
+        if (distance > 2) still.set(guard, 0);
         else {
           still.set(guard, still.get(guard) + 1);
           if (still.get(guard) >= 120) paused = true;

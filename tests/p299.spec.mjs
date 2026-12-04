@@ -66,13 +66,13 @@ test('iron and coal each have 1–3 ore sources in the player start zone (#299)'
   expect(errors).toEqual([]);
 });
 
-test('the base\'s land: a default map\'s square round the hall, a circle round each building but walls; settlers work and the player builds only on it (#299)', async ({ page }) => {
+test('the base\'s land: a default map\'s square round the hall, a circle round each building, walls too (Lima, 12.2026); settlers work and the player builds only on it (#299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 256, rows: 256 }; window.sim.start('land');
     const hall = { x: townHall.x, y: townHall.y };
     const inside = inTerritory(hall.x + 19 * TILE_SIZE, hall.y), outside = inTerritory(hall.x + 22 * TILE_SIZE, hall.y);
-    // a building near the edge spreads it; a wall there doesn't
+    // a building near the edge spreads it, a wall too
     const edge = { x: hall.x + 19 * TILE_SIZE, y: hall.y };
     buildings.push({ type: 'wall_wood', x: edge.x, y: edge.y + 60, hp: 50, maxHp: 50 });
     const byWall = inTerritory(edge.x + 4 * TILE_SIZE, edge.y + 60);
@@ -84,7 +84,7 @@ test('the base\'s land: a default map\'s square round the hall, a circle round e
     const everything = getHarvestableResources().length;
     return { inside, outside, byWall, byStore, allOn, some: work.length, fewer: work.length < everything / 4 };
   });
-  expect(r).toMatchObject({ inside: true, outside: false, byWall: false, byStore: true, allOn: true, fewer: true });
+  expect(r).toMatchObject({ inside: true, outside: false, byWall: true, byStore: true, allOn: true, fewer: true });
   expect(r.some).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });

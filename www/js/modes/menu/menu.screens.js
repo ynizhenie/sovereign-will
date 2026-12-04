@@ -378,8 +378,8 @@ export function initMenuScreens() {
   // the opening animation, once, as the page loads (style.css: #main-menu.intro)
   document.getElementById('main-menu').classList.add('intro');
   const title = document.querySelector('#menu-title span');
-  title.addEventListener('animationend', event => {
-    if (event.animationName === 'title-drop') mainMenu.classList.remove('intro');
+  title?.addEventListener('animationend', event => {
+    if (/** @type {AnimationEvent} */ (event).animationName === 'title-drop') mainMenu.classList.remove('intro');
   }, { once: true });
   onTap(document.getElementById('open-modes'), () => showMenuScreen('modes'));
   onTap(document.getElementById('mode-endless'), () => openStart('endless'));

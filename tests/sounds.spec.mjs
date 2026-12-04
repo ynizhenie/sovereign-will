@@ -18,7 +18,7 @@ test('menu startup prepares audio and finishes its intro without resetting the h
     homeAnimation: getComputedStyle(document.querySelector('[data-screen="home"]')).animationName,
     titleDisplay: getComputedStyle(document.querySelector('#menu-title span')).display
   }));
-  expect(state).toEqual({ audioCreated: true, intro: false, screen: 'home', homeVisible: true, homeAnimation: 'none', titleDisplay: 'inline-block' });
+  expect(state).toEqual({ audioCreated: true, intro: false, screen: 'home', homeVisible: true, homeAnimation: 'none', titleDisplay: 'block' }); // (inline-block, made block as the title's a flex box)
 
   await page.mouse.click(5, 5);
   await page.waitForFunction(() => audio.ctx.state === 'running' && audio.layers.menu.step > 0);

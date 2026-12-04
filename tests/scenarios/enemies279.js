@@ -391,7 +391,7 @@ Object.assign(window.sim, (() => {
     game.waveNum = 1;
     startNextWave();
     return {
-      noImmediateEnemies: enemies.length === 0,
+      noImmediateEnemies: enemies.every(enemy => enemy.ancientStoneGolem), // (a ruin's golem is no part of a wave)
       raftUnits: enemyRafts.reduce((sum, raft) => sum + raft.units.length, 0),
       allWaveEnemies: enemyRafts.every(raft => raft.units.every(enemy => enemy.fromWave))
     };
@@ -704,5 +704,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, campLayouts, campPreservesBeach, scoutTheCamp };
+  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
 })());

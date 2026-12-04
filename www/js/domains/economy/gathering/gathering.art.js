@@ -6,7 +6,7 @@ import { ctx } from '../../../engine/platform/index.js';
 import { castShadow, drawShadowPath, tileVariantHash, windSway } from '../../world/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
-import { drawStoneWall } from '../building/building.art.js';
+import { drawStoneWall } from '../building/index.js';
 
 // Where it's drawn: the screen, or (#322) a picture of a piece of the ground (paintOn)
 /** @type {CanvasRenderingContext2D | null} */

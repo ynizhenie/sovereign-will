@@ -489,6 +489,7 @@ function countNear(biome, kind, spot, r, cols, rows) {
 
 // The best of some grassland and savanna tiles far from the sea: most land round it in a default map's square, some forest
 // and rock near, few lakes and little desert
+/** @param {(gx: number, gy: number) => boolean} [canStart] */
 function chooseStart(biome, coast, cols, rows, C, canStart = () => true) {
   const half = GAME_CONFIG.territory.startTiles / 2;
   let best = null, bestScore = -Infinity;

@@ -85,11 +85,9 @@ test('the main menu shows the modes; Endless and Settings open their screens and
   await page.click('[data-screen="endless"] [data-back]');
   await page.click('[data-screen="modes"] [data-back]'); // (and the modes' Back to the first screen)
   await page.click('#open-settings');
-  await page.click('[data-settings-group="general"]');
+  // (Settings: one page, the groups' sections one under another)
   await expect(page.locator('#language-options')).toBeVisible();
-  await page.click('[data-settings-group="graphics"]'); // (one group's panel at a time)
-  await expect(page.locator('#fps-options')).toBeVisible();
-  await expect(page.locator('#language-options')).toBeHidden();
+  await expect(page.locator('.settings-category[data-category="graphics"] #fps-options')).toBeAttached();
   expect(errors).toEqual([]);
 });
 
@@ -114,9 +112,6 @@ test('secondary menus on phones cannot be dragged sideways', async ({ page }) =>
     expect(overflow.panelTouchAction).toBe('pan-y');
   }
 
-  await page.evaluate(() => showMenuScreen('settings'));
-  await page.click('[data-settings-group="general"]');
-  await expect(page.locator('.settings-drawer:not([hidden])')).toHaveCSS('overflow-x', 'hidden');
 });
 
 test('screen orientation can be selected and remembered in the native app settings', async ({ page }) => {
@@ -137,7 +132,6 @@ test('screen orientation can be selected and remembered in the native app settin
   });
   await openFresh(page);
   await page.click('#open-settings');
-  await page.click('[data-settings-group="general"]');
   await expect(page.locator('#screen-orientation-setting')).toBeVisible();
   await expect(page.locator('[data-screen-orientation="portrait"]')).toHaveClass(/active/);
   await page.waitForFunction(() => {
@@ -157,7 +151,6 @@ test('screen orientation can be selected and remembered in the native app settin
 
   await page.reload();
   await page.click('#open-settings');
-  await page.click('[data-settings-group="general"]');
   await expect(page.locator('[data-screen-orientation="landscape"]')).toHaveClass(/active/);
   await page.waitForFunction(() => window.__orientationCalls.length === 1 && window.__orientationCalls[0] === 'landscape');
 });
@@ -190,7 +183,6 @@ test('each mode title opens an information screen that returns to its menu', asy
 test('shadows can be disabled in settings and the choice is remembered', async ({ page }) => {
   const errors = await openFresh(page);
   await page.click('#open-settings');
-  await page.click('[data-settings-group="graphics"]');
   await expect(page.locator('[data-shadows="on"]')).toHaveClass(/active/);
   await page.click('[data-shadows="off"]');
   await expect(page.locator('[data-shadows="off"]')).toHaveClass(/active/);
@@ -212,7 +204,6 @@ test('shadows can be disabled in settings and the choice is remembered', async (
 
   await page.reload();
   await page.click('#open-settings');
-  await page.click('[data-settings-group="graphics"]');
   await expect(page.locator('[data-shadows="off"]')).toHaveClass(/active/);
   expect(await page.evaluate(() => areShadowsEnabled())).toBe(false);
   await page.click('[data-shadows="on"]');
@@ -229,7 +220,7 @@ test('two difficulties: on Hard enemies are as strong as the player\'s own units
     document.getElementById('seed-input').value = 'difficulty-test';
     applySeedFromUI(); resetGame();
     waveNum = 1; startNextWave();
-    const enemy = enemies[0] || enemyRafts[0].units[0]; // (no camp on the map: the wave comes by raft)
+    const enemy = enemies.find(en => !en.ancientStoneGolem) || enemyRafts[0].units[0]; // (no camp on the map: the wave comes by raft; a ruin's golem is no part of it)
     return { enemies: waveSize, key: enemy.enemyKey, maxHp: enemy.maxHp, damage: enemy.hitDamage, speed: enemy.speed, stats: enemyStats(enemy.enemyKey) };
   }));
   expect(r[0].maxHp).toBe(75);
@@ -273,7 +264,6 @@ test('the game runs at the same speed whatever the frame rate (#39)', async ({ p
 test('the frame-rate setting is remembered (#39)', async ({ page }) => {
   await openFresh(page);
   await page.click('#open-settings');
-  await page.click('[data-settings-group="graphics"]');
   await page.click('.fps-option[data-fps="30"]');
   await page.reload();
   await page.click('#open-settings');
@@ -283,7 +273,6 @@ test('the frame-rate setting is remembered (#39)', async ({ page }) => {
 test('30 FPS caps animation rate temporarily and remembers the chosen animation setting (#39)', async ({ page }) => {
   await openFresh(page);
   await page.click('#open-settings');
-  await page.click('[data-settings-group="graphics"]');
   await page.click('.fps-option[data-animation-fps="60"]');
   await page.click('.fps-option[data-fps="30"]');
 
@@ -299,7 +288,6 @@ test('30 FPS caps animation rate temporarily and remembers the chosen animation 
   await page.click('.fps-option[data-animation-fps="30"]');
   await page.reload();
   await page.click('#open-settings');
-  await page.click('[data-settings-group="graphics"]');
   await expect(page.locator('.fps-option[data-animation-fps].active')).toHaveAttribute('data-animation-fps', '30');
 });
 
@@ -316,36 +304,28 @@ test('the first screen has Play, the map editor and the settings; Play opens the
   await expect(page.locator('[data-screen="home"]')).toBeVisible();
 });
 
-test('Settings are groups: a tap draws a group\'s panel out, a tap again puts it away; an On / Off setting is a switch the chosen half of which flips it; the music player is in Sound\'s', async ({ page }) => {
+test('Settings are one page of groups; an On / Off setting is a switch the chosen half of which flips it; the music player is in Sound\'s', async ({ page }) => {
   await openFresh(page);
   await page.evaluate(() => showMenuScreen('settings'));
-  await expect(page.locator('[data-drawer]:visible')).toHaveCount(0);
-  await page.click('[data-settings-group="graphics"]');
-  await expect(page.locator('[data-drawer="graphics"]')).toBeVisible();
+  await expect(page.locator('.settings-category[data-category="graphics"]')).toBeAttached();
   const on = () => page.evaluate(() => areShadowsEnabled());
   expect(await on()).toBe(true);
   await page.click('[data-shadows="on"]'); // (the chosen half: flipped off)
   expect(await on()).toBe(false);
   await page.click('[data-shadows="off"]'); // (again the chosen half: back on)
   expect(await on()).toBe(true);
-  await page.click('[data-settings-group="graphics"]');
-  await expect(page.locator('[data-drawer="graphics"]')).toBeHidden();
-  await page.click('[data-settings-group="sound"]');
   await page.click('#open-music-player'); // (Advanced: the music player's own screen)
   await expect(page.locator('#music-player .music-row').first()).toBeVisible();
-  await page.click('#music-back'); // (back to Settings with Sound open again)
-  await expect(page.locator('[data-drawer="sound"]')).toBeVisible();
+  await page.click('#music-back'); // (back to Settings)
+  await expect(page.locator('[data-screen="settings"]')).toBeVisible();
   await page.click('[data-screen="settings"] [data-back]');
-  await expect(page.locator('[data-drawer="sound"]')).toBeHidden();
+  await expect(page.locator('[data-screen="settings"]')).toBeHidden();
 });
 
-test('Esc goes back in the menu: a group\'s panel shut first, then a screen at a time to the first one, where it does nothing', async ({ page }) => {
+test('Esc goes back in the menu a screen at a time to the first one, where it does nothing', async ({ page }) => {
   await openFresh(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.click('#open-settings');
-  await page.click('[data-settings-group="sound"]');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('[data-drawer="sound"]')).toBeHidden();
   await expect(page.locator('[data-screen="settings"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen="home"]')).toBeVisible();

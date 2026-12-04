@@ -140,14 +140,14 @@ button.cant-afford { opacity: 0.55; }
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
 }
-/* (the centered Settings panel uses the same dark compact colour as the eye and language boxes) */
+/* a screen itself is clear: the pane under it is #menu-glass, the same one from screen to screen */
+#main-menu .main-menu-content[data-screen] { background: none; box-shadow: none; }
+/* (the centered Settings panel uses the same dark compact colour as the eye and language boxes; after the clear screens' rule, or that one wins) */
 #main-menu .main-menu-content[data-screen="settings"] {
   background: rgba(13, 20, 13, 0.94);
   border: 1px solid rgba(180, 195, 180, 0.28);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
-/* a screen itself is clear: the pane under it is #menu-glass, the same one from screen to screen */
-#main-menu .main-menu-content[data-screen] { background: none; box-shadow: none; }
 #menu-glass { position: absolute; z-index: 0; pointer-events: none; border-radius: 8px; opacity: 0;
   background: rgba(30, 50, 34, 0.42); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
   /* (it's moved by a transform the graphics card plays, placeGlass: smooth while the scene keeps the page busy) */

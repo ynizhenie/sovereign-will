@@ -323,7 +323,7 @@ const battleKey = { key: '', track: '' };
 function battleSituation() {
   let green = 0, red = 0;
   for (const entry of battle.lineup) {
-    if (entry.building || entry.presetId === 'neutral:ancient_stone_golem' || entry.preset === 'ancient_stone_golem') continue;
+    if (entry.building || entry.presetId === 'neutral:ancient_stone_golem') continue;
     if (entry.x < game.WORLD_WIDTH / 2) green++; else red++;
   }
   if (green === 1 && red === 1) return 'duel';

@@ -136,6 +136,7 @@ test('Endless resource rewards and successful item drops lie by the corpse and d
     game.gameMode = 'endless';
     game.plagueMode = false;
     settlers = [];
+    loot = []; // (the start ruin's chests: not dropped by anyone)
     stock.food = 0;
     const itemChance = GAME_CONFIG.loot.itemChance, resourceChance = GAME_CONFIG.loot.resourceChance;
     try {

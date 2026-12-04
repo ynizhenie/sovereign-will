@@ -395,6 +395,7 @@ export const ukLanguage = {
       'settings.advanced': 'Додатково',
       'menu.exit': 'Вийти',
       'menu.back': '[[back]] Назад',
+      'menu.info': 'Про режим',
       'menu.close': 'Закрити',
       'menu.difficulty': 'Складність:',
       'menu.normal': 'Звичайна',

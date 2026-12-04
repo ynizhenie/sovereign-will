@@ -96,7 +96,8 @@ export function fetchNightTorch(s, tick) {
 // A wave coming at night: everyone woken (wakeSeconds before it)
 function waveDue() {
   return game.waveTimer <= config().wakeSeconds || isDefenseAlert() ||
-    game.enemies.some(enemy => !enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId));
+    game.enemies.some(enemy => !(enemy.ancientStoneGolem && !enemy.golemActive) && // (a ruin's golem asleep in it keeps no one up)
+      (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId)));
 }
 
 // (#279) the enemy's tents or portals still standing at night: the soldiers stay up to go and break them, or

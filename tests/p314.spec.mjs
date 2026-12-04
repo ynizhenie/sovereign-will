@@ -73,6 +73,7 @@ test('a dog is hired at the hall, keeps by a soldier, bites an enemy near, flush
 test('a dog without allied soldiers advances toward an enemy instead of wandering off', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(() => {
+    ruinWalls.length = 0; invalidateAllPaths(); // (the start ruin stood between them on this small map)
     spawnSettler('dog');
     const dog = settlers.find(s => s.type === 'dog');
     Object.assign(dog, { x: townHall.x + 180, y: townHall.y, petSleep: 0 });

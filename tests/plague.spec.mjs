@@ -246,24 +246,22 @@ test('Plague terrain may cover the hero starting tiles', async ({ page }) => {
     const { createWorldSeed } = await import('/js/engine/world/rng.js');
     const originalMap = { ...GAME_CONFIG.map }, originalSeed = game.worldSeed;
     const results = [];
-    Object.assign(GAME_CONFIG.map, {
-      deserts: { min: 2, max: 2 },
-      desertRadiusX: { min: 12, max: 12 },
-      desertRadiusY: { min: 12, max: 12 },
-      desertMaxShare: 0.5,
-      savannas: { min: 0, max: 0 },
-      savannaAroundDesert: true
-    });
+    const underHero = tile => Math.abs(tile.x - townHall.x) <= TILE_SIZE / 2 &&
+      Math.abs(tile.y - townHall.y) <= TILE_SIZE / 2;
+    // (each on its own: big deserts, then a savanna patch and no lakes, as a lake or a desert left a patch no room on this small map)
+    const kinds = [
+      ['desert', { deserts: { min: 2, max: 2 }, desertRadiusX: { min: 12, max: 12 }, desertRadiusY: { min: 12, max: 12 }, desertMaxShare: 0.5, savannas: { min: 0, max: 0 }, savannaAroundDesert: true }],
+      ['savanna', { deserts: { min: 0, max: 0 }, savannas: { min: 1, max: 1 }, savannaRadiusX: { min: 8, max: 8 }, savannaRadiusY: { min: 8, max: 8 }, savannaMaxShare: 0.5, lakes: { min: 0, max: 0 } }]
+    ];
     try {
-      for (let i = 0; i < 24; i++) {
-        game.worldSeed = createWorldSeed(`plague-start-biome-${i}`);
-        generateMap();
-        const underHero = tile => Math.abs(tile.x - townHall.x) <= TILE_SIZE / 2 &&
-          Math.abs(tile.y - townHall.y) <= TILE_SIZE / 2;
-        results.push({
-          desert: game.desertTiles.some(underHero),
-          savanna: game.savannaTiles.some(underHero)
-        });
+      for (const [kind, settings] of kinds) {
+        for (const key of Object.keys(GAME_CONFIG.map)) if (!(key in originalMap)) delete GAME_CONFIG.map[key];
+        Object.assign(GAME_CONFIG.map, originalMap, settings);
+        for (let i = 0; i < 24; i++) {
+          game.worldSeed = createWorldSeed(`plague-start-biome-${i}`);
+          generateMap();
+          results.push({ [kind]: (kind === 'desert' ? game.desertTiles : game.savannaTiles).some(underHero) });
+        }
       }
       return results;
     } finally {
@@ -403,6 +401,7 @@ test('Plague groups in the same batch spawn within a five-second jitter window',
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   for (const [kind, value] of [['interval', 10], ['groups', 3]]) {
     const box = page.locator(`[data-plague-range="${kind}"]`);
+    await box.locator('[data-plague-range-mode="custom"]').click(); // (the numbers show once Custom is picked)
     await box.locator('input').nth(0).fill(String(value));
     await box.locator('input').nth(1).fill(String(value));
     await box.locator('input').nth(1).dispatchEvent('change');
@@ -811,7 +810,8 @@ test('the save list mode wins when loading an incorrectly labelled Plague save',
     const data = await saveDataOf(record);
     data.mode = 'endless';
     loadGame(data, key, 'plague');
-    for (let i = 0; i < 60 * 10; i++) stepGame(1 / 60);
+    // (the first band comes 10-30 s in, give or take its jitter)
+    for (let i = 0; i < 60 * 40 && !game.plague?.groups?.length; i++) stepGame(1 / 60);
     return {
       plague: game.plagueMode,
       hud: document.body.dataset.hud,

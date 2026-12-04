@@ -118,6 +118,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.locator('#btn-pause-toggle').click(); // the Menu is the pause button at the top (#145)
   await page.locator('#exit-to-menu-button').click();
   await expect(page.locator('#main-menu')).toBeVisible();
+  await page.locator('[data-screen="home"] #mode-editor').click(); // (My maps is on the editor's screen now)
   await page.locator('#editor-open-maps').click();
   await expect(page.locator('#map-manager-list [data-map="Озерцо"]')).toContainText('Озерцо');
 
