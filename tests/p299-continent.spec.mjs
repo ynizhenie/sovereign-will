@@ -42,6 +42,55 @@ test('a big map is a continent in the sea: its land never at the map\'s edge, of
   expect(errors).toEqual([]);
 });
 
+test('linked continent bridges vary from one to two based on the world seed', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { continentShapeCountForSeed, continentShapeElevation } = await import('/js/engine/world/continent-shape.js');
+    const seeds = Array.from({ length: 30 }, (_, index) => `linked-bridges-${index}`);
+    const counts = seeds.map(seed => continentShapeCountForSeed('linked', seed));
+    return {
+      counts,
+      singleVsTwo: [
+        continentShapeElevation('linked', 0, 0.4, 0.5, 1),
+        continentShapeElevation('linked', 0, 0.4, 0.5, 2)
+      ]
+    };
+  });
+  expect(result.counts.every(count => count >= 1 && count <= 2)).toBe(true);
+  expect(new Set(result.counts)).toEqual(new Set([1, 2]));
+  expect(result.singleVsTwo[0]).toBeLessThan(result.singleVsTwo[1]);
+});
+
+test('bay counts vary from four to eight based on the world seed', async ({ page }) => {
+  await openGame(page);
+  const counts = await page.evaluate(async () => {
+    const { continentShapeCountForSeed } = await import('/js/engine/world/continent-shape.js');
+    return Array.from({ length: 30 }, (_, index) =>
+      continentShapeCountForSeed('bays', `continent-bays-${index}`));
+  });
+  expect(counts.every(count => count >= 4 && count <= 8)).toBe(true);
+  expect(new Set(counts)).toEqual(new Set([4, 5, 6, 7, 8]));
+});
+
+test('bay angles are irregular and repeatable for the same world seed', async ({ page }) => {
+  await openGame(page);
+  const results = await page.evaluate(async () => {
+    const { continentBayAnglesForSeed } = await import('/js/engine/world/continent-shape.js');
+    return Array.from({ length: 30 }, (_, index) => {
+      const seed = `irregular-bay-layout-${index}`;
+      const angles = continentBayAnglesForSeed(seed);
+      const gaps = angles.map((angle, i) => {
+        const next = angles[(i + 1) % angles.length] + (i === angles.length - 1 ? Math.PI * 2 : 0);
+        return next - angle;
+      });
+      return { angles, repeated: JSON.stringify(angles) === JSON.stringify(continentBayAnglesForSeed(seed)), gaps };
+    });
+  });
+  expect(results.every(result => result.repeated)).toBe(true);
+  expect(results.every(result => Math.min(...result.gaps) >= 0.42)).toBe(true);
+  expect(results.some(result => Math.max(...result.gaps) > 1.5)).toBe(true);
+});
+
 test('coastal lakes can reach the ocean and receive a full shore without replacing the coastline', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {

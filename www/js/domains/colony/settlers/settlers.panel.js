@@ -40,7 +40,8 @@ export function renderSettlerInfo(s) {
       ? t('info.progression', { skill: t(`progression.${track}`), level, experience, next: getUnitExperienceForLevel(level + 1, track) })
       : t('info.progressionMax', { skill: t(`progression.${track}`), level, experience: getUnitExperienceForLevel(level, track) });
   });
-  const afterProgression = [{ text: s.panic ? t('info.panic') : t('info.morale', { n: Math.round(getMorale(s)) }), className: '' }]; // (#207)
+  const afterProgression = s.ancientStoneGolem ? []
+    : [{ text: s.panic ? t('info.panic') : t('info.morale', { n: Math.round(getMorale(s)) }), className: '' }]; // (#207)
   const items = s.carrying ? (s.carrying.items || [s.carrying]) : [];
   const carried = items.filter(item => item.amount > 0).map(item => `${Math.round(item.amount)}[[${getResourceIconName(item.type)}]]`).join(' ');
   afterProgression.push({ text: carried ? `${t('info.carries')} ${carried}` : '', className: 'selected-carrying-line' });

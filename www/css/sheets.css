@@ -26,6 +26,13 @@
 /* the words under a tile (Give, Take apart, Details): small planks, their words whole */
 #sheet-frame .btn.tile-act { font-size: 11px; padding: 2px 4px; min-height: 22px; line-height: 1.1; color: var(--text); }
 #sheet-frame .btn.tile-act.on { background: var(--plank-green) center / cover; color: var(--text-bright); }
+#sheet-frame .btn.tile-act.unit-give-btn,
+#sheet-frame .btn.tile-act.unit-give-btn.on { background: linear-gradient(rgba(39, 174, 96, 0.55), rgba(39, 174, 96, 0.55)), var(--plank) center / cover !important; color: #fff; }
+#sheet-frame .btn.tile-act.unit-remove-btn,
+#sheet-frame .btn.tile-act.unit-remove-btn.on { background: linear-gradient(rgba(52, 152, 219, 0.65), rgba(52, 152, 219, 0.65)), var(--plank) center / cover !important; color: #fff; }
+#sheet-frame #btn-repair-all,
+#sheet-frame #btn-base-zone { background: linear-gradient(rgba(52, 152, 219, 0.65), rgba(52, 152, 219, 0.65)), var(--plank) center / cover !important; color: #fff; }
+#sheet-frame #btn-base-zone.on { background: linear-gradient(rgba(41, 128, 185, 0.72), rgba(41, 128, 185, 0.72)), var(--plank) center / cover !important; }
 #tab-craft .row-give { background: var(--plank-green) center / cover !important; color: var(--text-bright) !important; }
 #tab-craft .row-apart { background: var(--plank-red) center / cover !important; color: var(--text-bright) !important; }
 
@@ -35,7 +42,7 @@
 .craft-place .place-missing { display: none; margin-left: auto; font-size: 11px; color: #f0b27a; }
 .craft-place.not-built .place-missing { display: inline; }
 
-/* ---- Units: a tile follows its settler (green while it does), Give and Details under it */
+/* ---- Units: a tile follows its settler (green while it does), Give and Remove under it */
 #tab-units .units-kind { margin: 6px 0 4px; font-size: 13px; color: #f5f0e1; text-transform: none; letter-spacing: 0.3px; }
 #tab-units > .panel-heading { color: #e2dcc3; font-size: 12px; }
 #tab-units .unit-state { opacity: 1; color: #d0d4dc; font-size: 10px; }

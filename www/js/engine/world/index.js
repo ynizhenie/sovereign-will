@@ -3,7 +3,7 @@
 
 export { getGridPos, getMapAreaScale, getTileIndex, isBorderZone, isDoor, isWithinTownHallBuffer, isWithinTownHallResourceBuffer, markTilesChanged, resetTileIndex, setWorldSize } from './grid.js';
 export { applySeedFromUI, createDefaultSeed, createWorldSeed, initRng, rand } from './rng.js';
-export { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, continentShapeElevation, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from './continent-shape.js';
+export { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from './continent-shape.js';
 export { BOAR_LIMIT, BORDER_MARGIN, DEFAULT_MAP_TILES, setBorderMargin, TILE_SIZE, TOWN_HALL_HP, WORLD_LISTS, game, townHall } from './state.js';
 export { newWorldEpoch, onceThisTick, worldEpoch } from './once.js';
 export { anyWithin, firstOf, forEachInRect, keepWhere, listStamp, someNear, thingAt } from './spatial.js';

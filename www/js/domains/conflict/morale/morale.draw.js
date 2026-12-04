@@ -10,7 +10,7 @@ export function drawMoraleMarks() {
   const c = GAME_CONFIG.morale;
   let saved = false;
   for (const unit of [...game.settlers, ...game.enemies, ...game.boars]) {
-    if (unit.morale === undefined || unit.isCarcass || !isVisible(unit.x, unit.y)) continue;
+    if (unit.ancientStoneGolem || unit.morale === undefined || unit.isCarcass || !isVisible(unit.x, unit.y)) continue;
     // shaken: well below where it settles, and not steady yet
     const shaken = !unit.panic && unit.morale < c.calmAbove && unit.morale < baseMorale(unit) - 10;
     if (!unit.panic && !shaken) continue;

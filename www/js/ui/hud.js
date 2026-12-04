@@ -24,7 +24,16 @@ export function updateUI() {
   const autoBlight = document.getElementById('btn-auto-blight');
   if (autoBlight) { autoBlight.classList.toggle('on', !!game.autoBlight); autoBlight.disabled = !!game.autoBlightDone; }
   const baseZone = document.getElementById('btn-base-zone');
-  if (baseZone) baseZone.classList.toggle('on', !!game.showBaseZone);
+  if (baseZone) {
+    const hall = getPlayerFaction().hall || 'hall';
+    const label = t('btn.baseBorder');
+    const iconKey = `${hall}:${label}`;
+    if (baseZone.dataset.iconKey !== iconKey) {
+      baseZone.dataset.iconKey = iconKey;
+      setRichText(baseZone, `[[${hall}]] ${label}`);
+    }
+    baseZone.classList.toggle('on', !!game.showBaseZone);
+  }
   updateResourceStrip();
   updateSheetStock();
   Object.keys(GAME_CONFIG.resources).forEach(resourceKey => {
@@ -384,12 +393,33 @@ export function renderSelectedGear(s) {
 
 // (#326) Each thing it holds: its name, then into the store whole, or taken apart (#248). Its card's, and its row's
 // in the Units tab (done: after a tap)
-/** @param {HTMLElement} box @param {any} s @param {[string, string, string][]} items @param {() => void} [done] */
-export function fillGearChips(box, s, items, done = () => {}) {
+/** @param {HTMLElement} box @param {any} s @param {[string, string, string][]} items @param {() => void} [done] @param {{ singleTap?: boolean }} [options] */
+export function fillGearChips(box, s, items, done = () => {}, options = {}) {
   box.innerHTML = '';
   // each: its name, then into the store whole, or taken apart (#248)
   for (const [action, arg, id] of items) {
     const def = getDefinition('tools', id) || getDefinition('weapons', id) || GAME_CONFIG.gear[id] || {};
+    if (options.singleTap) {
+      const button = document.createElement('button');
+      button.className = 'btn gear-chip unit-gear-off-item';
+      button.type = 'button';
+      setRichText(button, `[[${def.icon || 'tools'}]] ${def.label || id}`);
+      button.setAttribute('aria-label', t('gearOff.store', { name: def.label || id }));
+      button.addEventListener('click', () => {
+        const selected = game.selectedSettler;
+        game.selectedSettler = s;
+        try {
+          if (action === 'disarmSettler') disarmSettler(arg, true);
+          else orderGearOff(arg, true);
+        } finally {
+          game.selectedSettler = selected;
+        }
+        updateUI();
+        done();
+      });
+      box.appendChild(button);
+      continue;
+    }
     const chip = document.createElement('span');
     chip.className = 'gear-chip';
     setRichText(chip, `[[${def.icon || 'tools'}]] ${def.label || id}`);

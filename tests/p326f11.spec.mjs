@@ -3,7 +3,7 @@ import { openGame } from './helpers.mjs';
 
 // The friend's #326 (27.10), 7: a Units tab with every settler and pet
 
-test('the roster focuses units; its card button opens the selected unit card (#326, 27.10, 7)', async ({ page }) => {
+test('the roster focuses units and offers single-tap removal; the selected card stays separate (#326, 27.10, 7)', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
   await page.evaluate(() => {
@@ -34,11 +34,21 @@ test('the roster focuses units; its card button opens the selected unit card (#3
   const focused = await page.evaluate(() => ({ id: game.selectedSettler && game.selectedSettler.id, camera: Math.hypot(camera.x - settlers[1].x, camera.y - settlers[1].y) }));
   expect(focused.id).toBeNull();
   expect(focused.camera).toBeLessThan(40);
-  await page.locator('#tab-units .unit-tile[data-unit="2"] .tile-act').nth(1).click();
-  const picked = await page.evaluate(() => ({ id: game.selectedSettler && game.selectedSettler.id, camera: Math.hypot(camera.x - settlers[1].x, camera.y - settlers[1].y), sheetOpen: document.body.classList.contains('sheet-open') }));
-  expect(picked.id).toBe(2);
-  expect(picked.camera).toBeLessThan(40);
-  expect(picked.sheetOpen).toBe(false);
+  const soldier = page.locator('#tab-units .unit-tile[data-unit="2"]');
+  await soldier.locator('.unit-remove-btn').click();
+  await expect(soldier.locator('.unit-gear-off-item')).toHaveCount(2);
+  await soldier.locator('.unit-gear-off-item').filter({ hasText: 'Щит' }).click();
+  await expect(page.locator('#selected-bar')).not.toHaveClass(/has-settler/);
+  expect(await page.evaluate(() => ({
+    selected: game.selectedSettler && game.selectedSettler.id,
+    order: settlers[1].targetEquipment
+  }))).toEqual({ selected: null, order: { gearOff: 'shield', keep: true } });
+  await page.evaluate(() => {
+    settlers[1].targetEquipment = null;
+    game.selectedSettler = settlers[1];
+    document.getElementById('selected-bar').classList.add('has-settler');
+    updateUI();
+  });
   await expect(page.locator('#selected-bar')).toHaveClass(/has-settler/);
   await expect(page.locator('#selected-gear .gear-chip')).toHaveCount(2); // (the sword and the shield)
   // open the card's Give list: the helmet goes to the selected unit
@@ -49,9 +59,12 @@ test('the roster focuses units; its card button opens the selected unit card (#3
   await page.evaluate(() => { settlers[1].targetEquipment = null; });
   await page.locator('#selected-gear .gear-chip').filter({ hasText: 'Щит' }).locator('.btn-store').click();
   expect(await page.evaluate(() => !!settlers[1].targetEquipment)).toBe(true);
-  // the pet has a card too, but cannot be given equipment
-  await page.click('#tab-btn-units');
-  await page.locator('#tab-units .unit-tile[data-unit="3"] .tile-act').last().click();
+  // the pet cannot be given equipment
+  await page.evaluate(() => {
+    game.selectedSettler = settlers[2];
+    document.getElementById('selected-bar').classList.add('has-settler');
+    updateUI();
+  });
   await expect(page.locator('#btn-give')).toBeHidden();
   expect(errors).toEqual([]);
 });

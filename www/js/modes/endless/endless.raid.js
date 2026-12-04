@@ -75,6 +75,8 @@ export const isRaidPicking = () => raid.picking;
 export const isPlacingRaidPortal = () => raid.placingPortal;
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const blocksRaidApproach = (gx, gy) =>
+  inEnemyTerritory(gx * TILE_SIZE + TILE_SIZE / 2, gy * TILE_SIZE + TILE_SIZE / 2);
 const tileCenter = (gx, gy) => ({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
 // A building standing (built) at `at`
 /** @returns {any} */
@@ -1061,7 +1063,8 @@ function prepareStagingShelter() {
     for (let dy = -radius; dy <= radius && !point; dy++) for (let dx = -radius; dx <= radius; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
       const gx = centre.gx + dx, gy = centre.gy + dy, at = tileCenter(gx, gy);
-      if (isTileBlockedForSettler(gx, gy) || game.buildings.some(building => dist(building, at) < 30) ||
+      if (isTileBlockedForSettler(gx, gy) || inEnemyTerritory(at.x, at.y) ||
+        game.buildings.some(building => dist(building, at) < 30) ||
         game.blueprints.some(bp => dist(bp, at) < 30) || game.enemyTents.some(tent => dist(tent, at) < 30) ||
         game.enemies.some(enemy => enemy.hp > 0 && dist(enemy, at) < 60) ||
         raid.raiders.some(settler => settler.raidSpot && dist(settler.raidSpot, at) < 30)) continue; // (not on a raider's place in the line: it could never get there)
@@ -1190,7 +1193,7 @@ export function raidOrders(s, tick) {
   }
   if (raid.phase === 'loading') return true;
   if (raid.phase === 'march') {
-    if (dist(s, s.raidSpot) > 6) moveEntityTowards(s, s.raidSpot.x, s.raidSpot.y, s.speed, false, dt);
+    if (dist(s, s.raidSpot) > 6) moveEntityTowards(s, s.raidSpot.x, s.raidSpot.y, s.speed, false, dt, false, blocksRaidApproach);
     else faceTowards(s, currentRaidCamp()?.x || s.x, currentRaidCamp()?.y || s.y);
     return true;
   }
@@ -1200,7 +1203,7 @@ export function raidOrders(s, tick) {
       buildStagingShelter(s, shelter, dt);
       return true;
     }
-    if (dist(s, s.raidSpot) > 6) moveEntityTowards(s, s.raidSpot.x, s.raidSpot.y, s.speed, false, dt);
+    if (dist(s, s.raidSpot) > 6) moveEntityTowards(s, s.raidSpot.x, s.raidSpot.y, s.speed, false, dt, false, blocksRaidApproach);
     else faceTowards(s, currentRaidCamp()?.x || s.x, currentRaidCamp()?.y || s.y);
     return true;
   }

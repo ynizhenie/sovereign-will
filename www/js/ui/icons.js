@@ -233,6 +233,14 @@ export const ICONS = {
     icRing(c, '#5dade2', 3, 16, 16, 10, Math.PI * 0.1, Math.PI * 0.9);
     icFill(c, '#5dade2', [[10, 28], [5, 21], [13, 21]]);
   },
+  copy: c => {
+    icRound(c, '#95a5a6', 4, 6, 18, 22, 2);
+    icRound(c, '#ecf0f1', 10, 5, 18, 23, 2);
+    icRound(c, '#5d6d7e', 14, 3, 9, 5, 2);
+    icLine(c, '#5d6d7e', 1.5, [[14, 14], [24, 14]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 19], [24, 19]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 24], [21, 24]]);
+  },
   // (#326) a path: worn earth with a few pebbles
   path: c => {
     icFill(c, '#8a6f45', [[2, 22], [10, 8], [20, 6], [30, 10], [22, 26], [8, 28]]);

@@ -1,7 +1,7 @@
 // The Endless menu before a game: wave interval, map (random or saved, its size), difficulty, factions and
 // colours, the seed, and Play
 
-import { openTab, runLoading } from '../../ui/index.js';
+import { openTab, runLoading, showNotification } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
@@ -260,6 +260,31 @@ export function initEndlessSetup() {
     const seed = document.getElementById('seed-input');
     seed.value = createDefaultSeed();
     seed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  onTap(document.getElementById('seed-copy'), async () => {
+    const seed = document.getElementById('seed-input').value;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(seed);
+      else {
+        const area = document.createElement('textarea');
+        area.value = seed;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        let copied;
+        try {
+          area.select();
+          copied = document.execCommand('copy');
+        } finally {
+          area.remove();
+        }
+        if (!copied) throw new Error('Clipboard copy was rejected');
+      }
+      showNotification(t('menu.seedCopied', { seed }), false);
+    } catch (error) {
+      console.error('Could not copy world seed', error);
+      showNotification(t('menu.seedCopyFailed'), true);
+    }
   });
   document.querySelectorAll('[data-map-source]').forEach(button => onTap(button, () => setMapSource(button.dataset.mapSource)));
   onTap(document.getElementById('mode-endless'), renderCustomMapList); // maps may have changed in the editor

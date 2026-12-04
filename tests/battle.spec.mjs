@@ -348,7 +348,7 @@ test('the ancient stone golem starts active for either side in Battle', async ({
     battleTap(at(30).x, at(30).y);
     battleTap(at(12).x, at(12).y);
     battleTap(at(32).x, at(32).y);
-    const shape = unit => ({ variant: unit.golemVariant, female: unit.look.female });
+    const shape = unit => ({ variant: unit.golemVariant, female: unit.look.female, maxHp: unit.maxHp });
     const target = enemies[0], attacker = settlers[0];
     attacker.x = target.x - 20;
     attacker.y = target.y;
@@ -362,14 +362,14 @@ test('the ancient stone golem starts active for either side in Battle', async ({
   });
   expect(result).toEqual({
     green: [
-      { golem: true, active: true, type: 'big', variant: 0, female: false },
-      { golem: true, active: true, type: 'big', variant: 1, female: false }
+      { golem: true, active: true, type: 'big', variant: 0, female: false, maxHp: 400 },
+      { golem: true, active: true, type: 'big', variant: 1, female: false, maxHp: 400 }
     ],
     red: [
-      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 0, female: false },
-      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 1, female: false }
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 0, female: false, maxHp: 400 },
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 1, female: false, maxHp: 400 }
     ],
-    damage: 36
+    damage: 40
   });
 });
 

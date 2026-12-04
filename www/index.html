@@ -147,6 +147,7 @@
                 <div class="seed-row">
                     <input id="seed-input" type="text" value="default-world-seed" maxlength="24" autocapitalize="characters" spellcheck="false" autocomplete="off" />
                     <button id="seed-reroll" type="button" data-i18n-title="menu.newSeed" aria-label="New random seed"><i class="ic ic-reroll"></i></button>
+                    <button id="seed-copy" type="button" data-i18n-title="menu.copySeed" aria-label="Copy seed"><i class="ic ic-copy"></i></button>
                 </div>
             </div>
           </div>
@@ -378,6 +379,13 @@
                 <div class="language-picker" id="language-options">
                     <button id="language-current" class="wave-option language-option language-current" aria-haspopup="listbox" aria-expanded="false"></button>
                     <div id="language-list" class="language-list" role="listbox" hidden></div>
+                </div>
+            </div>
+            <div class="wave-settings switch-row">
+                <div data-i18n="settings.autosave">Autosave:</div>
+                <div class="wave-options switch" id="autosave-options">
+                    <button class="fps-option" data-autosave="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" data-autosave="on" data-i18n="menu.on">On</button>
                 </div>
             </div>
 
@@ -668,7 +676,7 @@
         <div class="card-info" id="card-info"></div>
         <!-- a storage's (#279): what lies in it, what lies by it in packs, what it keeps -->
         <div class="card-store" id="card-store" hidden></div>
-        <!-- the town hall's: hiring, the upgrade and the raids, each a group of its own -->
+        <!-- the town hall's hiring, upgrade and raids -->
         <div class="card-hall sheet-groups" id="card-hall">
           <div class="sheet-group" id="hall-hire">
             <div class="panel-heading" data-i18n="panel.hire">Hire</div>
@@ -753,7 +761,7 @@
             <div id="craft-supplies"></div>
           </div>
 
-          <!-- Settlers and pets as grouped tiles; focus, give equipment or open a character card (ui/units-tab.js) -->
+          <!-- Settlers and pets as grouped tiles; focus, give or remove equipment (ui/units-tab.js) -->
           <div id="tab-units" class="tab-pane"></div>
 
         </div>

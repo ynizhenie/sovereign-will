@@ -140,6 +140,21 @@ test('save slots are independent, keep the seed as their default name, and live 
   await expect(page.locator('#save-list [data-save]')).toHaveCount(0);
 });
 
+test('disabled autosaving leaves manual saves available', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => localStorage.removeItem('sovereign-will-saves'));
+  await page.click('#play-button');
+  const saves = await page.evaluate(async () => {
+    localStorage.setItem('sovereign-will-autosave', 'off');
+    autosave();
+    const afterAutosave = localStorage.getItem('sovereign-will-saves');
+    await saveCurrentGame();
+    return { afterAutosave, afterManualSave: Object.keys(JSON.parse(localStorage.getItem('sovereign-will-saves'))).length };
+  });
+  expect(saves).toEqual({ afterAutosave: null, afterManualSave: 1 });
+  expect(errors).toEqual([]);
+});
+
 test('the pause menu overwrites its current save by default, can save a new slot, and has no slot cap', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => localStorage.removeItem('sovereign-will-saves'));

@@ -278,7 +278,8 @@ function presetStats(preset) {
     : kind.bite ? kind.bite.damage : kind.pet ? 0 : preset.weapon === 'fist' && tool && tool.combatDamage ? tool.combatDamage : weapon.combat.damage;
   const armour = kind.pet || preset.ancientStoneGolem ? null : battleArmor(battle.armor);
   const track = getUnitProgressionTrack(preset), level = track ? battle.level : 1;
-  const hp = kind.hp + (armour && !isRangedWeapon(preset.weapon) ? armour.hpBonus : 0) + getUnitHealthBonus(track === 'melee' ? level : 1);
+  const baseHp = preset.ancientStoneGolem ? GAME_CONFIG.enemies.ancient_stone_golem.hp : kind.hp;
+  const hp = baseHp + (armour && !isRangedWeapon(preset.weapon) ? armour.hpBonus : 0) + getUnitHealthBonus(track === 'melee' ? level : 1);
   const damage = preset.ancientStoneGolem ? hit : Math.round(hit * kind.damageMultiplier);
   const icons = preset.ancientStoneGolem ? ['ancient_stone_golem']
     : kind.pet ? [kind.icon]

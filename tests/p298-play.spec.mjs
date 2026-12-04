@@ -57,6 +57,40 @@ test('at night the asleep can be picked for a raid: they wake and go (#298, 12)'
   expect(errors).toEqual([]);
 });
 
+test('a raid can begin without building a staging camp', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await page.evaluate(() => {
+    game.mapSettings = { cols: 128, rows: 128 };
+    GAME_CONFIG.continent.shape = 'star';
+    window.sim.start('PL4J-D9BT');
+    createEnemyCamp();
+    settlers.length = 0;
+    settlers.push(...Array.from({ length: 3 }, (_, i) =>
+      window.sim.helpers.makeSettler(500 + i, townHall.x - 40 + i * 20, townHall.y + 60,
+        { weapon: 'iron_sword', role: 'soldier' })));
+    openRaidPicker();
+    document.querySelector('#raid-picker [data-raid="all"]').click();
+    const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');
+    buildCamp.checked = false;
+    buildCamp.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#raid-picker [data-raid="go"]').click();
+    const button = () => document.querySelector('#raid-bar [data-raid-act="attack"]');
+    for (let frame = 0; frame < 3600 && (!button() || button().disabled); frame++) update(1 / 60);
+    const attackReady = !!button() && !button().disabled;
+    if (attackReady) raidAction('attack');
+    return {
+      attackReady,
+      fighting: raid.phase === 'fight',
+      staged: raid.raiders.filter(settler =>
+        Math.hypot(settler.x - settler.raidSpot.x, settler.y - settler.raidSpot.y) < 12).length,
+      partySize: raid.raiders.length,
+      builtShelter: !!raid.stagingShelter
+    };
+  });
+  expect(r).toEqual({ attackReady: true, fighting: true, staged: 3, partySize: 3, builtShelter: false });
+  expect(errors).toEqual([]);
+});
+
 test('Battles: the armour is a choice of one on a track: none, leather, bone or iron', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));

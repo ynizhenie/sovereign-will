@@ -70,12 +70,12 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => { stock.food = 100; updateUI(); openHallCard(); }); // hiring is at the town hall (#211)
     const settlers0 = await page.evaluate(() => settlers.length);
     // a tile (#261): the first tap its card, the second hires
-    await page.tap('#btn-hire-normal');
+    await page.tap('#hall-hire #btn-hire-normal');
     await expect(page.locator('#info-card')).toContainText('Рабочий');
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0);
-    await page.tap('#btn-hire-normal');
+    await page.tap('#hall-hire #btn-hire-normal');
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0 + 1);
-    await page.tap('#btn-hire-normal'); // and again
+    await page.tap('#hall-hire #btn-hire-normal'); // and again
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0 + 2);
     // another button: its card first
     await page.tap('[data-arg="tab-build"]');

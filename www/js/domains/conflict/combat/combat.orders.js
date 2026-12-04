@@ -6,15 +6,16 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game } from '../../../engine/world/index.js';
+import { inTerritory } from '../../world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { faceTowards, getRecentAttacker, getSelectedSettler, getSelection, toggleInGroup } from '../../colony/settlers/index.js';
 import { moveEntityTowards } from '../../../engine/movement/index.js';
-import { hasLineOfFire, performAttack } from './combat.rules.js';
+import { canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const nearest = (from, list) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
-const targetableEnemy = enemy => !enemy.ghostly && (!enemy.campGuard ||
-  (game.raidActive && enemy.campId === game.raidCampId));
+const targetableEnemy = enemy => !enemy.ghostly && (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y)) &&
+  (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId));
 const targetableTent = tent => !tent.campStructure ||
   (game.raidActive && tent.campId === game.raidCampId);
 const targetableCampBuilding = building => !building.enemyCampStructure ||
@@ -69,7 +70,8 @@ function strike(s, target, dt) {
     : structure ? combat.approach + (target.radius || 15)
       : combat.approach + (target.radius || 10);
   const bow = isRangedWeapon(s.weapon);
-  if (dist(s, target) > reach || (bow && !ranged && !hasLineOfFire(s.x, s.y, target.x, target.y))) moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
+  if (dist(s, target) > reach || (!structure && !hasMeleeReach(s, target)) ||
+      (bow && !ranged && !hasLineOfFire(s.x, s.y, target.x, target.y))) moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
   else { faceTowards(s, target.x, target.y); performAttack(s, target.x, target.y, ranged, target); }
 }
 
@@ -78,6 +80,10 @@ function strike(s, target, dt) {
 export function fightByOrders(s, dt, auto) {
   if (!s.orderSpot) s.orderSpot = { x: s.x, y: s.y };
   if (s.orderTarget && !alive(s.orderTarget)) s.orderTarget = null;
+  if (s.orderTarget?.ancientStoneGolem && !canReachGolemOnFoot(s, s.orderTarget)) {
+    s.orderTarget = null;
+    return;
+  }
   const outOfArrows = game.gameMode !== 'battle' && isRangedWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0);
   const attacker = getRecentAttacker(s);
   const hitter = attacker && game.enemies.includes(attacker) && targetableEnemy(attacker) ? attacker : null;
@@ -89,11 +95,13 @@ export function fightByOrders(s, dt, auto) {
   if (outOfArrows) target = structureOrder ? s.orderTarget : null;
   else {
     if (auto) target = told || hitter || nearest(s, [
-      ...game.enemies.filter(en => en.hp > 0 && targetableEnemy(en)),
+      ...game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) &&
+        (!en.ancientStoneGolem || canReachGolemOnFoot(s, en))),
       ...game.enemyTents.filter(targetableTent),
       ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure && targetableCampBuilding(building))
     ]);
-    else target = told || hitter || nearest(s, game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) && dist(en, s) < 90));
+    else target = told || hitter || nearest(s, game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) &&
+      (!en.ancientStoneGolem || canReachGolemOnFoot(s, en)) && dist(en, s) < 90));
   }
   if (target) { strike(s, target, dt); return; }
   if (dist(s, s.orderSpot) > 8) moveEntityTowards(s, s.orderSpot.x, s.orderSpot.y, s.speed, false, dt);
@@ -124,12 +132,14 @@ export function commandTap(picked, x, y) {
   if (!picked.length) return false;
   const near = (o, r) => Math.hypot(o.x - x, o.y - y) < r;
   const target = nearest({ x, y }, nearbyTargets(x, y));
+  let orderedTarget = false;
   for (const s of picked) {
-    if (target) s.orderTarget = target;
+    if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target)) continue;
+    if (target) { s.orderTarget = target; orderedTarget = true; }
     else { s.orderTarget = null; s.orderSpot = { x, y }; }
     s.path = null;
   }
-  if (target) target.markedTarget = true;
+  if (target && orderedTarget) target.markedTarget = true;
   return true;
 }
 

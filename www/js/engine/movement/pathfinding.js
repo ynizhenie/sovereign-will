@@ -496,7 +496,7 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
 
   const isBlocked = isEnemy
     ? (gx, gy) => isTileBlockedForEnemyStrict(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy)
-    : (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder);
+    : (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy);
 
   if (isBlocked(endG.gx, endG.gy)) {
     const blockedBattleBorder = game.gameMode === 'battle' && !allowBattleBorder && isBorderZone(endG.gx, endG.gy);
@@ -539,7 +539,7 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
   }
   // (#326) the player's too, through the enemy's buildings (a battle's red half, a raid's camp)
   if (!isEnemy && roundabout && (getTileIndex().redBuildings.size > 0 || getTileIndex().redDoors.size > 0)) {
-    const through = findSettlerPathThrough(startG, endG, pathTargetX, pathTargetY, allowBattleBorder);
+    const through = findSettlerPathThrough(startG, endG, pathTargetX, pathTargetY, allowBattleBorder, extraBlocked);
     if (through.path.length > 0 && (result.path.length === 0 || through.cost < pathCost(result.path))) return through;
   }
   return result;
@@ -555,11 +555,14 @@ const ENEMY_MAX_NODES = 3000;
 
 // (#326) A settler's way through the enemy's buildings (its walls, doors and the like count ENEMY_PATH_COST.building
 // tiles each, to break): isBlockedPath, so it strikes what's in the way (see breakWhatsInTheWay)
-function findSettlerPathThrough(startG, endG, targetX, targetY, allowBattleBorder = false) {
+/** @param {((gx: number, gy: number) => boolean) | null} [extraBlocked] */
+function findSettlerPathThrough(startG, endG, targetX, targetY, allowBattleBorder = false, extraBlocked = null) {
   const result = findGridPath(startG, endG, targetX, targetY, {
-    isBlocked: (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) && !isRed(gx, gy),
+    isBlocked: (gx, gy) => (isTileBlockedForSettler(gx, gy, allowBattleBorder) && !isRed(gx, gy)) || extraBlocked?.(gx, gy),
     // (in a battle no squeezing diagonally past the red side's buildings; in a raid's camp that shut raiders in)
-    blocksDiagonalCorner: game.gameMode === 'battle' ? (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || isRed(gx, gy) : undefined,
+    blocksDiagonalCorner: game.gameMode === 'battle'
+      ? (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || isRed(gx, gy) || extraBlocked?.(gx, gy) === true
+      : undefined,
     allowCornerCutting: false,
     isBlockedPath: true,
     extraCost: (x, y) => (flagsAt(x, y) & RED ? ENEMY_PATH_COST.building : 0),

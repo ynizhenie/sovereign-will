@@ -5,7 +5,7 @@ import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { game, getGridPos, getTileIndex, isDoor, onceThisTick, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
 import { armorOf, getWeaponStats, helmetOf, isArrowWeapon, isCrossbowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing } from '../../colony/settlers/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler } from '../../../engine/movement/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { woundBoar } from '../../economy/hunting/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
 import { territoryRadiusToward, tileVariantHash } from '../../world/index.js';
@@ -23,6 +23,10 @@ export function isArrowBlockedTile(gx, gy, fromTower) {
 export function isArrowBlockedAt(x, y, fromTower) {
   const g = getGridPos(x, y);
   return isArrowBlockedTile(g.gx, g.gy, fromTower);
+}
+
+export function canReachGolemOnFoot(settler, golem) {
+  return getReachDistanceToResource(getSettlerReach(settler), golem) !== Infinity;
 }
 
 export function getProjectileAimPoint(shooter, target, projectileSpeed, projectileLife = Infinity, originX = shooter.x, originY = shooter.y) {
@@ -90,6 +94,7 @@ export function hasMeleeReach(a, b) {
   const tileY = stepY ? TILE_SIZE / Math.abs(dy) : Infinity;
   const blocked = (x, y) => {
     if (own.has(`${x},${y}`)) return false;
+    if (thingAt(game.ruinWalls, x * TILE_SIZE + 15, y * TILE_SIZE + 15)) return true;
     const building = thingAt(game.buildings, x * TILE_SIZE + 15, y * TILE_SIZE + 15);
     return !!building && (isDoor(building) || !(getDefinition('buildings', building.type) || {}).walkable);
   };

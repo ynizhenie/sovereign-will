@@ -67,7 +67,7 @@ test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby 
   expect(result.healthBars).toEqual({ dormant: 0, active: 1 });
   expect(result.activationWave).toBe(20);
   expect(result.level).toBe(2);
-  expect(result.maxHp).toBe(385);
+  expect(result.maxHp).toBe(425);
   expect(result.awake).toBe(true);
   expect(result.attacked).toBe(true);
   expect(result.attackWake).toBe(true);
@@ -112,6 +112,118 @@ test('a ruin golem gets the current wave level once it activates', async ({ page
   expect(result.laterLevel).toBe(2);
   expect(result.laterMaxHp).toBe(result.activated.maxHp);
   expect(result.applied).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('stone golems have no morale and cannot panic', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('ancient-golem-no-morale');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    golem.morale = 0;
+    golem.panic = true;
+    damageEnemy(golem, 1);
+    window.sim.run(0.1);
+    return {
+      hasMorale: Object.prototype.hasOwnProperty.call(golem, 'morale'),
+      hasPanic: Object.prototype.hasOwnProperty.call(golem, 'panic')
+    };
+  });
+  expect(result).toEqual({ hasMorale: false, hasPanic: false });
+  expect(errors).toEqual([]);
+});
+
+test('a ruin golem outside the player territory cannot be marked for attack', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ancient-golem-outside-territory');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const worker = createSettler('normal', 9002, townHall.x, townHall.y);
+    game.settlers = [worker];
+    game.enemies = [golem];
+    const { inTerritory } = await import('/js/domains/world/index.js');
+    const { commandTap } = await import('/js/domains/conflict/combat/combat.orders.js');
+    let target = null;
+    for (let gy = 0; gy < game.ROWS && !target; gy++) {
+      for (let gx = 0; gx < game.COLS && !target; gx++) {
+        const point = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
+        if (!inTerritory(point.x, point.y)) target = point;
+      }
+    }
+    if (!target) throw new Error('No tile outside player territory');
+    golem.x = target.x;
+    golem.y = target.y;
+    commandTap([worker], target.x, target.y);
+    return {
+      outside: !inTerritory(golem.x, golem.y),
+      marked: !!golem.markedTarget,
+      orderedToAttack: worker.orderTarget === golem
+    };
+  });
+  expect(result).toEqual({ outside: true, marked: false, orderedToAttack: false });
+  expect(errors).toEqual([]);
+});
+
+test('settlers ignore a marked golem they cannot reach behind sealed ruin walls', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    window.sim.start('ancient-golem-ruin-wall-attack');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const grid = getGridPos(townHall.x + 4 * TILE_SIZE, townHall.y);
+    const centre = { x: grid.gx * TILE_SIZE + 15, y: grid.gy * TILE_SIZE + 15 };
+    const walls = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) === 1 || Math.abs(dy) === 1) {
+        walls.push({ x: (grid.gx + dx) * TILE_SIZE + 15, y: (grid.gy + dy) * TILE_SIZE + 15 });
+      }
+    }
+    const worker = createSettler('normal', 9003, centre.x - 3 * TILE_SIZE, centre.y);
+    Object.assign(worker, { role: 'soldier', weapon: 'sword' });
+    game.settlers = [worker];
+    game.enemies = [golem];
+    Object.assign(golem, { x: centre.x, y: centre.y, golemActive: true, asleep: false });
+    game.ruinWalls = walls;
+    resetTileIndex();
+    const { commandTap } = await import('/js/domains/conflict/combat/combat.orders.js');
+    commandTap([worker], golem.x, golem.y);
+    const unreachableOrderIgnored = worker.orderTarget !== golem;
+    const { hasMeleeReach } = await import('/js/domains/conflict/combat/combat.rules.js');
+    const { inTerritory } = await import('/js/domains/world/index.js');
+    game.buildMode = 'interact';
+    mouse.x = golem.x;
+    mouse.y = golem.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const hpBefore = golem.hp;
+    const canHitThroughWall = hasMeleeReach(worker, golem);
+    let maxStep = 0, previous = { x: worker.x, y: worker.y };
+    window.sim.run(2, { each: () => {
+      maxStep = Math.max(maxStep, Math.hypot(worker.x - previous.x, worker.y - previous.y));
+      previous = { x: worker.x, y: worker.y };
+    } });
+    return {
+      canHitThroughWall,
+      damage: hpBefore - golem.hp,
+      crossedWall: worker.x >= centre.x - TILE_SIZE / 2,
+      maxStep,
+      targetInTerritory: inTerritory(golem.x, golem.y),
+      unreachableOrderIgnored,
+      pursued: worker.fightTarget === golem || worker.postTarget === golem,
+      marked: !!golem.markedTarget
+    };
+  });
+  expect(result.canHitThroughWall).toBe(false);
+  expect(result.damage).toBe(0);
+  expect(result.crossedWall).toBe(false);
+  expect(result.maxStep).toBeLessThan(20);
+  expect(result.targetInTerritory).toBe(true);
+  expect(result.unreachableOrderIgnored).toBe(true);
+  expect(result.pursued).toBe(false);
+  expect(result.marked).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -324,6 +436,33 @@ test('workers skip resources in an active golem guard area unless they are marke
     return { availableWhileDormant, availableAutomatically, availableWhenMarked };
   });
   expect(result).toEqual({ availableWhileDormant: true, availableAutomatically: false, availableWhenMarked: true });
+  expect(errors).toEqual([]);
+});
+
+test('workers build near dormant golems, but keep clear of active ones', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('ancient-golem-building');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const worker = window.sim.helpers.makeSettler(9004, townHall.x, townHall.y, { role: 'worker' });
+    game.settlers = [worker];
+    golem.x = worker.x + 100;
+    golem.y = worker.y;
+    game.enemies = [golem];
+    const blueprint = createBuildingBlueprint('wall_wood', worker.x + 150, worker.y);
+    blueprint.needs = {};
+    game.blueprints = [blueprint];
+
+    golem.golemActive = false;
+    game.pathTick++;
+    const buildsNearDormant = build(worker, createSettlerTick(1 / 60));
+    golem.golemActive = true;
+    game.pathTick++;
+    const avoidsActive = !build(worker, createSettlerTick(1 / 60));
+    return { buildsNearDormant, avoidsActive };
+  });
+  expect(result).toEqual({ buildsNearDormant: true, avoidsActive: true });
   expect(errors).toEqual([]);
 });
 

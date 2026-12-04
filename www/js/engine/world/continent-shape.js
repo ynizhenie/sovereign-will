@@ -1,6 +1,7 @@
 export const CONTINENT_SHAPES = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago', 'crescent', 'star'];
 export const DEFAULT_CONTINENT_SHAPE = 'classic';
 
+const LINKED_BRIDGE_OFFSETS = [[], [0], [-0.24, 0.24]];
 const ARCHIPELAGO_ISLANDS = [
   [-0.58, -0.55, 0.19], [-0.25, -0.62, 0.18], [0.12, -0.55, 0.2], [0.55, -0.47, 0.19],
   [-0.65, -0.18, 0.18], [-0.28, -0.2, 0.21], [0.16, -0.12, 0.19], [0.58, -0.08, 0.18],
@@ -19,6 +20,48 @@ export function isContinentShape(shape) {
   return CONTINENT_SHAPES.includes(shape);
 }
 
+function hashSeed(seed) {
+  let hash = 2166136261;
+  for (const character of String(seed || 'default-world-seed')) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash;
+}
+
+function randomForSeed(seed) {
+  let state = hashSeed(seed);
+  return () => {
+    let value = state = (state + 0x6D2B79F5) >>> 0;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function continentShapeCountForSeed(shape, seed) {
+  const minimum = shape === 'linked' ? 1 : shape === 'bays' ? 4 : null;
+  const range = shape === 'linked' ? 2 : shape === 'bays' ? 5 : null;
+  if (minimum === null || range === null) return null;
+  return minimum + hashSeed(seed) % range;
+}
+
+export function continentBayAnglesForSeed(seed) {
+  const count = 4 + hashSeed(seed) % 5;
+  const random = randomForSeed(seed);
+  const minGap = 0.42;
+  const angles = [];
+  for (let attempt = 0; angles.length < count && attempt < 1000; attempt++) {
+    const angle = random() * Math.PI * 2;
+    if (angles.every(existing => {
+      const difference = Math.abs(angle - existing);
+      return Math.min(difference, Math.PI * 2 - difference) >= minGap;
+    })) angles.push(angle);
+  }
+  if (angles.length !== count) throw new Error(`Could not place all continent bays for seed "${seed}"`);
+  return angles.sort((a, b) => a - b);
+}
+
 function distanceToSegment(x, y, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
   const length = dx * dx + dy * dy;
@@ -26,7 +69,8 @@ function distanceToSegment(x, y, ax, ay, bx, by) {
   return Math.hypot(x - (ax + dx * t), y - (ay + dy * t));
 }
 
-export function continentShapeElevation(shape, x, y, noise) {
+/** @param {number[] | null} [bayAngles] */
+export function continentShapeElevation(shape, x, y, noise, shapeCount = shape === 'bays' ? 4 : 2, bayAngles = null) {
   const jitter = noise - 0.5;
   const oval = 1 - Math.hypot(x, y);
   if (shape === 'archipelago') {
@@ -41,12 +85,17 @@ export function continentShapeElevation(shape, x, y, noise) {
   if (shape === 'linked') {
     const west = 1 - Math.hypot((x + 0.48) / 0.46, y / 0.76);
     const east = 1 - Math.hypot((x - 0.48) / 0.46, y / 0.76);
-    const bridge = Math.max(0.24 - Math.abs(y - 0.24), 0.24 - Math.abs(y + 0.24)) - Math.max(0, Math.abs(x) - 0.52);
+    const offsets = LINKED_BRIDGE_OFFSETS[Math.max(1, Math.min(2, Math.floor(shapeCount)))];
+    let bridge = -Infinity;
+    for (const offset of offsets) bridge = Math.max(bridge, 0.24 - Math.abs(y - offset));
+    bridge -= Math.max(0, Math.abs(x) - 0.52);
     return Math.max(west, east, bridge) + jitter * 0.1;
   }
   if (shape === 'bays') {
     let notch = 0;
-    for (const angle of [0.25, 1.85, 3.55, 5.2]) {
+    const bayCount = Math.max(4, Math.min(8, Math.floor(shapeCount)));
+    const angles = bayAngles || Array.from({ length: bayCount }, (_, i) => 0.25 + Math.PI * 2 * i / bayCount);
+    for (const angle of angles) {
       const difference = Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) - angle), Math.cos(Math.atan2(y, x) - angle)));
       if (Math.hypot(x, y) > 0.28 && difference < 0.17) notch = Math.max(notch, 0.62 * (1 - difference / 0.17));
     }

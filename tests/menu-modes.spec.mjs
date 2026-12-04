@@ -211,6 +211,22 @@ test('shadows can be disabled in settings and the choice is remembered', async (
   expect(errors).toEqual([]);
 });
 
+test('autosaving can be disabled in General settings and the choice is remembered', async ({ page }) => {
+  const errors = await openFresh(page);
+  await page.click('#open-settings');
+  await expect(page.locator('[data-autosave="on"]')).toHaveClass(/active/);
+  await page.click('[data-autosave="off"]');
+  await expect(page.locator('[data-autosave="off"]')).toHaveClass(/active/);
+  expect(await page.evaluate(() => localStorage.getItem('sovereign-will-autosave'))).toBe('off');
+
+  await page.reload();
+  await page.click('#open-settings');
+  await expect(page.locator('[data-autosave="off"]')).toHaveClass(/active/);
+  await page.click('[data-autosave="on"]');
+  expect(await page.evaluate(() => localStorage.getItem('sovereign-will-autosave'))).toBe('on');
+  expect(errors).toEqual([]);
+});
+
 test('two difficulties: on Hard enemies are as strong as the player\'s own units (#39, #255)', async ({ page }) => {
   await openFresh(page);
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');

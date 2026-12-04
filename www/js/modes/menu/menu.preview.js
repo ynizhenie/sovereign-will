@@ -1,4 +1,4 @@
-import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -358,6 +358,8 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   }
 
   const seedTextValue = String(seedText || 'default-world-seed'), seed = seedHash(seedTextValue);
+  const shapeCount = continentShapeCountForSeed(shape, seedTextValue);
+  const bayAngles = shape === 'bays' ? continentBayAnglesForSeed(seedTextValue) : null;
   const random = createWorldSeed(seedTextValue).random;
   const shapeNoise = makeNoise(random), warpNoise = makeNoise(random);
   const heightNoise = makeNoise(random), wetNoise = makeNoise(random), hollowNoise = makeNoise(random);
@@ -383,7 +385,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
       const u = (dx * cos + dy * sin) / rx, v = (-dx * sin + dy * cos) / ry;
-      let value = continentShapeElevation(shape, u, v, shapeNoise(gx * scale, gy * scale));
+      let value = continentShapeElevation(shape, u, v, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles);
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < marginTiles) value = -1;
       else value -= Math.max(0, (marginTiles * 2 - fromEdge) / (marginTiles * 2)) * 0.7;

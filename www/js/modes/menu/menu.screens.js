@@ -32,6 +32,8 @@ export function syncMenuGeneratorControls() {
   seedInput.disabled = seedDisabled;
   const reroll = /** @type {HTMLButtonElement | null} */ (document.getElementById('seed-reroll'));
   if (reroll) reroll.disabled = seedDisabled;
+  const copy = /** @type {HTMLButtonElement | null} */ (document.getElementById('seed-copy'));
+  if (copy) copy.disabled = seedDisabled;
   seedPanel.classList.toggle('is-disabled', seedDisabled);
   seedPanel.setAttribute('aria-disabled', String(seedDisabled));
 
@@ -361,11 +363,9 @@ export function initMenuScreens() {
   // refresh button gives)
   if (/^lima-/i.test(seedInput.value)) { seedInput.value = createDefaultSeed(); saveSetting('worldSeed', seedInput.value); }
   // (a seed is a code: letters, digits and a dash, at most 24; anything else typed or pasted is left out)
-  // (a tap on the seed: all of it chosen and copied, said so; typing still replaces it)
+  // (a focus on the seed selects it for easy editing; typing replaces it)
   seedInput.addEventListener('focus', () => {
     seedInput.select();
-    const copied = navigator.clipboard?.writeText(seedInput.value);
-    if (copied) copied.then(() => showNotification(t('menu.seedCopied', { seed: seedInput.value }), false), () => {});
   });
   seedInput.addEventListener('input', () => {
     const clean = seedInput.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 24);
@@ -540,6 +540,20 @@ export function initMenuScreens() {
     saveSetting('vsync', button.dataset.vsync);
     markVsync(button.dataset.vsync);
     document.getElementById('vsync-note').hidden = (button.dataset.vsync === 'on') === VSYNC;
+  }));
+  const autosaveOptions = document.querySelectorAll('[data-autosave]');
+  let autosaveOn = loadSetting('autosave', 'on') !== 'off';
+  const markAutosave = enabled => autosaveOptions.forEach(button => button.classList.toggle('active', (button.dataset.autosave === 'on') === enabled));
+  markAutosave(autosaveOn);
+  autosaveOptions.forEach(button => onTap(button, () => {
+    const enabled = button.dataset.autosave === 'on';
+    if (!saveSetting('autosave', enabled ? 'on' : 'off')) {
+      markAutosave(autosaveOn);
+      showNotification(t('settings.autosaveSaveError'), true);
+      return;
+    }
+    autosaveOn = enabled;
+    markAutosave(autosaveOn);
   }));
   // the developers' settings (WebGL, the performance monitor): hidden but with ?dev
   if (DEV_SETTINGS) document.querySelectorAll('.dev-setting').forEach(row => { /** @type {HTMLElement} */ (row).hidden = false; });

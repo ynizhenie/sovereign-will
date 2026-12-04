@@ -286,7 +286,7 @@ test('Point action takes the selection off the settler without a dock button (#2
   expect(await page.evaluate(() => selectedSettler)).toBeNull();
 });
 
-test('a tap on the town hall opens its card with the hiring; a damaged building\'s card orders its repair (#211)', async ({ page }) => {
+test('a tap on the town hall opens its card with hiring; a damaged building\'s card orders its repair (#211)', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
   await page.evaluate(() => { stock.food = 100; isPaused = true; mouse.x = townHall.x; mouse.y = townHall.y; buildMode = 'interact'; handleCanvasClick(); updateUI(); });
@@ -295,9 +295,9 @@ test('a tap on the town hall opens its card with the hiring; a damaged building\
   const settlers0 = await page.evaluate(() => settlers.length);
   // (the bottom panel slides up from below the screen as a game begins: tapped once it's there and still, or the
   // press and the release fall on different things and it's no click)
-  await expect(page.locator('#btn-hire-normal')).toBeInViewport();
+  await expect(page.locator('#hall-hire #btn-hire-normal')).toBeInViewport();
   await page.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running'));
-  await page.click('#btn-hire-normal');
+  await page.click('#hall-hire #btn-hire-normal');
   // (if nobody was hired, the failure says what the game answered)
   const hired = await page.evaluate(() => ({ count: settlers.length, said: document.getElementById('toast-notification').textContent }));
   expect(hired.count, `the game said: "${hired.said}"`).toBe(settlers0 + 1);

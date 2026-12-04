@@ -78,7 +78,7 @@ export const enemiesConfig = {
       ranged: { range: 170, keepAway: 140, cooldown: 1.4, arrowSpeed: 3.8, arrowLife: 75 },
       quiver: { arrows: 12, tentStock: 12, refill: 6, melee: 'demon_imp' } },
     ancient_stone_golem: { id: 'ancient_stone_golem', faction: 'humans', ancientStoneGolem: true,
-      hp: 360, speed: 0.65, damage: 24, reward: {}, weapon: 'fist', type: 'big', big: true,
+      hp: 400, speed: 0.65, damage: 40, reward: {}, weapon: 'fist', type: 'big', big: true,
       radius: 13, reach: 18, siege: { buildings: 24, resources: 4 }, splash: { radius: 60, share: 0.5 } }
   },
 

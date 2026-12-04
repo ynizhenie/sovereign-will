@@ -9,7 +9,7 @@
 
 import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud, renameButton } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { camera, clampCamera, exportFile, loadData, onTap, saveData, t } from '../../engine/platform/index.js';
+import { camera, clampCamera, exportFile, loadData, loadSetting, onTap, saveData, t } from '../../engine/platform/index.js';
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
 import { sides } from '../../domains/factions/index.js';
@@ -340,6 +340,7 @@ export function saveCurrentGame() {
 /** @type {{ seed: string | null, wave: number }} */
 const autosaved = { seed: null, wave: -1 };
 export function autosave() {
+  if (loadSetting('autosave', 'on') === 'off') return;
   if (game.gameMode !== 'endless' || !game.gameStarted) return;
   const mode = game.plagueMode ? 'plague' : 'endless';
   // (not in a raid's camp, as by hand; not a game that's lost)
@@ -356,6 +357,7 @@ export function tickAutosave() {
   // (another world, a game loaded or begun: its wave as it is now counts as saved)
   if (autosaved.seed !== game.worldSeed.value) { autosaved.seed = game.worldSeed.value; autosaved.wave = game.waveNum; return; }
   if (game.waveNum <= autosaved.wave) return;
+  if (loadSetting('autosave', 'on') === 'off') { autosaved.wave = game.waveNum; return; }
   const fighting = game.enemies.some(enemy => enemy.fromWave) || game.enemyRafts.some(raft => raft.units.length) || game.portalQueue.length > 0;
   if (!fighting) autosave();
 }

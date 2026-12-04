@@ -1,4 +1,4 @@
-// Morale and panic (#207): everyone has it (settlers, enemies, boars), 0..max. Hits, an ally falling close
+// Morale and panic (#207): settlers, most enemies, and boars have it, 0..max. Hits, an ally falling close
 // by, being outnumbered and a wave losing most of its number shake it; a foe falling close by, quiet and an
 // own tent lift it. Below panicBelow a unit panics until it's back above calmAbove (what it does then:
 // morale.behaviours.js). How steady each side is depends on its faction (GAME_CONFIG.morale).
@@ -37,6 +37,7 @@ export function baseMorale(unit, side = sideOf(unit)) {
 }
 
 export function getMorale(unit) {
+  if (unit.ancientStoneGolem) return undefined;
   if (unit.morale === undefined) unit.morale = baseMorale(unit);
   return unit.morale;
 }
@@ -64,12 +65,13 @@ function setMorale(unit, value, side = sideOf(unit)) {
 
 // (everyone: the armed take it whole too — a wave falling apart)
 export function shakeMorale(unit, amount, side = sideOf(unit), everyone = false) {
-  if (game.gameMode === 'menu' || unit.ghostly || steadied(unit, side)) return; // (#326: a ghost never panics)
+  if (game.gameMode === 'menu' || unit.ghostly || unit.ancientStoneGolem || steadied(unit, side)) return; // (#326: a ghost never panics)
   const armed = !everyone && side !== 'boar' && unit.weapon && unit.weapon !== 'fist';
   setMorale(unit, getMorale(unit) - amount * (armed ? config().armedShare : 1), side);
 }
 
 export function liftMorale(unit, amount, side = sideOf(unit)) {
+  if (unit.ancientStoneGolem) return;
   setMorale(unit, getMorale(unit) + amount, side);
 }
 
@@ -82,6 +84,7 @@ export function isGhostStunned(unit) {
 
 // A hit: a little each, a lot more as it falls below lowHpShare of its health
 export function shakeOnHit(unit) {
+  if (unit.ancientStoneGolem) return;
   const c = config();
   const low = unit.maxHp > 0 && unit.hp < unit.maxHp * c.lowHpShare;
   shakeMorale(unit, c.hit + (low && !unit.wasLow ? c.lowHp : 0));
@@ -124,6 +127,12 @@ export function tickMorale(dt) {
   for (const [side, units, foes] of groups) {
     const captains = side === 'boar' ? [] : captainsOf(side);
     for (const unit of units) {
+      if (unit.ancientStoneGolem) {
+        delete unit.morale;
+        delete unit.panic;
+        delete unit.wasLow;
+        continue;
+      }
       if (unit.morale === undefined) unit.morale = baseMorale(unit, side);
       if (steadied(unit, side, captains)) { setMorale(unit, Math.max(unit.morale, baseMorale(unit, side), config().calmAbove), side); continue; }
       // a panic passes by itself, foes about or not

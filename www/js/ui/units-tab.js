@@ -1,5 +1,5 @@
 // The Units tab is a roster: a tap on a tile has the camera follow that one (again: lets go); under it, Give
-// (what the armory has for it) and Details (its card).
+// (what the armory has for it) and Remove (what it is wearing).
 
 import { GAME_CONFIG } from '../content/configs/index.js';
 import { camera, clampCamera, onTap, t } from '../engine/platform/index.js';
@@ -8,9 +8,8 @@ import { ensureUnitName, followWithCamera, getCameraFollowed, roleTitle, stopCam
 import { givableTo } from '../domains/colony/equipment/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
 import { setRichText } from './icons.js';
-import { fillGiveList, updateUI } from './hud.js';
-import { closeSheet, setSheetCloseHandler } from './sheets.js';
-import { openSelectedCard } from './selected-card-state.js';
+import { fillGearChips, fillGiveList, heldGear, updateUI } from './hud.js';
+import { setSheetCloseHandler } from './sheets.js';
 
 const ORDER = { soldier: 0, archer: 1, worker: 2, pet: 3 };
 
@@ -40,42 +39,44 @@ function focusUnit(s) {
   updateUnitsTab(true);
 }
 
-function openUnitCard(s) {
-  openGiveId = null;
-  closeSheet();
-  game.selectedSettler = s;
-  game.selectedGroup = []; game.addingToGroup = false;
-  openSelectedCard(s);
-  camera.x = s.x; camera.y = s.y; clampCamera();
-  followWithCamera(s);
-  updateUI();
-}
-
 function toggleGive(s) {
   openGiveId = openGiveId === s.id ? null : s.id;
+  openGearOffId = null;
+  shown = '';
+  updateUnitsTab(true);
+}
+
+function toggleGearOff(s) {
+  openGearOffId = openGearOffId === s.id ? null : s.id;
+  openGiveId = null;
   shown = '';
   updateUnitsTab(true);
 }
 
 export function closeUnitGiveMenu() {
-  if (openGiveId === null) return;
+  if (openGiveId === null && openGearOffId === null) return;
   openGiveId = null;
+  openGearOffId = null;
   shown = '';
   updateUnitsTab(true);
 }
 
 // Each frame while the tab is open (updateUI): the tiles, made again only when something on them changed
-let shown = '', openGiveId = null;
+let shown = '', openGiveId = null, openGearOffId = null;
 export function updateUnitsTab(force = false) {
   const pane = document.getElementById('tab-units');
   if (!pane || (!force && !pane.classList.contains('active'))) return;
   const followed = getCameraFollowed();
   const units = [...game.settlers].sort((a, b) => (ORDER[a.role] ?? 2) - (ORDER[b.role] ?? 2) || a.id - b.id);
   if (openGiveId !== null && !units.some(s => s.id === openGiveId && canGive(s))) openGiveId = null;
+  if (openGearOffId !== null && !units.some(s => s.id === openGearOffId && !s.targetEquipment)) openGearOffId = null;
   const key = units.map(s => {
     const giveItems = openGiveId === s.id ? givableTo(s).map(i => i.join(':')).join(',') : '';
-    return `${s.id}:${s.name}:${s.type}:${s.role}:${s.tool}:${s.weapon}:${s.whistle ? 1 : 0}:${s.banner ? 1 : 0}:${s.petHunger || 0}:${Math.ceil(s.hp / 5)}:${stateOf(s)}:${s.targetEquipment ? 1 : 0}:${giveItems}`;
-  }).join('|') + `#${openGiveId || ''}#${followed ? followed.id : ''}`;
+    const wornItems = heldGear(s);
+    const wornKey = wornItems.map(i => i.join(':')).join(',');
+    const gearOffItems = openGearOffId === s.id ? wornKey : '';
+    return `${s.id}:${s.name}:${s.type}:${s.role}:${s.tool}:${s.weapon}:${s.whistle ? 1 : 0}:${s.banner ? 1 : 0}:${s.petHunger || 0}:${Math.ceil(s.hp / 5)}:${stateOf(s)}:${s.targetEquipment ? 1 : 0}:${wornKey}:${giveItems}:${gearOffItems}`;
+  }).join('|') + `#${openGiveId || ''}#${openGearOffId || ''}#${followed ? followed.id : ''}`;
   if (!force && key === shown) return;
   shown = key;
   pane.innerHTML = '';
@@ -140,13 +141,15 @@ export function updateUnitsTab(force = false) {
         onTap(giveButton, () => toggleGive(s));
         actions.appendChild(giveButton);
       }
-      const cardButton = document.createElement('button');
-      cardButton.className = 'btn tile-act unit-card-btn';
-      cardButton.type = 'button';
-      cardButton.title = t('units.openCard');
-      cardButton.textContent = t('units.cardButton');
-      onTap(cardButton, () => openUnitCard(s));
-      actions.appendChild(cardButton);
+      const gearOffItems = heldGear(s);
+      const removeButton = document.createElement('button');
+      removeButton.className = `btn tile-act unit-remove-btn${openGearOffId === s.id ? ' on' : ''}`;
+      removeButton.type = 'button';
+      removeButton.title = t('units.removeEquipment');
+      removeButton.textContent = t('units.removeButton');
+      removeButton.disabled = !!s.targetEquipment;
+      onTap(removeButton, () => toggleGearOff(s));
+      actions.appendChild(removeButton);
       wrap.appendChild(actions);
 
       if (openGiveId === s.id && canGive(s)) {
@@ -154,6 +157,19 @@ export function updateUnitsTab(force = false) {
         giveList.className = 'give-list unit-give';
         fillGiveList(giveList, s, givableTo(s), () => { openGiveId = null; shown = ''; updateUnitsTab(true); });
         wrap.appendChild(giveList);
+      }
+      if (openGearOffId === s.id && !s.targetEquipment) {
+        const gearOffList = document.createElement('div');
+        gearOffList.className = 'give-list unit-gear-off';
+        if (gearOffItems.length) {
+          fillGearChips(gearOffList, s, gearOffItems, () => { openGearOffId = null; shown = ''; updateUnitsTab(true); }, { singleTap: true });
+        } else {
+          const none = document.createElement('div');
+          none.className = 'give-empty';
+          none.textContent = t('units.noGear');
+          gearOffList.appendChild(none);
+        }
+        wrap.appendChild(gearOffList);
       }
       list.appendChild(wrap);
     }

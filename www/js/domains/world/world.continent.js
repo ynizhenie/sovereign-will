@@ -6,7 +6,7 @@
 // with rock and ore near by. A smaller map is made as before (world.generator.js).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, townHall } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, townHall } from '../../engine/world/index.js';
 import { camera } from '../../engine/platform/index.js';
 import { addMapResource } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -107,6 +107,8 @@ function quantile(values, share) {
 // (#326) in steps, a yield between its parts, each with how far along it is: the loading screen draws a frame between them (#322: it was one block, seconds on a slow phone)
 export function* generateContinent() {
   const C = config(), shape = isContinentShape(C.shape) ? C.shape : DEFAULT_CONTINENT_SHAPE;
+  const shapeCount = continentShapeCountForSeed(shape, game.worldSeed.value);
+  const bayAngles = shape === 'bays' ? continentBayAnglesForSeed(game.worldSeed.value) : null;
   const cols = game.COLS, rows = game.ROWS, n = cols * rows, side = Math.min(cols, rows);
   const shapeNoise = makeNoise(), warpNoise = makeNoise(), heightNoise = makeNoise(), wetNoise = makeNoise(), hollowNoise = makeNoise();
   const at = (gx, gy) => gy * cols + gx;
@@ -124,7 +126,7 @@ export function* generateContinent() {
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
       const u = dx * Math.cos(turn) + dy * Math.sin(turn), v = -dx * Math.sin(turn) + dy * Math.cos(turn);
-      let e = continentShapeElevation(shape, u / rx, v / ry, shapeNoise(gx * scale, gy * scale));
+      let e = continentShapeElevation(shape, u / rx, v / ry, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles);
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < margin) e = -1;
       else e -= Math.max(0, (margin * 2 - fromEdge) / (margin * 2)) * 0.7; // (thinning out towards the edge)

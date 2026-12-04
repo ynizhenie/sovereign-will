@@ -18,7 +18,7 @@ import { exitToMainMenu, resetGame } from '../../app/index.js';
 import { invalidateAllPaths } from '../../engine/movement/index.js';
 import { bigPresetOf, getBattlePreset } from './battle.roster.js';
 import { renderBattlePanel, resetBattleSecretTapCount } from './battle.panel.js';
-import { getUnitExperienceForLevel, setUnitExperience } from '../../domains/colony/settlers/index.js';
+import { getUnitExperienceForLevel, getUnitHealthBonus, getUnitLevel, setUnitExperience } from '../../domains/colony/settlers/index.js';
 
 export const BATTLE_RESULT_SECONDS = 4;
 
@@ -29,6 +29,11 @@ const BATTLE_SIZE_PRESETS = {
 };
 const BATTLE_SIZE_MIN = { cols: 20, rows: 13 };
 const BATTLE_SIZE_MAX = 128;
+
+function setBattleGolemHealth(unit) {
+  unit.maxHp = GAME_CONFIG.enemies.ancient_stone_golem.hp + getUnitHealthBonus(getUnitLevel(unit));
+  unit.hp = unit.maxHp;
+}
 
 /** @type {{ phase: string, category: string, preset: string, building: string, armor: boolean | string,
  *   shield: boolean, helmet: boolean | string, big: boolean, banner: boolean, torch: boolean, field: string, fieldSize: string,
@@ -193,6 +198,7 @@ export function makeBattleUnit(entry) {
       en.look = look;
       const track = getUnitProgressionTrack(en);
       setUnitExperience(en, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
+      setBattleGolemHealth(en);
       game.enemies.push(en);
     } else {
       const id = entry.id ?? (entry.id = battle.nextId++);
@@ -201,6 +207,7 @@ export function makeBattleUnit(entry) {
         role: 'soldier', weapon: 'fist', tool: 'none', battleEntry: entry, facing: 0 });
       const track = getUnitProgressionTrack(s);
       setUnitExperience(s, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
+      setBattleGolemHealth(s);
       game.settlers.push(s);
     }
     return;

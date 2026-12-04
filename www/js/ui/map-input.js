@@ -26,6 +26,8 @@ import { scoutTapped } from '../domains/conflict/waves/index.js';
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
 const canTargetCamp = target => !isCampTarget(target) ||
   (game.raidActive && target.campId === game.raidCampId);
+const canTargetEnemy = enemy => canTargetCamp(enemy) &&
+  (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y));
 
 export function handleCanvasClick() {
   // battle mode: the field is editable only during setup; combat runs without player commands
@@ -148,7 +150,7 @@ function commandAtEnemy() {
   const away = p => Math.hypot(mouse.x - p.x, mouse.y - p.y);
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
-  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12) ||
+  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12) ||
     game.enemyTents.some(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)) ||
     game.buildings.some(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10);
@@ -226,7 +228,7 @@ function enemyTapped() {
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
   const enemy = [
-    ...game.enemies.filter(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12),
+    ...game.enemies.filter(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12),
     ...game.enemyTents.filter(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : tentRadius)),
     ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10)
