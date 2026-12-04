@@ -362,7 +362,7 @@ test('a ruin golem outside the player territory cannot be marked for attack', as
   expect(errors).toEqual([]);
 });
 
-test('settlers ignore a marked golem they cannot reach behind sealed ruin walls', async ({ page }) => {
+test('selected settlers cannot be ordered through sealed ruin walls to a golem', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(async () => {
     window.sim.start('ancient-golem-ruin-wall-attack');
@@ -378,7 +378,8 @@ test('settlers ignore a marked golem they cannot reach behind sealed ruin walls'
     }
     const worker = createSettler('normal', 9003, centre.x - 3 * TILE_SIZE, centre.y);
     Object.assign(worker, { role: 'soldier', weapon: 'sword' });
-    game.settlers = [worker];
+    const nearbyWorker = createSettler('normal', 9006, centre.x + 5, centre.y);
+    game.settlers = [worker, nearbyWorker];
     game.enemies = [golem];
     Object.assign(golem, { x: centre.x, y: centre.y, golemActive: true, asleep: false });
     game.ruinWalls = walls;
@@ -389,10 +390,13 @@ test('settlers ignore a marked golem they cannot reach behind sealed ruin walls'
     const { hasMeleeReach } = await import('/js/domains/conflict/combat/combat.rules.js');
     const { inTerritory } = await import('/js/domains/world/index.js');
     game.buildMode = 'interact';
+    game.selectedSettler = worker;
     mouse.x = golem.x;
     mouse.y = golem.y;
     const { handleCanvasClick } = await import('/js/ui/map-input.js');
     handleCanvasClick();
+    const selectedClickIgnored = worker.orderTarget !== golem && !golem.markedTarget;
+    golem.markedTarget = true;
     const hpBefore = golem.hp;
     const canHitThroughWall = hasMeleeReach(worker, golem);
     let maxStep = 0, previous = { x: worker.x, y: worker.y };
@@ -407,6 +411,7 @@ test('settlers ignore a marked golem they cannot reach behind sealed ruin walls'
       maxStep,
       targetInTerritory: inTerritory(golem.x, golem.y),
       unreachableOrderIgnored,
+      selectedClickIgnored,
       pursued: worker.fightTarget === golem || worker.postTarget === golem,
       marked: !!golem.markedTarget
     };
@@ -417,8 +422,47 @@ test('settlers ignore a marked golem they cannot reach behind sealed ruin walls'
   expect(result.maxStep).toBeLessThan(20);
   expect(result.targetInTerritory).toBe(true);
   expect(result.unreachableOrderIgnored).toBe(true);
+  expect(result.selectedClickIgnored).toBe(true);
   expect(result.pursued).toBe(false);
   expect(result.marked).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a possessed settler does not walk through sealed ruin walls to an unreachable golem', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    window.sim.start('possessed-golem-behind-walls');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const grid = getGridPos(townHall.x + 4 * TILE_SIZE, townHall.y);
+    const centre = { x: grid.gx * TILE_SIZE + 15, y: grid.gy * TILE_SIZE + 15 };
+    const walls = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (Math.abs(dx) === 1 || Math.abs(dy) === 1) {
+        walls.push({ x: (grid.gx + dx) * TILE_SIZE + 15, y: (grid.gy + dy) * TILE_SIZE + 15 });
+      }
+    }
+    const worker = createSettler('normal', 9005, centre.x - 3 * TILE_SIZE, centre.y);
+    Object.assign(worker, { role: 'soldier', weapon: 'sword', isPossessed: true });
+    game.settlers = [worker];
+    game.enemies = [golem];
+    Object.assign(golem, { x: centre.x, y: centre.y, golemActive: true, asleep: false });
+    game.ruinWalls = walls;
+    resetTileIndex();
+    game.buildMode = 'interact';
+    mouse.x = golem.x;
+    mouse.y = golem.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const start = { x: worker.x, y: worker.y };
+    window.sim.run(2);
+    return {
+      order: worker.order?.kind || null,
+      moved: Math.hypot(worker.x - start.x, worker.y - start.y) > 0,
+      crossedWall: worker.x >= centre.x - TILE_SIZE / 2
+    };
+  });
+  expect(result).toEqual({ order: null, moved: false, crossedWall: false });
   expect(errors).toEqual([]);
 });
 

@@ -7,7 +7,7 @@ import { game } from '../engine/world/index.js';
 import { ensureUnitName, followWithCamera, getCameraFollowed, roleTitle, stopCameraFollow } from '../domains/colony/settlers/index.js';
 import { givableTo } from '../domains/colony/equipment/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
-import { setRichText } from './icons.js';
+import { getResourceIconName, setRichText } from './icons.js';
 import { fillGearChips, fillGiveList, heldGear, updateUI } from './hud.js';
 import { setSheetCloseHandler } from './sheets.js';
 
@@ -25,6 +25,10 @@ function canGive(s) {
 function stateOf(s) {
   const key = `activity.${s.activity || 'patrol'}`;
   const parts = [t(key) === key ? t('activity.patrol') : t(key)];
+  const items = s.carrying ? (s.carrying.items || [s.carrying]) : [];
+  const carried = items.filter(item => item.amount > 0)
+    .map(item => `${Math.round(item.amount)}[[${getResourceIconName(item.type)}]]`).join(' ');
+  if (carried) parts[0] += `: ${carried}`;
   if (s.temporary !== undefined) parts.push(t('info.crumbles', { seconds: Math.ceil(s.temporary) }));
   if (s.panic) parts.push(t('info.panic'));
   return parts.join(' · ');
@@ -124,7 +128,7 @@ export function updateUnitsTab(force = false) {
       hp.appendChild(bar);
       const state = document.createElement('span');
       state.className = 'unit-state';
-      state.textContent = stateOf(s);
+      setRichText(state, stateOf(s));
       head.append(hp, state);
       head.setAttribute('aria-label', `${t('units.focus')}: ${ensureUnitName(s, getPlayerFaction().id, game.settlers)}`);
       onTap(head, () => focusUnit(s));

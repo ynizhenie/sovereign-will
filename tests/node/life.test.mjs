@@ -16,6 +16,14 @@ test('a foreman tells a worker what\'s needed most: short of stone, it swaps its
   expect(sim.foreman({})).toEqual({ focus: 'stone', tool: 'pickaxe', axeStored: 1, bubble: true });
 });
 
+test('a foreman does not order stone gathering from an axe user if no pickaxe is available', () => {
+  expect(sim.foremanWithoutNeededTool({})).toEqual({ focus: null, bubble: false, tool: 'axe' });
+});
+
+test('a foreman skips assigning wood gathering to a worker who already has an axe', () => {
+  expect(sim.foremanSkipsWorkerWithNeededTool({})).toEqual({ focus: null, bubble: false, tool: 'axe' });
+});
+
 test('a foreman follows the player\'s marked work and takes the matching tool from the armory', () => {
   expect([
     sim.foremanFollowsPlayerMark({ kind: 'tree', tool: 'axe', output: 'wood' }),

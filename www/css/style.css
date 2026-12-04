@@ -825,7 +825,6 @@ body[data-hud="editor"] .editor-only { display: inline-flex; }
 #selected-info .progression-button:focus-visible { outline: 1px solid #f1c40f; outline-offset: 1px; }
 #selected-info .progression-view-title { font-weight: bold; color: #eee; }
 #selected-info .progression-list { display: flex; flex-direction: column; gap: 1px; }
-#selected-info .selected-carrying-line { height: 1.4em; overflow: hidden; white-space: nowrap; }
 
 /* sections of the panel's tabs (#181) */
 .panel-heading { font-size: 10px; color: #8a91a0; text-transform: uppercase; letter-spacing: 0.5px; margin: 6px 0 3px; text-align: center; }
@@ -980,6 +979,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .sel-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .sel-actions .btn { font-size: 11px; padding: 5px 6px; min-height: 0; white-space: normal; line-height: 1.2; }
 .sel-actions .btn.on { background: #1e8449; border-color: #27ae60; }
+.unit-give-btn:disabled, .unit-remove-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .give-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .give-list[hidden] { display: none; }
 .give-list .btn { font-size: 11px; padding: 5px 6px; min-height: 0; }
@@ -1336,7 +1336,7 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 #card-actions:empty { display: none; }
 
 /* what the selected settler holds, a "take off" on each */
-.selected-gear { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
+.selected-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; justify-content: stretch; margin-top: 6px; }
 .selected-gear[hidden] { display: none; }
 .selected-gear .btn { padding: 2px 7px; font-size: 11px; min-height: 0; }
 .selected-gear .btn .ic-no { width: 10px; height: 10px; }

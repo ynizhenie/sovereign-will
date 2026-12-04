@@ -20,7 +20,7 @@ import { getPlayerFaction } from '../domains/factions/index.js';
 import { isDefeated, isLocked, isPlacingRaidPortal, raid, raidTap } from '../modes/endless/index.js';
 import { battle, battleTap } from '../modes/battle/index.js';
 import { editorTap } from '../modes/editor/index.js';
-import { commandTap } from '../domains/conflict/combat/index.js';
+import { canReachGolemOnFoot, commandTap } from '../domains/conflict/combat/index.js';
 import { scoutTapped } from '../domains/conflict/waves/index.js';
 
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
@@ -150,6 +150,11 @@ function commandAtEnemy() {
   const away = p => Math.hypot(mouse.x - p.x, mouse.y - p.y);
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
+  const clickedGolem = game.enemies.find(enemy => enemy.hp > 0 && enemy.ancientStoneGolem &&
+    canTargetEnemy(enemy) && away(enemy) < enemy.radius + 12);
+  if (clickedGolem && picked.some(s => !canReachGolemOnFoot(s, clickedGolem))) {
+    return commandTap(picked, mouse.x, mouse.y);
+  }
   const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12) ||
     game.enemyTents.some(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)) ||
     game.buildings.some(building => building.side === 'red' && building.enemyCampStructure &&

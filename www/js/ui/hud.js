@@ -98,6 +98,7 @@ export function updateUI() {
     game.selectedSettler = null;
     game.selectedGroup = []; game.addingToGroup = false;
     giveOpen = false;
+    gearOffId = null;
     document.getElementById('btn-dismiss').style.display = 'none';
     setRichText(document.getElementById('selected-type-icon'), '');
     setText(document.getElementById('selected-settler-txt'), t('hud.nobody'));
@@ -107,6 +108,8 @@ export function updateUI() {
     document.getElementById('selected-bar').classList.remove('has-settler');
     document.getElementById('selected-bar').classList.remove('editing-name');
     document.getElementById('btn-deselect').style.display = 'none';
+    shownGive = '';
+    shownGearOff = '';
     if (btnUpgrade) {
       btnUpgrade.style.display = 'none';
     }
@@ -121,31 +124,58 @@ export function updateUI() {
 }
 
 // (#326) The card's buttons as they apply now, the group's size, the Give list, and a hint for the taps
-let giveOpen = false, shownGive = '';
-export function toggleGiveList() { giveOpen = !giveOpen; shownGive = ''; updateUI(); }
+let giveOpen = false, shownGive = '', gearOffId = null, shownGearOff = '';
+export function toggleGiveList() {
+  giveOpen = !giveOpen;
+  if (giveOpen) gearOffId = null;
+  shownGive = '';
+  shownGearOff = '';
+  updateUI();
+}
+export function toggleGearOffList() {
+  const selected = getSelectedSettler();
+  if (!selected) return;
+  gearOffId = gearOffId === selected.id ? null : selected.id;
+  if (gearOffId !== null) giveOpen = false;
+  shownGive = '';
+  shownGearOff = '';
+  updateUI();
+}
 function renderSelectedActions(s) {
   const endless = game.gameMode === 'endless' && !game.plagueMode, fight = game.gameMode === 'battle' ? document.body.dataset.battlePhase === 'fight' : endless || game.plagueMode;
   const picked = getSelection(), pet = s.role === 'pet';
   const show = (id, on) => { const b = document.getElementById(id); if (b) b.style.display = on ? '' : 'none'; };
-  show('btn-give', endless && !pet && !s.temporary);
+  const canGive = endless && !pet && !s.temporary;
+  if (!canGive) giveOpen = false;
+  const give = document.getElementById('btn-give');
+  give.style.display = '';
+  give.disabled = !canGive;
+  give.title = t('units.give');
+  give.textContent = t('units.giveButton');
+  const remove = document.getElementById('btn-remove-equipment');
+  remove.style.display = '';
+  remove.disabled = !!s.targetEquipment;
+  remove.title = t('units.removeEquipment');
+  remove.textContent = t('units.removeButton');
   show('btn-possess', fight);
   show('btn-free', endless && picked.some(o => o.orderTarget || o.orderSpot));
   show('btn-hold', endless && picked.some(o => !o.holdOrder)); // (#326)
   const possess = document.getElementById('btn-possess');
   const possessKey = s.isPossessed ? 'sel.unpossess' : 'sel.possess';
   if (possess.dataset.key !== possessKey) { possess.dataset.key = possessKey; setRichText(possess, t(possessKey)); }
-  document.getElementById('btn-give').classList.toggle('on', giveOpen);
+  give.classList.toggle('on', giveOpen && canGive);
+  remove.classList.toggle('on', gearOffId === s.id && !s.targetEquipment);
   document.getElementById('selected-group-txt').textContent = picked.length > 1 ? t('sel.group', { n: picked.length }) : '';
   const hint = document.getElementById('sel-hint');
   const hintKey = getPossessed() === s ? 'sel.hintPossessed' : game.addingToGroup ? 'sel.hintAdding' : fight ? 'sel.hintOrders' : '';
   if (hint.dataset.key !== hintKey) { hint.dataset.key = hintKey; hint.textContent = hintKey ? t(hintKey) : ''; }
   // the Give list: what in the armory it can take
   const list = document.getElementById('give-list');
-  const items = giveOpen && endless ? givableTo(s) : [];
-  const key = `${giveOpen}|${s.id}|${items.map(i => i.join(':')).join(',')}`;
+  const items = giveOpen && canGive ? givableTo(s) : [];
+  const key = `${giveOpen}|${canGive}|${s.id}|${items.map(i => i.join(':')).join(',')}`;
   if (key === shownGive) return;
   shownGive = key;
-  list.hidden = !giveOpen || !endless;
+  list.hidden = !giveOpen || !canGive;
   fillGiveList(list, s, items, () => { giveOpen = false; shownGive = ''; updateUI(); });
 }
 
@@ -366,7 +396,6 @@ export function renderResourceTiles() {
 // ---- What the selected settler holds, a "take off" on each: its tool, its weapon, its gear (the buttons
 // for that used to sit in the sheets and took it off whoever, #232)
 
-let shownGear = '';
 // What a settler holds, as [action, its arg, the item's id]: its tool, its weapon, its gear
 /** @returns {[string, string, string][]} */
 export function heldGear(s) {
@@ -384,11 +413,25 @@ export function renderSelectedGear(s) {
   const box = document.getElementById('selected-gear');
   if (!box) return;
   const items = heldGear(s);
-  const key = `${s ? s.id : ''}|${items.map(i => i[2]).join(',')}|${s && s.targetEquipment ? 1 : 0}`;
-  if (key === shownGear) return;
-  shownGear = key;
-  box.hidden = !items.length;
-  fillGearChips(box, s, items, () => { shownGear = ''; });
+  if (!s || (gearOffId !== null && gearOffId !== s.id)) gearOffId = null;
+  const open = !!s && gearOffId === s.id && !s.targetEquipment;
+  const key = `${open}|${s ? s.id : ''}|${items.map(i => i[2]).join(',')}|${s && s.targetEquipment ? 1 : 0}`;
+  if (key === shownGearOff) return;
+  shownGearOff = key;
+  box.hidden = !open;
+  box.innerHTML = '';
+  if (!open) return;
+  if (items.length) fillGearChips(box, s, items, () => {
+    gearOffId = null;
+    shownGearOff = '';
+    updateUI();
+  }, { singleTap: true });
+  else {
+    const none = document.createElement('div');
+    none.className = 'give-empty';
+    none.textContent = t('units.noGear');
+    box.appendChild(none);
+  }
 }
 
 // (#326) Each thing it holds: its name, then into the store whole, or taken apart (#248). Its card's, and its row's

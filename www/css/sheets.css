@@ -26,10 +26,10 @@
 /* the words under a tile (Give, Take apart, Details): small planks, their words whole */
 #sheet-frame .btn.tile-act { font-size: 11px; padding: 2px 4px; min-height: 22px; line-height: 1.1; color: var(--text); }
 #sheet-frame .btn.tile-act.on { background: var(--plank-green) center / cover; color: var(--text-bright); }
-#sheet-frame .btn.tile-act.unit-give-btn,
-#sheet-frame .btn.tile-act.unit-give-btn.on { background: linear-gradient(rgba(39, 174, 96, 0.55), rgba(39, 174, 96, 0.55)), var(--plank) center / cover !important; color: #fff; }
-#sheet-frame .btn.tile-act.unit-remove-btn,
-#sheet-frame .btn.tile-act.unit-remove-btn.on { background: linear-gradient(rgba(52, 152, 219, 0.65), rgba(52, 152, 219, 0.65)), var(--plank) center / cover !important; color: #fff; }
+.btn.tile-act.unit-give-btn,
+.btn.tile-act.unit-give-btn.on { background: linear-gradient(rgba(39, 174, 96, 0.55), rgba(39, 174, 96, 0.55)), var(--plank) center / cover !important; color: #fff; }
+.btn.tile-act.unit-remove-btn,
+.btn.tile-act.unit-remove-btn.on { background: linear-gradient(rgba(52, 152, 219, 0.65), rgba(52, 152, 219, 0.65)), var(--plank) center / cover !important; color: #fff; }
 #sheet-frame #btn-repair-all,
 #sheet-frame #btn-base-zone { background: linear-gradient(rgba(52, 152, 219, 0.65), rgba(52, 152, 219, 0.65)), var(--plank) center / cover !important; color: #fff; }
 #sheet-frame #btn-base-zone.on { background: linear-gradient(rgba(41, 128, 185, 0.72), rgba(41, 128, 185, 0.72)), var(--plank) center / cover !important; }

@@ -1177,7 +1177,7 @@ export const ruLanguage = {
       'activity.shelterFromEnemy': 'Укрывается у ратуши',
       'activity.cook': 'Готовит',
       'activity.deliverMaterials': 'Несёт материалы на стройку',
-      'activity.deliverCarrying': 'Несёт на склад',
+      'activity.deliverCarrying': 'Несёт',
       'activity.repairTent': 'Чинит укрытие',
       'activity.eatCorpse': 'Ест труп',
       'activity.healAtTent': 'Лечится',

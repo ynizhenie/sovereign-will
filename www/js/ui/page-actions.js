@@ -10,7 +10,7 @@ import { craftArrows, disarmSettler, orderGear, orderGearOff, showCraftKind } fr
 import { repairAllBuildings } from '../domains/economy/building/index.js';
 import { deselectSettler, dismissSettler, ensureUnitName, generateUnitName, getSelectedSettler, getSelection, switchPossession, unpossess, upgradeToBig } from '../domains/colony/settlers/index.js';
 import { clearOrders, holdPosition } from '../domains/conflict/combat/index.js';
-import { toggleGiveList, updateUI } from './hud.js';
+import { toggleGiveList, toggleGearOffList, updateUI } from './hud.js';
 import { t } from '../engine/platform/index.js';
 import { setRichText } from './icons.js';
 import { togglePause } from '../app/index.js';
@@ -54,6 +54,7 @@ export const PAGE_ACTIONS = {
   dismissSelected: (arg, button) => dismissSelected(button), // (#314)
   // (#326) the selected settler's card
   toggleGiveList: () => toggleGiveList(),
+  toggleGearOffList: () => toggleGearOffList(),
   openSelectedNameEditor: () => openSelectedNameEditor(getSelectedSettler()),
   generateSelectedName: () => {
     const selected = getSelectedSettler();

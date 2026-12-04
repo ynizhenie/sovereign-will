@@ -162,7 +162,10 @@ test('the settler card says its buttons in plain words, the upgrade cost under i
     document.getElementById('selected-bar').classList.add('has-settler');
     updateUI();
   });
-  await expect(page.locator('#btn-give .ic')).toBeHidden();
+  await expect(page.locator('#btn-give')).toHaveText('Выдать');
+  await expect(page.locator('#btn-remove-equipment')).toHaveText('Снять');
+  await expect(page.locator('#btn-give')).toBeVisible();
+  await expect(page.locator('#btn-remove-equipment')).toBeVisible();
   const upgrade = await page.locator('#btn-upgrade-big').evaluate(b => ({ label: b.querySelector('.sel-btn-label').textContent, brackets: b.textContent.includes('(') }));
   expect(upgrade).toEqual({ label: 'Улучшить: Богатырь', brackets: false });
   expect(errors).toEqual([]);

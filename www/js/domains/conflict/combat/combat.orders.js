@@ -134,7 +134,12 @@ export function commandTap(picked, x, y) {
   const target = nearest({ x, y }, nearbyTargets(x, y));
   let orderedTarget = false;
   for (const s of picked) {
-    if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target)) continue;
+    if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target)) {
+      s.orderTarget = null;
+      delete s.orderSpot;
+      s.path = null;
+      continue;
+    }
     if (target) { s.orderTarget = target; orderedTarget = true; }
     else { s.orderTarget = null; s.orderSpot = { x, y }; }
     s.path = null;
