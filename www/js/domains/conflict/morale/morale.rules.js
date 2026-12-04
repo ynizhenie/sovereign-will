@@ -82,6 +82,11 @@ export function isGhostStunned(unit) {
   return false;
 }
 
+export function isStunned(unit) {
+  if (unit.stunnedUntil != null && unit.stunnedUntil <= game.pathTick) delete unit.stunnedUntil;
+  return (unit.stunnedUntil != null && unit.stunnedUntil > game.pathTick) || isGhostStunned(unit);
+}
+
 // A hit: a little each, a lot more as it falls below lowHpShare of its health
 export function shakeOnHit(unit) {
   if (unit.ancientStoneGolem) return;
@@ -159,11 +164,12 @@ export function tickMorale(dt) {
 export function ghostScare(unit, side = sideOf(unit)) {
   const g = GAME_CONFIG.pets.ghost, now = game.pathTick;
   const big = side === 'enemy' ? unit.type === 'big' || !!unit.bigBody : !!(getDefinition('settlerTypes', unit.type) || {}).big;
+  const undead = factionOf(unit, side) === 'undead';
   unit.ghostHits = (unit.ghostHitsUntil > now ? unit.ghostHits || 0 : 0) + 1;
   unit.ghostHitsUntil = now + g.withinSeconds * 60;
   if (unit.ghostHits >= (big ? g.bigNeeds : 1)) {
     unit.ghostHits = 0;
-    if (factionOf(unit, side) === 'undead') unit.ghostStunnedUntil = now + g.stunSeconds * 60;
+    if (undead) unit.ghostStunnedUntil = now + g.stunSeconds * 60;
     else shakeMorale(unit, 9999, side, true);
   } else shakeMorale(unit, config().max * 0.3, side, true);
 }

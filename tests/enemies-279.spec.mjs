@@ -202,6 +202,125 @@ test('raft waves sail from beyond the map, land, leave, and stage outside the ba
   expect(errors).toEqual([]);
 });
 
+test('raft waves skip preparation and arrive at wave start when only the player zone is reachable', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'raftRushWhenOnlyLandingIsInside', {})).toEqual({
+    preparationSkipped: true,
+    landingInsideZone: true,
+    waitedForWaveStart: true,
+    arrivedAtWaveStart: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('raft landing stays on the player-reachable side of a ruin-wall barrier', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('raft-landing-ruin-barrier');
+    for (const list of ['waterTiles', 'naturalRocks', 'trees', 'cacti', 'boulders', 'ironOres',
+      'coalOres', 'buildings', 'enemyTents', 'enemyCamps', 'enemies', 'enemyRafts']) game[list] = [];
+    game.enemyCamp = null;
+    game.enemyTentBlueprints = [];
+    const hall = getGridPos(townHall.x, townHall.y);
+    const wallX = hall.gx + 8;
+    game.ruinWalls = Array.from({ length: game.ROWS }, (_, gy) => ({ x: wallX * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 }));
+    resetTileIndex();
+    game.waveNum = 1;
+    startNextWave();
+    const { getEnemyReach, isTileBlockedForEnemyStrict } = await import('/js/engine/movement/index.js');
+    const reachable = getEnemyReach();
+    const landings = game.enemyRafts.flatMap(raft => raft.landingSlots || []);
+    const onReachableGround = point => {
+      const tile = getGridPos(point.x, point.y);
+      return reachable[tile.gy * game.COLS + tile.gx] === 1 && !isTileBlockedForEnemyStrict(tile.gx, tile.gy);
+    };
+    return {
+      wallBlocksRoute: reachable[hall.gy * game.COLS + wallX] === 0,
+      eastSideDisconnected: reachable[hall.gy * game.COLS + wallX + 2] === 0,
+      landingCount: landings.length,
+      allLandingsReachable: landings.every(onReachableGround),
+      allLandingsBeforeBarrier: landings.every(point => getGridPos(point.x, point.y).gx < wallX)
+    };
+  });
+  expect(result.wallBlocksRoute).toBe(true);
+  expect(result.eastSideDisconnected).toBe(true);
+  expect(result.landingCount).toBeGreaterThan(0);
+  expect(result.allLandingsReachable).toBe(true);
+  expect(result.allLandingsBeforeBarrier).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('demon waves emerge beside a blocked camp portal on a reachable tile', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('blocked-camp-portal-spawn');
+    sides.enemy.faction = 'demons';
+    for (const list of ['waterTiles', 'naturalRocks', 'ruinWalls', 'trees', 'cacti', 'boulders',
+      'ironOres', 'coalOres', 'buildings', 'enemies']) game[list] = [];
+    const grid = getGridPos(townHall.x + 12 * TILE_SIZE, townHall.y);
+    const portal = { x: grid.gx * TILE_SIZE + 15, y: grid.gy * TILE_SIZE + 15, portal: true, campStructure: true };
+    game.enemyTents = [portal];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      game.naturalRocks.push({ x: portal.x + dx * TILE_SIZE, y: portal.y + dy * TILE_SIZE });
+    }
+    resetTileIndex();
+    const { getWaveSpawnPos } = await import('/js/domains/conflict/waves/waves.rules.js');
+    const spawn = getWaveSpawnPos(portal);
+    const tile = getGridPos(spawn.x, spawn.y);
+    const { getEnemyReach, isTileBlockedForEnemyStrict } = await import('/js/engine/movement/index.js');
+    return {
+      blocked: isTileBlockedForEnemyStrict(tile.gx, tile.gy),
+      reachable: getEnemyReach()[tile.gy * game.COLS + tile.gx] === 1,
+      distance: Math.hypot(spawn.x - portal.x, spawn.y - portal.y)
+    };
+  });
+  expect(result.blocked).toBe(false);
+  expect(result.reachable).toBe(true);
+  expect(result.distance).toBeGreaterThan(0);
+  expect(result.distance).toBeLessThanOrEqual(4 * 30 * Math.SQRT2);
+  expect(errors).toEqual([]);
+});
+
+test('a tent summons its group on nearby free tiles when its own tile is blocked', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('blocked-wave-tent-spawn');
+    for (const list of ['waterTiles', 'naturalRocks', 'ruinWalls', 'trees', 'cacti', 'boulders',
+      'ironOres', 'coalOres', 'buildings', 'enemies']) game[list] = [];
+    game.enemyCamp = null;
+    game.enemyCamps = [];
+    const grid = getGridPos(townHall.x + 12 * TILE_SIZE, townHall.y);
+    const tent = { x: grid.gx * TILE_SIZE + 15, y: grid.gy * TILE_SIZE + 15,
+      waveActive: true, summonsLeft: 1, summonTimer: 0, summonWave: 2 };
+    game.enemyTents = [tent];
+    game.naturalRocks.push({ x: tent.x, y: tent.y });
+    game.waveNum = 2;
+    game.wavePreparation = null;
+    resetTileIndex();
+    const { tickEnemyTents } = await import('/js/domains/conflict/waves/waves.rules.js');
+    const { getEnemyReach, isTileBlockedForEnemyStrict } = await import('/js/engine/movement/index.js');
+    tickEnemyTents(GAME_CONFIG.enemyTents.summonInterval + 0.1);
+    return {
+      count: game.enemies.length,
+      remaining: tent.summonsLeft,
+      allReachableAndClear: game.enemies.every(enemy => {
+        const tile = getGridPos(enemy.x, enemy.y);
+        return !isTileBlockedForEnemyStrict(tile.gx, tile.gy) &&
+          getEnemyReach()[tile.gy * game.COLS + tile.gx] === 1;
+      }),
+      allNearTent: game.enemies.every(enemy => Math.hypot(enemy.x - tent.x, enemy.y - tent.y) <= 4 * TILE_SIZE)
+    };
+  });
+  expect(result.count).toBeGreaterThan(0);
+  expect(result.remaining).toBe(0);
+  expect(result.allReachableAndClear).toBe(true);
+  expect(result.allNearTent).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a demon wave crosses from its camp portal to a persistent, hostile portal at the colony edge', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'demonCampWavePortals', {});

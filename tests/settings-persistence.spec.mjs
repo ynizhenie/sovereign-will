@@ -186,3 +186,18 @@ test('a new interface size scales the menu\'s panels, not the whole menu', async
     await page.waitForTimeout(400);
   }
 });
+
+test('the selected character card stays inside a phone at the largest interface size', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('settings'));
+  await page.click('[data-ui-scale="1.45"]');
+  const bounds = await page.evaluate(() => {
+    const card = document.getElementById('selected-bar');
+    card.classList.add('has-settler');
+    const { left, right } = card.getBoundingClientRect();
+    return { left, right };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(360);
+});

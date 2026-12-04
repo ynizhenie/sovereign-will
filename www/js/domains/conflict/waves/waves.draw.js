@@ -6,7 +6,7 @@ import { forEachInRect, game } from '../../../engine/world/index.js';
 import { ctx, getViewRect, getViewScale } from '../../../engine/platform/index.js';
 import { getEnemyDef } from './waves.rules.js';
 import { getEnemyColor, getEnemyFaction } from '../../factions/index.js';
-import { SKIN, applyBackPose, applyHeldItemPose, drawHealSparks, drawArmor, drawFigure, drawFigureShadows, drawSleepZs, drawUnitHealthBar, drawUnitPicture, facingStep, backBehind, bowDraw, handSide, heldBehind, drawHandTorch, drawSideTorch, drawHeldTool, drawHeldWeapon, drawOrderBubble, drawQuiver, drawShield, drawWorkTool, itemScale, simpleUnit, tinyUnit, torchAtSide, unitKin } from '../../colony/settlers/index.js';
+import { SKIN, ancientStoneGolemColor, applyBackPose, applyHeldItemPose, drawHealSparks, drawArmor, drawFigure, drawFigureShadows, drawSleepZs, drawUnitHealthBar, drawUnitPicture, facingStep, backBehind, bowDraw, handSide, heldBehind, drawHandTorch, drawSideTorch, drawHeldTool, drawHeldWeapon, drawOrderBubble, drawQuiver, drawShield, drawWorkTool, itemScale, simpleUnit, tinyUnit, torchAtSide, unitKin } from '../../colony/settlers/index.js';
 import { drawBodyBlood, drawBurning, drawTargetMark, drawWeaponBlood } from '../combat/index.js';
 import { drawStaff } from '../../factions/undead/index.js';
 import { drawPet } from '../../colony/pets/index.js';
@@ -128,7 +128,7 @@ export function drawEnemies(only = null) {
     for (const en of enemies) if (shown(en)) {
       ctx.globalAlpha = alpha * (en.temporary !== undefined ? 0.7 : 1);
       ctx.fillStyle = en.ancientStoneGolem
-        ? en.golemVariant === 1 ? '#707875' : '#858b87'
+        ? ancientStoneGolemColor(en)
         : getEnemyColor(en);
       ctx.fillRect(en.x - dab / 2, en.y - dab, dab, dab * 2);
     }
@@ -205,7 +205,7 @@ export function drawEnemy(en) {
       at(() => drawMedicBag(false));
     }
     const body = en.ancientStoneGolem
-      ? en.golemVariant === 1 ? '#707875' : '#858b87'
+      ? ancientStoneGolemColor(en)
       : getEnemyColor(en);
     drawFigure(en, { x: en.x, y: en.y, r: bodyRadius, body, camoColor: body, camouflage: !!en.camouflage,
       skin: en.ancientStoneGolem ? body : SKIN[kin], horns: !en.ancientStoneGolem && kin === 'demons',

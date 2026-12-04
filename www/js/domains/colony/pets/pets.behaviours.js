@@ -14,7 +14,7 @@ import { deselectSettler, faceTowards, getRecentAttacker, petKindOf, playerContr
 import { fetchFromStorage, returnFood, stockLeft, takeFood } from '../storage/index.js';
 import { getWeaponStats } from '../equipment/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
-import { ghostScare } from '../../conflict/morale/index.js';
+import { ghostScare, isStunned } from '../../conflict/morale/index.js';
 import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { isTileOccupied } from '../../economy/building/index.js';
 import { playSound } from '../../../app/index.js';
@@ -218,8 +218,7 @@ function tickGhost(s, tick) {
   // an enemy near it (or its necromancer): into it
   const reach = g.diveTiles * TILE_SIZE;
   const foe = nearest([...foesNear(s.x, s.y, reach), ...(s.escort ? foesNear(s.escort.x, s.escort.y, reach) : [])]
-    .filter(en => !en.panic && !en.ghostly &&
-      !(typeof en.ghostStunnedUntil === 'number' && en.ghostStunnedUntil > game.pathTick)), s);
+    .filter(en => !en.ancientStoneGolem && !en.panic && !en.ghostly && !isStunned(en)), s);
   if (foe) {
     if (fly(s, foe.x, foe.y, g.diveSpeed) || Math.hypot(foe.x - s.x, foe.y - s.y) < foe.radius + s.radius + 4) haunt(s, foe);
     return 'ghostDive';
@@ -234,6 +233,7 @@ function tickGhost(s, tick) {
 
 // Into an enemy: it panics at once; the ghost is gone a while
 export function haunt(s, foe) {
+  if (foe.ancientStoneGolem) return;
   foe.ghostPanicFrom = { x: s.x, y: s.y };
   ghostScare(foe, 'enemy'); // (#326: a big one at the second ghost)
   s.ghostGone = config().ghost.backSeconds;

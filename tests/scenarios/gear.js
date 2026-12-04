@@ -103,6 +103,46 @@ Object.assign(window.sim, (() => {
     }
   }
 
+  async function markedAllyItemLoot({ seed = 'marked-ally-item-loot', unavailable = 'sleeping' } = {}) {
+    const [{ addCorpse }, { dropSettlerLoot }, { createSettlerTick }, { isFreeHands, pickResourceToHarvest }] = await Promise.all([
+      import('/js/domains/conflict/combat/combat.rules.js'),
+      import('/js/domains/colony/settlers/settlers.rules.js'),
+      import('/js/domains/colony/settlers/settlers.behaviours.js'),
+      import('/js/domains/economy/gathering/gathering.behaviours.js')
+    ]);
+    start(seed);
+    clearResources();
+    enemies = [];
+    const worker = makeSettler(1, townHall.x + 60, townHall.y + 60, { tool: 'axe' });
+    const unavailableWorker = makeSettler(2, townHall.x + 90, townHall.y + 60,
+      unavailable === 'sleeping' ? { asleep: true } : { carrying: { type: 'wood', amount: 1, loads: 1 } });
+    const fallen = makeSettler(3, townHall.x + 120, townHall.y + 60, { hp: 0, weapon: 'sword', tool: 'pickaxe' });
+    settlers = [worker, unavailableWorker, fallen];
+    game.loot = [];
+    const itemChance = GAME_CONFIG.loot.itemChance;
+    let corpse;
+    try {
+      GAME_CONFIG.loot.itemChance = 1;
+      corpse = addCorpse(fallen, 'settler', fallen.type);
+      dropSettlerLoot(fallen, corpse);
+    } finally {
+      GAME_CONFIG.loot.itemChance = itemChance;
+    }
+    const pile = game.loot.find(drop => drop.items?.includes('tools:pickaxe'));
+    if (!pile) throw new Error('The fallen ally did not drop its pickaxe');
+    pile.priority = 1;
+    const tick = createSettlerTick(1 / 60);
+    const picked = pickResourceToHarvest(worker, tick, true) === pile;
+    return {
+      marked: pile.priority > 0,
+      inGame: game.loot.includes(pile),
+      listed: tick.markedResources.includes(pile),
+      kind: tick.resourceKind.get(pile),
+      unavailableWorkerFree: isFreeHands(unavailableWorker),
+      picked
+    };
+  }
+
   // Making things (#211, #248): no workshop, no axe; with one, an axe ordered is paid for, made there by a
   // worker (it fetches the materials, works a few seconds) and goes into the store, handed out from there;
   // an iron sword can't be ordered without a smithy, and with one it's made there
@@ -192,5 +232,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, orderGearFor, armorOff };
+  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff };
 })());

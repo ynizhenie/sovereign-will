@@ -16,6 +16,15 @@ test('resource rewards on corpses are picked before ordinary work', async ({ pag
   expect(result).toEqual({ corpseResourceExists: true, pickedCorpseResource: true, treeUnpicked: true });
 });
 
+test('a marked ally corpse item is not reserved for an unavailable free-hands worker', async ({ page }) => {
+  await openGame(page);
+  for (const unavailable of ['sleeping', 'carrying']) {
+    expect(await sim(page, 'markedAllyItemLoot', { unavailable })).toEqual({
+      marked: true, inGame: true, listed: true, kind: 'loot', unavailableWorkerFree: false, picked: true
+    });
+  }
+});
+
 test('crafts that need rope stay affordable when the rope can be made; only the medic bag still needs herbs', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');

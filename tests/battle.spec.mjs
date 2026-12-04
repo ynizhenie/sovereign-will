@@ -352,12 +352,14 @@ test('the ancient stone golem starts active for either side in Battle', async ({
     const target = enemies[0], attacker = settlers[0];
     attacker.x = target.x - 20;
     attacker.y = target.y;
+    game.worldSeed.setState(1);
     const hpBefore = target.hp;
     performAttack(attacker, target.x, target.y, false, target);
     return {
       green: settlers.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, type: unit.type, ...shape(unit) })),
       red: enemies.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, asleep: unit.asleep, type: unit.enemyKey, ...shape(unit) })),
-      damage: hpBefore - target.hp
+      damage: hpBefore - target.hp,
+      golemWasNotStunned: target.stunnedUntil === undefined
     };
   });
   expect(result).toEqual({
@@ -369,8 +371,37 @@ test('the ancient stone golem starts active for either side in Battle', async ({
       { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 0, female: false, maxHp: 400 },
       { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 1, female: false, maxHp: 400 }
     ],
-    damage: 40
+    damage: 40,
+    golemWasNotStunned: true
   });
+});
+
+test('battle golems stun non-golem targets from either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    const enemy = createConfiguredEnemy({ x: 1020, y: 1000 }, 'raider');
+    game.settlers = [playerGolem];
+    game.enemies = [enemy];
+    game.worldSeed.setState(1);
+    performAttack(playerGolem, enemy.x, enemy.y, false, enemy);
+    const greenStunned = enemy.stunnedUntil - game.pathTick;
+
+    const player = createSettler('normal', 9002, 920, 600);
+    const enemyGolem = createConfiguredEnemy({ x: 900, y: 600 }, 'ancient_stone_golem', 'big');
+    game.settlers = [player];
+    game.enemies = [enemyGolem];
+    game.pathTick = 1;
+    enemyGolem.asleep = false;
+    enemyGolem.nextStrikeTick = game.pathTick;
+    game.worldSeed.setState(1);
+    tickEnemy(enemyGolem, 1 / 60);
+    return {
+      greenStunned,
+      redStunned: player.stunnedUntil - game.pathTick
+    };
+  });
+  expect(result).toEqual({ greenStunned: 120, redStunned: 120 });
 });
 
 test('a battle golem has the same rendered height on either side', async ({ page }) => {

@@ -26,6 +26,7 @@
  * @property {boolean} [ancientStoneGolem]
  * @property {boolean} [golemActive]
  * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
  * @property {{x: number, y: number} | null} [plagueMoveTarget]
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
@@ -176,6 +177,7 @@
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {boolean} [fled]        gone without a corpse or loot
  * @property {any} [feeding]         the pet a settler is feeding
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
@@ -207,6 +209,7 @@
  * @property {{ x: number, y: number, a: number, age: number, fromEnemy: boolean, bolt?: boolean }[]} [stuck]  (#326) arrows in it, where they struck (offsets from it)
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {{ icon: string, until: number } | null} [orderBubble] an order showing over it (a commander's, #279)
  * @property {{ text: string, until: number }} [say] its current spoken phrase
  * @property {string} enemyKey       GAME_CONFIG.enemies key
@@ -240,6 +243,7 @@
  * @property {number} [musterUntil]  the tick a wave's enemy stops gathering and attacks (#279)
  * @property {Point[]} [musterRoute] safe waypoints around the player's territory before a wave
  * @property {boolean} [waveTentBuilder] builder assigned to construct this wave's spawner
+ * @property {boolean} [releaseBuilderOnLanding] a timed raft wave builder not yet ashore
  * @property {boolean} [portalTransit] held at a demon wave portal
  * @property {Point} [muster]        where it gathers
  * @property {boolean} [captain]     a commander with a banner, telling its own whom to go for (#279)
@@ -261,6 +265,7 @@
  * @property {number | null} [golemActivationWave]
  * @property {boolean} [asleep]
  * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
  * @property {string} [ruinId]
  * @property {{ x0: number, y0: number, x1: number, y1: number }} [ruinBounds] the ruin it guards
  * @property {Point} [golemHome]

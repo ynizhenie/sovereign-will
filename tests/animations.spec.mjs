@@ -105,17 +105,33 @@ test('a stone golem raises both arms for a crushing attack instead of punching',
     const playerSlam = poseAt(player, 0.8);
     const enemyRaise = poseAt(enemy, 0.4);
     const enemySlam = poseAt(enemy, 0.8);
+    player.facing = -Math.PI / 2;
+    player.swingT = 0.6;
+    const strokes = [];
+    const originalStroke = ctx.stroke;
+    ctx.stroke = function (...args) {
+      strokes.push(this.strokeStyle);
+      return originalStroke.apply(this, args);
+    };
+    try {
+      drawFigure(player, { x: player.x, y: player.y, r: player.visualRadius, body: '#858b87', skin: '#858b87', hand: true, shadow: false });
+    } finally {
+      ctx.stroke = originalStroke;
+    }
+    const lastStrokes = strokes.slice(-2);
     return {
       raise: playerRaise,
       slam: playerSlam,
       enemyMatches: JSON.stringify([enemyRaise, enemySlam]) === JSON.stringify([playerRaise, playerSlam]),
-      humanPunch: humanPunch(player)
+      humanPunch: humanPunch(player),
+      armsDrawnOverHead: lastStrokes.length === 2 && lastStrokes[0] === lastStrokes[1]
     };
   });
   expect(result.raise.hand.y).toBeLessThan(result.slam.hand.y);
   expect(Math.abs(result.raise.hand.y - result.raise.guard.y)).toBeGreaterThan(8);
   expect(result.enemyMatches).toBe(true);
   expect(result.humanPunch).toBeNull();
+  expect(result.armsDrawnOverHead).toBe(true);
   expect(errors).toEqual([]);
 });
 

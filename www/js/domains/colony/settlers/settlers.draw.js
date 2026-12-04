@@ -461,6 +461,12 @@ function restingHand(unit, r) {
   return { x: (handAt(unit, r).x >= 0 ? 1 : -1) * gripAt(r).x, y: r * 0.2 };
 }
 
+export function ancientStoneGolemColor(unit) {
+  if (unit.golemDesertVariant === 0) return '#d0ad73';
+  if (unit.golemDesertVariant === 1) return '#bd8753';
+  return unit.golemVariant === 1 ? '#707875' : '#858b87';
+}
+
 /**
  * The figure round (x, y), r its old circle's radius.
  * @param {any} unit
@@ -471,7 +477,7 @@ function restingHand(unit, r) {
  */
 export function drawFigure(unit, o) {
   if (unit.ancientStoneGolem) {
-    const stone = unit.golemVariant === 1 ? '#707875' : '#858b87';
+    const stone = ancientStoneGolemColor(unit);
     o = { ...o, body: stone, camoColor: stone, skin: stone, camouflage: false, horns: false, armor: null };
   }
   const { x, y, r } = o;
@@ -540,6 +546,7 @@ export function drawFigure(unit, o) {
   const other = carry ? { x: carry.x - across.x, y: carry.y - across.y } : strikePose ? strikePose.guard : o.otherPoint && !o.lying && !o.dead ? o.otherPoint : o.shield ? { x: -right * (r - 1), y: 3 } : shaft ? shaft : { x: -right * r * 0.72, y: r * 0.25 };
   // (both hands out: a load, a boxer, a zombie reaching, a spearman — its other arm's drawn even when behind)
   const both = !!(carry || strikePose || z || shaft || unit.weapon === 'rifle');
+  const golemStrike = !!(strikePose && unit.ancientStoneGolem);
   const drawHand = point => {
     ctx.fillStyle = o.skin; ctx.beginPath(); ctx.arc(point.x, point.y, r * 0.15, 0, Math.PI * 2); ctx.fill();
   };
@@ -566,11 +573,13 @@ export function drawFigure(unit, o) {
   // (#298) its hand's arm behind its body when the hand is up behind it (heldBehind); the other in front
   // (a boxer's fists are in front of it, up behind its back when it faces away from us)
   const behind = unit.weapon === 'rifle' ? false
-    : strikePose ? Math.sin(f0) < -0.1 : !o.lying && !o.dead && (carry ? carry.y < -r * 0.1 : o.handPoint ? facesAway(unit) : hand.y < -r * 0.1);
+    : strikePose ? !golemStrike && Math.sin(f0) < -0.1 : !o.lying && !o.dead && (carry ? carry.y < -r * 0.1 : o.handPoint ? facesAway(unit) : hand.y < -r * 0.1);
   const largeWoman = look.female && big && !o.lying;
   const shoulder = r * (largeWoman ? 0.4 : big && !o.lying ? 0.66 : 0.5); // (#326: a strongman's wide)
-  if (largeWoman) { arm(right * shoulder, hand, false); arm(-right * shoulder, other, false); }
-  else if (behind) { arm(right * shoulder, hand); if (both) arm(-right * shoulder, other); }
+  if (!golemStrike) {
+    if (largeWoman) { arm(right * shoulder, hand, false); arm(-right * shoulder, other, false); }
+    else if (behind) { arm(right * shoulder, hand); if (both) arm(-right * shoulder, other); }
+  }
   // the body (#306: a woman's narrower at the shoulders, a skirt's hem flaring over its legs)
   ctx.fillStyle = uniformColor; ctx.strokeStyle = outline; ctx.lineWidth = 1;
   if (look.female) {
@@ -629,17 +638,19 @@ export function drawFigure(unit, o) {
   }
   // its armour over it, under its arms (#298: it was over everything, arms too, and didn't fit the body)
   if (o.armor) drawArmor(r, o.armor, facesAway(unit) && !o.lying);
-  if (largeWoman) { drawHand(hand); drawHand(other); }
-  else {
-    if (!behind) arm(right * shoulder, hand);
-    if (!(both && behind)) arm(-right * shoulder, other);
+  if (!golemStrike) {
+    if (largeWoman) { drawHand(hand); drawHand(other); }
+    else {
+      if (!behind) arm(right * shoulder, hand);
+      if (!(both && behind)) arm(-right * shoulder, other);
+    }
   }
   // (#326: no strokes off the hands as they strike any more: the lunge and the arms' reach show the blow)
   // the head, looking the way it faces (its eyes on the side it turns to); a dead one's eyes are crosses
   const hy = -r * 0.9, hr = r * 0.5;
   const f = unit.facing || 0, ex = Math.cos(f) * hr * 0.35, ey = Math.max(-0.1, Math.sin(f)) * hr * 0.3;
   if (unit.ancientStoneGolem) {
-    ctx.fillStyle = unit.golemVariant === 1 ? '#707875' : '#858b87';
+    ctx.fillStyle = ancientStoneGolemColor(unit);
     ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1, r * 0.06);
     ctx.beginPath(); ctx.moveTo(-hr * 0.76, hy - hr * 0.58); ctx.lineTo(-hr * 0.36, hy - hr);
     if (unit.golemVariant === 1) {
@@ -651,7 +662,9 @@ export function drawFigure(unit, o) {
     }
     ctx.closePath();
     ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#555c59'; ctx.lineWidth = Math.max(0.8, r * 0.045);
+    ctx.strokeStyle = unit.golemDesertVariant === 0 ? '#846743'
+      : unit.golemDesertVariant === 1 ? '#784d32' : '#555c59';
+    ctx.lineWidth = Math.max(0.8, r * 0.045);
     ctx.beginPath();
     if (unit.golemVariant === 1) {
       ctx.moveTo(-hr * 0.35, hy - hr * 0.72); ctx.lineTo(-hr * 0.1, hy - hr * 0.18);
@@ -692,6 +705,11 @@ export function drawFigure(unit, o) {
   } else if (Math.sin(f) > -0.5 && !o.lying && !unit.ancientStoneGolem) {
     ctx.fillStyle = '#1b1b1f';
     for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + sx * hr * 0.3, hy + ey, Math.max(0.8, r * 0.07), 0, Math.PI * 2); ctx.fill(); }
+  }
+  // The raised blow overlaps the head, so draw its arms last to keep the hands visible.
+  if (golemStrike) {
+    arm(right * shoulder, hand);
+    arm(-right * shoulder, other);
   }
   ctx.restore();
 }
@@ -1028,7 +1046,7 @@ export function drawSettlers(only = null, bare = false) {
     } // (#314)
     // (#306) one or two pixels on the screen: a dab of its colour, and the ring of the one picked
     if (tiny) {
-      ctx.fillStyle = s.ancientStoneGolem ? (s.golemVariant === 1 ? '#707875' : '#858b87') : getSettlerColor(s);
+      ctx.fillStyle = s.ancientStoneGolem ? ancientStoneGolemColor(s) : getSettlerColor(s);
       ctx.fillRect(s.x - dab / 2, s.y - dab, dab, dab * 2);
       if (s === game.selectedSettler) { ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = dab; ctx.beginPath(); ctx.ellipse(s.x, s.y + dab, dab * 1.4, dab * 0.8, 0, 0, Math.PI * 2); ctx.stroke(); }
       return;

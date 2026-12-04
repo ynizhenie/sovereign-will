@@ -894,6 +894,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       x1: (site.gx + site.layout.width) * TILE_SIZE,
       y1: (site.gy + site.layout.height) * TILE_SIZE
     };
+    const ruinDesertVariant = isDesertTile(site.center.x, site.center.y) ? Math.floor(rand() * 2) : null;
     const ruinLootMultiplier = fitsStartZone(site) ? 1 : 2;
     for (const [dx, dy] of site.layout.walls) {
       const x = (site.gx + dx) * TILE_SIZE + 15, y = (site.gy + dy) * TILE_SIZE + 15;
@@ -908,7 +909,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
         wall.ruinId = ruinId;
         wall.ruinBounds = ruinBounds;
         wall.ruinEntrance = entrance;
-        wall.ruinMossy = rand() < 0.18;
+        wall.ruinDesertVariant = ruinDesertVariant;
+        wall.ruinMossy = rand() < 0.18 && ruinDesertVariant === null;
         if (wall.ruinMossy) wall.yield = { stone: 4, herbs: 1 };
       }
     }
@@ -964,6 +966,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       enemyKey: golemDef.id, ancientStoneGolem: true, golemActive: false, golemLevelApplied: false,
       golemActivationWave: null, ruinId, ruinBounds,
       golemVariant: rand() < 0.5 ? 0 : 1,
+      ...(ruinDesertVariant === null ? {} : { golemDesertVariant: ruinDesertVariant }),
       golemHome: { ...site.center }, golemTarget: null, golemAggroTarget: null,
       type: golemDef.type, bigBody: true,
       x: (site.gx + golemFloor[0]) * TILE_SIZE + 15,

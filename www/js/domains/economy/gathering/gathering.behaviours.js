@@ -67,7 +67,8 @@ export function canSettlerHarvest(s, r, tick) {
 // A worker with nothing in hand that's free for a mark (#232): gathering, carrying in what it gathered, or
 // idle; not one building, cooking, making things...
 export function isFreeHands(o) {
-  return o.role === 'worker' && o.tool === 'none' && o.weapon === 'fist' && !o.isPossessed &&
+  return o.role === 'worker' && o.tool === 'none' && o.weapon === 'fist' && !o.isPossessed && !o.asleep &&
+    (!o.carrying || hasRoomToCarry(o)) &&
     (!o.activity || o.isIdle || o.activity === 'harvest' || o.activity === 'pickApples' || o.activity === 'deliverCarrying' || o.activity === 'deliverWhenNothingToDo');
 }
 
@@ -161,7 +162,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
 
   if (!assignedRes) {
     // from the warning until the wave is beaten, nothing beyond the base's farthest building
-    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && (!r.priority || r.priority === 0) && isInSafeArea(r.x, r.y) && withinNight(r) &&
+    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && (!r.priority || r.priority === 0) &&
+      (r.corpseDropAge !== undefined || isInSafeArea(r.x, r.y)) && withinNight(r) &&
       isSafeFromTentAssault(s, r, tick) && !claimedByOther(r, s);
     // (#306) from the list of what this gear can work, not from every resource on the base's land
     // (#322) the one it picked is kept for a third of a second while it's still there and it can still work it: every settler
@@ -255,6 +257,12 @@ export function workResource(s, assignedRes, tick) {
       addCarryLoad(s);
       addUnitExperience(s, 1, 'pickaxe');
     }
+  } else if (assignedRes.ruinCache) {
+    const duration = GAME_CONFIG.ruins.loot.openSeconds;
+    assignedRes.harvestProgress = (assignedRes.harvestProgress || 0) + workDt;
+    assignedRes.harvestDuration = duration;
+    assignedRes.hp = Math.max(0, (assignedRes.maxHp || 1) * (1 - assignedRes.harvestProgress / duration));
+    if (assignedRes.harvestProgress >= duration) finishHarvest(s, assignedRes, kind);
   } else if (work.pickup) {
     finishHarvest(s, assignedRes, kind);
     playSound('pickup', s); // (#252)

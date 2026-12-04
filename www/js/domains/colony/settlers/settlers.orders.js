@@ -59,9 +59,9 @@ export const ORDERS = [
   },
   {
     kind: 'dive',
-    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => near(en, en.radius + 15)) : null),
+    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => !en.ancientStoneGolem && near(en, en.radius + 15)) : null),
     step: (s, target) => {
-      if (!game.enemies.includes(target) || s.ghostGone > 0) return false;
+      if (!game.enemies.includes(target) || target.ancientStoneGolem || s.ghostGone > 0) return false;
       const d = Math.hypot(target.x - s.x, target.y - s.y), step = GAME_CONFIG.pets.ghost.diveSpeed * GAME_CONFIG.movementScale;
       if (d <= Math.max(14, step)) { haunt(s, target); return false; }
       s.x += (target.x - s.x) / d * step; s.y += (target.y - s.y) / d * step;

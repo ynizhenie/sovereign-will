@@ -459,6 +459,47 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function raftRushWhenOnlyLandingIsInside({ seed = 'raft-rush-inside-zone' } = {}) {
+    game.mapSettings = { cols: 128, rows: 128 };
+    start(seed);
+    clearResources();
+    game.enemyCamp = null;
+    game.enemyCamps = [];
+    game.enemyTents = [];
+    game.enemyTentBlueprints = [];
+    game.enemies = [];
+    game.enemyRafts = [];
+    game.waveNum = 1;
+    game.waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+      if (!inTerritory(x, y)) game.waterTiles.push({ x, y });
+    }
+    resetTileIndex();
+    invalidateAllPaths();
+    game.waveTimer = 30.01;
+    tickWaveTimer(0.02);
+
+    const rafts = enemyRafts.slice();
+    const preparationSkipped = game.wavePreparation === null &&
+      rafts.length > 0 && rafts.every(raft => raft.waveStartArrival);
+    const landingInsideZone = rafts.length > 0 &&
+      rafts.every(raft => raft.landingSlots.every(slot => inTerritory(slot.x, slot.y)));
+    for (let frame = 0; frame < 29 * 60; frame++) {
+      tickWaveTimer(1 / 60);
+      tickEnemyRafts(1 / 60);
+    }
+    const waitedForWaveStart = game.waveNum === 1 && enemyRafts.some(raft =>
+      raft.phase === 'arriving' && raft.units.length > 0) && !enemies.some(enemy => enemy.fromWave);
+    for (let frame = 0; frame < 2 * 60 && game.waveNum === 1; frame++) {
+      tickWaveTimer(1 / 60);
+      tickEnemyRafts(1 / 60);
+    }
+    const arrivedAtWaveStart = game.waveNum === 2 && enemies.some(enemy => enemy.fromWave) &&
+      enemies.filter(enemy => enemy.fromWave).every(enemy => enemy.prepWave === undefined);
+    return { preparationSkipped, landingInsideZone, waitedForWaveStart, arrivedAtWaveStart };
+  }
+
   function demonWaveWithoutCamp({ seed = 'demon-wave-without-camp' } = {}) {
     sides.enemy.faction = 'demons';
     start(seed);
@@ -704,5 +745,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
+  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, raftRushWhenOnlyLandingIsInside, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
 })());

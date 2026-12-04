@@ -67,14 +67,15 @@ export function getRandomBorderPos() {
   return { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
 }
 
-function getRaftLandingSlots(at, units, joined) {
+function getRaftLandingSlots(at, units, joined, outsideTerritory = false) {
   const centre = getGridPos(at.x, at.y), candidates = [];
   const radius = 4;
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     const gx = centre.gx + dx, gy = centre.gy + dy;
     if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS ||
         joined[gy * game.COLS + gx] !== 1 || isTileBlockedForEnemyStrict(gx, gy)) continue;
-    candidates.push({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
+    const point = { x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 };
+    if (!outsideTerritory || !inTerritory(point.x, point.y)) candidates.push(point);
   }
   candidates.sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
 
@@ -90,7 +91,32 @@ function getRaftLandingSlots(at, units, joined) {
   return units.map(unit => assigned.get(unit));
 }
 
-function getRaftLandingPos(units, joined = getEnemyReach()) {
+function enemySpawnSpotAvailable(gx, gy, radius, joined) {
+  if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS ||
+      joined[gy * game.COLS + gx] !== 1 || isTileBlockedForEnemyStrict(gx, gy)) return false;
+  const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+  return !game.enemies.some(enemy => enemy.hp > 0 &&
+    Math.hypot(enemy.x - x, enemy.y - y) < (enemy.radius || 11) + radius + 2);
+}
+
+/** @param {{ x: number, y: number }} at @param {number} [radius] @param {Uint8Array} [joined] @param {(point: { x: number, y: number }) => boolean} [allow] */
+function findEnemySpawnSpotNear(at, radius = 11, joined = getEnemyReach(), allow = () => true) {
+  const centre = getGridPos(at.x, at.y), maxRadius = Math.max(game.COLS, game.ROWS);
+  for (let distance = 0; distance < maxRadius; distance++) {
+    const candidates = [];
+    for (let dy = -distance; dy <= distance; dy++) for (let dx = -distance; dx <= distance; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== distance) continue;
+      const gx = centre.gx + dx, gy = centre.gy + dy;
+      if (!enemySpawnSpotAvailable(gx, gy, radius, joined)) continue;
+      const point = { x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 };
+      if (allow(point)) candidates.push(point);
+    }
+    if (candidates.length) return candidates[Math.floor(rand() * candidates.length)];
+  }
+  return null;
+}
+
+function getRaftLandingPos(units, joined = getEnemyReach(), outsideTerritory = false) {
   const landings = [];
   const maxDepth = Math.ceil(Math.min(game.COLS, game.ROWS) / 2);
   for (let depth = 0; depth < maxDepth && !landings.length; depth++) {
@@ -107,11 +133,12 @@ function getRaftLandingPos(units, joined = getEnemyReach()) {
       const nearest = Math.min(...edges.map(edge => edge.distance));
       for (const edge of edges.filter(candidate => candidate.distance === nearest)) {
         const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
-        const slots = getRaftLandingSlots({ x, y }, units, joined);
+        const slots = getRaftLandingSlots({ x, y }, units, joined, outsideTerritory);
         if (slots) landings.push({ x, y, ...edge, slots });
       }
     }
   }
+  if (!landings.length && outsideTerritory) return getRaftLandingPos(units, joined);
   if (!landings.length) {
     const at = getRandomBorderPos();
     const slots = getRaftLandingSlots(at, units, joined);
@@ -427,21 +454,17 @@ export function getNearbyEnemyTentSite(origin) {
 }
 
 // Where a wave's enemy appears: the map's edge, or for the demons one of their portals
-/** @param {{ x: number, y: number } | null} [sourcePortal] */
-export function getWaveSpawnPos(sourcePortal = null) {
+/** @param {{ x: number, y: number } | null} [sourcePortal] @param {number} [radius] */
+export function getWaveSpawnPos(sourcePortal = null, radius = 11) {
   const portals = sourcePortal ? [sourcePortal] : game.enemyTents.filter(tent => tent.portal && !tent.campStructure);
   if (getEnemyFaction().portalSpawns && portals.length > 0) {
     const portal = portals[Math.floor(rand() * portals.length)];
-    const g = getGridPos(portal.x, portal.y);
-    const free = [];
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        if ((dx || dy) && !isTileBlockedForEnemyStrict(g.gx + dx, g.gy + dy)) free.push({ x: (g.gx + dx) * TILE_SIZE + 15, y: (g.gy + dy) * TILE_SIZE + 15 });
-      }
-    }
-    return free.length ? free[Math.floor(rand() * free.length)] : { x: portal.x, y: portal.y };
+    const spawn = findEnemySpawnSpotNear(portal, radius);
+    if (!spawn) throw new Error(`No passable route from enemy portal at ${portal.x},${portal.y}`);
+    return spawn;
   }
 
+  const joined = getEnemyReach();
   const camps = game.enemyCamps?.length ? game.enemyCamps : game.enemyCamp ? [game.enemyCamp] : [];
   if (camps.length) {
     const camp = camps.reduce((nearest, current) =>
@@ -454,7 +477,7 @@ export function getWaveSpawnPos(sourcePortal = null) {
       if (Math.hypot(dx, dy) < Math.max(1, radius - 1)) continue;
       const gx = centre.gx + dx, gy = centre.gy + dy;
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
-      if (!isTileBlockedForEnemyStrict(gx, gy) && !inTerritory(x, y)) {
+      if (enemySpawnSpotAvailable(gx, gy, radius, joined) && !inTerritory(x, y)) {
         const awayFromHall = -(Math.cos(toHall) * dx + Math.sin(toHall) * dy);
         candidates.push({ x, y, awayFromHall });
       }
@@ -462,8 +485,13 @@ export function getWaveSpawnPos(sourcePortal = null) {
     candidates.sort((a, b) => b.awayFromHall - a.awayFromHall);
     const nearSide = candidates.slice(0, Math.max(1, Math.ceil(candidates.length * 0.35)));
     if (nearSide.length) return nearSide[Math.floor(rand() * nearSide.length)];
+    const spawn = findEnemySpawnSpotNear(camp, radius, joined, point => !inTerritory(point.x, point.y));
+    if (spawn) return spawn;
   }
-  return getRandomBorderPos();
+  const border = getRandomBorderPos();
+  const spawn = findEnemySpawnSpotNear(border, radius, joined);
+  if (!spawn) throw new Error('No reachable tile available for an enemy wave spawn');
+  return spawn;
 }
 
 // How much the player's army scales a wave: 1 at army.base settlers, more for a bigger army
@@ -620,7 +648,7 @@ export function startNextWave(preparing = false) {
   const raftUnits = [];
   const spawnWaveEnemy = def => {
     if (queued) { game.portalQueue.push(def.id); spawned++; return; }
-    const enemy = createConfiguredEnemy(getWaveSpawnPos(prepPortal), def.id);
+    const enemy = createConfiguredEnemy(getWaveSpawnPos(prepPortal, def.radius), def.id);
     if (!enemy) return;
     enemy.fromWave = true; // the wave the base deploys against (see isDefenseAlert)
     if (preparing) enemy.prepWave = game.wavePreparation?.wave ?? game.waveNum;
@@ -642,7 +670,7 @@ export function startNextWave(preparing = false) {
     }
   }
 
-  if (raftUnits.length) createEnemyRafts(raftUnits);
+  const waveRaftRush = raftUnits.length > 0 && createEnemyRafts(raftUnits, preparing);
   regroupBySide(); // (#279: builders place wave tents near the same rally point as their wave)
 
   // portals (the demons) have opened by themselves already; tents need builders
@@ -681,6 +709,7 @@ export function startNextWave(preparing = false) {
   pickCaptain(spawned);
   game.waveSize = countLiveWaveEnemies() + game.portalQueue.length; // (morale: a wave that's lost most of them runs)
   game.waveRouted = false;
+  if (preparing && waveRaftRush) game.wavePreparation = null;
   if (!preparing) game.waveNum++;
 }
 
@@ -699,12 +728,19 @@ function countLiveWaveEnemies() {
     game.enemyRafts.reduce((sum, raft) => sum + raft.units.length, 0);
 }
 
-function createEnemyRafts(units) {
+function createEnemyRafts(units, preparing = false) {
   const capacity = GAME_CONFIG.waveMuster.raftCapacity;
   const joined = getEnemyReach();
-  for (let i = 0; i < units.length; i += capacity) {
-    const group = units.slice(i, i + capacity);
-    const { x, y, side, dx, dy, slots } = getRaftLandingPos(group, joined);
+  const groups = [];
+  for (let i = 0; i < units.length; i += capacity) groups.push(units.slice(i, i + capacity));
+  const plans = groups.map(group => ({
+    group,
+    landing: getRaftLandingPos(group, joined, preparing)
+  }));
+  const waveStartArrival = preparing && plans.some(({ landing }) =>
+    landing.slots.some(slot => inTerritory(slot.x, slot.y)));
+  const arrivalTimer = Math.max(0, game.waveTimer);
+  for (const { group, landing: { x, y, side, dx, dy, slots } } of plans) {
     const clearance = TILE_SIZE * 3;
     const startX = side === 'west' ? -clearance : side === 'east' ? game.WORLD_WIDTH + clearance : x;
     const startY = side === 'north' ? -clearance : side === 'south' ? game.WORLD_HEIGHT + clearance : y;
@@ -716,11 +752,15 @@ function createEnemyRafts(units) {
     game.enemyRafts.push({
       x: startX, y: startY,
       targetX: x, targetY: y, dx: travelX || dx, dy: travelY || dy,
-      speed: Math.max(GAME_CONFIG.waveMuster.raftSpeed, distance / arrivalWindow),
+      speed: waveStartArrival
+        ? (arrivalTimer > 0 ? distance / arrivalTimer : GAME_CONFIG.waveMuster.raftSpeed)
+        : Math.max(GAME_CONFIG.waveMuster.raftSpeed, distance / arrivalWindow),
       departX: startX, departY: startY,
-      arrivalSide: side, phase: 'arriving', units: group, landingSlots: slots
+      arrivalSide: side, phase: 'arriving', units: group, landingSlots: slots,
+      ...(waveStartArrival ? { waveStartArrival: true, arrivalTimer } : {})
     });
   }
+  return waveStartArrival;
 }
 
 export function tickEnemyRafts(dt) {
@@ -728,10 +768,19 @@ export function tickEnemyRafts(dt) {
     const raft = game.enemyRafts[i];
     if (!raft.phase) raft.phase = 'arriving';
     const distance = Math.hypot(raft.targetX - raft.x, raft.targetY - raft.y);
-    const step = (raft.speed || GAME_CONFIG.waveMuster.raftSpeed) * dt;
+    const timedArrival = raft.arrivalTimer !== undefined;
+    const step = timedArrival
+      ? raft.arrivalTimer <= dt ? distance : distance * dt / raft.arrivalTimer
+      : (raft.speed || GAME_CONFIG.waveMuster.raftSpeed) * dt;
+    if (timedArrival) raft.arrivalTimer = Math.max(0, raft.arrivalTimer - dt);
     if (distance > step) {
       raft.x += (raft.targetX - raft.x) / distance * step;
       raft.y += (raft.targetY - raft.y) / distance * step;
+      continue;
+    }
+    if (raft.waveStartArrival && game.waveTimer > 0) {
+      raft.x = raft.targetX;
+      raft.y = raft.targetY;
       continue;
     }
     raft.x = raft.targetX;
@@ -742,10 +791,16 @@ export function tickEnemyRafts(dt) {
         if (!slot) throw new Error('An enemy raft reached shore without a safe disembarkation tile');
         enemy.x = slot.x;
         enemy.y = slot.y;
+        if (enemy.releaseBuilderOnLanding) {
+          releaseWaveBuilder(enemy);
+          delete enemy.releaseBuilderOnLanding;
+        }
         game.enemies.push(enemy);
       }
       raft.units = [];
       raft.phase = 'departing';
+      delete raft.waveStartArrival;
+      delete raft.arrivalTimer;
       raft.targetX = raft.departX ?? raft.x - raft.dx * TILE_SIZE * 3;
       raft.targetY = raft.departY ?? raft.y - raft.dy * TILE_SIZE * 3;
       const departureDistance = Math.hypot(raft.targetX - raft.x, raft.targetY - raft.y);
@@ -766,7 +821,7 @@ export function tickPortalWave(dt) {
   game.portalTimer = c.seconds;
   if (game.portalQueue.length) playSound('portal', game.enemyTents[0]); // (#252)
   for (const id of game.portalQueue.splice(0, c.batch)) {
-    const enemy = createConfiguredEnemy(getWaveSpawnPos(), id);
+    const enemy = createConfiguredEnemy(getWaveSpawnPos(null, GAME_CONFIG.enemies[id]?.radius), id);
     if (!enemy) continue;
     enemy.fromWave = true;
     if (game.wavePreparation && game.portalWavePrep === game.wavePreparation.wave) enemy.prepWave = game.wavePreparation.wave;
@@ -1121,7 +1176,7 @@ export function tickWaveTimer(dt) {
   if (canPrepareWave && !game.wavePreparation && before >= preparationSeconds && game.waveTimer <= preparationSeconds) {
     game.wavePreparation = { wave: game.waveNum, stage: getEnemyFaction().portalSpawns ? 'portal' : 'gather' };
     startNextWave(true);
-    if (!getEnemyFaction().portalSpawns && game.waveInterval <= muster.departureSeconds) {
+    if (game.wavePreparation && !getEnemyFaction().portalSpawns && game.waveInterval <= muster.departureSeconds) {
       stageWaveForMarch(preparationSeconds);
     }
   }
@@ -1137,26 +1192,45 @@ export function tickWaveTimer(dt) {
   if (game.waveTimer <= 0) {
     if (game.wavePreparation) {
       if (getEnemyFaction().portalSpawns) beginDemonWaveTransit();
-      activateEnemyTents();
-      const activeWaveUnits = game.enemies.concat(...game.enemyRafts
-        .filter(raft => raft.phase === 'arriving').map(raft => raft.units));
-      for (const enemy of activeWaveUnits) if (enemy.prepWave === game.wavePreparation.wave) {
-        enemy.musterUntil = 0;
-        delete enemy.prepWave;
-        delete enemy.waveTentBuilder;
-        if (enemy.tentBuildTarget) {
-          moveWaveBuildSiteNearBuilder(enemy);
-          enemy.buildTarget = enemy.tentBuildTarget;
-          delete enemy.tentBuildTarget;
-        }
-      }
-      game.portalWavePrep = null;
-      game.waveNum++;
+      releasePreparedWave(game.wavePreparation.wave);
       game.wavePreparation = null;
-      if (game.gameMode === 'endless') playSound('horn');
-    } else startNextWave();
+    } else {
+      const arrivingWave = game.enemyRafts.find(raft => raft.waveStartArrival);
+      if (arrivingWave) {
+        const wave = arrivingWave.units.find(enemy => enemy.prepWave !== undefined)?.prepWave;
+        if (wave === undefined) throw new Error('A timed enemy raft has no prepared wave');
+        releasePreparedWave(wave, true);
+        for (const raft of game.enemyRafts) delete raft.waveStartArrival;
+      } else startNextWave();
+    }
     game.waveTimer = game.waveInterval;
   }
+}
+
+function releaseWaveBuilder(enemy) {
+  moveWaveBuildSiteNearBuilder(enemy);
+  enemy.buildTarget = enemy.tentBuildTarget;
+  delete enemy.tentBuildTarget;
+}
+
+function releasePreparedWave(wave, deferRaftBuilders = false) {
+  activateEnemyTents();
+  const arrivingRaftUnits = game.enemyRafts
+    .filter(raft => raft.phase === 'arriving').flatMap(raft => raft.units);
+  const raftUnits = new Set(arrivingRaftUnits);
+  const activeWaveUnits = game.enemies.concat(...arrivingRaftUnits);
+  for (const enemy of activeWaveUnits) if (enemy.prepWave === wave) {
+    enemy.musterUntil = 0;
+    delete enemy.prepWave;
+    delete enemy.waveTentBuilder;
+    if (enemy.tentBuildTarget) {
+      if (deferRaftBuilders && raftUnits.has(enemy)) enemy.releaseBuilderOnLanding = true;
+      else releaseWaveBuilder(enemy);
+    }
+  }
+  game.portalWavePrep = null;
+  game.waveNum++;
+  if (game.gameMode === 'endless') playSound('horn');
 }
 
 // Enemy tents: destroyed ones go; the rest summon enemies now and then
@@ -1169,7 +1243,8 @@ export function tickEnemyTents(dt) {
     }
   }
 
-  if (game.wavePreparation || (!game.enemyTents.some(tent => tent.waveActive && tent.summonsLeft > 0) &&
+  if (game.wavePreparation || game.enemyRafts.some(raft => raft.waveStartArrival) ||
+      (!game.enemyTents.some(tent => tent.waveActive && tent.summonsLeft > 0) &&
       !game.enemies.some(enemy => enemy.fromWave || enemy.waveSummoned))) return;
 
   game.enemyTents.forEach(et => {
@@ -1185,14 +1260,14 @@ export function tickEnemyTents(dt) {
       if (!def) throw new Error(`No wave preset available for ${getEnemyFaction().id} in wave ${wave}`);
       const groupSize = getWavePresetGroupSize(factionId, picked.preset);
       if (game.enemies.length + groupSize > tentConfig.maxEnemies) return;
+      const spawnSlots = getRaftLandingSlots(et,
+        Array.from({ length: groupSize }, () => ({ radius: def.radius || 11 })),
+        getEnemyReach());
+      if (!spawnSlots) return;
       et.summonTimer = 0;
       et.summonsLeft--;
       for (let member = 0; member < groupSize; member++) {
-        const spawnPos = {
-          x: Math.max(15, Math.min(game.WORLD_WIDTH - 15, et.x + (rand() - 0.5) * 30)),
-          y: Math.max(15, Math.min(game.WORLD_HEIGHT - 15, et.y + (rand() - 0.5) * 30))
-        };
-        const summoned = createConfiguredEnemy(spawnPos, def.id);
+        const summoned = createConfiguredEnemy(spawnSlots[member], def.id);
         summoned.summoned = true; // from a tent, not the wave: doesn't call off an assault on the tents
         summoned.waveSummoned = true;
         dressForWave(summoned, def);

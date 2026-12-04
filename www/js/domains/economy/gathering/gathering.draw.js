@@ -420,7 +420,7 @@ export function drawCactiBouldersGrassBushes() {
     }
   }
   const wallStamp = (cx, cy) => (wallsByChunk.get(`${cx},${cy}`) || [])
-    .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0}`).join(';');
+    .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0},${wall.ruinDesertVariant ?? ''}`).join(';');
   wallStamp.empty = (cx, cy) => !wallsByChunk.has(`${cx},${cy}`);
   const wallScale = Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max(getViewScale(), 0.01)))));
   drawChunks('ruin-walls', wallScale, wallStamp, (g, x0, y0, x1, y1) => {

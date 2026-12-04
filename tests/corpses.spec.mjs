@@ -232,6 +232,47 @@ test('corpse resource drops move off blocked tiles to reachable ground', async (
   expect(errors).toEqual([]);
 });
 
+test('wave corpse loot outside the territory is gathered automatically or when marked', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { createSettlerTick } = await import('/js/domains/colony/settlers/settlers.behaviours.js');
+    const { pickResourceToHarvest } = await import('/js/domains/economy/gathering/gathering.behaviours.js');
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('corpse-loot-outside-territory');
+    game.gameMode = 'endless';
+    game.gameStarted = true;
+    game.waveNum = 1;
+    game.waveTimer = 0;
+    game.wavePreparation = null;
+    game.enemies = [];
+    game.loot = [];
+    game.boars = [];
+    game.pathTick++;
+    let x = townHall.x + 30;
+    while ((inTerritory(x, townHall.y) || isInSafeArea(x, townHall.y)) && x < WORLD_WIDTH - 60) x += 30;
+    if (x >= WORLD_WIDTH - 60 || inTerritory(x, townHall.y) || isInSafeArea(x, townHall.y)) {
+      throw new Error('Could not find a corpse-loot spot outside the territory and safe area');
+    }
+    const worker = createSettler('normal', 9010, townHall.x, townHall.y);
+    worker.role = 'worker';
+    worker.tool = 'none';
+    worker.weapon = 'fist';
+    game.settlers = [worker];
+    const pile = { x, y: townHall.y, yield: { stone: 1 }, items: [], corpseDropAge: 0, priority: 0 };
+    game.loot = [pile];
+    game.pathTick++;
+    const automatic = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    pile.priority = 1;
+    worker.pickedRes = null;
+    worker.markTarget = null;
+    game.pathTick += 10;
+    const marked = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    return { outsideTerritory: !inTerritory(pile.x, pile.y), outsideSafeArea: !isInSafeArea(pile.x, pile.y), automatic, marked };
+  });
+  expect(result).toEqual({ outsideTerritory: true, outsideSafeArea: true, automatic: true, marked: true });
+  expect(errors).toEqual([]);
+});
+
 test('corpse resource packs use the bundle icon instead of the food icon', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(async () => {

@@ -44,7 +44,7 @@ export function isWithinTownHallResourceBuffer(x, y) {
 /**
  * Tile keys ("x,y" of tile centres) of each kind of thing, and a signature that changes with them
  * @typedef {{ signature: number, rocks: Set<string>, water: Set<string>, trees: Set<string>, cacti: Set<string>,
- *   boulders: Set<string>, ores: Set<string>, rockAndOre: Set<string>, solids: Set<string>, buildings: Set<string>,
+ *   boulders: Set<string>, ruinWalls: Set<string>, ores: Set<string>, rockAndOre: Set<string>, solids: Set<string>, buildings: Set<string>,
  *   walls: Set<string>, spikes: Set<string>, traps: Set<string>, arrowBlockers: Set<string>, arrowBuildings: Set<string>,
  *   towerArrowBuildings: Set<string>, redBuildings: Set<string>, redDoors: Set<string>, battleMazeWalls: Set<string>, ownSpikes: Set<string>, ownTraps: Set<string>,
  *   redHazards: Set<string>, outposts: Set<string>, plagueCemeteries: Set<string>, stamps?: Record<string, string> }} TileIndex
@@ -95,6 +95,7 @@ export function getTileIndex() {
     trees: [[game.trees, tilesVersion], () => keys(game.trees.filter(t => !t.isGrowing))],
     cacti: [[game.cacti], () => keys(game.cacti)],
     boulders: [[game.boulders, game.ruinWalls], () => keys([...game.boulders, ...game.ruinWalls])],
+    ruinWalls: [[game.ruinWalls], () => keys(game.ruinWalls)],
     ores: [[game.ironOres, game.coalOres], () => keys([...game.ironOres, ...game.coalOres])],
     rockAndOre: [[game.naturalRocks, game.ironOres, game.coalOres], () => keys([...game.naturalRocks, ...game.ironOres, ...game.coalOres])], // rock tiles that draw joined up
     solids: [[game.boulders, game.ruinWalls, game.cacti, game.ironOres, game.coalOres], () => keys([...game.boulders, ...game.ruinWalls, ...game.cacti, ...game.ironOres, ...game.coalOres])],

@@ -220,7 +220,7 @@ function computeBlockedForEnemyStrict(gx, gy) {
 }
 
 // (#299) Which tiles an enemy could get from to the town hall, breaking what it may break on the way (not
-// across water or rock): 1 in a grid (gy * COLS + gx), within the reach bounds. Kept till the world's
+// across water, natural rock, or ruin walls): 1 in a grid (gy * COLS + gx), within the reach bounds. Kept till the world's
 // blocking tiles change. On a continent the frontier runs out to sea; waves come in on land joined to the base
 /** @type {{ signature: number | null, grid: Uint8Array | null }} */
 let enemyReach = { signature: null, grid: null };
@@ -259,10 +259,10 @@ export function isTileBlockedForEnemyPermissive(gx, gy, allowBattleBorder = fals
 function computeBlockedForEnemyPermissive(gx, gy) {
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
-  // enemies can chop trees and boulders and break buildings on the way (see update()), but not cacti or ore;
+  // enemies can chop trees and boulders and break buildings on the way (see update()), but not ruin walls, cacti or ore;
   // (#326) not their own buildings, and they keep off their own spikes and traps
   const tiles = getTileIndex(), k = `${tx},${ty}`;
-  return tiles.rocks.has(k) || tiles.water.has(k) || tiles.cacti.has(k) || tiles.ores.has(k) || tiles.battleMazeWalls.has(k) ||
+  return tiles.rocks.has(k) || tiles.water.has(k) || tiles.ruinWalls.has(k) || tiles.cacti.has(k) || tiles.ores.has(k) || tiles.battleMazeWalls.has(k) ||
     tiles.redBuildings.has(k) || tiles.redHazards.has(k) || tiles.outposts.has(k) ||
     (game.plagueMode && tiles.plagueCemeteries.has(k));
 }

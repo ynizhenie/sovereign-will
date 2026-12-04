@@ -175,15 +175,20 @@ export function drawWoodWall(x, y, mask = 0, doorMask = 0) {
 }
 
 // Stonework uses the same post-and-arm silhouette as the palisade, with coursed masonry instead of logs.
-export function drawStoneWall(x, y, mask = 0) {
+export function drawStoneWall(x, y, mask = 0, desertVariant = null) {
+  const palette = desertVariant === 0
+    ? { dark: '#715438', base: '#927145', mid: '#b98f5a', light: '#d2b47b', seam: '#8d6c42' }
+    : desertVariant === 1
+      ? { dark: '#70452f', base: '#905a39', mid: '#b98150', light: '#d2a06a', seam: '#8a5939' }
+      : { dark: '#35434b', base: '#52616a', mid: '#71818a', light: '#87969a', seam: '#4b5961' };
   const stone = (x0, y0, w, h, shade = 0) => {
-    const fill = shade ? '#87969a' : '#71818a';
-    rect(x0, y0, w, h, fill, '#35434b');
+    const fill = shade ? palette.light : palette.mid;
+    rect(x0, y0, w, h, fill, palette.dark);
     line(x0 + 1, y0 + 1, x0 + w - 1, y0 + 1, 'rgba(255, 255, 255, 0.32)');
     if (h > w) {
-      line(x0 + 1, y0 + h / 2, x0 + w - 1, y0 + h / 2, '#4b5961', 1);
+      line(x0 + 1, y0 + h / 2, x0 + w - 1, y0 + h / 2, palette.seam, 1);
     } else {
-      line(x0 + w / 2, y0 + 1, x0 + w / 2, y0 + h - 1, '#4b5961', 1);
+      line(x0 + w / 2, y0 + 1, x0 + w / 2, y0 + h - 1, palette.seam, 1);
     }
   };
   for (const [bit, dx, dy] of ARMS) {
@@ -196,13 +201,13 @@ export function drawStoneWall(x, y, mask = 0) {
       }
     }
   }
-  rect(x - 7, y - 11, 14, 24, '#52616a', '#35434b');
-  rect(x - 6, y - 10, 12, 22, '#71818a');
+  rect(x - 7, y - 11, 14, 24, palette.base, palette.dark);
+  rect(x - 6, y - 10, 12, 22, palette.mid);
   line(x - 6, y - 9, x + 6, y - 9, 'rgba(255, 255, 255, 0.32)');
-  line(x - 6, y - 3, x + 6, y - 3, '#4b5961');
-  line(x, y - 2, x, y + 4, '#4b5961');
-  line(x - 6, y + 5, x + 6, y + 5, '#4b5961');
-  line(x + 1, y + 6, x + 1, y + 11, '#4b5961');
+  line(x - 6, y - 3, x + 6, y - 3, palette.seam);
+  line(x, y - 2, x, y + 4, palette.seam);
+  line(x - 6, y + 5, x + 6, y + 5, palette.seam);
+  line(x + 1, y + 6, x + 1, y + 11, palette.seam);
 }
 
 export function drawBackroomsWall(x, y, mask = 0, target = ctx) {

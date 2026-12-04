@@ -306,7 +306,8 @@ export function drawBoulderArt(b) {
 }
 
 export function drawRuinWallArt(w, links = 0) {
-  drawStoneWall(w.x, w.y, links);
+  const desertVariant = Number.isInteger(w.ruinDesertVariant) ? w.ruinDesertVariant : null;
+  drawStoneWall(w.x, w.y, links, desertVariant);
   const h = variant(w), x = w.x, y = w.y, g = pen();
   const cracks = [
     [[-4, -8], [-1, -3], [-3, 1]],
@@ -315,7 +316,9 @@ export function drawRuinWallArt(w, links = 0) {
     [[5, 5], [2, 1], [4, -3]]
   ];
   g.save();
-  g.strokeStyle = 'rgba(31, 37, 38, 0.62)';
+  g.strokeStyle = desertVariant === null
+    ? 'rgba(31, 37, 38, 0.62)'
+    : desertVariant === 0 ? 'rgba(110, 79, 43, 0.62)' : 'rgba(104, 57, 38, 0.62)';
   g.lineWidth = 0.8;
   g.beginPath();
   cracks[h % cracks.length].forEach(([dx, dy], i) => i
@@ -325,6 +328,19 @@ export function drawRuinWallArt(w, links = 0) {
   if (h % 3 === 0) {
     g.fillStyle = 'rgba(34, 39, 39, 0.26)';
     g.fillRect(x + (h % 2 ? 3 : -6), y + 3, 3, 4);
+  }
+  if (desertVariant !== null) {
+    g.strokeStyle = desertVariant === 0 ? 'rgba(115, 82, 45, 0.72)' : 'rgba(105, 61, 40, 0.72)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    if (desertVariant === 0) {
+      g.moveTo(x - 3, y - 5); g.lineTo(x, y - 7); g.lineTo(x + 3, y - 5);
+      g.lineTo(x, y - 3); g.closePath();
+    } else {
+      g.moveTo(x - 4, y - 5); g.lineTo(x + 4, y - 5);
+      g.moveTo(x - 3, y - 2); g.lineTo(x + 3, y - 2);
+    }
+    g.stroke();
   }
   if (w.ruinMossy) {
     const side = h % 2 ? -1 : 1;

@@ -179,12 +179,20 @@ let glassFor = '';
 // The player's Interface size (Settings > General): 0.85 to 1.45, on the menu and the game's panels (style.css --ui-scale)
 const UI_SCALES = [0.85, 1, 1.15, 1.3, 1.45]; // (shown as 1 to 5; 2 is as it was)
 export const uiScale = () => { const v = Number(loadSetting('uiScale', '1')); return UI_SCALES.includes(v) ? v : 1; };
+function applyUiScale() {
+  const scale = uiScale();
+  document.documentElement.style.setProperty('--ui-scale', String(scale));
+  document.documentElement.style.setProperty('--selected-card-width', `${Math.min(400, document.documentElement.clientWidth / scale - 12)}px`);
+}
 /** @param {number} scale */
 export function setUiScale(scale) {
   saveSetting('uiScale', String(scale));
-  document.documentElement.style.setProperty('--ui-scale', String(uiScale()));
+  applyUiScale();
 }
-if (typeof document !== 'undefined' && document.documentElement) document.documentElement.style.setProperty('--ui-scale', String(uiScale()));
+if (typeof document !== 'undefined' && document.documentElement) {
+  applyUiScale();
+  if (typeof addEventListener === 'function') addEventListener('resize', applyUiScale);
+}
 // how much the menu is zoomed (style.css: bigger on a bigger screen)
 const menuZoom = () => Number.parseFloat(getComputedStyle(mainMenu).zoom) || 1;
 const GLASS_MS = 340, GLASS_EASE = 'cubic-bezier(0.25, 0.85, 0.3, 1)';

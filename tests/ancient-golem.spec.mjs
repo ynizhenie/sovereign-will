@@ -1,6 +1,44 @@
 import { test, expect } from './helpers.mjs';
 import { openGame } from './helpers.mjs';
 
+test('desert ruins and their golems receive one of two matching desert styles', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    game.gameMode = 'endless';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ancient-golem-desert-ruins');
+    for (const list of ['waterTiles', 'buildings', 'blueprints', 'enemyTents', 'ironOres', 'coalOres',
+      'naturalRocks', 'editorOutposts', 'boars', 'loot', 'corpses', 'settlers', 'enemies', 'enemyCamps', 'ruinWalls']) {
+      game[list] = [];
+    }
+    game.enemyCamp = null;
+    const desertMarker = { x: 35 * TILE_SIZE + 15, y: 35 * TILE_SIZE + 15 };
+    const ordinaryMarker = { x: 96 * TILE_SIZE + 15, y: 96 * TILE_SIZE + 15 };
+    game.desertRegion = { x: desertMarker.x, y: desertMarker.y, rx: 20, ry: 20 };
+    resetTileIndex();
+    const { placeRuinsAt } = await import('/js/domains/world/world.generator.js');
+    placeRuinsAt([desertMarker, ordinaryMarker]);
+    const ruins = [desertMarker, ordinaryMarker].map(marker => {
+      const golem = game.enemies.find(enemy => enemy.ancientStoneGolem &&
+        Math.hypot(enemy.golemHome.x - marker.x, enemy.golemHome.y - marker.y) < 20 * TILE_SIZE);
+      if (!golem) throw new Error('Expected a golem at each test ruin');
+      const walls = game.ruinWalls.filter(wall => wall.ruinId === golem.ruinId);
+      return {
+        golemDesertVariant: golem.golemDesertVariant ?? null,
+        wallVariants: [...new Set(walls.map(wall => wall.ruinDesertVariant))],
+        mossyWalls: walls.filter(wall => wall.ruinMossy).length
+      };
+    });
+    return ruins;
+  });
+  expect([0, 1]).toContain(result[0].golemDesertVariant);
+  expect(result[0].wallVariants).toEqual([result[0].golemDesertVariant]);
+  expect(result[0].mossyWalls).toBe(0);
+  expect(result[1].golemDesertVariant).toBeNull();
+  expect(result[1].wallVariants).toEqual([null]);
+  expect(errors).toEqual([]);
+});
+
 test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby units', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
@@ -71,6 +109,163 @@ test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby 
   expect(result.awake).toBe(true);
   expect(result.attacked).toBe(true);
   expect(result.attackWake).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('opening a ruin cache takes time before the golem wakes', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { workResource } = await import('/js/domains/economy/gathering/gathering.behaviours.js');
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ancient-golem-cache-open-time');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    const cache = game.loot.find(item => item.ruinCache && item.ruinId === golem?.ruinId);
+    if (!golem || !cache) throw new Error('No matching ruin cache and golem');
+    const worker = createSettler('normal', 9001, cache.x, cache.y);
+    game.settlers = [worker];
+    game.enemies = [golem];
+    game.loot = [cache];
+    Object.assign(cache, { yield: { stone: 1 }, items: [], harvestProgress: 0 });
+    Object.assign(golem, { golemActive: false, asleep: true });
+    const duration = GAME_CONFIG.ruins.loot.openSeconds;
+    workResource(worker, cache, { dt: duration / 2, resourceKind: new Map([[cache, 'loot']]) });
+    const halfway = {
+      stillThere: game.loot.includes(cache),
+      progress: cache.harvestProgress,
+      hp: cache.hp,
+      golemActive: golem.golemActive
+    };
+    workResource(worker, cache, { dt: duration / 2, resourceKind: new Map([[cache, 'loot']]) });
+    const regularLoot = { x: cache.x, y: cache.y, yield: { stone: 1 } };
+    worker.carrying = null;
+    game.loot = [regularLoot];
+    workResource(worker, regularLoot, { dt: 0.1, resourceKind: new Map([[regularLoot, 'loot']]) });
+    return {
+      halfway,
+      removed: !game.loot.includes(cache),
+      regularLootRemovedImmediately: !game.loot.includes(regularLoot),
+      golemAwake: golem.golemActive && !golem.asleep,
+      carriedStone: worker.carrying?.type === 'stone' ? worker.carrying.amount : 0
+    };
+  });
+  expect(result.halfway).toEqual({ stillThere: true, progress: 1, hp: 0.5, golemActive: false });
+  expect(result.removed).toBe(true);
+  expect(result.regularLootRemovedImmediately).toBe(true);
+  expect(result.golemAwake).toBe(true);
+  expect(result.carriedStone).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('a ruin golem sometimes stuns the target for two seconds', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { drawMoraleMarks } = await import('/js/domains/conflict/morale/morale.draw.js');
+    const { isStunned } = await import('/js/domains/conflict/morale/morale.rules.js');
+    window.sim.start('ancient-golem-stun');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const target = createSettler('normal', 9108, townHall.x + 6 * TILE_SIZE, townHall.y);
+    game.settlers = [target];
+    game.enemies = [golem];
+    game.boars = [];
+    golem.x = target.x - 20;
+    golem.y = target.y;
+    Object.assign(golem, {
+      golemActive: true,
+      asleep: false,
+      golemLevelApplied: true,
+      golemHome: { x: golem.x, y: golem.y },
+      golemAttackCooldown: 0
+    });
+
+    game.worldSeed.setState(1);
+    tickEnemies(0.01);
+    const stunTicks = target.stunnedUntil - game.pathTick;
+    const frozen = isStunned(target);
+    const originalStroke = ctx.stroke;
+    let stunMarks = 0;
+    ctx.stroke = function (...args) {
+      if (ctx.strokeStyle === '#858b90') stunMarks++;
+      return originalStroke.apply(this, args);
+    };
+    try {
+      drawMoraleMarks();
+    } finally {
+      ctx.stroke = originalStroke;
+    }
+
+    delete target.stunnedUntil;
+    golem.golemAttackCooldown = 0;
+    game.worldSeed.setState(0x80000000);
+    tickEnemies(0.01);
+    const noStunOnFailedRoll = target.stunnedUntil === undefined;
+    return { stunTicks, frozen, stunMarks, noStunOnFailedRoll };
+  });
+  expect(result).toEqual({ stunTicks: 120, frozen: true, stunMarks: 1, noStunOnFailedRoll: true });
+  expect(errors).toEqual([]);
+});
+
+test('speech bubbles are hidden while a unit is stunned by a golem or ghost', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { drawSpeech } = await import('/js/domains/colony/settlers/settlers.voices.js');
+    window.sim.start('stunned-unit-no-speech');
+    const unit = createSettler('normal', 9111, townHall.x + 120, townHall.y);
+    unit.say = { text: 'Wait!', until: game.pathTick + 100 };
+    const originalFillText = ctx.fillText;
+    let textDraws = 0;
+    ctx.fillText = function (...args) { textDraws++; return originalFillText.apply(this, args); };
+    const countSpeech = () => {
+      const before = textDraws;
+      drawSpeech(ctx, unit, unit.y);
+      return textDraws - before;
+    };
+    try {
+      const visibleBeforeStun = countSpeech();
+      unit.stunnedUntil = game.pathTick + 100;
+      const hiddenByGolemStun = countSpeech();
+      delete unit.stunnedUntil;
+      unit.ghostStunnedUntil = game.pathTick + 100;
+      const hiddenByGhostStun = countSpeech();
+      delete unit.ghostStunnedUntil;
+      const visibleAfterStun = countSpeech();
+      return { visibleBeforeStun, hiddenByGolemStun, hiddenByGhostStun, visibleAfterStun };
+    } finally {
+      ctx.fillText = originalFillText;
+    }
+  });
+  expect(result).toEqual({ visibleBeforeStun: 1, hiddenByGolemStun: 0, hiddenByGhostStun: 0, visibleAfterStun: 1 });
+  expect(errors).toEqual([]);
+});
+
+test('stone golems do not bleed when hurt', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { bodyBloodAlpha, bleed } = await import('/js/domains/conflict/combat/combat.rules.js');
+    window.sim.start('ancient-golem-no-blood');
+    const playerGolem = createSettler('big', 9110, townHall.x + 120, townHall.y, { ancientStoneGolem: true });
+    const attacker = createConfiguredEnemy({ x: playerGolem.x + 20, y: playerGolem.y }, 'raider');
+    const enemyGolem = createConfiguredEnemy({ x: townHall.x + 180, y: townHall.y }, 'ancient_stone_golem', 'big');
+    game.settlers = [playerGolem];
+    game.enemies = [attacker, enemyGolem];
+    game.bloodSplats = [];
+    damageSettler(playerGolem, 10, attacker);
+    bleed(enemyGolem, playerGolem);
+    return {
+      playerBloodAge: playerGolem.bloodAge,
+      enemyBloodAge: enemyGolem.bloodAge,
+      playerBloodAlpha: bodyBloodAlpha(playerGolem),
+      enemyBloodAlpha: bodyBloodAlpha(enemyGolem),
+      splats: game.bloodSplats.length
+    };
+  });
+  expect(result).toEqual({
+    playerBloodAge: undefined,
+    enemyBloodAge: undefined,
+    playerBloodAlpha: 0,
+    enemyBloodAlpha: 0,
+    splats: 0
+  });
   expect(errors).toEqual([]);
 });
 
