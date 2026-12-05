@@ -2,13 +2,15 @@
 // in the numbers GAME_CONFIG.map asks for (scaled to the map's size)
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, anyWithin, ensureWaterBorder, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, anyWithin, createWorldSeed, ensureWaterBorder, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
 import { isSpawnSpotFree, isTileOccupied } from '../economy/building/index.js';
 import { addMapResource, getMapResourceDef } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
 import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../engine/movement/index.js';
 import { tileVariantHash } from './world.draw.js';
 import { generateContinent, isContinentMap } from './world.continent.js';
+import { createMountainMask } from './world.mountains.js';
+import { createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from './world.plague-paths.js';
 import { inEnemyTerritory } from './world.territory.js';
 
 // counts that grow with the map's area (see getMapAreaScale); the rest are sizes or per-cluster counts
@@ -696,7 +698,8 @@ function wrapDesertsInSavanna(tileLimit = getBiomeTileLimit('savannaMaxShare')) 
       if (x < BORDER_MARGIN * TILE_SIZE + 15 || y < BORDER_MARGIN * TILE_SIZE + 15 ||
           x >= (game.COLS - BORDER_MARGIN) * TILE_SIZE - 15 || y >= (game.ROWS - BORDER_MARGIN) * TILE_SIZE - 15 ||
           (!game.plagueMode && Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2) ||
-          thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || thingAt(game.savannaTiles, x, y)) continue;
+          thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || thingAt(game.savannaTiles, x, y) ||
+          game.plagueMode && thingAt(game.naturalRocks, x, y)) continue;
       if (game.savannaTiles.length >= tileLimit) break;
       game.savannaTiles.push({ x, y });
     }
@@ -731,7 +734,8 @@ function placeSavannas() {
         if (x < BORDER_MARGIN * TILE_SIZE || y < BORDER_MARGIN * TILE_SIZE ||
             x >= (game.COLS - BORDER_MARGIN) * TILE_SIZE || y >= (game.ROWS - BORDER_MARGIN) * TILE_SIZE ||
             (!game.plagueMode && Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2) ||
-            thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || isSavannaTile(x, y)) continue;
+            thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || isSavannaTile(x, y) ||
+            game.plagueMode && thingAt(game.naturalRocks, x, y)) continue;
         patch.push({ x, y, score: (dx / rx) ** 2 + (dy / ry) ** 2 });
       }
       if (game.plagueMode) {
@@ -835,105 +839,15 @@ function fillPlagueDominantBiome() {
 }
 
 function plagueEnemyReachableGrid() {
-  const reachable = new Uint8Array(game.COLS * game.ROWS);
-  const queue = [];
   const hall = getGridPos(townHall.x, townHall.y);
-  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-    const gx = hall.gx + dx, gy = hall.gy + dy;
-    if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS ||
-        isTileBlockedForEnemyStrict(gx, gy)) continue;
-    const index = gy * game.COLS + gx;
-    if (!reachable[index]) { reachable[index] = 1; queue.push(index); }
-  }
-  for (let i = 0; i < queue.length; i++) {
-    const index = queue[i], gx = index % game.COLS, gy = Math.floor(index / game.COLS);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const x = gx + dx, y = gy + dy, next = y * game.COLS + x;
-      if (x < 0 || y < 0 || x >= game.COLS || y >= game.ROWS ||
-          reachable[next] || isTileBlockedForEnemyStrict(x, y)) continue;
-      reachable[next] = 1;
-      queue.push(next);
-    }
-  }
-  return reachable;
+  return createPlagueReachableGrid(
+    game.COLS, game.ROWS, isTileBlockedForEnemyStrict, hall.gx, hall.gy
+  );
 }
 
-function plagueEdgeEntrances() {
-  const count = 2 + Math.floor(rand() * 3);
-  const entries = [];
-  const minSpacing = Math.min(game.COLS, game.ROWS) * 0.25;
-  for (let attempt = 0; entries.length < count && attempt < 120; attempt++) {
-    const side = Math.floor(rand() * 4);
-    const length = side < 2 ? game.COLS : game.ROWS;
-    const along = 2 + Math.floor(rand() * Math.max(1, length - 4));
-    const point = side === 0 ? { gx: along, gy: 0 }
-      : side === 1 ? { gx: along, gy: game.ROWS - 1 }
-        : side === 2 ? { gx: 0, gy: along }
-          : { gx: game.COLS - 1, gy: along };
-    if (entries.every(entry => Math.hypot(entry.gx - point.gx, entry.gy - point.gy) >= minSpacing)) entries.push(point);
-  }
-  return entries;
-}
-
-function appendOrthogonalRoutePoint(route, target) {
-  let current = route[route.length - 1];
-  while (current.gx !== target.gx || current.gy !== target.gy) {
-    const dx = target.gx - current.gx, dy = target.gy - current.gy;
-    const moveX = dx !== 0 && (dy === 0 || (Math.abs(dx) === Math.abs(dy) && rand() < 0.5) ||
-      Math.abs(dx) > Math.abs(dy));
-    current = {
-      gx: current.gx + (moveX ? Math.sign(dx) : 0),
-      gy: current.gy + (!moveX ? Math.sign(dy) : 0)
-    };
-    route.push(current);
-  }
-}
-
-function createPlagueRoute(start, end) {
-  const dx = end.gx - start.gx, dy = end.gy - start.gy;
-  const length = Math.hypot(dx, dy);
-  if (!length) return [start];
-  const perpendicular = { x: -dy / length, y: dx / length };
-  const bend = Math.min(8, Math.max(3, length * 0.18));
-  const side = rand() < 0.5 ? -1 : 1;
-  const control1 = {
-    x: start.gx + dx / 3 + perpendicular.x * side * (2 + rand() * bend),
-    y: start.gy + dy / 3 + perpendicular.y * side * (2 + rand() * bend)
-  };
-  const control2 = {
-    x: start.gx + dx * 2 / 3 - perpendicular.x * side * (2 + rand() * bend),
-    y: start.gy + dy * 2 / 3 - perpendicular.y * side * (2 + rand() * bend)
-  };
-  const route = [{ gx: start.gx, gy: start.gy }];
-  const segments = Math.ceil(length * 5);
-  for (let step = 1; step <= segments; step++) {
-    const t = step / segments, inverse = 1 - t;
-    const gx = Math.max(0, Math.min(game.COLS - 1, Math.round(
-      inverse ** 3 * start.gx + 3 * inverse ** 2 * t * control1.x +
-      3 * inverse * t ** 2 * control2.x + t ** 3 * end.gx
-    )));
-    const gy = Math.max(0, Math.min(game.ROWS - 1, Math.round(
-      inverse ** 3 * start.gy + 3 * inverse ** 2 * t * control1.y +
-      3 * inverse * t ** 2 * control2.y + t ** 3 * end.gy
-    )));
-    appendOrthogonalRoutePoint(route, { gx, gy });
-  }
-  return route;
-}
-
-function carvePlagueEnemyRoute(start, end) {
-  const route = createPlagueRoute(start, end);
-  const corridor = new Set();
-  const phase = rand() * Math.PI * 2;
-  route.forEach((point, index) => {
-    const radius = Math.sin(index * 0.18 + phase) > 0.25 ? 2 : 1;
-    const maxDistance = radius === 2 ? 4.5 : 2;
-    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
-      if (dx * dx + dy * dy > maxDistance) continue;
-      const gx = point.gx + dx, gy = point.gy + dy;
-      if (gx >= 0 && gy >= 0 && gx < game.COLS && gy < game.ROWS) corridor.add(gy * game.COLS + gx);
-    }
-  });
+function carvePlagueEnemyRoute(start, end, random) {
+  const route = createPlagueEnemyRoute(start, end, game.COLS, game.ROWS, random);
+  const corridor = createPlagueRouteCorridor(route, game.COLS, game.ROWS, random);
   const clearLists = [
     'naturalRocks', 'waterTiles', 'trees', 'cacti', 'boulders', 'ruinWalls', 'ironOres', 'coalOres',
     'beachTiles', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'logs'
@@ -948,21 +862,18 @@ function carvePlagueEnemyRoute(start, end) {
 }
 
 function ensurePlagueEnemyPaths() {
-  const hall = getGridPos(townHall.x, townHall.y);
-  const entries = plagueEdgeEntrances();
   let reachable = plagueEnemyReachableGrid();
+  if (hasReachablePlagueEdge(reachable, game.COLS, game.ROWS)) return;
+
+  const hall = getGridPos(townHall.x, townHall.y);
+  const seed = String(game.worldSeed?.value || 'default-world-seed');
+  const random = createWorldSeed(`${seed}:plague-paths`).random;
+  const entries = createPlagueEdgeEntrances(game.COLS, game.ROWS, random);
   for (const entry of entries) {
     if (reachable[entry.gy * game.COLS + entry.gx]) continue;
-    let target = null, nearest = Infinity;
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const gx = hall.gx + dx, gy = hall.gy + dy;
-      if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS ||
-          !reachable[gy * game.COLS + gx]) continue;
-      const distance = Math.hypot(entry.gx - gx, entry.gy - gy);
-      if (distance < nearest) { nearest = distance; target = { gx, gy }; }
-    }
+    const target = findPlaguePathTarget(entry, reachable, game.COLS, game.ROWS, hall.gx, hall.gy);
     if (!target) continue;
-    carvePlagueEnemyRoute(entry, target);
+    carvePlagueEnemyRoute(entry, target, random);
     reachable = plagueEnemyReachableGrid();
   }
 }
@@ -1347,11 +1258,12 @@ export function* generateMapSteps() {
     return;
   } // (#299: a big map, a continent)
 
+  if (game.plagueMode) placeRockClusters();
   placeLakes();
   yield 0.2;
   placeDeserts();
   placeSavannas();
-  placeRockClusters();
+  if (!game.plagueMode) placeRockClusters();
   yield 0.3;
 
   placeForests();
@@ -1562,7 +1474,8 @@ function placeLakes() {
         let dynamicThreshold = Math.max(0.75, 0.9 + Math.sin(angle * waves + phase) * amp);
 
         if (dist <= dynamicThreshold && !isWithinTownHallResourceBuffer(tx, ty)) {
-          if (!thingAt(game.waterTiles, tx, ty)) {
+          if (!thingAt(game.waterTiles, tx, ty) &&
+              (!game.plagueMode || !thingAt(game.naturalRocks, tx, ty))) {
             tempTiles.push({ x: tx, y: ty, isFishing: false, fishTimer: 0, fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0 });
           }
         }
@@ -1645,6 +1558,7 @@ function placeDeserts() {
               (game.plagueMode || Math.hypot(tileX - townHall.x, tileY - townHall.y) >= townHall.radius + TILE_SIZE * 2) &&
               !thingAt(game.waterTiles, tileX, tileY) &&
               !thingAt(game.desertTiles, tileX, tileY) &&
+              (!game.plagueMode || !thingAt(game.naturalRocks, tileX, tileY)) &&
               (game.plagueMode || game.desertTiles.length < tileLimit)) {
             const score = Math.min(...subBlobs.map(blob =>
               Math.hypot((dx - blob.offsetX) / blob.rX, (dy - blob.offsetY) / blob.rY) / blob.threshold));
@@ -1716,40 +1630,25 @@ function placePlagueMountains() {
   const target = Math.floor(game.COLS * game.ROWS * share);
   if (!target) return;
 
-  const available = new Set();
+  const eligible = new Uint8Array(game.COLS * game.ROWS);
   for (let gy = BORDER_MARGIN; gy < game.ROWS - BORDER_MARGIN; gy++) {
     for (let gx = BORDER_MARGIN; gx < game.COLS - BORDER_MARGIN; gx++) {
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
       if (isWithinTownHallResourceBuffer(x, y) || thingAt(game.waterTiles, x, y) ||
           isDesertTile(x, y) || isSavannaTile(x, y) ||
           anyWithin(game.desertTiles, x, y, TILE_SIZE * 1.5) || isTileOccupied(x, y)) continue;
-      available.add(gy * game.COLS + gx);
+      eligible[gy * game.COLS + gx] = 1;
     }
   }
 
-  let placed = 0;
-  while (placed < target && available.size) {
-    const candidates = [...available];
-    const center = candidates[Math.floor(rand() * candidates.length)];
-    const frontier = [center], queued = new Set(frontier);
-    const groupLimit = Math.min(target - placed, 12 + Math.floor(rand() * 13));
-    let groupPlaced = 0;
-    while (frontier.length && groupPlaced < groupLimit) {
-      const index = frontier.splice(Math.floor(rand() * frontier.length), 1)[0];
-      if (!available.delete(index)) continue;
-      const gx = index % game.COLS, gy = Math.floor(index / game.COLS);
-      addMapResource('natural_rock', gx * TILE_SIZE + 15, gy * TILE_SIZE + 15).plagueMountain = true;
-      placed++;
-      groupPlaced++;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const nextX = gx + dx, nextY = gy + dy, next = nextY * game.COLS + nextX;
-        if ((dx || dy) && available.has(next) && !queued.has(next) && rand() < 0.8) {
-          frontier.push(next);
-          queued.add(next);
-        }
-      }
-    }
-    if (!groupPlaced) available.delete(center);
+  const seed = String(game.worldSeed?.value || 'default-world-seed');
+  const mountainMask = createMountainMask(
+    game.COLS, game.ROWS, target, eligible, createWorldSeed(`${seed}:plague-mountains`).random
+  );
+  for (let index = 0; index < mountainMask.length; index++) {
+    if (!mountainMask[index]) continue;
+    const gx = index % game.COLS, gy = Math.floor(index / game.COLS);
+    addMapResource('natural_rock', gx * TILE_SIZE + 15, gy * TILE_SIZE + 15).plagueMountain = true;
   }
 }
 

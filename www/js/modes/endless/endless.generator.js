@@ -15,7 +15,8 @@ import { getPlagueMapSettings, PLAGUE_MAP_DEFAULTS, PLAGUE_NATURE_BIOMES, savePl
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
 // (#326) the continent's settings that can be changed (what else is in GAME_CONFIG.continent is the generator's own)
 const CONTINENT_SHARE_KEYS = ['margin', 'islands', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
-const CONTINENT_BIOME_SHARE_KEYS = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
+const CONTINENT_BIOME_SHARE_KEYS = ['forest', 'savanna', 'desert', 'mountains', 'lakes'];
+const CONTINENT_BIOME_ORDER = ['grassland', ...CONTINENT_BIOME_SHARE_KEYS];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
 const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
@@ -81,7 +82,7 @@ export function renderGeneratorFields() {
 
 function renderPlagueGeneratorFields(container) {
   const settings = getPlagueMapSettings();
-  const biomes = ['mountains', 'desert', 'savanna', 'forest', 'lakes', 'grassland'].map(key => ({
+  const biomes = CONTINENT_BIOME_ORDER.map(key => ({
     label: t(key === 'grassland' ? 'gen.group.grow.grassland' : `gen.c.${key}`),
     get: () => settings.biomes[key],
     set: value => { settings.biomes[key] = value; }
@@ -119,19 +120,18 @@ function renderContinentFields(container) {
     percentField(t('gen.c.islands'), () => C.islands, v => { C.islands = v; }),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
-  const biomes = CONTINENT_BIOME_SHARE_KEYS.map(key => ({
+  const biomes = CONTINENT_BIOME_ORDER.map(key => key === 'grassland' ? {
+    label: t('gen.group.grow.grassland'),
+    get: () => Math.max(0, 1 - CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + C[shareKey], 0)),
+    set: value => {
+      const total = CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + C[shareKey], 0);
+      if (!total) return;
+      for (const shareKey of CONTINENT_BIOME_SHARE_KEYS) C[shareKey] = C[shareKey] / total * (1 - value);
+    }
+  } : {
     label: t(`gen.c.${key}`),
     get: () => C[key],
     set: value => { C[key] = value; }
-  }));
-  biomes.push({
-    label: t('gen.group.grow.grassland'),
-    get: () => Math.max(0, 1 - CONTINENT_BIOME_SHARE_KEYS.reduce((sum, key) => sum + C[key], 0)),
-    set: value => {
-      const total = CONTINENT_BIOME_SHARE_KEYS.reduce((sum, key) => sum + C[key], 0);
-      if (!total) return;
-      for (const key of CONTINENT_BIOME_SHARE_KEYS) C[key] = C[key] / total * (1 - value);
-    }
   });
   grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(biomes));
   const nature = card(container, 'nature', t('gen.group.nature'));

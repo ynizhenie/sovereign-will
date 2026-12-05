@@ -1,5 +1,7 @@
 import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
 import { getPlagueMapSettings } from '../plague/index.js';
+import { createMountainMask } from '../../domains/world/world.mountains.js';
+import { createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/world.plague-paths.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -107,35 +109,27 @@ function drawPlaguePreview(canvas, seedText) {
       const top = Math.max(1, Math.floor(cy - ry - 1)), bottom = Math.min(rows - 2, Math.ceil(cy + ry + 1));
       for (let gy = top; gy <= bottom && placed < target; gy++) for (let gx = left; gx <= right && placed < target; gx++) {
         const index = gy * cols + gx;
-        if (kind !== 1 && terrain[index] !== 0) continue;
+        if (terrain[index] !== 0) continue;
         const distance = Math.hypot((gx - cx) / rx, (gy - cy) / ry);
         const edge = 0.78 + randomValue(seed, gx, gy) * 0.36;
         if (distance <= edge) { terrain[index] = kind; placed++; }
       }
     }
   };
-  blobs('lakes', 'lakeWidth', 'lakeHeight', 1, 'lakes');
-  const mountainTarget = Math.round(cols * rows * settings.biomes.mountains);
-  let mountainPlaced = 0;
-  for (let attempt = 0; attempt < Math.max(12, Math.ceil(mountainTarget / 5)) && mountainPlaced < mountainTarget; attempt++) {
-    const rx = 2 + Math.floor(random() * 3), ry = 2 + Math.floor(random() * 3);
-    const cx = 2 + Math.floor(random() * (cols - 4)), cy = 2 + Math.floor(random() * (rows - 4));
-    const patch = [];
-    for (let gy = Math.max(1, cy - ry); gy <= Math.min(rows - 2, cy + ry); gy++) {
-      for (let gx = Math.max(1, cx - rx); gx <= Math.min(cols - 2, cx + rx); gx++) {
-        const index = gy * cols + gx;
-        if (terrain[index] === 0 && (gx - cx) ** 2 / rx ** 2 + (gy - cy) ** 2 / ry ** 2 <= 1) {
-          patch.push({ index, score: randomValue(seed, gx, gy) });
-        }
-      }
-    }
-    patch.sort((a, b) => a.score - b.score);
-    for (const tile of patch) {
-      if (mountainPlaced >= mountainTarget) break;
-      terrain[tile.index] = 6;
-      mountainPlaced++;
+  const mountainTarget = Math.floor(cols * rows * settings.biomes.mountains);
+  const mountainEligible = new Uint8Array(cols * rows);
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      const index = gy * cols + gx;
+      if (terrain[index] !== 0 || Math.abs(gx - cols / 2) <= 2 && Math.abs(gy - rows / 2) <= 2) continue;
+      mountainEligible[index] = 1;
     }
   }
+  const mountainMask = createMountainMask(
+    cols, rows, mountainTarget, mountainEligible, createWorldSeed(`${seedText}:plague-mountains`).random
+  );
+  for (let index = 0; index < mountainMask.length; index++) if (mountainMask[index]) terrain[index] = 6;
+  blobs('lakes', 'lakeWidth', 'lakeHeight', 1, 'lakes');
   blobs('deserts', 'desertRadiusX', 'desertRadiusY', 2, 'desert');
   blobs('savannas', 'savannaRadiusX', 'savannaRadiusY', 3, 'savanna');
   const forestTarget = Math.round(cols * rows * settings.biomes.forest);
@@ -158,8 +152,28 @@ function drawPlaguePreview(canvas, seedText) {
     mountains: 6, desert: 2, savanna: 3, forest: 4, lakes: 1
   }[dominantBiome?.[0]];
   if (dominantKind !== undefined) {
-    for (let index = 0; index < terrain.length; index++) {
-      if (terrain[index] === 0) terrain[index] = dominantKind;
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      const index = gy * cols + gx;
+      if (terrain[index] !== 0 ||
+          dominantKind === 6 && Math.abs(gx - cols / 2) <= 2 && Math.abs(gy - rows / 2) <= 2) continue;
+      terrain[index] = dominantKind;
+    }
+  }
+
+  const isBlocked = (gx, gy) => terrain[gy * cols + gx] === 1 || terrain[gy * cols + gx] === 6;
+  const hallX = Math.floor(cols / 2), hallY = Math.floor(rows / 2);
+  let reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
+  if (!hasReachablePlagueEdge(reachable, cols, rows)) {
+    const pathRandom = createWorldSeed(`${seedText}:plague-paths`).random;
+    const entries = createPlagueEdgeEntrances(cols, rows, pathRandom);
+    for (const entry of entries) {
+      if (reachable[entry.gy * cols + entry.gx]) continue;
+      const target = findPlaguePathTarget(entry, reachable, cols, rows, hallX, hallY);
+      if (!target) continue;
+      const route = createPlagueEnemyRoute(entry, target, cols, rows, pathRandom);
+      const corridor = createPlagueRouteCorridor(route, cols, rows, pathRandom);
+      for (const index of corridor) if (terrain[index] === 1 || terrain[index] === 6) terrain[index] = 0;
+      reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
     }
   }
 

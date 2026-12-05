@@ -36,7 +36,7 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
   await page.click('#endless-world-preview');
   const groups = await page.evaluate(() => {
     const readShares = selector => [...document.querySelectorAll(selector)].map(input => Number(input.value));
-    const biomeShareKeys = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
+    const biomeShareKeys = ['forest', 'savanna', 'desert', 'mountains', 'lakes'];
     const rawBiomeTotal = () => biomeShareKeys.reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
     const rawGrassland = () => 1 - rawBiomeTotal();
     const rawNatureTotal = () => Object.values(GAME_CONFIG.continent.grow.grassland).reduce((sum, value) => sum + value, 0);
@@ -49,7 +49,7 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
     biomeSlider.dispatchEvent(new Event('input', { bubbles: true }));
     biomeSlider.dispatchEvent(new Event('change', { bubbles: true }));
     const biomeAfter = readShares(biomeSelector), rawGrasslandAfter = rawGrassland();
-    const grasslandSlider = document.querySelectorAll(biomeSelector)[5];
+    const grasslandSlider = document.querySelectorAll(biomeSelector)[0];
     grasslandSlider.value = '40';
     grasslandSlider.dispatchEvent(new Event('input', { bubbles: true }));
     grasslandSlider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -82,14 +82,14 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
   expect(groups.biome.before.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
   expect(groups.biome.after.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
   expect(groups.biome.before).toHaveLength(6);
-  expect(groups.biome.labels).toEqual(['Горы', 'Пустыня', 'Саванна', 'Лес', 'Озёра', 'Луга']);
-  expect(groups.biome.rawGrasslandBefore).toBeCloseTo(groups.biome.before[5] / 100, 8);
-  expect(groups.biome.rawGrasslandAfter).toBeCloseTo(groups.biome.after[5] / 100, 8);
+  expect(groups.biome.labels).toEqual(['Луга', 'Лес', 'Саванна', 'Пустыня', 'Горы', 'Озёра']);
+  expect(groups.biome.rawGrasslandBefore).toBeCloseTo(groups.biome.before[0] / 100, 8);
+  expect(groups.biome.rawGrasslandAfter).toBeCloseTo(groups.biome.after[0] / 100, 8);
   expect(groups.biome.after[0]).toBe(60);
   expect(groups.biome.after[1] / groups.biome.before[1]).toBeCloseTo(40 / (100 - groups.biome.before[0]), 1);
   expect(groups.biome.afterGrassland).toHaveLength(6);
   expect(groups.biome.afterGrassland.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
-  expect(groups.biome.afterGrassland[5]).toBe(40);
+  expect(groups.biome.afterGrassland[0]).toBe(40);
   expect(groups.biome.rawGrasslandAfterEdit).toBeCloseTo(0.4, 8);
   expect(groups.nature.after[0]).toBe(50);
   expect(groups.nature.after[1]).toBe(100);
@@ -389,10 +389,10 @@ test('the continent lake setting increases lake area for the same seed', async (
     };
     const before = waterCounts();
     const sliders = [...document.querySelectorAll('#generator-fields [data-card="biomes"] input[type="range"]')];
-    const biomeShareKeys = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
+    const biomeShareKeys = ['forest', 'savanna', 'desert', 'mountains', 'lakes'];
     const otherBiomeTotal = biomeShareKeys.reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
     const initialTotal = otherBiomeTotal + Math.max(0, 1 - otherBiomeTotal);
-    const slider = sliders[4];
+    const slider = sliders[5];
     slider.value = '75';
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     slider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -605,7 +605,7 @@ test('the generator identifies its active preset and keeps a typed number within
       .reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
     return total + Math.max(0, 1 - total);
   });
-  await page.locator('#generator-fields [data-card="biomes"] input[type="range"]').first().evaluate(input => {
+  await page.locator('#generator-fields [data-card="biomes"] input[type="range"]').nth(4).evaluate(input => {
     input.value = '80';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -923,10 +923,10 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
   await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('endless-world-preview').click(); }); // (the menu is hidden while a game runs)
   const biomeSliders = page.locator('#generator-fields [data-card="biomes"] input[type="range"]');
   // (mountains and forest: their weights are redistributed while each slider is changed)
-  await biomeSliders.nth(0).evaluate(input => {
+  await biomeSliders.nth(4).evaluate(input => {
     input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await biomeSliders.nth(3).evaluate(input => {
+  await biomeSliders.nth(1).evaluate(input => {
     input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   const after = await make();
