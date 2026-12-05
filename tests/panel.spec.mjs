@@ -29,10 +29,18 @@ test('Tools and Weapons tiles count what settlers hold (#119)', async ({ page })
     ];
     updateUI();
   });
-  await expect(page.locator('#group-toolsHeld-txt')).toHaveText('5'); // 2 axes, a hoe, a backpack, a watering can
+  await expect(page.locator('#group-toolsHeld-txt')).toHaveText('3'); // 2 axes and a hoe
+  await expect(page.locator('#group-toolsHeld .res-line-label')).toHaveText('Инструменты');
+  await expect(page.locator('#group-toolsHeld .res-line-total')).toHaveText('3');
+  await expect(page.locator('#group-toolsHeld .res-chip:has(#group-toolsHeld-txt)')).toHaveCount(0);
   await expect(page.locator('#held-tools-axe-txt')).toHaveText('2');
+  await expect(page.locator('#group-weaponsHeld-txt')).toHaveText('3'); // sword, bow and shield
+  await expect(page.locator('#group-equipmentHeld-txt')).toHaveText('3'); // backpack, watering can and armour
+  await expect(page.locator('#group-equipmentHeld .res-line-label')).toHaveText('Снаряжение');
   await expect(page.locator('#held-gear-backpack-txt')).toHaveText('1');
-  await expect(page.locator('#group-weaponsHeld-txt')).toHaveText('4'); // sword, bow, armour, shield
+  await expect(page.locator('#held-gear-wateringCan-txt')).toHaveText('1');
+  await expect(page.locator('#held-gear-helmet-txt')).toHaveText('0');
+  await expect(page.locator('#held-gear-banner-txt')).toHaveText('0');
   await expect(page.locator('#held-weapons-fist-txt')).toHaveCount(0);
 });
 

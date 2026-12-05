@@ -182,8 +182,15 @@ test('playing leaves the menu world for a real game, and the menu brings it back
   const game = await page.evaluate(() => ({ mode: gameMode, started: gameStarted, cls: document.body.classList.contains('menu-world'), settlers: settlers.length, waveTimer: Number.isFinite(waveTimer), torches: stock.torches }));
   expect(game).toEqual({ mode: 'endless', started: true, cls: false, settlers: 2, waveTimer: true, torches: 3 });
   await expect(page.locator('#dock')).toBeVisible();
+  await page.click('#resource-strip');
+  await expect(page.locator('body')).toHaveClass(/resources-open/);
   await page.evaluate(() => exitToMainMenu());
+  await expect(page.locator('body')).not.toHaveClass(/resources-open/);
   await page.waitForTimeout(300);
   // (a scene again, one at random, #256)
   expect(await page.evaluate(() => [gameMode, MENU_SCENES.includes(menuWorld.scene), settlers.length > 0, document.body.classList.contains('menu-world')])).toEqual(['menu', true, true, true]);
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
+  await page.click('#play-button');
+  await page.waitForFunction(() => gameMode === 'endless' && gameStarted);
+  await expect(page.locator('body')).not.toHaveClass(/resources-open/);
 });

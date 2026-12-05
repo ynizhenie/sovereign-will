@@ -4,7 +4,7 @@
 export { playerControlled, tickSettlers } from './settlers.behaviours.js';
 export { applyBackPose, applyHeldItemPose, ancientStoneGolemColor, ancientStoneGolemStrikePose, backBehind, bowDraw, drawArmor, drawDung, drawFigure, drawFigureShadows, drawHandTorch, drawHealSparks, drawLevelIndicator, drawOrderBubble, drawQuiver, drawSelectedPaths, drawSettlers, drawSettlerShadows, drawShield, drawSideTorch, drawSleepZs, drawUnitHealthBar, facesAway, faceTowards, handSide, heldBehind, humanPunch, itemScale, simpleUnit, SKIN, staffTipAt, startSwing, tickAnimation, tinyUnit, torchAtSide, unitKin, zombieReach } from './settlers.draw.js';
 export { drawThingPicture, drawUnitPicture, facingStep, forgetUnitPictures, newPictureFrame, POSES_PER_SECOND, unitPictures, unitPictureTotals } from './settlers.pictures.js';
-export { orderPossessed } from './settlers.orders.js';
+export { orderPossessed, orderSelectedResource } from './settlers.orders.js';
 export { followWithCamera, getCameraFollowed, getHungerSeconds, isPossessionCameraFollowing, stopCameraFollow, renderRecruitRow, renderSettlerInfo, updatePossessionView } from './settlers.panel.js';
 export { changeSettlerType, createSettler, damageSettler, deselectSettler, dismissSettler, dropSettlerLoot, getCurrentPop, getMaxPop, getPossessed, getRecentAttacker, getRetaliationTarget, getSelectedSettler, getSelection, getUpgrade, isBigBody, isPet, isUntouchable, newPetLook, petKindOf, removeDeadSettlers, selectAllSoldiers, spawnSettler, switchPossession, tickMeals, toggleInGroup, unpossess, upgradeRank, upgradeToBig } from './settlers.rules.js';
 export { fetchNightTorch, lightTorches, needsTorches, nightReach, onFuelDuty, onWatch, sleepAtNight, tickNight } from './settlers.night.js';

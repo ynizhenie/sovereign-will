@@ -961,9 +961,9 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 #preset-name[hidden], .preset-bar.naming #preset-pick { display: none; }
 
 /* (#326) the selected settler's card: everything shown, scrolling when there's a lot */
-.selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: var(--selected-card-width, min(94vw, 400px)); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 48px 8px 10px; }
-.sel-head { display: flex; align-items: center; gap: 6px; min-height: 36px; flex-shrink: 0; }
-.selected-unit-content { flex: 1; min-height: 0; margin-right: -48px; padding-right: 48px; overflow-y: auto; }
+.selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: min(var(--selected-card-width, min(94vw, 400px)), 368px); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 10px; }
+.sel-head { display: flex; align-items: center; gap: 6px; min-height: 36px; flex-shrink: 0; padding-right: 44px; }
+.selected-unit-content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .selected-name-button { min-width: 0; max-width: 45%; padding: 0; border: 0; background: none; color: #f1c40f; font: inherit; font-size: 13px; font-weight: bold; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .selected-name-button:hover { color: #ffe66d; }
 .selected-role { min-width: 0; color: #ccc; font-size: 12px; }
@@ -971,14 +971,15 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .editing-name .selected-name-button { display: none; }
 .editing-name .sel-name-editor { display: flex; }
 .sel-name-editor input { flex: 1; min-width: 0; padding: 4px 6px; background: #111318; border: 1px solid #353a46; border-radius: 4px; color: #fff; }
-.sel-name-editor #btn-generate-name { padding: 0; min-height: 0; }
+.sel-name-editor #btn-generate-name { display: inline-flex; flex: 0 0 34px; align-items: center; justify-content: center; height: 34px; padding: 0; min-height: 34px; }
 .sel-group { font-size: 11px; color: #aaa; white-space: nowrap; }
-#btn-deselect { position: absolute; top: 5px; right: 5px; width: 40px; height: 40px; min-height: 40px !important; padding: 7px !important; font-size: 20px !important; line-height: 1; text-align: center; z-index: 1; }
+#btn-deselect { position: absolute; top: 8px; right: 10px; width: 40px; height: 40px; min-height: 40px !important; padding: 7px !important; font-size: 20px !important; line-height: 1; text-align: center; }
 #btn-deselect .ic { width: 22px; height: 22px; vertical-align: middle; }
 #selected-info { display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
 .sel-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .sel-actions .btn { font-size: 11px; padding: 5px 6px; min-height: 0; white-space: normal; line-height: 1.2; }
 .sel-actions .btn.on { background: #1e8449; border-color: #27ae60; }
+#selected-bar #btn-dismiss { background: var(--plank-red) center/cover !important; border-color: #e74c3c; }
 .unit-give-btn:disabled, .unit-remove-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .give-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .give-list[hidden] { display: none; }
@@ -991,8 +992,6 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .unit-state { display: block; width: 100%; min-width: 0; min-height: 1.15em; overflow: hidden; font-size: 9px; line-height: 1.15; opacity: 0.8; text-overflow: ellipsis; white-space: nowrap; }
 .unit-give { padding: 0 6px 4px; }
 .give-empty { grid-column: 1 / -1; font-size: 11px; color: #aaa; text-align: center; }
-.sel-hint { font-size: 10.5px; color: #aaa; text-align: center; margin-top: 5px; }
-.sel-hint:empty { display: none; }
 
 /* on a phone the sheets stay compact (#188): tighter tiles, the hire buttons in one row */
 @media (max-width: 767px) {
@@ -1215,7 +1214,12 @@ body.resources-open .strip-more { transform: rotate(180deg); }
   right: auto;
   translate: -50% 0;
   width: min(760px, calc(100% - 12px));
-  padding: 6px; /* no scrolling: an open group's row drops over the map below it */
+  max-height: max(0px, calc(100vh / var(--ui-scale, 1) - var(--top-h) - 42px - var(--dock-h)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 6px;
   border-radius: 8px;
   transform: translateY(-10px);
   transition: transform 0.2s ease-in, opacity 0.2s ease, visibility 0s 0.2s;
@@ -1372,10 +1376,16 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 /* the stock's drop-down, one level (#248) */
 #resources-hud.res-lines { display: flex; flex-direction: column; gap: 4px; }
 .res-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.res-line-group { display: grid; grid-template-columns: 110px 4ch minmax(0, 1fr); align-items: center; }
 .res-line:first-child { border-top: none; }
 /* (a group's name: light and bold, as the sheets' headings, not a thin grey) */
-.res-line-name { color: #e8dcc0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; min-width: 84px; }
-.res-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }
+.res-line-name { display: inline-flex; align-items: center; gap: 4px; grid-column: 1; width: 110px; min-width: 0; overflow: hidden; color: #e8dcc0; font-size: 12px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+.res-line-total { display: flex; align-items: center; grid-column: 2; width: 4ch; color: #aeb4c0; font-size: 11px; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.res-line-total b { display: inline-block; width: 4ch; color: #fff; font: inherit; font-variant-numeric: tabular-nums; text-align: left; }
+.res-line-name .res-rate { font-style: normal; font-size: 10px; color: #58d68d; }
+.res-line-name .res-rate.down { color: #ec7063; }
+.res-line-items { display: flex; flex-wrap: wrap; grid-column: 3; align-items: center; gap: 4px 10px; min-width: 0; }
+.res-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-width: 0; font-size: 12px; white-space: nowrap; }
 
 /* Point on a tile with several things on it: which one (#261) */
 #pick-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 3px; padding: 4px; min-width: 130px;
@@ -1670,12 +1680,13 @@ body[data-hud="endless"] .day-clock { display: block; }
 
 /* the stock's drop-down (#279): names by the numbers, how it's changed in a minute, nothing of a thing hidden */
 .res-chip[hidden], .res-line[hidden] { display: none; }
-.res-chip .res-name { color: #c9c4b0; font-size: 12px; }
+.res-chip .res-name { min-width: 0; overflow: hidden; color: #c9c4b0; font-size: 12px; text-overflow: ellipsis; }
 /* the base's strength: white, red only once it's half gone (hud.js) */
 #base-hp-txt { color: #fff; }
 #base-hp-txt.low { color: #e74c3c; }
 .res-chip .res-rate { font-style: normal; font-size: 10px; color: #58d68d; }
 .res-chip .res-rate.down { color: #ec7063; }
+.res-chip .res-rate { flex: none; }
 /* the arrows a raid takes (#279) */
 .raid-arrows { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0; }
 .raid-arrows .btn { min-width: 34px; }

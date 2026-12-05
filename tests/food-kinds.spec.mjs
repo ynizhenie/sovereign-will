@@ -22,6 +22,7 @@ test('Food opens onto what it is made of; food without a kind tops up the scarce
   await page.click('#resource-strip'); // all of the stock, dropped down from the strip: Food's line in sight (#248)
   await expect(page.locator('#resources-hud [id^="food-kind-"]')).toHaveCount(6); // no Provisions any more (#169); rice cooked (#417)
   await expect(page.locator('#food-kind-cookedMeat-txt')).toBeVisible();
+  await expect(page.locator('#group-food .res-line-name .ic')).toHaveCount(0);
   // (#279: a kind there's none of is hidden)
   await page.evaluate(() => { foodMix.berries = 0; updateUI(); });
   await expect(page.locator('#resources-hud .res-chip:has(#food-kind-berries-txt)')).toBeHidden();

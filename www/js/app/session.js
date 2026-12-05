@@ -1,6 +1,6 @@
 // A game's session: a new game made (resetGame), paused and resumed, left for the main menu
 
-import { closeSelectedCard, closeSheet, closeWorldMap, hidePlacing, iconHtml, rebuildConfigHud, renderedFaction, updateSeedHud } from '../ui/index.js';
+import { closeResources, closeSelectedCard, closeSheet, closeWorldMap, hidePlacing, iconHtml, rebuildConfigHud, renderedFaction, updateSeedHud } from '../ui/index.js';
 import { GAME_CONFIG } from '../content/configs/index.js';
 import { onTap, t } from '../engine/platform/index.js';
 import { game, resetTileIndex, setWorldSize, TOWN_HALL_HP, townHall } from '../engine/world/index.js';
@@ -21,6 +21,7 @@ export function resetGame(map) {
 
 // A new game made in steps, each yielding how far along it is (the loading screen's bar, #326)
 export function* resetGameSteps(map) {
+  closeResources();
   const fromMenuWorld = game.gameMode === 'menu';
   if (fromMenuWorld) leaveMenuWorld(); // a real game, out of the world behind the menu
   if (map === undefined) map = game.gameMode === 'endless' ? game.customMap : null;
@@ -101,7 +102,7 @@ export function exitToMainMenu() {
   exitPlagueMode();
   setPaused(false);
   resetRaid(); // (#255)
-  hidePlacing(); closeSheet(); // (#279: the editor's or a battle's pick stayed on the chip in the next game)
+  hidePlacing(); closeSheet(); closeResources(); // (#279: the editor's or a battle's pick stayed on the chip in the next game)
   // (#326) nothing of the game left over in the menu and the next one: no build mode, nobody selected or
   // possessed, the world map shut
   game.buildMode = 'interact'; game.selectedSettler = null; game.selectedGroup = []; game.addingToGroup = false;

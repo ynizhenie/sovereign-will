@@ -21,17 +21,61 @@ test('the Building tab is in sections, and the other tabs have headings (#181)',
   await openGame(page);
   await page.click('#play-button');
   const headings = await page.$$eval('#build-actions .panel-heading', els => els.map(e => e.textContent));
-  expect(headings).toHaveLength(3);
+  expect(headings).toEqual(['Оборона', 'Поселение', 'Хозяйство']);
   const sections = await page.$$eval('#build-actions .panel-section', els => els.map(s => s.querySelectorAll('button').length));
   expect(sections.every(n => n > 0)).toBe(true);
-  // a wall is in the first (defense) section, the warehouse in the second (economy; homes, small, last)
+  // workshops and homes are grouped before the economy section
   const where = await page.evaluate(() => {
     const sectionOf = id => [...document.querySelectorAll('#build-actions .panel-section')].findIndex(s => s.querySelector(`[data-id="${id}"], [data-mode="${id}"]`) || [...s.querySelectorAll('button')].some(b => b.textContent.includes(GAME_CONFIG.buildings[id].label)));
-    return { wall: sectionOf('wall_wood'), warehouse: sectionOf('warehouse') };
+    return {
+      wall: sectionOf('wall_wood'),
+      workshop: sectionOf('workshop'),
+      smithy: sectionOf('smithy'),
+      tent: sectionOf('tent'),
+      settlementOrder: [...document.querySelectorAll('#build-actions .panel-section')[1].querySelectorAll('button[id^="btn-"]')]
+        .map(button => button.id.slice(4)),
+      campfire: sectionOf('campfire'),
+      smelter: sectionOf('smelter'),
+      warehouse: sectionOf('warehouse'),
+      dummy: sectionOf('dummy'),
+      torch: sectionOf('torch'),
+      portal: sectionOf('portal'),
+      sacrificeCircle: sectionOf('sacrifice_circle')
+    };
   });
-  expect(where).toEqual({ wall: 0, warehouse: 1 });
+  expect(where).toEqual({ wall: 0, workshop: 1, smithy: 1, tent: 1, settlementOrder: ['tent', 'workshop', 'smithy', 'campfire', 'smelter'], campfire: 1, smelter: 1, warehouse: 2, dummy: 2, torch: 2, portal: -1, sacrificeCircle: -1 });
   expect(await page.locator('#craft-tools .panel-heading').count()).toBeGreaterThan(0);
   expect(await page.locator('#craft-weapons .panel-heading').count()).toBeGreaterThan(0);
+});
+
+test('demon buildings appear in the settlement category in order', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  const groups = await page.evaluate(async () => {
+    const { sides } = await import('/js/domains/factions/index.js');
+    const { renderBuildTab } = await import('/js/domains/economy/building/index.js');
+    sides.player.faction = 'demons';
+    document.getElementById('build-actions').replaceChildren();
+    renderBuildTab();
+    return [...document.querySelectorAll('#build-actions .panel-section')].map(section => ({
+      heading: section.querySelector('.panel-heading')?.textContent,
+      buildings: [...section.querySelectorAll('button[id^="btn-"]')].map(button => button.id.slice(4))
+    }));
+  });
+  expect(groups.map(group => group.heading)).toEqual(['Оборона', 'Поселение', 'Хозяйство']);
+  const sectionOf = id => groups.findIndex(group => group.buildings.includes(id));
+  expect({
+    workshop: sectionOf('workshop'),
+    smithy: sectionOf('smithy'),
+    den: sectionOf('demon_den'),
+    settlementOrder: groups[1].buildings,
+    campfire: sectionOf('campfire'),
+    smelter: sectionOf('smelter'),
+    circle: sectionOf('sacrifice_circle'),
+    portal: sectionOf('portal'),
+    dummy: sectionOf('dummy'),
+    torch: sectionOf('torch')
+  }).toEqual({ workshop: 1, smithy: 1, den: 1, settlementOrder: ['demon_den', 'workshop', 'smithy', 'campfire', 'smelter'], campfire: 1, smelter: 1, circle: 2, portal: 2, dummy: 2, torch: 2 });
 });
 
 test('the selected settler shows what it is doing, when it eats, and what it carries (#180)', async ({ page }) => {
@@ -72,6 +116,10 @@ test('maps are faction-independent, the editor shows every faction building, and
     renderEditorPanel();
     const tools = [...document.querySelectorAll('#editor-tools [data-tool]')].map(b => b.dataset.tool);
     const buildingSections = [...document.querySelectorAll('#editor-tools .panel-heading')].map(h => h.textContent);
+    const settlementTools = [...document.querySelectorAll('#editor-tools > .panel-section')]
+      .find(group => group.querySelector('.panel-heading')?.textContent === 'Поселение')
+      .querySelectorAll('[data-tool]');
+    const settlementOrder = [...settlementTools].map(button => button.dataset.tool);
     const hasHealth = !!document.querySelector('#editor-tools .tile-cost');
     const buildingLayout = {
       display: getComputedStyle(document.getElementById('editor-tools')).display,
@@ -93,8 +141,8 @@ test('maps are faction-independent, the editor shows every faction building, and
     setMapSource('random');
     return {
       buildings: ['town_hall', 'outpost', 'tent', 'grave', 'demon_den'].every(id => tools.includes(id)),
-      sections: ['Важные объекты', 'Общие', 'Люди', 'Демоны', 'Нежить'].every(name => buildingSections.includes(name)),
-      landmarksAboveCommon: buildingSections.indexOf('Важные объекты') < buildingSections.indexOf('Общие'),
+      sections: buildingSections,
+      settlementOrder,
       buildingLayout,
       editorFactionChoice: !!document.querySelector('#editor-faction'),
       hallFactionButtons,
@@ -110,8 +158,8 @@ test('maps are faction-independent, the editor shows every faction building, and
   });
   expect(r).toEqual({
     buildings: true,
-    sections: true,
-    landmarksAboveCommon: true,
+    sections: ['Важные объекты', 'Оборона', 'Поселение', 'Хозяйство'],
+    settlementOrder: ['tent', 'demon_den', 'grave', 'workshop', 'smithy', 'campfire', 'smelter'],
     buildingLayout: expect.objectContaining({
       display: 'flex',
       allGroupsFramed: true

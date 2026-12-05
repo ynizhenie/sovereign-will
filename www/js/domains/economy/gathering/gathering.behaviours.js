@@ -117,6 +117,7 @@ const claimsOnce = onceThisTick();
 const claims = () => claimsOnce(() => {
   /** @type {Map<any, any>} */
   const by = new Map();
+  for (const o of game.settlers) if (o.order?.kind === 'harvest') by.set(o.order.target, o);
   for (const o of game.settlers) if (o.pickedRes && o.lastBehaviour && o.activity === 'harvest' && game.pathTick - (o.pickedAt || -Infinity) < 120) by.set(o.pickedRes, o);
   return by;
 });
@@ -163,7 +164,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
 
   if (!assignedRes) {
     // from the warning until the wave is beaten, nothing beyond the base's farthest building
-    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && (!r.priority || r.priority === 0) &&
+    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && !tick.reliefGrassReservations?.has(r) &&
+      (!r.priority || r.priority === 0) &&
       (r.corpseDropAge !== undefined || isInSafeArea(r.x, r.y)) && withinNight(r) &&
       isSafeFromTentAssault(s, r, tick) && !claimedByOther(r, s);
     // (#306) from the list of what this gear can work, not from every resource on the base's land

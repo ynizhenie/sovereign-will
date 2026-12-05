@@ -259,7 +259,7 @@ test('one Units sheet for both sides; battle buildings use Endless Build categor
     heading: group.querySelector('.panel-heading')?.textContent,
     tiles: [...group.querySelectorAll('[data-preset]')].map(button => button.dataset.preset)
   })));
-  expect(groups.map(group => group.heading)).toEqual(['Оборона', 'Хозяйство', 'Жильё']);
+  expect(groups.map(group => group.heading)).toEqual(['Оборона', 'Поселение', 'Хозяйство']);
   const buildStyle = await page.locator('#battle-presets').evaluate(element => ({
     display: getComputedStyle(element).display,
     frame: getComputedStyle(element.firstElementChild).borderTopStyle,
@@ -268,9 +268,9 @@ test('one Units sheet for both sides; battle buildings use Endless Build categor
   expect(buildStyle).toEqual({ display: 'flex', frame: 'solid', radius: '8px' });
   const shown = await page.$$eval('#battle-presets .tile', bs => bs.map(b => b.dataset.preset));
   expect(shown).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'grave', 'portal', 'sacrifice_circle']));
-  expect(groups[0].tiles).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'dummy', 'torch']));
-  expect(groups[1].tiles).toEqual(expect.arrayContaining(['warehouse', 'workshop', 'corpse_pit']));
-  expect(groups[2].tiles).toEqual(expect.arrayContaining(['tent', 'grave', 'portal']));
+  expect(groups[0].tiles).toEqual(expect.arrayContaining(['wall_wood', 'watchtower']));
+  expect(groups[1].tiles).toEqual(['tent', 'demon_den', 'grave', 'workshop', 'smithy', 'campfire', 'smelter']);
+  expect(groups[2].tiles).toEqual(expect.arrayContaining(['warehouse', 'corpse_pit', 'dummy', 'torch', 'portal', 'sacrifice_circle']));
 });
 
 test('battle pet cards show their pet icons without fist icons', async ({ page }) => {

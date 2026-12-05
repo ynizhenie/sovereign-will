@@ -36,7 +36,8 @@ export const ruLanguage = {
         materials: 'Материалы',
         supplies: 'Снабжение',
         toolsHeld: 'Инструменты',
-        weaponsHeld: 'Оружие'
+        weaponsHeld: 'Оружие',
+        equipmentHeld: 'Снаряжение'
       },
       tools: {
         axe: 'Топор',
@@ -1040,9 +1041,6 @@ export const ruLanguage = {
       'sel.hold': '[[stop]] Стоять',
       'sel.free': '[[undo]] Свободно',
       'sel.group': 'выбрано: {n}',
-      'sel.hintPossessed': 'Тап по земле — идти туда, по предмету — работать с ним',
-      'sel.hintAdding': 'Тап по своим — добавить или убрать',
-      'sel.hintOrders': 'Тап по земле — отправить туда, по врагу — атаковать',
       'give.none': 'Нечего выдать',
       'give.busy': '[[warn]] Он уже несёт что-то другое',
       'info.orderedAttack': 'Приказ: атаковать',
@@ -1151,7 +1149,7 @@ export const ruLanguage = {
       'btn.blightZone': '[[rot]] Зона порчи',
       'blight.already': 'Эта земля уже испорчена',
       'panel.defense': 'Оборона',
-      'panel.homes': 'Жильё',
+      'panel.homes': 'Поселение',
       'panel.economy': 'Хозяйство',
       'panel.plant': 'Посадка',
       'panel.zones': 'Зоны',
@@ -1272,7 +1270,6 @@ export const ruLanguage = {
       'editor.size': 'Размер:',
       'editor.myMaps': 'Мои карты',
       'editor.generateLand': 'Сгенерировать мир:',
-      'editor.and': ' и ',
       'editor.newMapOpen': 'Редактор карт',
       'editor.generated': 'Сгенерировать карту',
       'editor.savedMaps': 'Мои карты',

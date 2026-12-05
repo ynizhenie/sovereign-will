@@ -302,6 +302,7 @@ export async function startEditor(source) {
   if (startingEditor) return;
   startingEditor = true;
   game.gameMode = 'editor';
+  editor.tool = 'pan';
   const endlessSize = game.mapSettings;
   try {
     const placeMarkers = !source.map && Number.isInteger(source.enemyCampCount) && Number.isInteger(source.ruinCount);

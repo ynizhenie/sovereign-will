@@ -97,7 +97,7 @@
  * @property {string | null} [swingWeapon] temporary weapon shown during a structure strike
  * @property {Object | null} [daggerTarget] nearby target that keeps a ranged unit in melee mode
  * @property {number} [facing]       the angle its held item points at
- * @property {Object} [order]        a tap order while possessed (settlers.orders.js)
+ * @property {Object} [order]        a tap order while possessed or a selected settler's gather order (settlers.orders.js)
  * @property {Object | null} targetEquipment what it goes to the town hall to swap to (equip): weapon, tool, gear...
  * @property {Watchtower | null} [towerAssignment] the watchtower it guards
  * @property {number} [towerIdle]   seconds up its platform with nothing in reach (#326: down after a while)
@@ -138,6 +138,8 @@
  * @property {{ left: number, icon: string } | null} [eating] eating its meal, what it eats (#248)
  * @property {Object | null} [pileTarget] the pile it's going to carry into a storage (#248)
  * @property {Point | null} [reliefSpot] where it's going to relieve itself
+ * @property {Point | null} [reliefGrass] grass it chose to relieve itself beside
+ * @property {number} [reliefGrassUntilTick] when the temporary gathering reservation expires
  * @property {boolean} [needsRelief] it has to go (#248)
  * @property {number} [reliefTimer] seconds it's been at it, at its spot
  * @property {number} [relievingAt] the tick it was last at it (the censor, #298)

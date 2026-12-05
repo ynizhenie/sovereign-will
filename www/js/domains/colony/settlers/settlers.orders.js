@@ -308,6 +308,24 @@ export function canTakeOrder(p, kind) {
   return !allowed || allowed.includes(kind);
 }
 
+// A selected settler's gather command: the same work order as possession, without taking over its AI.
+export function orderSelectedResource(p, target) {
+  const order = ORDERS.find(item => item.kind === 'harvest');
+  if (!order || !canTakeOrder(p, 'harvest')) return false;
+  const refusal = order.check && order.check(p, target);
+  if (refusal) { showNotification(t(refusal), true); return true; }
+  delete p.orderTarget;
+  delete p.orderSpot;
+  delete p.holdOrder;
+  p.order = { kind: 'harvest', target };
+  p.path = null;
+  p.markTarget = null;
+  p.pickedRes = null;
+  delete p.pickedAt;
+  delete p.pickedGear;
+  return true;
+}
+
 // A tap while possessing: an order for the possessed settler. Returns false if the tap wasn't on
 // anything for it, so the tap goes on as usual.
 export function orderPossessed(p, x, y) {

@@ -1,4 +1,4 @@
-// The Building tab: its buildings in sections (defence, homes, economy), and the Farming tab's crops
+// The Building tab: its buildings in sections (defence, homes and workshops, economy), and the Farming tab's crops
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { t } from '../../../engine/platform/index.js';
@@ -16,7 +16,7 @@ export function renderBuildTab() {
     return (buildSections[group] = section.lastChild);
   };
   // (the small ones last, so they sit side by side with the Actions: sheets.css)
-  for (const group of ['defense', 'economy', 'homes']) sectionFor(group);
+  for (const group of ['defense', 'homes', 'economy']) sectionFor(group);
   // (#279) crops aren't placed one by one any more: a farmer with a hoe plants them in the farm's zones
   const crops = Object.values(GAME_CONFIG.farming.crops);
   Object.values(GAME_CONFIG.buildings).filter(isForPlayerFaction).filter(item => !crops.includes(item.id)).forEach(item => {

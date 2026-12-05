@@ -134,6 +134,7 @@ export function commandTap(picked, x, y) {
   const target = nearest({ x, y }, nearbyTargets(x, y));
   let orderedTarget = false;
   for (const s of picked) {
+    s.order = null;
     if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target)) {
       s.orderTarget = null;
       delete s.orderSpot;
@@ -150,11 +151,13 @@ export function commandTap(picked, x, y) {
 
 // Orders off a unit (the fight over)
 export function clearOrders(s) {
+  s.order = null;
   delete s.orderTarget; delete s.orderSpot; delete s.holdOrder;
 }
 
 // (#326) The card's Hold: those picked stand where they are (or where they were sent) till Free, picked or not
 export function holdPosition(s) {
+  s.order = null;
   if (!s.orderSpot) s.orderSpot = { x: s.x, y: s.y };
   s.holdOrder = true; s.path = null;
 }

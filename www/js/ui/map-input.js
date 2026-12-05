@@ -12,7 +12,7 @@ import { escapeHtml, iconHtml } from './icons.js';
 import { closeOverlays, closeSheet, hidePlacing, showPlacing } from './sheets.js';
 import { openBuildingCard } from './building-card.js';
 import { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
-import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
+import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, orderSelectedResource, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
 import { getHarvestableResources, getMapResourceKind, hasMine } from '../domains/economy/gathering/index.js';
 import { toggleFarmZone } from '../domains/economy/farming/index.js';
 import { toggleBlightZone } from '../domains/factions/undead/index.js';
@@ -287,6 +287,8 @@ function thingsOnTile() {
 }
 
 function markResource(r) {
+  const selected = game.gameMode === 'endless' ? getSelectedSettler() : null;
+  if (selected && orderSelectedResource(selected, r)) return;
   r.priority = r.priority ? 0 : 1;
   // an apple tree marked while it has apples gets its apples picked, not felled (see pickApples)
   if (r.apple) r.markIntent = r.applesReady ? 'apples' : 'chop';

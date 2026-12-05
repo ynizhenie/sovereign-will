@@ -137,7 +137,7 @@ export function renderBattlePanel() {
     button.className = 'btn tile' + (active ? ' active' : '');
     button.dataset.preset = id;
     button.innerHTML = `<span class="tile-name">${icons.map(i => iconHtml(i)).join('')} <b>${escapeHtml(name)}</b></span> <span class="tile-cost">${richText(stats)}</span>`;
-    onTap(button, () => { pick(); saveBattleChoices(); closeSheet(); renderBattlePanel(); });
+    onTap(button, () => { pick(); saveBattleChoices(); renderBattlePanel(); });
     grid.appendChild(button);
     if (active) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
   };
@@ -147,7 +147,7 @@ export function renderBattlePanel() {
       ...getBattleBuildings(),
       ...factions.flatMap(faction => getBattleBuildings(faction.id))
     ]);
-    for (const group of ['defense', 'economy', 'homes']) {
+    for (const group of ['defense', 'homes', 'economy']) {
       const ids = Object.values(GAME_CONFIG.buildings)
         .filter(def => available.has(def.id) && (def.group || 'economy') === group)
         .map(def => def.id);
