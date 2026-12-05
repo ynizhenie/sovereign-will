@@ -57,6 +57,7 @@ function playerMarkedNeeds(tick) {
   }
   if (tick.activeWaterSpots.length) add({ resource: 'rawFish', family: 'rod' });
   if (game.farmZones.some(zone => zone.crop === 'wheat')) add({ resource: 'wheat', family: 'hoe' });
+  if (game.farmZones.some(zone => zone.crop === 'palm')) add({ resource: 'coconutSaplings', family: 'hoe' });
   return needs;
 }
 

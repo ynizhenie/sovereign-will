@@ -109,7 +109,7 @@ export function createSettlerTick(dt) {
     repairAssignments: new Map(),    // building -> repairers on it this tick (max 2)
     plantAssignments: new Set(),     // farm zone tiles a farmer is planting this tick
     patients: new Set(),             // settlers a medic is treating this tick
-    appleAssignments: new Set(),     // apple trees someone is picking this tick
+    fruitAssignments: new Set(),     // fruit trees someone is picking this tick
     wormAssignments: new Set(),      // corpses a fisher is taking worms off this tick
     wateringAssignments: new Set(),  // crops a farmer is watering this tick
     fertilizeAssignments: new Set(), // wheat plots a farmer is bringing dung to this tick

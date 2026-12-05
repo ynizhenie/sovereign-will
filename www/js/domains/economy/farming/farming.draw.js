@@ -10,7 +10,7 @@ const BASE_ZONE_SEGMENTS = 96;
 
 // Farm zones, while the Farming tab is open: a tint and a frame in the crop's colour
 export function drawFarmZones() {
-  const ZONE_COLORS = { wheat: '241, 196, 15', rice: '255, 255, 255', sapling: '46, 204, 113', apple: '231, 76, 60' };
+  const ZONE_COLORS = { wheat: '241, 196, 15', rice: '255, 255, 255', sapling: '46, 204, 113', apple: '231, 76, 60', palm: '39, 174, 96' };
   if (!isTabShown('tab-farming')) return;
   const v = getViewRect(30), visible = list => {
     const found = [];

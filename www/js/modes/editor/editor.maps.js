@@ -66,6 +66,7 @@ export function serializeMap(name) {
     savannaRuns: toRuns(game.savannaTiles),
     beachRuns: toRuns(game.beachTiles),
     resources,
+    palms: game.trees.filter(tree => tree.palm).map(tile),
     apples: game.trees.filter(tr => tr.apple).map(tile),
     spawners: game.naturalRocks.filter(r => r.oreSpawner).map(r => [...tile(r), r.oreSpawner]),
     boars: game.boars.filter(b => !b.isCarcass).map(tile),
@@ -93,6 +94,7 @@ export function* loadCustomMapSteps(map) {
   const sand = map.sandRuns ? fromRuns(map.sandRuns) : map.sand || [];
   const savanna = map.savannaRuns ? fromRuns(map.savannaRuns) : map.savanna || [];
   const resources = Object.entries(map.resources || {}).filter(([kind]) => !!GAME_CONFIG.mapResources[kind]);
+  const palms = map.palms || [];
   const apples = map.apples || [], spawners = map.spawners || [], boars = map.boars || [];
   const buildings = map.buildings || [], outposts = (map.outposts || []).slice(0, 3);
   const ruins = (map.ruins || []).slice(0, GAME_CONFIG.ruins.maxCount);
@@ -101,7 +103,7 @@ export function* loadCustomMapSteps(map) {
   const count = (runs, entries) => runs ? countRunTiles(runs) : entries.length;
   const total = Math.max(1, count(map.waterRuns, map.water || []) + count(map.sandRuns, map.sand || []) +
     count(map.savannaRuns, map.savanna || []) +
-    resources.reduce((sum, [, tiles]) => sum + tiles.length, 0) + apples.length + spawners.length +
+    resources.reduce((sum, [, tiles]) => sum + tiles.length, 0) + palms.length + apples.length + spawners.length +
     boars.length + buildings.length + outposts.length + ruins.length + (hasBeachRuns ? countRunTiles(map.beachRuns) : 0));
   let completed = 0, lastYield = 0;
   const loadEntries = function* (entries, load) {
@@ -124,6 +126,15 @@ export function* loadCustomMapSteps(map) {
   yield* loadEntries(savanna, t => game.savannaTiles.push(at(t)));
   for (const [kind, tiles] of resources) {
     yield* loadEntries(tiles, t => { const p = at(t); addMapResource(kind, p.x, p.y); });
+  }
+  if (palms.length) {
+    const palmKeys = new Set(palms.map(([gx, gy]) => `${gx},${gy}`));
+    for (const tree of game.trees) {
+      const key = `${Math.floor(tree.x / TILE_SIZE)},${Math.floor(tree.y / TILE_SIZE)}`;
+      if (!palmKeys.delete(key)) continue;
+      tree.palm = true;
+      completed++;
+    }
   }
   if (apples.length) {
     const appleKeys = new Set(apples.map(([gx, gy]) => `${gx},${gy}`));

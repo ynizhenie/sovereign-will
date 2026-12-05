@@ -167,7 +167,7 @@ test('the Zones tab: the farm only by its zones (no crops placed one by one), re
   await expect(page.locator('#farming-actions #btn-dung_heap')).toHaveCount(0);
   await expect(page.locator('#btn-wheat')).toHaveCount(0);
   await expect(page.locator('#btn-sapling')).toHaveCount(0);
-  for (const id of ['zone_wheat', 'zone_rice', 'zone_sapling', 'zone_apple', 'zone_relief', 'zone_post', 'zone_clear']) await expect(page.locator(`#btn-${id}`)).toHaveCount(1);
+  for (const id of ['zone_wheat', 'zone_rice', 'zone_sapling', 'zone_apple', 'zone_palm', 'zone_relief', 'zone_post', 'zone_clear']) await expect(page.locator(`#btn-${id}`)).toHaveCount(1);
 });
 
 test('soldiers push through to enemy tents past summoned raiders; workers keep working (#65)', async ({ page }) => {

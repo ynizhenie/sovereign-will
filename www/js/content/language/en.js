@@ -28,7 +28,8 @@ export const enLanguage = {
         bones: 'Bones',
         rot: 'Rot',
         souls: 'Souls',
-        appleSaplings: 'Apple saplings'
+        appleSaplings: 'Apple saplings',
+        coconutSaplings: 'Palm saplings'
       },
       resourceGroups: {
         raw: 'Raw food',
@@ -88,7 +89,8 @@ export const enLanguage = {
         wheat: 'Wheat',
         rice: 'Rice',
         sapling: 'Sapling',
-        apple_sapling: 'Apple sapling'
+        apple_sapling: 'Apple sapling',
+        palm_sapling: 'Palm sapling'
       },
       enemies: {
         raider_medic: 'Healer',
@@ -161,6 +163,7 @@ export const enLanguage = {
       foodKinds: {
         berries: 'Berries',
         apples: 'Apples',
+        coconuts: 'Coconuts',
         bread: 'Bread',
         cookedFish: 'Cooked fish',
         cookedMeat: 'Cooked meat',
@@ -242,7 +245,8 @@ export const enLanguage = {
         wheat: 'Grows grain for food, and seeds to sow again.',
         rice: 'Grows rice for food, and seeds to sow again.',
         sapling: 'Grows into a tree: plant them to keep wood coming.',
-        apple_sapling: 'Grows into an apple tree that gives apples.'
+        apple_sapling: 'Grows into an apple tree that gives apples.',
+        palm_sapling: 'Grows into a palm tree that bears coconuts.'
       },
       recipes: {
         arrows: 'For archers and platforms: keep a stock before a wave.',
@@ -940,6 +944,7 @@ export const enLanguage = {
       'btn.zoneRice': '[[zone_rice]] Rice zone',
       'btn.zoneSapling': '[[zone_sapling]] Sapling zone',
       'btn.zoneApple': '[[zone_apple]] Apple zone',
+      'btn.zonePalm': '[[zone_palm]] Palm zone',
       'btn.zoneClear': '[[close]] Remove zone',
       'btn.wateringCanOff': '[[no]] Take watering can apart',
       'btn.backpackOff': '[[no]] Take backpack apart',
@@ -975,6 +980,7 @@ export const enLanguage = {
       'possess.noRepairCost': '[[no]] Not enough resources to repair',
       'build.occupied': '[[no]] This tile is taken',
       'zone.badTile': '[[no]] Zones only go on grass with no trees, stones or buildings',
+      'zone.palmBadTile': '[[no]] Palm zones only go on beach sand or nearby desert',
       'tool.unknown': '[[warn]] Unknown tool: {id}',
       'tool.nobody': '[[warn]] No free settler to give the tool to!',
       'tool.given': '[[ok]] Tool given ({name})',
@@ -1119,6 +1125,7 @@ export const enLanguage = {
       'gen.shape.star': 'Star',
       'gen.preview': 'World preview',
       'gen.res.tree': 'Trees',
+      'gen.res.palm': 'Palm trees',
       'gen.res.grass': 'Grass',
       'gen.res.berry_bush': 'Berry bushes',
       'gen.res.stick': 'Sticks',
@@ -1192,7 +1199,7 @@ export const enLanguage = {
       'activity.build': 'Building',
       'activity.collectWorms': 'Collecting worms',
       'activity.fish': 'Fishing',
-      'activity.pickApples': 'Picking apples',
+      'activity.pickApples': 'Picking fruit',
       'activity.harvest': 'Gathering',
       'activity.tendFarmZones': 'Planting',
       'activity.waterCrops': 'Watering',
@@ -1305,6 +1312,7 @@ export const enLanguage = {
       'editor.tool.outpost': 'Enemy camp outpost',
       'editor.tool.ruin': 'Ruins',
       'editor.tool.tree': 'Tree',
+      'editor.tool.palm': 'Palm tree',
       'editor.tool.apple_tree': 'Apple tree',
       'editor.tool.cactus': 'Cactus',
       'editor.tool.boulder': 'Boulder',

@@ -117,14 +117,15 @@ export function finishHarvest(settler, resource, kind) {
   // grows again (anywhere); (#298) nothing in hand yet: the log is cut up next
   const two = def.fellInTwo;
   if (two && !resource.fallen) {
-    Object.assign(resource, { fallen: true, fallAt: game.pathTick, fallAngle: Math.atan2(resource.y - settler.y, resource.x - settler.x), applesReady: false });
+    Object.assign(resource, { fallen: true, fallAt: game.pathTick, fallAngle: Math.atan2(resource.y - settler.y, resource.x - settler.x), applesReady: false, coconutsReady: false });
     markTreesChanged();
     resource.hp = def.hp * two.logHp;
     resource.maxHp = def.hp * two.logHp; // (the lying log has its own bar, from empty: a little of it to cut up)
     resource.harvestProgress = 0;
     resource.stump = { x: resource.x, y: resource.y + 10 };
     game.stumps.push(resource.stump);
-    const fellBonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance : def.bonusChance;
+    const fellBonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance :
+      resource.palm ? GAME_CONFIG.coconutTrees.fellBonusChance : def.bonusChance;
     const fellBonusTypes = new Set();
     for (const [item, chance] of Object.entries(fellBonus || {})) {
       if (rand() < chance) {
@@ -160,7 +161,8 @@ export function finishHarvest(settler, resource, kind) {
     const activity = kind === 'farm' ? resource.crop === 'rice' ? 'farmedRice' : 'farmed' : 'gathered';
     noteDay(settler, activity, 'gathered', 0.1); // (its day, and now and then a word, #279; the harvest its own, #306)
   }
-  const bonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance : def.bonusChance;
+  const bonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance :
+    resource.palm ? GAME_CONFIG.coconutTrees.fellBonusChance : def.bonusChance;
   if (!two) {
     for (const [item, chance] of Object.entries(bonus || {})) {
       if (rand() < chance) {
@@ -307,24 +309,29 @@ export function respawnOre(kind, sourceX = undefined, sourceY = undefined) {
   return true;
 }
 
-// (#322) The trees that have something going on, on a big map: those growing (a sapling, an apple tree's apples) and the apple
-// trees. Every tree of the map was gone through each tick to grow the few that grow, and twice more to find the apple trees to
+// (#322) The trees that have something going on, on a big map: those growing (a sapling or fruit) and the fruit
+// trees. Every tree of the map was gone through each tick to grow the few that grow, and twice more to find the fruit trees to
 // pick: tens of thousands on a big continent. The two lists are made again when a tree comes or goes, when one's state is
-// changed (markTreesChanged: apples picked, a tree felled, one made an apple tree), and every couple of seconds anyway, for
+// changed (markTreesChanged: fruit picked, a tree felled, one made an apple tree), and every couple of seconds anyway, for
 // anything that changed a tree by itself. A map with few trees is gone through as ever
 const FEW_TREES = 2000, LOOK_AGAIN_TICKS = 120;
-/** @type {{ list: any[], length: number, first: any, last: any, world: number, tick: number, growing: any[], apples: any[] } | null} */
+/** @type {{ list: any[], length: number, first: any, last: any, world: number, tick: number, growing: any[], apples: any[], fruits: any[] } | null} */
 let keptTrees = null;
 export function markTreesChanged() { keptTrees = null; }
+export const getTreeFruitConfig = tree => tree.apple ? GAME_CONFIG.appleTrees : tree.palm ? GAME_CONFIG.coconutTrees : null;
+export const isTreeFruitReady = tree => tree.apple ? !!tree.applesReady : !!(tree.palm && tree.coconutsReady);
+
 function treeLists() {
   const trees = game.trees, k = keptTrees;
   if (k && k.list === trees && k.length === trees.length && k.first === trees[0] && k.last === trees[trees.length - 1] && k.world === worldEpoch() &&
     game.pathTick >= k.tick && game.pathTick - k.tick < LOOK_AGAIN_TICKS) return k;
   keptTrees = { list: trees, length: trees.length, first: trees[0], last: trees[trees.length - 1], world: worldEpoch(), tick: game.pathTick,
-    growing: trees.filter(t => t.isGrowing || (t.apple && !t.applesReady)), apples: trees.filter(t => t.apple) };
+    growing: trees.filter(t => t.isGrowing || (t.apple && !t.applesReady) || (t.palm && !t.coconutsReady)),
+    apples: trees.filter(t => t.apple), fruits: trees.filter(t => t.apple || t.palm) };
   return keptTrees;
 }
 // the trees that may be growing now (all of them on a map with few)
 export const growingTrees = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().growing);
 // the apple trees (among all the trees, on a map with few: check `apple` yourself)
 export const appleTreesAmong = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().apples);
+export const fruitTreesAmong = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().fruits);

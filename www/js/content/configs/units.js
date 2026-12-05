@@ -64,7 +64,7 @@ export const unitsConfig = {
   // or briefly stuns the undead, then is gone backSeconds, back by a grave. A pet fed mealsBefore times goes off awayFromBuildings
   // tiles from the buildings, spotTiles away, and leaves a pile there (relief: seconds at it)
   pets: {
-    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples'],
+    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples', 'coconuts'],
     followTiles: 1.5, guardTiles: 6, sleepChance: 0.015, sleepSeconds: [20, 40], flushTiles: 8, flushSeconds: 15, devourSeconds: 3,
     ghost: { diveTiles: 5, diveSpeed: 2.6, backSeconds: 30, stunSeconds: 2, carry: 3, bigNeeds: 2, withinSeconds: 15, limit: { base: 3, perGrave: 1 } },
     relief: { mealsBefore: 2, seconds: 1.5, awayFromBuildings: 4, spotTiles: [3, 8] },

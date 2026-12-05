@@ -54,8 +54,25 @@ function drawFallenTree(t) {
     pen().translate(footX, footY); pen().rotate(side * p * p * Math.PI / 2); pen().translate(-footX, -footY);
     drawStandingTree(t, true);
     pen().restore();
-  } else drawLyingTree(t, side, footX, footY, 1 - Math.max(0, t.hp) / (GAME_CONFIG.mapResources.tree.hp * fall.logHp));
+  } else {
+    const cut = 1 - Math.max(0, t.hp) / (GAME_CONFIG.mapResources.tree.hp * fall.logHp);
+    if (t.palm) drawLyingPalmTree(t, side, footX, footY, cut);
+    else drawLyingTree(t, side, footX, footY, cut);
+  }
   // (the stump left at its foot is its own: game.stumps, see drawStumpArt — it outlives the log)
+}
+
+function drawLyingPalmTree(t, side, footX, footY, cut) {
+  const length = 1 - 0.6 * cut;
+  groundShadow(footX + side * 16 * length, footY, 20 * length, 5);
+  pen().save();
+  pen().globalAlpha *= cut < 0.5 ? 1 : Math.max(0, 2 * (1 - cut));
+  pen().translate(footX, footY);
+  pen().rotate(side * Math.PI / 2);
+  pen().scale(1, length);
+  pen().translate(-t.x, -(t.y + 13));
+  drawPalmTree(t, variant(t), true);
+  pen().restore();
 }
 
 // The stump where a tree was felled: it stays till a tree grows again somewhere else (see finishHarvest)
@@ -99,6 +116,10 @@ function drawLyingTree(t, side, footX, footY, cut) {
 
 function drawStandingTree(t, lying = false) {
   const h = variant(t), x = t.x, y = t.y;
+  if (t.palm) {
+    drawPalmTree(t, h, lying);
+    return;
+  }
   if (isSavanna(t) && !t.apple) {
     const shape = h & 1;
     const width = 18 + (h >>> 4) % 5, lean = (h >>> 9) % 7 - 3;
@@ -260,6 +281,58 @@ function drawStandingTree(t, lying = false) {
   if (t.apple && t.applesReady) {
     const fruit = shape ? [[-10, -15], [2, -23], [12, -16], [-5, -8], [7, -8]] : [[-11, -13], [1, -20], [11, -15], [-5, -7], [7, -7]];
     for (const [ax, ay] of fruit) { blob(x + ax, y + ay, 2.3, '#e74c3c'); blob(x + ax - 0.7, y + ay - 0.7, 0.8, '#f5b7b1'); }
+  }
+}
+
+function drawPalmTree(t, h, lying) {
+  const { x, y } = t, shape = h & 1, lean = shape ? 2.5 : -1.5;
+  const crownX = x + lean, crownY = y - (shape ? 24 : 21);
+  const g = pen();
+  if (!lying) groundShadow(x, y + 2, 11, 6);
+
+  g.fillStyle = '#795332';
+  g.beginPath();
+  g.moveTo(x - 2.8, y + 13); g.lineTo(x - 1.8 + lean, crownY);
+  g.lineTo(x + 1.2 + lean, crownY); g.lineTo(x + 2.8, y + 13);
+  g.closePath(); g.fill();
+  g.strokeStyle = '#ad8050'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x - 0.4, y + 8); g.lineTo(crownX, crownY + 3); g.stroke();
+  for (let band = 0; band < 4; band++) {
+    const by = y + 7 - band * 6;
+    g.strokeStyle = band % 2 ? '#553b29' : '#9a7046';
+    g.beginPath(); g.moveTo(x - 2 + lean * (band / 4), by); g.lineTo(x + 2 + lean * (band / 4), by - 0.5); g.stroke();
+  }
+
+  const fronds = shape
+    ? [-2.8, -2.2, -1.65, -1.05, -0.4, 0.35]
+    : [-2.65, -2.0, -1.45, -0.85, -0.25];
+  const dark = shape ? '#24613a' : '#1e7040';
+  const light = shape ? '#4b9b52' : '#45a85a';
+  for (let i = 0; i < fronds.length; i++) {
+    const angle = fronds[i], length = (shape ? 17 : 19) + ((h >>> (i + 3)) % 4);
+    const tipX = crownX + Math.cos(angle) * length;
+    const tipY = crownY + Math.sin(angle) * length * 0.68;
+    g.strokeStyle = dark; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(crownX, crownY);
+    g.quadraticCurveTo(crownX + Math.cos(angle) * length * 0.62, crownY - 5, tipX, tipY); g.stroke();
+    g.strokeStyle = light; g.lineWidth = 1;
+    for (let leaf = 1; leaf <= 5; leaf++) {
+      const part = leaf / 6, px = crownX + (tipX - crownX) * part, py = crownY + (tipY - crownY) * part;
+      const reach = length * (0.25 + 0.2 * (1 - part));
+      const side = angle + Math.PI / 2;
+      for (const sign of [-1, 1]) {
+        g.beginPath(); g.moveTo(px, py);
+        g.lineTo(px + Math.cos(side) * reach * sign, py + Math.sin(side) * reach * sign * 0.62 + 2);
+        g.stroke();
+      }
+    }
+  }
+  blob(crownX, crownY, 2.6, '#a7c95b');
+  if (t.coconutsReady) {
+    for (const [cx, cy] of [[-2, 4], [2, 5], [0, 7]]) {
+      blob(crownX + cx, crownY + cy, 2.1, '#5d3b20');
+      blob(crownX + cx - 0.6, crownY + cy - 0.7, 0.7, '#b88750');
+    }
   }
 }
 

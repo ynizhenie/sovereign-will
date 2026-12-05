@@ -57,7 +57,7 @@ export const mechanicsConfig = {
   // (#306) growSeconds: from planted to ripe (was 20 s), watered faster (wateringCan.growthFactor)
   farming: {
     plantSeconds: 1.5, growSeconds: 45,
-    crops: { wheat: 'wheat', rice: 'rice', sapling: 'sapling', apple: 'apple_sapling' },
+    crops: { wheat: 'wheat', rice: 'rice', sapling: 'sapling', apple: 'apple_sapling', palm: 'palm_sapling' },
     harvest: { wheat: { wheat: 4, wheatSeeds: 1 }, rice: { rice: 4, riceSeeds: 1 } }
   },
 

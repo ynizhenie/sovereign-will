@@ -74,6 +74,8 @@ export const mapConfig = {
   // with no tool pick (pickSeconds) for `yield`, with bonusChance of an apple sapling.
   appleTrees: { share: 0.1, growSeconds: 45, pickSeconds: 2, yield: { apples: 3 }, bonusChance: { appleSaplings: 0.5 },
     fellBonusChance: { appleSaplings: 0.5 } }, // felled: an apple sapling instead of an ordinary one
+  coconutTrees: { growSeconds: 45, pickSeconds: 2, yield: { coconuts: 2 }, bonusChance: { coconutSaplings: 0.5 }, fellBonusChance: { coconutSaplings: 0.5 },
+    fallChance: 0.06, fallDamage: 6, stunSeconds: 1.5 },
 
   map: {
     lakes: { min: 1, max: 4 },
@@ -100,6 +102,7 @@ export const mapConfig = {
     forestUndergrowthShare: 0.7,
     // lone trees outside forests
     trees: { min: 6, max: 10 },
+    palms: { min: 5, max: 9 },
     boulders: { min: 12, max: 18 },
     // small piles of boulders on touching tiles, in addition to the scattered ones
     boulderPiles: { min: 1, max: 3 },
@@ -140,5 +143,6 @@ export const mapConfig = {
       savanna: { tree: 0.06, grass: 0.025, berry_bush: 0.008, stick: 0.01, pebble: 0.004, boar: 0.002 },
       desert: { cactus: 0.025, pebble: 0.02, boulder: 0.004 },
       foothills: { boulder: 0.05, pebble: 0.02 },
-      beach: { pebble: 0.025, boulder: 0.01 } } }
+      beach: { palm: 0.04, pebble: 0.025, boulder: 0.01 },
+      desertBeach: { palm: 0.025 } } }
 };

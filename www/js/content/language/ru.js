@@ -28,7 +28,8 @@ export const ruLanguage = {
         bones: 'Кости',
         rot: 'Гниль',
         souls: 'Души',
-        appleSaplings: 'Саженцы яблони'
+        appleSaplings: 'Саженцы яблони',
+        coconutSaplings: 'Саженцы пальмы'
       },
       resourceGroups: {
         raw: 'Сырая еда',
@@ -88,7 +89,8 @@ export const ruLanguage = {
         wheat: 'Пшеница',
         rice: 'Рис',
         sapling: 'Саженец',
-        apple_sapling: 'Саженец яблони'
+        apple_sapling: 'Саженец яблони',
+        palm_sapling: 'Саженец пальмы'
       },
       enemies: {
         raider_medic: 'Лекарь',
@@ -161,6 +163,7 @@ export const ruLanguage = {
       foodKinds: {
         berries: 'Ягоды',
         apples: 'Яблоки',
+        coconuts: 'Кокосы',
         bread: 'Хлеб',
         cookedFish: 'Жареная рыба',
         cookedMeat: 'Жареное мясо',
@@ -242,7 +245,8 @@ export const ruLanguage = {
         wheat: 'Растит зерно на еду и семена на новый посев.',
         rice: 'Растит рис на еду и семена на новый посев.',
         sapling: 'Вырастет в дерево: сажайте, чтобы дерево не кончалось.',
-        apple_sapling: 'Вырастет в яблоню, которая даёт яблоки.'
+        apple_sapling: 'Вырастет в яблоню, которая даёт яблоки.',
+        palm_sapling: 'Вырастет в пальму, которая даёт кокосы.'
       },
       recipes: {
         arrows: 'Для лучников и платформ: держите запас к волне.',
@@ -940,6 +944,7 @@ export const ruLanguage = {
       'btn.zoneRice': '[[zone_rice]] Зона риса',
       'btn.zoneSapling': '[[zone_sapling]] Зона саженцев',
       'btn.zoneApple': '[[zone_apple]] Зона яблонь',
+      'btn.zonePalm': '[[zone_palm]] Зона пальм',
       'btn.zoneClear': '[[close]] Убрать зону',
       'btn.wateringCanOff': '[[no]] Разобрать лейку',
       'btn.backpackOff': '[[no]] Разобрать рюкзак',
@@ -975,6 +980,7 @@ export const ruLanguage = {
       'possess.noRepairCost': '[[no]] Не хватает ресурсов на ремонт',
       'build.occupied': '[[no]] Эта клетка занята',
       'zone.badTile': '[[no]] Зона — только на траве, где нет деревьев, камней и построек',
+      'zone.palmBadTile': '[[no]] Зона пальм — только на пляжном песке или в пустыне рядом с пляжем',
       'tool.unknown': '[[warn]] Неизвестный инструмент: {id}',
       'tool.nobody': '[[warn]] Нет свободного поселенца для вручения инструмента!',
       'tool.given': '[[ok]] Выдан инструмент ({name})',
@@ -1119,6 +1125,7 @@ export const ruLanguage = {
       'gen.shape.star': 'Звезда',
       'gen.preview': 'Предпросмотр мира',
       'gen.res.tree': 'Деревья',
+      'gen.res.palm': 'Пальмы',
       'gen.res.grass': 'Трава',
       'gen.res.berry_bush': 'Ягодные кусты',
       'gen.res.stick': 'Палки',
@@ -1192,7 +1199,7 @@ export const ruLanguage = {
       'activity.build': 'Строит',
       'activity.collectWorms': 'Собирает червей',
       'activity.fish': 'Рыбачит',
-      'activity.pickApples': 'Собирает яблоки',
+      'activity.pickApples': 'Собирает плоды',
       'activity.harvest': 'Добывает',
       'activity.tendFarmZones': 'Сажает',
       'activity.waterCrops': 'Поливает',
@@ -1305,6 +1312,7 @@ export const ruLanguage = {
       'editor.tool.outpost': 'Аванпост вражеского лагеря',
       'editor.tool.ruin': 'Руины',
       'editor.tool.tree': 'Дерево',
+      'editor.tool.palm': 'Пальма',
       'editor.tool.apple_tree': 'Яблоня',
       'editor.tool.cactus': 'Кактус',
       'editor.tool.boulder': 'Валун',

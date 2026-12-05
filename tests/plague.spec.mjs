@@ -155,6 +155,7 @@ test('Plague maps keep deserts inside savanna and cap each biome at half the map
     total: game.COLS * game.ROWS,
     savanna: game.savannaTiles.length,
     desert: game.desertTiles.length,
+    palms: game.trees.filter(tree => tree.palm).length,
     naturalRocks: game.naturalRocks.filter(rock => !rock.oreSpawner).length,
     unbufferedDesertEdges: game.desertTiles.reduce((total, desert) => {
       let missing = 0;
@@ -174,6 +175,7 @@ test('Plague maps keep deserts inside savanna and cap each biome at half the map
   expect(terrain.savanna).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.desert).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.savanna + terrain.desert).toBeLessThanOrEqual(terrain.total);
+  expect(terrain.palms).toBeLessThanOrEqual(3);
   expect(terrain.naturalRocks).toBeGreaterThan(0);
   if (terrain.desert > 0) {
     expect(terrain.savanna).toBeGreaterThan(0);

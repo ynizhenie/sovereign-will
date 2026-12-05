@@ -290,20 +290,28 @@ function markResource(r) {
   const selected = game.gameMode === 'endless' ? getSelectedSettler() : null;
   if (selected && orderSelectedResource(selected, r)) return;
   r.priority = r.priority ? 0 : 1;
-  // an apple tree marked while it has apples gets its apples picked, not felled (see pickApples)
-  if (r.apple) r.markIntent = r.applesReady ? 'apples' : 'chop';
+  // A ripe fruit tree is marked for its fruit, not for felling.
+  if (r.apple || r.palm) {
+    const ready = r.apple ? r.applesReady : r.coconutsReady;
+    r.markIntent = ready ? (r.apple ? 'apples' : 'coconuts') : 'chop';
+  }
 }
 
 // What a thing on the map is called and drawn as, for the menu: loot by what's in it
 function resourceLook(r) {
-  const kind = r.apple ? 'apple_tree' : r.oreSpawner ? `${r.oreSpawner}_spawner` : getMapResourceKind(r) || '';
+  const kind = r.apple ? 'apple_tree' : r.palm ? 'palm' : r.oreSpawner ? `${r.oreSpawner}_spawner` : getMapResourceKind(r) || '';
   const [category, id] = ((r.items || [])[0] || '').split(':');
   const item = category && GAME_CONFIG[category] && GAME_CONFIG[category][id];
   if (item) return { icon: item.icon, name: item.label };
-  if (kind === 'loot') return { icon: 'bundle', name: t('pick.loot') };
+  if (kind === 'loot') {
+    const food = Object.keys(r.yield || {}).find(id => GAME_CONFIG.foodKinds[id]);
+    if (food) return { icon: GAME_CONFIG.foodKinds[food].icon, name: GAME_CONFIG.foodKinds[food].label };
+    return { icon: 'bundle', name: t('pick.loot') };
+  }
   const crop = kind === 'farm' ? r.crop || 'farm' : kind;
   const name = t(`editor.tool.${kind === 'natural_rock' ? 'rock' : crop}`);
-  return { icon: kind === 'natural_rock' ? 'rock' : kind === 'farm' ? r.crop || 'wheat' : kind, name: name.startsWith('editor.') ? crop : name };
+  return { icon: kind === 'natural_rock' ? 'rock' : kind === 'farm' ? r.crop || 'wheat' : kind === 'palm' ? 'coconuts' : kind,
+    name: name.startsWith('editor.') ? crop : name };
 }
 
 // The menu by the finger: a row for each thing, marked (or unmarked) by a tap on it; a tap anywhere

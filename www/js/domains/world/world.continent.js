@@ -380,6 +380,14 @@ export function* generateContinent() {
     const grid = getGridPos(beach.x, beach.y);
     sand[at(grid.gx, grid.gy)] = 1;
   }
+  const beachPalmEdges = new Set();
+  for (const beach of game.beachTiles) {
+    const { gx, gy } = getGridPos(beach.x, beach.y);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const x = gx + dx, y = gy + dy;
+      if (x >= 0 && y >= 0 && x < cols && y < rows) beachPalmEdges.add(at(x, y));
+    }
+  }
 
   // ---- What grows on it: each biome's things by their chances (the foot of the mountains its own)
   yield 0.56;
@@ -396,9 +404,11 @@ export function* generateContinent() {
     for (let gx = 0; gx < cols; gx++) {
       const i = at(gx, gy), b = biome[i];
       // (nothing within five tiles of the hall: room to walk up to it, as on a default map)
-      if (!BIOME_TABLE[b] || Math.hypot(gx + 0.5 - hall.gx, gy + 0.5 - hall.gy) < 5) continue;
-      // (#326: a beach grows only pebbles and stones)
-      const table = b !== DESERT && sand[i] ? C.grow.beach : (b !== DESERT && nearMountain(gx, gy)) ? C.grow.foothills : C.grow[BIOME_TABLE[b]];
+      const desertBeach = b === DESERT && beachPalmEdges.has(i);
+      if ((!BIOME_TABLE[b] && !desertBeach) || Math.hypot(gx + 0.5 - hall.gx, gy + 0.5 - hall.gy) < 5) continue;
+      // (#326: beaches and the edge of nearby deserts grow palms)
+      const table = desertBeach ? C.grow.desertBeach : b !== DESERT && sand[i] ? C.grow.beach :
+        (b !== DESERT && nearMountain(gx, gy)) ? C.grow.foothills : C.grow[BIOME_TABLE[b]];
       const entries = Object.entries(table);
       const totalChance = entries.reduce((sum, [, chance]) => sum + chance, 0);
       if (!totalChance) continue;
@@ -410,6 +420,8 @@ export function* generateContinent() {
       const { x, y } = tile(gx, gy);
       if (kind === 'boar') {
         if (!inStartTerritory(gx, gy)) game.boars.push({ x, y, hp: boar.hp, maxHp: boar.hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y });
+      } else if (kind === 'palm') {
+        Object.assign(addMapResource('tree', x, y), { palm: true });
       } else addMapResource(kind, x, y);
     }
   }

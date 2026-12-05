@@ -30,12 +30,14 @@ test('a foreman follows the player\'s marked work and takes the matching tool fr
     sim.foremanFollowsPlayerMark({ kind: 'boulder', tool: 'pickaxe', output: 'stone' }),
     sim.foremanFollowsPlayerMark({ kind: 'farm', tool: 'hoe', output: 'wheat' }),
     sim.foremanFollowsPlayerMark({ kind: 'farm-zone', tool: 'hoe', output: 'wheat', farming: true }),
+    sim.foremanFollowsPlayerMark({ kind: 'farm-zone', tool: 'hoe', output: 'coconutSaplings', farming: 'palm' }),
     sim.foremanFollowsPlayerMark({ kind: 'fishing', tool: 'rod', output: 'rawFish', fishing: true })
   ]).toEqual([
     { tool: 'axe', focus: 'wood', armory: 0 },
     { tool: 'pickaxe', focus: 'stone', armory: 0 },
     { tool: 'hoe', focus: 'wheat', armory: 0 },
     { tool: 'hoe', focus: 'wheat', armory: 0 },
+    { tool: 'hoe', focus: 'coconutSaplings', armory: 0 },
     { tool: 'rod', focus: 'rawFish', armory: 0 }
   ]);
 });

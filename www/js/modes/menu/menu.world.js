@@ -17,13 +17,15 @@
 // watch, and the scene changed there (#256).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, game, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, game, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera, canvas, fitCanvasToScreen, getBaseScale, mouse, onTap, screenPixelRatio, updateInputPos } from '../../engine/platform/index.js';
 import { isTileBlockedForEnemyStrict, moveEntityTowards } from '../../engine/movement/index.js';
 import { applyFactionCosts, getPlayerFaction } from '../../domains/factions/index.js';
+import { isSpawnSpotFree } from '../../domains/economy/building/index.js';
 import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/colony/settlers/index.js';
 import { putOnGear } from '../../domains/colony/equipment/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
+import { addMapResource } from '../../domains/economy/gathering/index.js';
 import { createConfiguredEnemy } from '../../domains/conflict/waves/index.js';
 import { prewarmMenuScene, resetGame } from '../../app/index.js';
 
@@ -199,6 +201,7 @@ export function enterMenuWorld(scene = '') {
   game.gameMode = 'endless';
   resetGame(map);
   clearShoreResources();
+  placeMenuPalms();
   for (const id of Object.keys(stock)) stock[id] = 0;
   game.foodMix = {};
   game.gameMode = 'menu';
@@ -265,6 +268,26 @@ function clearShoreResources() {
       return !water.has(key) && (!sand.has(key) || allowedOnSand.has(kind));
     });
   }
+}
+
+function placeMenuPalms() {
+  if (!game.beachTiles.length) return;
+  resetTileIndex();
+  const candidates = game.beachTiles.filter(tile => isSpawnSpotFree(tile.x, tile.y));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const target = Math.min(2, Math.ceil(candidates.length / 4));
+  const placed = [];
+  for (const tile of candidates) {
+    if (placed.length >= target) break;
+    if (placed.some(palm => Math.hypot(palm.x - tile.x, palm.y - tile.y) < TILE_SIZE * 2)) continue;
+    const palm = addMapResource('tree', tile.x, tile.y);
+    palm.palm = true;
+    placed.push(palm);
+  }
+  if (placed.length) resetTileIndex();
 }
 
 // The fight's squad (#256): two swords with shields, a medic in armour, by the hall. (#279) They guard the

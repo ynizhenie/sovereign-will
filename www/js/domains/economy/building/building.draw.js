@@ -200,7 +200,7 @@ export function drawBlueprintTile(type, x, y) {
   else if (type === 'portal') ctx.fillStyle = '#8e44ad';
   else if (type === 'smelter') ctx.fillStyle = '#c0392b';
   else if (type === 'watchtower') ctx.fillStyle = '#607d8b';
-  else if (type === 'sapling') ctx.fillStyle = '#2ecc71';
+  else if (type === 'sapling' || type === 'apple_sapling' || type === 'palm_sapling') ctx.fillStyle = '#2ecc71';
   else if (type === 'warehouse') ctx.fillStyle = '#a47148';
   else if (type === 'demon_den') ctx.fillStyle = '#8e44ad';
   ctx.fillRect(x - 14, y - 14, 28, 28);

@@ -19,14 +19,14 @@ import { deliverMaterials, getHallRepairStep, getMissingMaterial, getRepairStep,
 import { showNotification } from '../../../ui/index.js';
 import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
-import { getHarvestableResources, getMapResourceDef, getMapResourceKind, workResource } from '../../economy/gathering/index.js';
+import { getHarvestableResources, getMapResourceDef, getMapResourceKind, isTreeFruitReady, workResource } from '../../economy/gathering/index.js';
 import { getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
 import { fetchBait, fishAt, getFishingBait } from '../../economy/fishing/index.js';
 import { huntBoar } from '../../economy/hunting/index.js';
-import { pickApplesFrom, tendFarmZones, waterCrops } from '../../economy/farming/index.js';
+import { pickApplesFrom, pickFruitFrom, tendFarmZones, waterCrops } from '../../economy/farming/index.js';
 import { cook } from '../../economy/cooking/index.js';
 import { craftItem } from '../equipment/index.js';
 import { getNecromancy, raiseTemporaryZombie, zombiesOf } from '../../factions/undead/index.js';
@@ -146,6 +146,15 @@ export const ORDERS = [
     step: (s, target, tick) => {
       if (!game.trees.includes(target) || !target.applesReady || handsFull(s)) return false;
       return pickApplesFrom(s, target, tick.dt);
+    }
+  },
+  {
+    kind: 'coconuts',
+    find: (p, near) => game.trees.find(tr => !inEnemyTerritory(tr.x, tr.y) && near(tr, 25) && tr.palm && tr.coconutsReady && !hasAxeTool(p.tool)),
+    check: p => (handsFull(p) ? 'possess.handsFull' : null),
+    step: (s, target, tick) => {
+      if (!game.trees.includes(target) || !isTreeFruitReady(target) || handsFull(s)) return false;
+      return pickFruitFrom(s, target, tick.dt);
     }
   },
   {
@@ -310,14 +319,16 @@ export function canTakeOrder(p, kind) {
 
 // A selected settler's gather command: the same work order as possession, without taking over its AI.
 export function orderSelectedResource(p, target) {
-  const order = ORDERS.find(item => item.kind === 'harvest');
-  if (!order || !canTakeOrder(p, 'harvest')) return false;
+  const fruitOrder = target.palm && isTreeFruitReady(target) ? 'coconuts' : target.apple && isTreeFruitReady(target) ? 'apples' : null;
+  const kind = fruitOrder || 'harvest';
+  const order = ORDERS.find(item => item.kind === kind);
+  if (!order || !canTakeOrder(p, kind)) return false;
   const refusal = order.check && order.check(p, target);
   if (refusal) { showNotification(t(refusal), true); return true; }
   delete p.orderTarget;
   delete p.orderSpot;
   delete p.holdOrder;
-  p.order = { kind: 'harvest', target };
+  p.order = { kind, target };
   p.path = null;
   p.markTarget = null;
   p.pickedRes = null;

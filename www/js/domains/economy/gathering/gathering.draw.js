@@ -160,6 +160,7 @@ function stamper(listsOf, margin = MARGIN, sunOf = sunKey, ticks = STAMP_TICKS) 
         let h = 0, count = 0;
         forEachInRect(list, x0 - margin, y0 - margin, x0 + size + margin, y0 + size + margin, o => {
           h = (h * 31 + o.x * 7919 + o.y * 31 + n + (standing(o) ? 1 : 0) + (o.applesReady ? 2 : 0) + (o.apple ? 4 : 0) +
+            (o.coconutsReady ? 16 : 0) +
             (thingAt(game.savannaTiles, o.x, o.y) ? 8 : 0)) | 0;
           count++;
         });
@@ -363,7 +364,7 @@ export function drawTrees() {
 function drawOverKeptNature() {
   updateOver();
   for (const [o, width] of over.others) drawHarvestProgress(o, width);
-  for (const t of over.trees) if (!t.isGrowing && !t.fallen) { drawHarvestProgress(t); if (t.apple && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare); }
+  for (const t of over.trees) if (!t.isGrowing && !t.fallen) { drawHarvestProgress(t); if ((t.apple || t.palm) && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare); }
   for (const g of over.grass) drawHarvestProgress(g, 20); // (the tufts themselves are kept on the card, swaying there)
 }
 
@@ -389,7 +390,7 @@ function drawTreeNear(t, overPicture = false) {
     if (!overPicture || t.fallen) drawTreeArt(t);
     drawHarvestProgress(t);
     // apples being picked: pickShare is kept up only while someone is at it
-    if (t.apple && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare);
+    if ((t.apple || t.palm) && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare);
   }
 }
 

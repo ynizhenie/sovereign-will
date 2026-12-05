@@ -48,6 +48,7 @@ const PLAGUE_MAP_SETTINGS = {
   forests: { min: 1, max: 2 },
   forestTrees: { min: 3, max: 5 },
   trees: { min: 3, max: 6 },
+  palms: { min: 1, max: 3 },
   boulders: { min: 8, max: 12 },
   boulderPiles: { min: 1, max: 2 },
   rockClusters: { min: 1, max: 8 },

@@ -6,7 +6,7 @@ import { getWeaponStats } from '../../colony/equipment/index.js';
 import { addResources, canAfford, fetchFromStorage, moveSettlerToTownHall, payCost, stock, takeStock } from '../../colony/storage/index.js';
 import { claimBuildingJob, getHallRepairStep, getMissingMaterial, getRepairStep, getSmelterLimits, isBuildingJobFree, needsRepair, removeBuilding } from './building.rules.js';
 import { finishHarvest, getMapResourceDef } from '../gathering/index.js';
-import { makeAppleTree } from '../farming/index.js';
+import { makeAppleTree, makePalmTree } from '../farming/index.js';
 import { ejectEntitiesFromTile, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, invalidateAllPaths, moveEntityTowards } from '../../../engine/movement/index.js';
 import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, noteDay, says } from '../../colony/settlers/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -236,9 +236,9 @@ export function workBlueprint(s, bp, dt) {
         x: bp.x, y: bp.y, growth: 0, priority: 0, harvestProgress: 0,
         crop: bp.type, yield: { ...GAME_CONFIG.farming.harvest[bp.type] }
       });
-    } else if (bp.type === 'sapling' || bp.type === 'apple_sapling') {
+    } else if (bp.type === 'sapling' || bp.type === 'apple_sapling' || bp.type === 'palm_sapling') {
       const tree = { x: bp.x, y: bp.y, hp: 1, maxHp: 3, isGrowing: true, growProgress: 0, priority: 0 };
-      game.trees.push(bp.type === 'apple_sapling' ? makeAppleTree(tree) : tree);
+      game.trees.push(bp.type === 'apple_sapling' ? makeAppleTree(tree) : bp.type === 'palm_sapling' ? makePalmTree(tree) : tree);
     } else {
       says(s, 'built'); // (#252)
       noteDay(s, 'built'); // (#279)

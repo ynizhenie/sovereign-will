@@ -320,6 +320,7 @@ export const ICONS = {
   zone_rice: c => icZone(c, 'rgba(255, 255, 255, 0.45)', '#ffffff'),
   zone_sapling: c => icZone(c, 'rgba(46, 204, 113, 0.45)', '#2ecc71'),
   zone_apple: c => icZone(c, 'rgba(231, 76, 60, 0.45)', '#e74c3c'),
+  zone_palm: c => icZone(c, 'rgba(39, 174, 96, 0.45)', '#27ae60'),
 
   // ---- The map
   hall: c => {
@@ -505,6 +506,11 @@ export const ICONS = {
     icCircle(c, '#1e272e', 26.5, 17, 0.9);
   },
   appleSaplings: c => { icSprout(c); icCircle(c, '#e74c3c', 23, 21, 3.5); },
+  coconutSaplings: c => {
+    icLine(c, '#795332', 2, [[16, 28], [16, 13]]);
+    icFill(c, '#27ae60', [[16, 14], [6, 8], [12, 8], [16, 13], [20, 6], [20, 12], [16, 15], [27, 11], [22, 16], [16, 16]]);
+    icCircle(c, '#795332', 21, 24, 3);
+  },
 
   // ---- Food kinds
   berries: c => {
@@ -515,6 +521,11 @@ export const ICONS = {
     icCircle(c, '#e74c3c', 12, 18, 8); icCircle(c, '#e74c3c', 20, 18, 8);
     icLine(c, '#6d4c2f', 2, [[16, 11], [17, 5]]); icEllipse(c, '#27ae60', 21, 7, 4, 2, -0.4);
     icCircle(c, '#f5b7b1', 10, 15, 2);
+  },
+  coconuts: c => {
+    icEllipse(c, '#795332', 16, 17, 10, 12, -0.2);
+    icEllipse(c, '#b88750', 13, 13, 5, 6, -0.4);
+    icCircle(c, '#3e2723', 22, 12, 1.1); icCircle(c, '#3e2723', 24, 15, 1.1); icCircle(c, '#3e2723', 21, 16, 1.1);
   },
   bread: c => {
     c.save(); c.translate(16, 16); c.rotate(-0.5);

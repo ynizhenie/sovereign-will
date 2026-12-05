@@ -26,6 +26,7 @@ export const resourcesConfig = {
     firewood: { id: 'firewood', icon: 'firewood', type: 'resource' },
     worms: { id: 'worms', icon: 'worms', type: 'resource' },
     appleSaplings: { id: 'appleSaplings', icon: 'appleSaplings', type: 'resource' },
+    coconutSaplings: { id: 'coconutSaplings', icon: 'coconutSaplings', type: 'resource' },
     // factions: only shown to these factions
     bones: { id: 'bones', icon: 'bones', type: 'resource', factions: ['undead'] },
     // the undead's other hiring resource: food brought in turns into it (meat and fish into bones)
@@ -46,7 +47,7 @@ export const resourcesConfig = {
     { id: 'food', members: ['food'], kinds: 'foodKinds', factions: ['humans', 'demons'], pinned: true }, // Food, opening onto what it's made of
     { id: 'raw', icon: 'rawMeat', members: ['rawMeat', 'rawFish', 'wheat', 'rice', 'worms'], factions: ['humans', 'demons'] }, // right after Food
     { id: 'materials', icon: 'stone', members: ['wood', 'stone', 'coal', 'ironOre', 'iron', 'leather'], pinnedMembers: ['wood', 'stone'] },
-    { id: 'plants', icon: 'saplings', members: ['wheatSeeds', 'riceSeeds', 'saplings', 'appleSaplings', 'herbs'] },
+    { id: 'plants', icon: 'saplings', members: ['wheatSeeds', 'riceSeeds', 'saplings', 'appleSaplings', 'coconutSaplings', 'herbs'] },
     { id: 'supplies', icon: 'arrows', members: ['arrows', 'torches', 'rope', 'firewood'] },
     // not stock: how many settlers hold each tool, weapon, or piece of equipment
     { id: 'toolsHeld', members: [], held: { tools: 'all' } },
@@ -58,7 +59,7 @@ export const resourcesConfig = {
   // what it's made of. The start's food is a random mix of these; food that comes in without a kind
   // (loot) goes to whichever kind there's least of; food spent or eaten comes off in this order.
   foodKinds: {
-    berries: { id: 'berries', icon: 'berries' }, apples: { id: 'apples', icon: 'apples' },
+    berries: { id: 'berries', icon: 'berries' }, apples: { id: 'apples', icon: 'apples' }, coconuts: { id: 'coconuts', icon: 'coconuts' },
     bread: { id: 'bread', icon: 'bread' }, cookedFish: { id: 'cookedFish', icon: 'cookedFish' }, cookedMeat: { id: 'cookedMeat', icon: 'cookedMeat' },
     cookedRice: { id: 'cookedRice', icon: 'cookedRice' }
   },

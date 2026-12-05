@@ -13,7 +13,7 @@ import { drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawPebblesAr
 /** @type {Record<string, { variants: number, box: number[], paint: (o: any) => void }>} */
 const KINDS = {
   stump: { variants: 1, box: [-6, -5, 6, 5], paint: drawStumpArt },
-  tree: { variants: 48, box: [-24, -27, 24, 16], paint: drawTreeArt },
+  tree: { variants: 48, box: [-26, -42, 26, 16], paint: drawTreeArt },
   cactus: { variants: 2, box: [-17, -16, 17, 16], paint: drawCactusArt },
   boulder: { variants: 24, box: [-15, -14, 15, 14], paint: drawBoulderArt },
   bush: { variants: 10, box: [-15, -14, 15, 14], paint: drawBushArt },
@@ -35,17 +35,18 @@ const resOf = () => Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max
 
 // (#322) which picture a thing has, kept with the thing while it's the same one (the zoom's size, its apples, the savanna as it is):
 // working that out for each of a thousand things a frame (a text key made, a tile looked up) cost as much as laying them down
-/** @type {WeakMap<object, { c: HTMLCanvasElement, res: number, apple: number, savanna: any[], count: number, last: any, x: number, y: number }>} */
+/** @type {WeakMap<object, { c: HTMLCanvasElement, res: number, apple: number, palm: boolean, savanna: any[], count: number, last: any, x: number, y: number }>} */
 const spriteOfThing = new WeakMap();
 
 /** @param {string} kind @param {any} o @param {number} res */
 function spriteOf(kind, o, res) {
-  const apple = kind === 'tree' ? (o.apple ? (o.applesReady ? 2 : 1) : 0) : 0;
+  const apple = kind === 'tree' ? (o.apple ? (o.applesReady ? 2 : 1) : o.palm ? (o.coconutsReady ? 4 : 3) : 0) : 0;
+  const palm = kind === 'tree' && !!o.palm;
   const kept = spriteOfThing.get(o), biome = game.savannaTiles;
-  if (kept && kept.res === res && kept.apple === apple && kept.savanna === biome && kept.count === biome.length && kept.last === biome[biome.length - 1] && kept.x === o.x && kept.y === o.y) return kept.c;
+  if (kept && kept.res === res && kept.apple === apple && kept.palm === palm && kept.savanna === biome && kept.count === biome.length && kept.last === biome[biome.length - 1] && kept.x === o.x && kept.y === o.y) return kept.c;
   const k = KINDS[kind], v = spriteVariantOf(kind, o);
   const savanna = BIOME_SPRITES.has(kind) && !!thingAt(game.savannaTiles, o.x, o.y);
-  const key = `${kind}|${v}|${apple}|${savanna ? 1 : 0}|${res}`;
+  const key = `${kind}|${v}|${apple}|${palm ? 1 : 0}|${savanna ? 1 : 0}|${res}`;
   let c = sprites.get(key);
   if (c) { sprites.delete(key); sprites.set(key, c); }
   else {
@@ -55,11 +56,11 @@ function spriteOf(kind, o, res) {
     const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
     g.setTransform(res, 0, 0, res, 1 - x0 * res, 1 - y0 * res);
     paintOn(g);
-    try { paintVariant(kind === 'cactus' ? v : hashOf(kind, v), false, kind === 'grass' ? 0 : null); k.paint({ x: 0, y: 0, apple: o.apple, applesReady: o.applesReady, savanna }); } finally { paintVariant(null); paintOn(null); }
+    try { paintVariant(kind === 'cactus' ? v : hashOf(kind, v), false, kind === 'grass' ? 0 : null); k.paint({ x: 0, y: 0, apple: o.apple, applesReady: o.applesReady, palm, coconutsReady: o.coconutsReady, savanna }); } finally { paintVariant(null); paintOn(null); }
     sprites.set(key, c);
     if (sprites.size > MAX_SPRITES) sprites.delete(/** @type {string} */ (sprites.keys().next().value));
   }
-  spriteOfThing.set(o, { c, res, apple, savanna: biome, count: biome.length, last: biome[biome.length - 1], x: o.x, y: o.y });
+  spriteOfThing.set(o, { c, res, apple, palm, savanna: biome, count: biome.length, last: biome[biome.length - 1], x: o.x, y: o.y });
   return c;
 }
 

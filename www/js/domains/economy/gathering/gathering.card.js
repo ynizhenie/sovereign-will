@@ -36,7 +36,7 @@ const state = {
 };
 const same = (seen, list) => seen.list === list && seen.length === list.length && seen.first === list[0] && seen.last === list[list.length - 1];
 const standing = t => !t.isGrowing && !t.fallen;
-const lookOf = t => (t.apple ? (t.applesReady ? 2 : 1) : 0);
+const lookOf = t => (t.apple ? (t.applesReady ? 2 : 1) : t.palm ? (t.coconutsReady ? 4 : 3) : 0);
 
 function releaseNatureCache() {
   glDropAll(); glSwayDropAll();

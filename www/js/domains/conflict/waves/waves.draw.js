@@ -85,8 +85,10 @@ export function drawLoot(corpseDropsOnly = false) {
     const item = key && GAME_CONFIG[category] && GAME_CONFIG[category][id];
     castShadow(ctx, pile.x, pile.y + 5, 8, 3, 6); // (#326: by the sun, as everything else)
     // (no thing in it: what it yields, as a crumbled zombie's rot and bones, #253)
-    const res = !item && Object.keys(pile.yield || {}).find(id => GAME_CONFIG.resources[id]);
-    const icon = item ? item.icon : res && pile.corpseDropAge === undefined ? GAME_CONFIG.resources[res].icon : 'bundle';
+    const res = !item && Object.keys(pile.yield || {}).find(id => GAME_CONFIG.resources[id] || GAME_CONFIG.foodKinds[id]);
+    const icon = item ? item.icon : res && pile.corpseDropAge === undefined
+      ? (GAME_CONFIG.resources[res] || GAME_CONFIG.foodKinds[res])?.icon || 'bundle'
+      : 'bundle';
     drawIcon(ctx, icon, pile.x, pile.y, 18);
   }
 }

@@ -69,7 +69,8 @@ export const buildingsConfig = {
     wheat: { id: 'wheat', icon: 'wheat', cost: { wheatSeeds: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true },
     rice: { id: 'rice', icon: 'rice', cost: { riceSeeds: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true },
     sapling: { id: 'sapling', icon: 'saplings', cost: { saplings: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true },
-    apple_sapling: { id: 'apple_sapling', icon: 'appleSaplings', cost: { appleSaplings: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true }
+    apple_sapling: { id: 'apple_sapling', icon: 'appleSaplings', cost: { appleSaplings: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true },
+    palm_sapling: { id: 'palm_sapling', icon: 'coconutSaplings', cost: { coconutSaplings: 1 }, build: { maxProgress: 40 }, tab: 'farming', arrowsPass: true }
   },
 
   // what one repair step costs and restores (buildings: one step per `interval` seconds per worker).

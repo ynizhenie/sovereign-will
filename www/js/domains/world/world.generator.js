@@ -13,7 +13,7 @@ import { inEnemyTerritory } from './world.territory.js';
 
 // counts that grow with the map's area (see getMapAreaScale); the rest are sizes or per-cluster counts
 export const AREA_SCALED_COUNTS = new Set(['trees', 'boulders', 'grass', 'berryBushes', 'sticks', 'pebbles', 'boars',
-  'forests', 'boulderPiles', 'ironSpawners', 'coalSpawners']);
+  'forests', 'boulderPiles', 'ironSpawners', 'coalSpawners', 'palms']);
 
 export function getMapCount(key, fallback) {
   const count = getUnscaledMapCount(key, fallback);
@@ -448,6 +448,8 @@ export function placeOreSpawners(kind, count, nearStart = null) {
  * @param {(() => { x: number, y: number }) | null} [pickPoint]
  * @param {((point: { x: number, y: number }) => boolean) | null} [keep] */
 export function spawnResource(type, nearX = null, nearY = null, spread = 180, pickPoint = null, keep = null) {
+  const palm = type === 'palm';
+  const resourceType = palm ? 'tree' : type;
   let tx, ty, isValid = false, attempts = 0;
   while (!isValid && attempts < 100) {
     attempts++;
@@ -467,12 +469,14 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
     let inDesert = isDesertTile(tx, ty);
     let desertResource = type === 'cactus' || type === 'pebble';
     let cactusOutsideDesert = type === 'cactus' && !inDesert;
-    // (#326) a beach: only pebbles and stones on it
-    const offBeach = type === 'pebble' || type === 'boulder' || !thingAt(game.beachTiles, tx, ty);
+    // (#326) a beach: only pebbles, stones, and palms on it
+    const onBeach = !!thingAt(game.beachTiles, tx, ty);
+    const desertPalm = palm && inDesert && anyWithin(game.beachTiles, tx, ty, 2 * TILE_SIZE);
+    const allowedBeach = palm ? onBeach || desertPalm : type === 'pebble' || type === 'boulder' || !onBeach;
     if ((type !== 'boar' || !isInsideRuin(tx, ty)) &&
         Math.hypot(tx - townHall.x, ty - townHall.y) > 140 && !inEnemyTerritory(tx, ty) &&
         (!keep || keep({ x: tx, y: ty })) && isSpawnSpotFree(tx, ty) &&
-        (!inDesert || desertResource) && !cactusOutsideDesert && offBeach) {
+        (!inDesert || desertResource || desertPalm) && !cactusOutsideDesert && allowedBeach) {
       isValid = true;
     }
   }
@@ -483,10 +487,32 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
       game.boars.push(boar);
       return boar;
     } else {
-      return addMapResource(type, tx, ty);
+      const resource = addMapResource(resourceType, tx, ty);
+      if (palm) resource.palm = true;
+      return resource;
     }
   }
   return null;
+}
+
+function placePalms() {
+  const candidates = new Map();
+  const add = tile => candidates.set(`${tile.x},${tile.y}`, tile);
+  for (const beach of game.beachTiles) add(beach);
+  for (const desert of game.desertTiles) {
+    if (anyWithin(game.beachTiles, desert.x, desert.y, 2 * TILE_SIZE)) add(desert);
+  }
+  const tiles = [...candidates.values()];
+  for (let i = tiles.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+  }
+  const count = getMapCount('palms', 6);
+  let placed = 0;
+  for (const tile of tiles) {
+    if (placed >= count) break;
+    if (spawnResource('palm', tile.x, tile.y, 0)) placed++;
+  }
 }
 
 /** @type {{ walls: any[] | null, rocks: any[] | null, wallCount: number, rockCount: number, bounds: { x0: number, y0: number, x1: number, y1: number }[] }} */
@@ -1162,6 +1188,7 @@ export function* generateMapSteps() {
   placeStartingBoars();
   yield 0.85;
   placeBeaches();
+  placePalms();
   placeAppleTrees();
   markDesertUnderRocks();
   wrapDesertsInSavanna();

@@ -229,7 +229,7 @@ test('berry bushes are drawn before trees at close zoom', async ({ page }) => {
   expect(result.actual).toEqual(result.expected);
 });
 
-test('ordinary, apple, and savanna trees each have two distinct visual variants', async ({ page }) => {
+test('ordinary, apple, savanna, and palm trees each have two distinct visual variants', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -241,7 +241,8 @@ test('ordinary, apple, and savanna trees each have two distinct visual variants'
       for (const tree of [
         { x: 40, y: 42 },
         { x: 40, y: 42, apple: true, applesReady: true },
-        { x: 40, y: 42, savanna: true }
+        { x: 40, y: 42, savanna: true },
+        { x: 40, y: 42, palm: true }
       ]) {
         const variants = [];
         for (const variant of [0, 1]) {
@@ -258,7 +259,102 @@ test('ordinary, apple, and savanna trees each have two distinct visual variants'
     }
     return samples;
   });
-  expect(result).toEqual([true, true, true]);
+  expect(result).toEqual([true, true, true, true]);
+});
+
+test('a fallen palm keeps its palm silhouette', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 140; canvas.height = 100;
+    const g = canvas.getContext('2d');
+    const images = [];
+    paintOn(g);
+    try {
+      for (const palm of [false, true]) {
+        g.clearRect(0, 0, canvas.width, canvas.height);
+        paintVariant(0, false);
+        drawTreeArt({ x: 60, y: 50, hp: 1.8, maxHp: 3, fallen: true, fallAt: -999, fallAngle: 0, palm });
+        images.push(Array.from(g.getImageData(0, 0, canvas.width, canvas.height).data));
+      }
+    } finally {
+      paintVariant(null);
+      paintOn(null);
+    }
+    return images[0].some((value, i) => value !== images[1][i]);
+  });
+  expect(result).toBe(true);
+});
+
+test('palms spawn on beaches and only on desert tiles near a beach', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('palm-beach-rules');
+    const { TILE_SIZE } = window;
+    let spot = null;
+    for (let gy = 0; gy < game.ROWS && !spot; gy++) {
+      for (let gx = 0; gx < game.COLS; gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (gx < BORDER_MARGIN || gy < BORDER_MARGIN || gx >= game.COLS - BORDER_MARGIN || gy >= game.ROWS - BORDER_MARGIN ||
+            Math.hypot(x - townHall.x, y - townHall.y) <= 140 || isDesertTile(x, y) || !isSpawnSpotFree(x, y)) continue;
+        spot = { x, y };
+        break;
+      }
+    }
+    if (!spot) throw new Error('No free non-desert tile available for palm spawn test');
+    const desertSpots = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      const distance = Math.hypot(x - spot.x, y - spot.y);
+      if (gx >= BORDER_MARGIN && gy >= BORDER_MARGIN && gx < game.COLS - BORDER_MARGIN && gy < game.ROWS - BORDER_MARGIN &&
+          distance > 0 && distance <= 2 * TILE_SIZE && Math.hypot(x - townHall.x, y - townHall.y) > 140 && isSpawnSpotFree(x, y)) {
+        desertSpots.push({ x, y, distance });
+      }
+    }
+    const nearDesert = desertSpots.sort((a, b) => b.distance - a.distance)[0];
+    const farDesert = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (gx >= BORDER_MARGIN && gy >= BORDER_MARGIN && gx < game.COLS - BORDER_MARGIN && gy < game.ROWS - BORDER_MARGIN &&
+          Math.hypot(x - spot.x, y - spot.y) > 2 * TILE_SIZE && Math.hypot(x - townHall.x, y - townHall.y) > 140 && isSpawnSpotFree(x, y)) {
+        farDesert.push({ x, y });
+      }
+    }
+    if (!nearDesert || !farDesert.length) throw new Error('No free near/far desert tiles available for palm spawn test');
+    const old = { trees: game.trees, beaches: game.beachTiles, deserts: game.desertTiles };
+    const trees = old.trees.slice();
+    try {
+      game.trees = trees.slice();
+      game.beachTiles = [];
+      game.desertTiles = [];
+      resetTileIndex();
+      const offBeach = spawnResource('palm', spot.x, spot.y, 0) === null;
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      resetTileIndex();
+      const onBeach = spawnResource('palm', spot.x, spot.y, 0);
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      game.desertTiles = [nearDesert];
+      resetTileIndex();
+      const nearDesertPalm = spawnResource('palm', nearDesert.x, nearDesert.y, 0);
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      game.desertTiles = [farDesert[0]];
+      resetTileIndex();
+      const farDesertPalm = spawnResource('palm', farDesert[0].x, farDesert[0].y, 0) === null;
+      return { offBeach, onBeach: !!onBeach?.palm, nearDesert: !!nearDesertPalm?.palm, farDesert: farDesertPalm };
+    } finally {
+      game.trees = old.trees;
+      game.beachTiles = old.beaches;
+      game.desertTiles = old.deserts;
+      resetTileIndex();
+    }
+  });
+  expect(result).toEqual({ offBeach: true, onBeach: true, nearDesert: true, farDesert: true });
 });
 
 test('apple trees have a distinct crown from ordinary trees', async ({ page }) => {
