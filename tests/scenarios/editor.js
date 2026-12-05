@@ -109,10 +109,12 @@ Object.assign(window.sim, (() => {
     const replaced = trees.length === 1 && !!trees[0].apple;
     use('sand', 8, 8); use('sand', 8, 8);
     const sandCleared = desertTiles.length === 0;
+    use('rock', 9, 9); use('sand', 9, 9);
+    const rockOnSand = !!onTile(naturalRocks, 9, 9);
     use('water', 10, 10, 3); use('water', 10, 10, 3);
     const pondCleared = waterTiles.filter(tile => !tile.isOcean).length === 0;
     leaveEditor();
-    return { treeCleared, replaced, sandCleared, pondCleared };
+    return { treeCleared, replaced, sandCleared, rockOnSand, pondCleared };
   }
 
   async function outpostCamps() {

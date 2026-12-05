@@ -37,7 +37,7 @@ test('a generated map saves its beaches before the camera moves, then loads them
 });
 
 test('the same tool again clears the tile; another thing replaces it (#143)', async () => {
-  expect(await sim.toggleClear()).toEqual({ treeCleared: true, replaced: true, sandCleared: true, pondCleared: true });
+  expect(await sim.toggleClear()).toEqual({ treeCleared: true, replaced: true, sandCleared: true, rockOnSand: true, pondCleared: true });
 });
 
 test('editor outposts become enemy camps at their marked tiles; no markers means no camps', async () => {

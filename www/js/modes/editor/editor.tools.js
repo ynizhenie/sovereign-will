@@ -132,7 +132,6 @@ export function applyEditorTool(tool, gx, gy, clearing) {
   }
   if (tool.id === 'sand') {
     game.waterTiles = game.waterTiles.filter(w => w.x !== x || w.y !== y);
-    game.naturalRocks = game.naturalRocks.filter(r => r.x !== x || r.y !== y);
     game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
     game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     if (!game.desertTiles.some(d => d.x === x && d.y === y)) game.desertTiles.push({ x, y });
