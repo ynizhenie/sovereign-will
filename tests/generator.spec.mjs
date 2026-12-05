@@ -3,7 +3,7 @@ import { openGame } from './helpers.mjs';
 
 test('the generator exposes the ore and regrowth settings a continent uses (#20; #326, 27.10, 18)', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   await expect(page.locator('[data-screen="generator"]')).toBeVisible();
   const size = await page.locator('[data-screen="generator"]').evaluate(element => ({
     height: element.getBoundingClientRect().height,
@@ -33,7 +33,7 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
 
 test('biome sliders redistribute to 100%; nature sliders remain independent chances', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const groups = await page.evaluate(() => {
     const readShares = selector => [...document.querySelectorAll(selector)].map(input => Number(input.value));
     const rawBiomeTotal = () => ['mountains', 'desert', 'savanna', 'forest', 'lakes']
@@ -77,7 +77,7 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
 
 test('percent sliders can also be edited with the adjacent number input', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const biomeValue = page.locator('#generator-fields [data-card="biomes"] input.gen-value').first();
   await biomeValue.fill('60');
   await biomeValue.dispatchEvent('change');
@@ -147,7 +147,7 @@ test('eight continent shapes are shared by Endless, the editor and generator set
   await page.locator('[data-continent-shape-options="editor-continent-shape"] [data-shape="star"]').click();
   await expect(page.locator('#editor-continent-shape')).toHaveValue('star');
   expect(await page.evaluate(() => GAME_CONFIG.continent.shape)).toBe('star');
-  await page.click('#editor-open-generator');
+  await page.click('[data-screen="editor"] [data-world-preview]');
   await expect(page.locator('#generator-continent-shape')).toHaveValue('star');
   await expect(page.locator('#generator-continent-shape option[value="archipelago"]')).toHaveText('Архипелаг');
   await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="archipelago"]').click();
@@ -168,7 +168,7 @@ test('eight continent shapes are shared by Endless, the editor and generator set
 
 test('the generator shares the seed input, reroll and copy controls', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const seedPanel = page.locator('[data-screen="generator"] #seed-settings');
   await expect(seedPanel).toBeVisible();
   await expect(seedPanel.locator('#seed-input')).toBeVisible();
@@ -325,7 +325,7 @@ test('island intensity forms detached land on every continent shape and keeps st
 test('the continent lake setting increases lake area for the same seed', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => { GAME_CONFIG.continent.shape = 'classic'; GAME_CONFIG.continent.lakes = 0; });
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const previewLakes = await page.evaluate(() => {
     const canvas = document.querySelector('[data-screen="generator"] [data-world-preview]');
     const waterCounts = () => {
@@ -497,14 +497,14 @@ test('the archipelago island setting allows detached land', async ({ page }) => 
 
 test('a setting changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const spawners = () => page.evaluate(() => {
     mapSettings = { cols: 128, rows: 128 };
     window.sim.start('generator-test');
     return naturalRocks.filter(r => r.oreSpawner === 'iron').length;
   });
   const before = await spawners();
-  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('open-generator').click(); }); // (the menu is hidden while a game runs)
+  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('endless-world-preview').click(); }); // (the menu is hidden while a game runs)
   // a minimum above the maximum lifts the maximum
   const iron = page.locator('#generator-fields input[data-key="ironSpawners"]');
   await iron.nth(0).fill('20'); await iron.nth(0).dispatchEvent('change');
@@ -516,7 +516,7 @@ test('a setting changed in the generator shapes the next map; Standard puts it b
 
 test('own presets are saved on the device, loaded and deleted (#20)', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const ore = page.locator('#generator-fields input[data-key="orePerSpawner"]');
   await ore.nth(1).fill('9'); await ore.nth(1).dispatchEvent('change');
   await page.click('#preset-save'); // (a name asked, the next free "Preset N" to begin with; Save again keeps it)
@@ -527,7 +527,7 @@ test('own presets are saved on the device, loaded and deleted (#20)', async ({ p
   await expect(page.locator('#preset-pick')).toHaveText('Пресет 1');
   await page.reload();
   await page.evaluate(() => showMenuScreen('endless'));
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   expect(await page.evaluate(() => GAME_CONFIG.map.orePerSpawner.max)).toBe(9); // the generator settings are remembered too
   await expect(page.locator('#preset-menu')).toBeHidden(); // (the list drops from the chosen one's name)
   await page.click('#preset-pick');
@@ -551,7 +551,7 @@ test('the generator identifies its active preset and keeps a typed number within
   });
   await page.reload();
   await page.evaluate(() => showMenuScreen('endless')); // (the generator's button is on Endless's screen)
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
 
   await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
   await expect(page.locator('#preset-standard')).toHaveClass(/active/);
@@ -607,11 +607,11 @@ test('the generator identifies its active preset and keeps a typed number within
   await expect(page.locator('#preset-standard')).toHaveClass(/active/);
 });
 
-test('the editor shares Endless\' seed and the generator gear: a generated map is the seed\'s, Back goes back to the editor; a custom Endless map is at least 128 (#326, 27.10, 18, 19)', async ({ page }) => {
+test('the editor shares Endless\' seed and opens generator settings from the preview: Back goes back to the editor; a custom Endless map is at least 128 (#326, 27.10, 18, 19)', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.click('#mode-editor');
-  await page.click('#editor-open-generator');
+  await page.click('[data-screen="editor"] [data-world-preview]');
   await expect(page.locator('[data-screen="generator"]')).toBeVisible();
   await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
   await page.click('[data-screen="generator"] [data-back-to]');
@@ -874,7 +874,7 @@ test('a cactus keeps its coordinate-based orientation in sprite and direct drawi
 
 test('the continent\'s own settings: its fields, labelled; they shape a continent map; presets keep them (#326, 56)', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const r = await page.evaluate(() => {
     const out = {};
     const all = [...document.querySelectorAll('#generator-fields .generator-field')];
@@ -892,7 +892,7 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
     return { rocks: naturalRocks.filter(r => !r.oreSpawner).length, trees: trees.length, forests: forests.length };
   });
   const before = await make();
-  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('open-generator').click(); }); // (the menu is hidden while a game runs)
+  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('endless-world-preview').click(); }); // (the menu is hidden while a game runs)
   const biomeSliders = page.locator('#generator-fields [data-card="biomes"] input[type="range"]');
   // (mountains and forest: their weights are redistributed while each slider is changed)
   await biomeSliders.nth(0).evaluate(input => {
@@ -902,7 +902,7 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
     input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   const after = await make();
-  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('open-generator').click(); });
+  await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('endless-world-preview').click(); });
   expect(before.rocks).toBeGreaterThan(after.rocks);
   expect(before.forests).toBeGreaterThan(0);
   expect(after.forests).toBe(0);
@@ -922,7 +922,7 @@ test('the continent\'s own settings: its fields, labelled; they shape a continen
 // (after 0.1.15, Lima) a preset gets the name typed for it; Esc or a tap elsewhere lets it be
 test('a new preset is saved under the name typed for it', async ({ page }) => {
   await openGame(page);
-  await page.click('#open-generator');
+  await page.click('#endless-world-preview');
   const ore = page.locator('#generator-fields input[data-key="orePerSpawner"]');
   await ore.nth(1).fill('7'); await ore.nth(1).dispatchEvent('change');
   await page.click('#preset-save');

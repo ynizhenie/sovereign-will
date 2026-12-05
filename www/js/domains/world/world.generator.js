@@ -39,7 +39,11 @@ export function getMapRange(key, fallbackMin, fallbackMax) {
 }
 
 function getBiomeTileLimit(key) {
-  const share = GAME_CONFIG.map?.[key];
+  const plagueBiome = key === 'desertMaxShare' ? 'desert' : key === 'savannaMaxShare' ? 'savanna' : null;
+  const plagueShare = game.plagueMode && plagueBiome
+    ? GAME_CONFIG.map?.plagueBiomeShares?.[plagueBiome]
+    : null;
+  const share = Number.isFinite(plagueShare) ? plagueShare : GAME_CONFIG.map?.[key];
   return Number.isFinite(share) ? Math.floor(game.COLS * game.ROWS * share) : Infinity;
 }
 
@@ -58,7 +62,8 @@ export function isSavannaTile(x, y) {
 // marked: a mass that reaches out of it keeps its ordinary rock outside, tile by tile.
 export function markDesertUnderRocks() {
   for (const o of [...game.naturalRocks, ...game.ironOres, ...game.coalOres]) {
-    if (!thingAt(game.desertTiles, o.x, o.y) && isDesertTile(o.x, o.y)) game.desertTiles.push({ x: o.x, y: o.y });
+    if (!thingAt(game.desertTiles, o.x, o.y) && isDesertTile(o.x, o.y) &&
+        game.desertTiles.length < getBiomeTileLimit('desertMaxShare')) game.desertTiles.push({ x: o.x, y: o.y });
   }
 }
 
@@ -613,7 +618,14 @@ export function pickForestPoint(forest) {
 
 export function placeForests() {
   game.forests = [];
-  for (let n = 0; n < getMapCount('forests', 4); n++) {
+  const forestShare = game.plagueMode ? GAME_CONFIG.map?.plagueBiomeShares?.forest : null;
+  const forestCount = Number.isFinite(forestShare)
+    ? forestShare <= 0
+      ? 0
+      : Math.max(getMapCount('forests', 4), Math.ceil(game.COLS * game.ROWS * forestShare /
+        Math.max(1, (getForestSpread() / TILE_SIZE) ** 2 * 0.45)))
+    : getMapCount('forests', 4);
+  for (let n = 0; n < forestCount; n++) {
     for (let attempt = 0; attempt < 40; attempt++) {
       const x = (BORDER_MARGIN + 3 + Math.floor(rand() * (game.COLS - 2 * BORDER_MARGIN - 6))) * TILE_SIZE + 15;
       const y = (BORDER_MARGIN + 3 + Math.floor(rand() * (game.ROWS - 2 * BORDER_MARGIN - 6))) * TILE_SIZE + 15;
@@ -691,11 +703,16 @@ function wrapDesertsInSavanna(tileLimit = getBiomeTileLimit('savannaMaxShare')) 
 }
 
 function placeSavannas() {
-  const count = getMapCount('savannas', 0);
+  let count = getMapCount('savannas', 0);
   const rxRange = getMapRange('savannaRadiusX', 3, 5);
   const ryRange = getMapRange('savannaRadiusY', 2, 4);
   const tileLimit = getBiomeTileLimit('savannaMaxShare');
   wrapDesertsInSavanna(tileLimit);
+  const savannaShare = game.plagueMode ? GAME_CONFIG.map?.plagueBiomeShares?.savanna : null;
+  if (Number.isFinite(savannaShare) && tileLimit > game.savannaTiles.length) {
+    const minPatchArea = Math.max(1, Math.PI * rxRange.min * ryRange.min);
+    count = Math.max(count, Math.ceil((tileLimit - game.savannaTiles.length) / minPatchArea));
+  }
   for (let n = 0; n < count && game.savannaTiles.length < tileLimit; n++) {
     const rx = rxRange.min + Math.floor(rand() * (rxRange.max - rxRange.min + 1));
     const ry = ryRange.min + Math.floor(rand() * (ryRange.max - ryRange.min + 1));
@@ -705,6 +722,7 @@ function placeSavannas() {
       const cx = gx * TILE_SIZE + 15, cy = gy * TILE_SIZE + 15;
       if ((!game.plagueMode && Math.hypot(cx - townHall.x, cy - townHall.y) < townHall.radius + TILE_SIZE) ||
           anyWithin(game.waterTiles, cx, cy, 90) || anyWithin(game.savannaTiles, cx, cy, Math.min(rx, ry) * TILE_SIZE)) continue;
+      const patch = [];
       for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
         if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
         const x = (gx + dx) * TILE_SIZE + 15, y = (gy + dy) * TILE_SIZE + 15;
@@ -712,8 +730,17 @@ function placeSavannas() {
             x >= (game.COLS - BORDER_MARGIN) * TILE_SIZE || y >= (game.ROWS - BORDER_MARGIN) * TILE_SIZE ||
             (!game.plagueMode && Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + TILE_SIZE / 2) ||
             thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y) || isSavannaTile(x, y)) continue;
-        if (game.savannaTiles.length >= tileLimit) break;
-        game.savannaTiles.push({ x, y });
+        patch.push({ x, y, score: (dx / rx) ** 2 + (dy / ry) ** 2 });
+      }
+      if (game.plagueMode) {
+        patch.sort((a, b) => a.score - b.score);
+        const remaining = Math.max(0, tileLimit - game.savannaTiles.length);
+        game.savannaTiles.push(...patch.slice(0, remaining).map(({ x, y }) => ({ x, y })));
+      } else {
+        for (const tile of patch) {
+          if (game.savannaTiles.length >= tileLimit) break;
+          game.savannaTiles.push({ x: tile.x, y: tile.y });
+        }
       }
       break;
     }
@@ -1125,7 +1152,10 @@ export function* generateMapSteps() {
   for (let i = 0; i < getMapCount('grass', 16); i++) spawnForestAware('grass');
   for (let i = 0; i < getMapCount('berryBushes', 8); i++) spawnForestAware('berry_bush');
   for (let i = 0; i < getMapCount('sticks', 15); i++) spawnForestAware('stick');
-  for (let i = 0; i < getMapCount('pebbles', 14); i++) spawnResource('pebble');
+  for (let i = 0; i < getMapCount('pebbles', 14); i++) {
+    if (game.plagueMode) spawnResource('pebble', null, null, 180, null, point => !isDesertTile(point.x, point.y));
+    else spawnResource('pebble');
+  }
   placeSavannaPlants();
   yield 0.7;
 
@@ -1195,7 +1225,7 @@ export function* generateMapSteps() {
   const editorMarkers = game.gameMode === 'editor';
   placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
-  ensureWaterBorder();
+  if (!game.plagueMode) ensureWaterBorder();
 }
 
 export function markStartingZoneResources() {
@@ -1250,11 +1280,18 @@ function placeLakes() {
   const lakeWidthRange = getMapRange('lakeWidth', 3, 8);
   const lakeHeightRange = getMapRange('lakeHeight', 3, 8);
   const lakeDistRange = getMapRange('lakeMinDistance', 1, 3);
+  const lakeBorder = Math.max(BORDER_MARGIN, 1);
+  const lakeShare = game.plagueMode ? GAME_CONFIG.map?.plagueBiomeShares?.lakes : null;
+  const tileLimit = Number.isFinite(lakeShare) ? Math.floor(game.COLS * game.ROWS * lakeShare) : Infinity;
 
   let numLakes = Math.round((lakeRange.min + Math.floor(rand() * (lakeRange.max - lakeRange.min + 1))) * getMapAreaScale());
+  if (Number.isFinite(lakeShare) && tileLimit > 0) {
+    const minLakeArea = Math.max(3, lakeWidthRange.min * lakeHeightRange.min * 0.5);
+    numLakes = Math.max(numLakes, Math.ceil(tileLimit / minLakeArea));
+  }
   const lakeCenters = [];
 
-  for (let l = 0; l < numLakes; l++) {
+  for (let l = 0; l < numLakes && game.waterTiles.length < tileLimit; l++) {
     let lw = lakeWidthRange.min + Math.floor(rand() * (lakeWidthRange.max - lakeWidthRange.min + 1));
     let lh = lakeHeightRange.min + Math.floor(rand() * (lakeHeightRange.max - lakeHeightRange.min + 1));
     let lx = BORDER_MARGIN;
@@ -1264,8 +1301,8 @@ function placeLakes() {
     let minDistance = lakeDistRange.min + rand() * (lakeDistRange.max - lakeDistRange.min);
 
     for (let attempt = 0; attempt < 60; attempt++) {
-      const candidateX = Math.floor(rand() * (game.COLS - lw - 2 * BORDER_MARGIN)) + BORDER_MARGIN;
-      const candidateY = Math.floor(rand() * (game.ROWS - lh - 2 * BORDER_MARGIN)) + BORDER_MARGIN;
+      const candidateX = Math.floor(rand() * (game.COLS - lw - 2 * lakeBorder)) + lakeBorder;
+      const candidateY = Math.floor(rand() * (game.ROWS - lh - 2 * lakeBorder)) + lakeBorder;
       const candidateCenter = { x: candidateX + (lw - 1) / 2, y: candidateY + (lh - 1) / 2 };
 
       const isSeparated = lakeCenters.every(center => 
@@ -1313,7 +1350,7 @@ function placeLakes() {
 
     if (tempTiles.length >= 3) {
       lakeCenters.push({ x: lakeCenterX, y: lakeCenterY });
-      game.waterTiles.push(...tempTiles);
+      game.waterTiles.push(...tempTiles.slice(0, Math.max(0, tileLimit - game.waterTiles.length)));
     }
   }
 }
@@ -1326,7 +1363,14 @@ function placeDeserts() {
   const tileLimit = getBiomeTileLimit('desertMaxShare');
 
   let numDeserts = Math.round((desertRange.min + Math.floor(rand() * (desertRange.max - desertRange.min + 1))) * getMapAreaScale());
+  const desertShare = game.plagueMode ? GAME_CONFIG.map?.plagueBiomeShares?.desert : null;
+  if (Number.isFinite(desertShare) && tileLimit > 0) {
+    const minPatchArea = Math.max(1, Math.PI * desertRxRange.min * desertRyRange.min * 1.5);
+    numDeserts = Math.max(numDeserts, Math.ceil(tileLimit / minPatchArea));
+  }
   const desertCenters = [];
+  const plagueDesertCacti = game.plagueMode ? Math.ceil(getMapCount('desertCactus', 6) * getMapAreaScale()) : 0;
+  const plagueDesertPebbles = game.plagueMode ? Math.ceil(getMapCount('desertPebbles', 5) * getMapAreaScale()) : 0;
 
   for (let d = 0; d < numDeserts && game.desertTiles.length < tileLimit; d++) {
     let rx = desertRxRange.min + Math.floor(rand() * (desertRxRange.max - desertRxRange.min + 1));
@@ -1365,6 +1409,7 @@ function placeDeserts() {
         });
       }
 
+      const patch = [];
       for (let dx = -rx * 2; dx <= rx * 2; dx++) {
         for (let dy = -ry * 2; dy <= ry * 2; dy++) {
           let tileX = desertCenterX + dx * TILE_SIZE;
@@ -1382,14 +1427,35 @@ function placeDeserts() {
               (game.plagueMode || Math.hypot(tileX - townHall.x, tileY - townHall.y) >= townHall.radius + TILE_SIZE * 2) &&
               !thingAt(game.waterTiles, tileX, tileY) &&
               !thingAt(game.desertTiles, tileX, tileY) &&
-              game.desertTiles.length < tileLimit) {
-            game.desertTiles.push({ x: tileX, y: tileY });
+              (game.plagueMode || game.desertTiles.length < tileLimit)) {
+            const score = Math.min(...subBlobs.map(blob =>
+              Math.hypot((dx - blob.offsetX) / blob.rX, (dy - blob.offsetY) / blob.rY) / blob.threshold));
+            patch.push({ x: tileX, y: tileY, score });
           }
         }
       }
-
-      spawnResourceCluster('cactus', getMapCount('desertCactus', 6), desertCenterX, desertCenterY);
-      spawnResourceCluster('pebble', getMapCount('desertPebbles', 5), desertCenterX, desertCenterY);
+      if (game.plagueMode) {
+        patch.sort((a, b) => a.score - b.score);
+        const remaining = Math.max(0, tileLimit - game.desertTiles.length);
+        game.desertTiles.push(...patch.slice(0, remaining).map(({ x, y }) => ({ x, y })));
+      } else {
+        const remaining = Math.max(0, tileLimit - game.desertTiles.length);
+        game.desertTiles.push(...patch.slice(0, remaining).map(({ x, y }) => ({ x, y })));
+      }
+      if (!game.plagueMode) {
+        spawnResourceCluster('cactus', getMapCount('desertCactus', 6), desertCenterX, desertCenterY);
+        spawnResourceCluster('pebble', getMapCount('desertPebbles', 5), desertCenterX, desertCenterY);
+      }
+    }
+  }
+  if (game.plagueMode && desertCenters.length) {
+    for (let i = 0; i < plagueDesertCacti; i++) {
+      const center = desertCenters[i % desertCenters.length];
+      spawnResourceCluster('cactus', 1, center.x, center.y);
+    }
+    for (let i = 0; i < plagueDesertPebbles; i++) {
+      const center = desertCenters[i % desertCenters.length];
+      spawnResource('pebble', center.x, center.y, 180, null, point => isDesertTile(point.x, point.y));
     }
   }
 }

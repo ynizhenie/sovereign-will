@@ -8,7 +8,7 @@ import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
 import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen, syncMenuGeneratorControls } from '../menu/index.js';
-import { openGenerator, renderCustomMapList, setMapSource } from '../endless/index.js';
+import { renderCustomMapList, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';
 import { EDITOR_TOOLS, clearEditorMap, editor, redoEditor, saveEditorMap, startEditor, undoEditor } from './editor.tools.js';
 
@@ -269,12 +269,11 @@ export function initEditorPanel() {
   document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => {
     saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on');
     markGenerate();
+    syncMenuGeneratorControls();
     syncEditorMarkerOptions();
     refreshWorldPreviews();
   }));
   onTap(/** @type {HTMLElement} */ (document.getElementById('editor-new')), () => newEditorMap(loadData('editorGenerate', true) !== false));
-  // (#326, 27.10, 19) the shared seed panel's generator settings
-  onTap(document.getElementById('editor-open-generator'), () => openGenerator('editor'));
   onTap(document.getElementById('editor-save'), saveEditorMap);
   // the brush: a slider at the side, 1, 3 or 5 tiles across
   const brush = /** @type {HTMLInputElement} */ (document.getElementById('editor-brush-size'));

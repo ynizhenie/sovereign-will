@@ -30,7 +30,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await page.locator('#map-rows').fill('176');
   await page.locator('#map-rows').dispatchEvent('change');
   await page.locator('#seed-input').fill('remember-this-seed');
-  await page.locator('#open-generator').click();
+  await page.locator('#endless-world-preview').click();
   const ironSpawners = page.locator('#generator-fields input[data-key="ironSpawners"]').first();
   await ironSpawners.fill('12');
   await ironSpawners.dispatchEvent('change');
@@ -46,7 +46,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('#map-rows')).toHaveValue('176');
   await expect(page.locator('#seed-input')).toHaveValue('remember-this-seed');
 
-  await page.locator('#open-generator').click();
+  await page.locator('#endless-world-preview').click();
   await expect(page.locator('#generator-fields input[data-key="ironSpawners"]').first()).toHaveValue('12');
 });
 

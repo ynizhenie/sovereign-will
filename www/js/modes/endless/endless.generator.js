@@ -2,13 +2,14 @@
 // of it is mountain, desert, forest and lake, what grows on each biome, and the ore and regrowth (GAME_CONFIG.map's
 // that a continent uses), a Standard preset and the player's own presets, saved on the device. The values go
 // straight into GAME_CONFIG.continent and GAME_CONFIG.map, which the next new game (resetGame -> generateMap) reads.
-// The screen opens from Endless and from the editor (19), and goes back there.
+// The screen opens from Endless, the editor, or Plague and returns to that mode.
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
 import { renderItemList } from '../../ui/index.js';
 import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncContinentShapePicker } from '../menu/index.js';
+import { getPlagueMapSettings, PLAGUE_MAP_DEFAULTS, PLAGUE_MAP_GROUPS, PLAGUE_MAP_LIMITS, savePlagueMapSettings } from '../plague/index.js';
 
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
@@ -29,9 +30,9 @@ export const GENERATOR_GROUPS = [
 export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 30, coalSpawners: 30, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
 
 // A typed-in number, kept sensible: never negative, a whole number, no more than its key's top
-export function cleanValue(raw, key = '') {
+export function cleanValue(raw, key = '', maximum = GENERATOR_MAX[key]) {
   const n = Number(raw);
-  return Number.isFinite(n) ? Math.min(GENERATOR_MAX[key] ?? Infinity, Math.max(0, Math.round(n))) : null;
+  return Number.isFinite(n) ? Math.min(maximum ?? Infinity, Math.max(0, Math.round(n))) : null;
 }
 
 // A group of fields as a card that folds (open, or shut, as it was left): its name the card's head
@@ -61,13 +62,38 @@ function grid(box, fields, title) {
 export function renderGeneratorFields() {
   const container = document.getElementById('generator-fields');
   container.innerHTML = '';
+  const from = document.querySelector('[data-screen="generator"] [data-back-to]')?.dataset.backTo;
+  if (from === 'plague') {
+    renderPlagueGeneratorFields(container);
+    renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
+    updatePresetSelection();
+    return;
+  }
   renderContinentFields(container);
   for (const [group, keys] of GENERATOR_GROUPS) {
-    grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(generatorField));
+    grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(key => generatorField(key)));
   }
   syncContinentShapePickers();
   renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   updatePresetSelection();
+}
+
+function renderPlagueGeneratorFields(container) {
+  const settings = getPlagueMapSettings();
+  const biomes = ['desert', 'savanna', 'forest', 'lakes', 'grassland'].map(key => ({
+    label: t(key === 'grassland' ? 'gen.group.grow.grassland' : `gen.c.${key}`),
+    get: () => settings.biomes[key],
+    set: value => { settings.biomes[key] = value; }
+  }));
+  const biomeFields = percentageGroupFields(biomes, () => savePlagueMapSettings(settings));
+  grid(card(container, 'plague-biomes', t('gen.group.cbiomes')), biomeFields.slice(0, 4));
+  for (const [group, keys] of PLAGUE_MAP_GROUPS) {
+    const box = card(container, `plague-${group}`, t(`gen.group.plague.${group}`));
+    grid(box, keys.map(key => generatorField(key, settings, () => {
+      savePlagueMapSettings(settings);
+      renderGeneratorFields();
+    }, PLAGUE_MAP_LIMITS[key])));
+  }
 }
 
 // (#326) The continent's: the sea round the land and the base's distance from it, the biomes' shares of the land, and what
@@ -146,7 +172,7 @@ function percentField(label, get, set, max = 1, step = 'any') {
 }
 
 // A set of weights shown as percentages; changing one keeps the group's total and the other weights' ratio
-function percentageGroupFields(fields) {
+function percentageGroupFields(fields, save = rememberSettings) {
   const weights = () => fields.map(field => Math.max(0, Number(field.get()) || 0));
   const percentages = (values, fixedIndex = null, fixedValue = 0) => {
     const total = values.reduce((sum, value) => sum + value, 0);
@@ -165,7 +191,7 @@ function percentageGroupFields(fields) {
   const rows = fields.map((field, index) => {
     const row = labelledNumber(field.label, percentages(weights())[index], raw => {
       updateGroup(index, raw);
-      rememberSettings();
+      save();
       renderGeneratorFields();
     }, 0, 100, 0.5, '%');
     /** @type {HTMLInputElement} */ (row.querySelector('input')).addEventListener('input', event => {
@@ -261,28 +287,36 @@ function updateRangeDisplay(input, max) {
 }
 
 // One labelled field: "from - to" for a range, a single box for a number
-export function generatorField(key) {
+/**
+ * @param {string} key
+ * @param {Record<string, number | { min: number, max: number }>} [map]
+ * @param {(() => void) | null} [afterChange]
+ * @param {number} [maximum]
+ */
+export function generatorField(key, map = GAME_CONFIG.map, afterChange = null, maximum = GENERATOR_MAX[key]) {
   const row = document.createElement('label');
   row.className = 'generator-field';
   const name = document.createElement('span');
   name.textContent = t(`gen.${key}`);
   row.appendChild(name);
-  const value = GAME_CONFIG.map[key];
+  const value = map[key];
   const boxes = document.createElement('span');
   const box = (current, onChange) => {
     const input = document.createElement('input');
     input.type = 'number';
     input.min = '0';
-    if (GENERATOR_MAX[key]) input.max = String(GENERATOR_MAX[key]);
+    if (maximum) input.max = String(maximum);
     input.step = '1';
     input.value = current;
     input.dataset.key = key;
     input.addEventListener('change', () => {
-      const clean = cleanValue(input.value, key);
+      const clean = cleanValue(input.value, key, maximum);
       if (clean === null) { input.value = current; return; }
       onChange(clean);
-      rememberSettings();
-      renderGeneratorFields(); // shows the value as kept (e.g. min raised to max)
+      if (afterChange === null) {
+        rememberSettings();
+        renderGeneratorFields(); // shows the value as kept (e.g. min raised to max)
+      } else afterChange();
     });
     return input;
   };
@@ -291,7 +325,7 @@ export function generatorField(key) {
     boxes.appendChild(document.createTextNode(' – '));
     boxes.appendChild(box(value.max, v => { value.max = v; if (value.min > v) value.min = v; }));
   } else {
-    boxes.appendChild(box(value, v => { GAME_CONFIG.map[key] = v; }));
+    boxes.appendChild(box(value, v => { map[key] = v; }));
   }
   row.appendChild(boxes);
   return row;
@@ -305,6 +339,28 @@ export function loadPresets() {
 
 export function savePresets(presets) {
   saveData('map-presets', presets);
+}
+
+function plaguePresets() {
+  return loadData('plague-map-presets', {});
+}
+
+function isPlagueGenerator() {
+  return document.querySelector('[data-screen="generator"] [data-back-to]')?.dataset.backTo === 'plague';
+}
+
+function activePresets() {
+  return isPlagueGenerator() ? plaguePresets() : loadPresets();
+}
+
+function saveActivePresets(presets) {
+  if (isPlagueGenerator()) {
+    if (!saveData('plague-map-presets', presets)) throw new Error('Could not save Plague map presets');
+  } else savePresets(presets);
+}
+
+function activePresetSettings() {
+  return isPlagueGenerator() ? getPlagueMapSettings() : currentSettings();
 }
 
 // A preset is { map, continent } (#326); one saved before is GAME_CONFIG.map's alone
@@ -339,6 +395,13 @@ function completePresetSettings(settings) {
 }
 
 function currentPreset() {
+  if (isPlagueGenerator()) {
+    const current = getPlagueMapSettings();
+    if (settingsMatch(current, PLAGUE_MAP_DEFAULTS)) return { kind: 'standard' };
+    const presets = plaguePresets();
+    const name = Object.keys(presets).find(key => settingsMatch(current, presets[key]));
+    return name ? { kind: 'saved', name } : null;
+  }
   const current = presetSettings(currentSettings());
   if (settingsMatch(current, presetSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS }))) return { kind: 'standard' };
   const presets = loadPresets();
@@ -393,24 +456,32 @@ export function applyMapSettings(settings) {
 
 export function renderPresetList() {
   const selected = currentPreset();
-  renderItemList(document.getElementById('preset-list'), Object.keys(loadPresets()).map(name => ({ id: name, label: name })), {
+  renderItemList(document.getElementById('preset-list'), Object.keys(activePresets()).map(name => ({ id: name, label: name })), {
     attr: 'preset',
     selected: selected?.kind === 'saved' ? selected.name : undefined,
     onPick: name => {
-      applyMapSettings(loadPresets()[name]);
-      rememberSettings();
+      if (isPlagueGenerator()) {
+        savePlagueMapSettings(plaguePresets()[name]);
+        renderGeneratorFields();
+      } else {
+        applyMapSettings(loadPresets()[name]);
+        rememberSettings();
+      }
       renderPresetList();
       setPresetMenu(false);
     },
-    onDelete: name => { const presets = loadPresets(); delete presets[name]; savePresets(presets); renderPresetList(); }
+    onDelete: name => { const presets = activePresets(); delete presets[name]; saveActivePresets(presets); renderPresetList(); }
   });
   updatePresetSelection();
 }
 
-// The screen, from Endless or the editor (27.10, 19): Back goes back there
+// The screen from Endless, the editor, or Plague; Back returns to the selected mode.
 export function openGenerator(from) {
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
-  // The same map generator serves Endless and the editor.
+  const plague = from === 'plague';
+  const screen = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"]'));
+  screen.classList.toggle('plague-generator', plague);
+  /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] .preset-bar')).hidden = false;
   const title = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] h1'));
   title.dataset.i18n = 'menu.generator';
   title.textContent = t(title.dataset.i18n);
@@ -431,7 +502,20 @@ export function initEndlessGenerator() {
     if (select) setContinentShape(/** @type {HTMLSelectElement} */ (select).value);
   });
   renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
-  onTap(document.getElementById('open-generator'), () => openGenerator('endless'));
+  document.querySelectorAll('#main-menu [data-screen="endless"] .generator-entry-preview, #main-menu [data-screen="editor"] .generator-entry-preview, #main-menu [data-screen="plague"] .generator-entry-preview').forEach(element => {
+    const preview = /** @type {HTMLCanvasElement} */ (element);
+    const from = /** @type {'endless' | 'editor' | 'plague'} */ (preview.closest('.main-menu-content').dataset.screen);
+    const open = () => {
+      if (preview.getAttribute('aria-disabled') !== 'true') openGenerator(from);
+    };
+    onTap(preview, open);
+    preview.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        preview.click();
+      }
+    });
+  });
   document.querySelectorAll('#main-menu [data-back-to]').forEach(button => onTap(button, () => showMenuScreen(button.dataset.backTo)));
   onTap(document.getElementById('preset-pick'), () => setPresetMenu(document.getElementById('preset-menu').hidden));
   // (a tap anywhere else puts the list away)
@@ -440,8 +524,14 @@ export function initEndlessGenerator() {
     if (!document.getElementById('preset-menu').hidden && !target.closest?.('.preset-pick-wrap')) setPresetMenu(false);
   });
   onTap(document.getElementById('preset-standard'), () => {
-    applyMapSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS });
-    rememberSettings();
+    if (isPlagueGenerator()) {
+      savePlagueMapSettings(PLAGUE_MAP_DEFAULTS);
+      renderGeneratorFields();
+      renderPresetList();
+    } else {
+      applyMapSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS });
+      rememberSettings();
+    }
     setPresetMenu(false);
   });
   // Save: a name asked for what's set, in the chosen one's place (the next free "Preset N" to begin with, all of it chosen,
@@ -452,19 +542,19 @@ export function initEndlessGenerator() {
   const naming = () => bar.classList.contains('naming');
   const stopNaming = () => { bar.classList.remove('naming'); nameField.hidden = true; updatePresetSelection(); };
   const keepPreset = () => {
-    const presets = loadPresets();
+    const presets = activePresets();
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     const name = nameField.value.trim() || t('gen.presetN', { n });
-    presets[name] = presetSettings(currentSettings());
-    savePresets(presets);
+    presets[name] = presetSettings(activePresetSettings());
+    saveActivePresets(presets);
     stopNaming();
     renderPresetList();
   };
   onTap(document.getElementById('preset-save'), () => {
     if (naming()) { keepPreset(); return; }
     if (currentPreset()) { updatePresetSelection(); return; }
-    const presets = loadPresets();
+    const presets = activePresets();
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     setPresetMenu(false);

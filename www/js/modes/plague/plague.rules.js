@@ -13,6 +13,7 @@ import { showNotification } from '../../ui/index.js';
 import { playSound, resetGame, resetGameSteps, setPaused } from '../../app/index.js';
 import { mainMenu, openStart, showMenuScreen } from '../menu/index.js';
 import { runLoading } from '../../ui/index.js';
+import { getPlagueMapSettings } from './plague.map-settings.js';
 
 const STARTING_ENERGY = 15;
 const STARTING_MAX_ENERGY = 30;
@@ -34,27 +35,6 @@ const ENEMY_AGGRO_RANGE = 6 * TILE_SIZE;
 const ENEMY_CHASE_SECONDS = 8;
 const ENEMY_AGGRO_RESET_RANGE = 9 * TILE_SIZE;
 let nextPlagueUnitId = 100000;
-const PLAGUE_MAP_SETTINGS = {
-  lakes: { min: 1, max: 2 },
-  deserts: { min: 0, max: 2 },
-  desertRadiusX: { min: 5, max: 12 },
-  desertRadiusY: { min: 5, max: 12 },
-  desertMaxShare: 0.5,
-  savannaAroundDesert: true,
-  savannas: { min: 0, max: 3 },
-  savannaRadiusX: { min: 4, max: 14 },
-  savannaRadiusY: { min: 4, max: 14 },
-  savannaMaxShare: 0.5,
-  forests: { min: 1, max: 2 },
-  forestTrees: { min: 3, max: 5 },
-  trees: { min: 3, max: 6 },
-  palms: { min: 1, max: 3 },
-  boulders: { min: 8, max: 12 },
-  boulderPiles: { min: 1, max: 2 },
-  rockClusters: { min: 1, max: 8 },
-  grass: { min: 10, max: 16 }
-};
-
 /** @typedef {{ custom: boolean, from: number, to: number }} SpawnRange */
 /** @param {string} kind @param {any} saved @returns {SpawnRange} */
 function spawnRange(kind, saved) {
@@ -317,11 +297,15 @@ export function restartPlagueGame() {
 }
 
 function applyPlagueMapSettings() {
+  const settings = getPlagueMapSettings();
   const previous = {};
-  for (const [key, value] of Object.entries(PLAGUE_MAP_SETTINGS)) {
+  for (const [key, value] of Object.entries(settings)) {
+    if (key === 'biomes') continue;
     previous[key] = GAME_CONFIG.map[key];
     GAME_CONFIG.map[key] = value;
   }
+  previous.plagueBiomeShares = GAME_CONFIG.map.plagueBiomeShares;
+  GAME_CONFIG.map.plagueBiomeShares = settings.biomes;
   return () => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete GAME_CONFIG.map[key]; // (one the map doesn't have, as savannas)

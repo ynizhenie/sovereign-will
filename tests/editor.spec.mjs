@@ -249,7 +249,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#seed-reroll')).toBeDisabled();
   await page.locator('#endless-open-maps').click();
   await expect(page.locator('#map-manager-list .save-tile-wrap.current [data-map="Озерцо"]')).toBeVisible();
-  await expect(page.locator('#open-generator')).toBeHidden();
+  await expect(page.locator('#endless-world-preview')).toBeHidden();
   await page.locator('#map-manager-list [data-map="Озерцо"]').click();
   await expect(page.locator('[data-screen="endless"]')).toBeVisible();
   await expect(page.locator('#endless-open-maps')).toHaveText('Озерцо');
@@ -312,7 +312,7 @@ test('new editor maps place the selected camp and ruin markers', async ({ page }
   await expect(page.locator('#editor-continent-shape')).toBeDisabled();
   expect(await page.locator('[data-continent-shape-options="editor-continent-shape"] button')
     .evaluateAll(options => options.every(option => option.disabled))).toBe(true);
-  await expect(page.locator('#editor-open-generator')).toBeDisabled();
+  await expect(page.locator('[data-screen="editor"] [data-world-preview]')).toHaveAttribute('aria-disabled', 'true');
   const disabledMarkerStyles = await page.evaluate(() => {
     const endlessCamp = document.querySelector('#enemy-camp-count .camp-count-option');
     const endlessRuin = document.querySelector('#ruin-count .ruin-count-option');
@@ -340,7 +340,7 @@ test('new editor maps place the selected camp and ruin markers', async ({ page }
   await page.locator('[data-editor-generate="on"]').click();
   await expect(page.locator('#seed-input')).toBeEnabled();
   await expect(page.locator('#editor-continent-shape')).toBeEnabled();
-  await expect(page.locator('#editor-open-generator')).toBeEnabled();
+  await expect(page.locator('[data-screen="editor"] [data-world-preview]')).toHaveAttribute('aria-disabled', 'false');
   await page.locator('[data-editor-enemy-camp-count="2"]').click();
   await page.locator('[data-editor-ruin-count="3"]').click();
   await page.locator('#editor-new').click();

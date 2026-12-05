@@ -46,8 +46,11 @@ export function syncMenuGeneratorControls() {
       /** @type {HTMLButtonElement} */ (button).disabled = editorGenerationDisabled;
     });
   }
-  const generator = /** @type {HTMLButtonElement | null} */ (document.getElementById('editor-open-generator'));
-  if (generator) generator.disabled = editorGenerationDisabled;
+  const preview = /** @type {HTMLCanvasElement | null} */ (document.querySelector('[data-screen="editor"] .generator-entry-preview'));
+  if (preview) {
+    preview.setAttribute('aria-disabled', String(editorGenerationDisabled));
+    preview.tabIndex = editorGenerationDisabled ? -1 : 0;
+  }
 }
 
 // A row of options as one segmented track (style.css .segmented): the chosen one's plank a thumb sliding under it,
@@ -244,7 +247,7 @@ export function showMenuScreen(name) {
       syncContinentShapePicker(/** @type {HTMLSelectElement} */ (select));
     });
   }
-  if (name === 'endless' || name === 'editor' || name === 'generator') {
+  if (name === 'endless' || name === 'editor' || name === 'plague' || name === 'generator') {
     renderWorldPreviews(seedInput.value, shape, GAME_CONFIG.continent);
   }
   placeGlass();

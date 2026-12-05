@@ -1,4 +1,5 @@
 import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
+import { getPlagueMapSettings } from '../plague/index.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -62,6 +63,7 @@ function mapDimensions() {
   const active = document.querySelector('#main-menu .main-menu-content[data-screen]:not([hidden])');
   let mode = active?.dataset.screen || 'endless';
   if (mode === 'generator') mode = active?.querySelector('[data-back-to]')?.dataset.backTo || 'endless';
+  if (mode === 'plague') return { cols: 40, rows: 40 };
   const customSize = mode === 'editor'
     ? document.querySelector('[data-editor-size="custom"].active')
     : document.querySelector('[data-map-size="custom"].active');
@@ -82,6 +84,80 @@ function mapDimensions() {
     : document.querySelector('[data-map-size].active')?.dataset.mapSize;
   const size = [128, 192, 256].includes(Number(selectedSize)) ? Number(selectedSize) : 192;
   return { cols: size, rows: size };
+}
+
+function drawPlaguePreview(canvas, seedText) {
+  const cols = 40, rows = 40, settings = getPlagueMapSettings();
+  const seed = seedHash(seedText), random = createWorldSeed(seedText).random;
+  const terrain = new Uint8Array(cols * rows);
+  const count = key => {
+    const range = settings[key];
+    return range.min + Math.floor(random() * (range.max - range.min + 1));
+  };
+  const blobs = (key, widthKey, heightKey, kind, biomeKey) => {
+    const target = Math.round(cols * rows * settings.biomes[biomeKey]);
+    if (!target) return;
+    const minArea = Math.max(1, settings[widthKey].min * settings[heightKey].min * 0.5);
+    const attempts = Math.min(100, Math.max(count(key), Math.ceil(target / minArea)));
+    let placed = 0;
+    for (let n = 0; n < attempts && placed < target; n++) {
+      const rx = Math.max(1, count(widthKey)), ry = Math.max(1, count(heightKey));
+      const cx = 2 + random() * (cols - 4), cy = 2 + random() * (rows - 4);
+      const left = Math.max(1, Math.floor(cx - rx - 1)), right = Math.min(cols - 2, Math.ceil(cx + rx + 1));
+      const top = Math.max(1, Math.floor(cy - ry - 1)), bottom = Math.min(rows - 2, Math.ceil(cy + ry + 1));
+      for (let gy = top; gy <= bottom && placed < target; gy++) for (let gx = left; gx <= right && placed < target; gx++) {
+        const index = gy * cols + gx;
+        if (kind !== 1 && terrain[index] !== 0) continue;
+        const distance = Math.hypot((gx - cx) / rx, (gy - cy) / ry);
+        const edge = 0.78 + randomValue(seed, gx, gy) * 0.36;
+        if (distance <= edge) { terrain[index] = kind; placed++; }
+      }
+    }
+  };
+  blobs('lakes', 'lakeWidth', 'lakeHeight', 1, 'lakes');
+  blobs('deserts', 'desertRadiusX', 'desertRadiusY', 2, 'desert');
+  blobs('savannas', 'savannaRadiusX', 'savannaRadiusY', 3, 'savanna');
+  const forestTarget = Math.round(cols * rows * settings.biomes.forest);
+  const forestAttempts = Math.min(100, Math.max(count('forests'), Math.ceil(forestTarget / 12)));
+  let forestPlaced = 0;
+  for (let n = 0; n < forestAttempts && forestPlaced < forestTarget; n++) {
+    const cx = 2 + random() * (cols - 4), cy = 2 + random() * (rows - 4);
+    const radius = 2 + Math.min(3, count('forestTrees') / 8);
+    for (let gy = Math.max(1, Math.floor(cy - radius)); gy <= Math.min(rows - 2, Math.ceil(cy + radius)) && forestPlaced < forestTarget; gy++) {
+      for (let gx = Math.max(1, Math.floor(cx - radius)); gx <= Math.min(cols - 2, Math.ceil(cx + radius)) && forestPlaced < forestTarget; gx++) {
+        const index = gy * cols + gx;
+        if (terrain[index] === 0 && Math.hypot(gx - cx, gy - cy) <= radius) { terrain[index] = 4; forestPlaced++; }
+      }
+    }
+  }
+
+  const colors = {
+    0: [83, 125, 68], 1: [30, 67, 91], 2: [174, 151, 92],
+    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110]
+  };
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  if (canvas.width !== SIZE) canvas.width = SIZE;
+  if (canvas.height !== SIZE) canvas.height = SIZE;
+  const image = context.createImageData(SIZE, SIZE);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const gx = Math.floor(x * cols / SIZE), gy = Math.floor(y * rows / SIZE), index = gy * cols + gx;
+    const kind = terrain[index];
+    const shore = kind !== 1 && DIRECTIONS.some(([dx, dy]) =>
+      gx + dx >= 0 && gy + dy >= 0 && gx + dx < cols && gy + dy < rows &&
+      terrain[(gy + dy) * cols + gx + dx] === 1);
+    const color = colors[shore ? 5 : kind] || colors[0];
+    const shade = 0.91 + randomValue(seed, x, y) * 0.16, pixel = (y * SIZE + x) * 4;
+    image.data[pixel] = Math.round(color[0] * shade);
+    image.data[pixel + 1] = Math.round(color[1] * shade);
+    image.data[pixel + 2] = Math.round(color[2] * shade);
+    image.data[pixel + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  canvas.dataset.previewKind = 'plague';
+  canvas.dataset.seed = seedText;
+  canvas.dataset.cols = String(cols);
+  canvas.dataset.rows = String(rows);
 }
 
 function smoothLand(land, elevation) {
@@ -360,7 +436,12 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     return;
   }
 
-  const seedTextValue = String(seedText || 'default-world-seed'), seed = seedHash(seedTextValue);
+  const seedTextValue = String(seedText || 'default-world-seed');
+  if (mode === 'plague') {
+    canvases.forEach(element => drawPlaguePreview(/** @type {HTMLCanvasElement} */ (element), seedTextValue));
+    return;
+  }
+  const seed = seedHash(seedTextValue);
   const shapeCount = continentShapeCountForSeed(shape, seedTextValue);
   const bayAngles = shape === 'bays' ? continentBayAnglesForSeed(seedTextValue) : null;
   const random = createWorldSeed(seedTextValue).random;
