@@ -98,6 +98,8 @@
  * @property {Object | null} [daggerTarget] nearby target that keeps a ranged unit in melee mode
  * @property {number} [facing]       the angle its held item points at
  * @property {Object} [order]        a tap order while possessed or a selected settler's gather order (settlers.orders.js)
+ * @property {Object} [raftTrip]     the raft and route for an automatic crossing between islands
+ * @property {boolean} [onRaft]       riding a raft; hands are rowing and held items are stowed
  * @property {Object | null} targetEquipment what it goes to the town hall to swap to (equip): weapon, tool, gear...
  * @property {Watchtower | null} [towerAssignment] the watchtower it guards
  * @property {number} [towerIdle]   seconds up its platform with nothing in reach (#326: down after a while)
@@ -373,6 +375,7 @@
  * @property {number | null} [builderId] the settler assigned to build it
  * @property {number} x              its tile's centre
  * @property {number} y
+ * @property {{ x: number, y: number }} [pierWater] the dock's adjacent water tile
  * @property {number} [progress]
  * @property {number} [maxProgress]
  * @property {number} hp
@@ -469,6 +472,7 @@
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
+ * @property {Object[]} rafts
  * @property {Object[]} craftOrders   things being made: { key, category, id, crafter, stage, progress, for, yields?, waitFor? }
  * @property {Blueprint[]} blueprints
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)

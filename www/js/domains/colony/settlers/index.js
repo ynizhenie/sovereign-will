@@ -11,7 +11,7 @@ export { fetchNightTorch, lightTorches, needsTorches, nightReach, onFuelDuty, on
 export { drawAllSpeech, drawSpeech, noteDay, says, someoneSays, speak, speakGolemActivation, tauntOnSight, tickVoices } from './settlers.voices.js';
 export { hasPlayerOrderFor } from './settlers.corpses.js';
 export { roleTitle } from './settlers.commanders.js';
-export { drawHeldTool, drawHeldWeapon, drawWorkTool } from './settlers.items.js';
+export { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 export { drawHair, lookOf, newLook } from './settlers.looks.js';
 export { ensureUnitName, generateUnitName } from './settlers.names.js';
 export { addUnitExperience, copyUnitProgression, getUnitAttackSpeedMultiplier, getUnitDisplayProgressionTrack, getUnitExperience, getUnitExperienceForLevel, getUnitHealthBonus, getUnitHealingSpeedMultiplier, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitLevelForTrack, getUnitProgressionTrack, getUnitWeaponProgressionTrack, getUnitWorkSpeedMultiplier, hasUnitProgression, setUnitExperience, UNIT_PROGRESSION_TRACKS } from './settlers.progression.js';

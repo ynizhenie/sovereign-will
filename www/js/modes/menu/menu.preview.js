@@ -96,7 +96,7 @@ function smoothLand(land, elevation) {
   }
 }
 
-function removeSmallBlobs(land, cols, rows, keepOnlyMain = false) {
+function removeSmallBlobs(land, cols, rows, shape, islandAmount) {
   const visited = new Uint8Array(land.length), queue = new Int32Array(land.length), blobs = [];
   for (let start = 0; start < land.length; start++) {
     if (!land[start] || visited[start]) continue;
@@ -118,9 +118,12 @@ function removeSmallBlobs(land, cols, rows, keepOnlyMain = false) {
   const mainLand = new Uint8Array(land.length);
   for (const i of mainBlob) mainLand[i] = 1;
   const largest = mainBlob.length;
-  const minimum = Math.max(1, Math.round(30 * SIZE * SIZE / (cols * rows)));
+  const minimumTiles = islandAmount > 0 ? Math.max(30, Math.round(110 - islandAmount * 80)) : 30;
+  const minimum = Math.max(1, Math.round(minimumTiles * SIZE * SIZE / (cols * rows)));
   for (const blob of blobs) {
-    if (blob !== mainBlob && (keepOnlyMain || blob.length < minimum)) for (const i of blob) land[i] = 0;
+    if (blob !== mainBlob && ((shape === 'archipelago' && islandAmount === 0) || blob.length < minimum)) {
+      for (const i of blob) land[i] = 0;
+    }
   }
   return mainLand;
 }
@@ -369,6 +372,8 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const turn = random() * Math.PI, rx = cols * (0.41 + random() * 0.05), ry = rows * (0.35 + random() * 0.07);
   const marginValue = Number(continent.margin);
   const marginShare = Number.isFinite(marginValue) ? Math.max(0, Math.min(0.3, marginValue)) : 0.07;
+  const islandValue = Number(continent.islands);
+  const islandAmount = Number.isFinite(islandValue) ? Math.max(0, Math.min(1, islandValue)) : 0;
   const marginTiles = Math.max(5, Math.round(side * marginShare));
   const cos = Math.cos(turn), sin = Math.sin(turn);
   const land = new Uint8Array(SIZE * SIZE), lake = new Uint8Array(SIZE * SIZE), elevation = new Float32Array(SIZE * SIZE);
@@ -385,7 +390,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
       const u = (dx * cos + dy * sin) / rx, v = (-dx * sin + dy * cos) / ry;
-      let value = continentShapeElevation(shape, u, v, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles);
+      let value = continentShapeElevation(shape, u, v, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles, islandAmount);
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < marginTiles) value = -1;
       else value -= Math.max(0, (marginTiles * 2 - fromEdge) / (marginTiles * 2)) * 0.7;
@@ -401,7 +406,7 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     }
   }
   smoothLand(land, elevation);
-  const mainland = removeSmallBlobs(land, cols, rows, shape === 'archipelago');
+  const mainland = removeSmallBlobs(land, cols, rows, shape, islandAmount);
   for (let i = 0; i < land.length; i++) if (!land[i]) lake[i] = 0;
   const oceanCoast = distanceFromSea(land);
   const continentLand = land.slice();

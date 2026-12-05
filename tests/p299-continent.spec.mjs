@@ -36,8 +36,8 @@ test('a big map is a continent in the sea: its land never at the map\'s edge, of
     for (const k of ['desert', 'rocks', 'trees', 'forests', 'beach', 'boars']) expect(m[k]).toBeGreaterThan(0);
   }
   expect(r.a.shape).not.toBe(r.b.shape);
-  // a smaller map: no sea round it, lakes only
-  expect(r.small.edgeWater).toBe(false);
+  // even a smaller map has a one-tile sea border
+  expect(r.small.edgeWater).toBe(true);
   expect(r.small.water).toBeLessThan(400);
   expect(errors).toEqual([]);
 });

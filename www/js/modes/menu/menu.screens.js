@@ -22,7 +22,7 @@ if (!seedPanel) throw new Error('The shared seed panel is missing');
 const seedInputElement = document.getElementById('seed-input');
 if (!seedInputElement) throw new Error('The shared seed input is missing');
 const seedInput = /** @type {HTMLInputElement} */ (seedInputElement);
-/** @type {'endless' | 'editor' | 'plague' | null} */
+/** @type {'endless' | 'editor' | 'plague' | 'generator' | null} */
 let seedScreen = 'endless';
 
 export function syncMenuGeneratorControls() {
@@ -224,7 +224,7 @@ export function showMenuScreen(name) {
   if (name !== 'settings' && settingsDrawer) setSettingsDrawer(null);
   if (name !== 'settings' && name !== 'music' && musicPreview.id) previewTrack(''); // (a track listened to stops as the menu is left, #326)
   if (name === 'settings' || name === 'music') renderMusicPlayer();
-  if (name === 'endless' || name === 'editor' || name === 'plague') {
+  if (name === 'endless' || name === 'editor' || name === 'plague' || name === 'generator') {
     const seedSlot = document.querySelector(`[data-seed-slot="${name}"]`);
     if (!seedSlot) throw new Error(`The ${name} seed slot is missing`);
     seedSlot.appendChild(seedPanel);

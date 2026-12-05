@@ -205,6 +205,7 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   for (const en of game.enemies) if (goneEnemies[en.enemyKey]) en.enemyKey = goneEnemies[en.enemyKey];
   Object.assign(townHall, { store: {} }, data.townHall); // (older saves: nothing in it, filled again from the stock)
   game.piles = game.piles || [];
+  game.rafts = game.rafts || [];
   game.enemyCampDestroyed = game.enemyCamps.length === 0;
   game.enemyRafts = game.enemyRafts || []; game.wavePreparation = game.wavePreparation || null; game.raidActive = false;
   normalizeEnemyCamp();

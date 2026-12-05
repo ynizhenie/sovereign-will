@@ -202,6 +202,17 @@ function canPlaceHere({ gxIdx, gyIdx, gx, gy }) {
     }
     return true;
   }
+  if (item && item.onShore) {
+    if (!game.waterTiles.some(w => Math.abs(w.x - gx) + Math.abs(w.y - gy) === TILE_SIZE)) {
+      showNotification(t('build.onShore'), true);
+      return false;
+    }
+    if (!isBuildLocationAllowed(gx, gy)) {
+      showNotification(t('build.occupied'), true);
+      return false;
+    }
+    return true;
+  }
   // (#326, 27.10, 26) a mine on an iron or coal source, one each
   if (item && item.onSpawner) {
     const source = game.naturalRocks.find(r => r.oreSpawner && r.x === gx && r.y === gy);

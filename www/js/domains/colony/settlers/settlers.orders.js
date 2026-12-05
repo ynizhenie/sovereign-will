@@ -20,7 +20,7 @@ import { showNotification } from '../../../ui/index.js';
 import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
 import { getHarvestableResources, getMapResourceDef, getMapResourceKind, isTreeFruitReady, workResource } from '../../economy/gathering/index.js';
-import { getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
@@ -33,6 +33,7 @@ import { getNecromancy, raiseTemporaryZombie, zombiesOf } from '../../factions/u
 import { getCorpseHeap } from './settlers.corpses.js';
 import { lightTorches } from './settlers.night.js';
 import { cleanDung } from './settlers.idle.js';
+import { returnRaftToDock } from '../../../engine/movement/index.js';
 
 export const handsFull = p => p.carrying && !hasRoomToCarry(p);
 export const walkTo = (s, x, y, tick) => moveEntityTowards(s, x, y, s.speed, false, tick.dt);
@@ -173,7 +174,11 @@ export const ORDERS = [
       const kind = tick.resourceKind.get(target);
       if (!kind || inEnemyTerritory(target.x, target.y) || !game[getMapResourceDef(kind).list].includes(target) || handsFull(s)) return false;
       const spot = getResourceApproachPoint(s, target);
-      if (!spot) return false;
+      if (!spot) {
+        if (!canReachByRaft(s, target)) return false;
+        walkTo(s, target.x, target.y, tick);
+        return true;
+      }
       if (Math.hypot(spot.x - s.x, spot.y - s.y) > 10) walkTo(s, spot.x, spot.y, tick);
       else workResource(s, target, tick);
       return true;
@@ -364,6 +369,18 @@ export function orderPossessed(p, x, y) {
 
 // One tick of the possessed settler's order; false once it's done or can't be carried on
 export function followOrder(s, tick) {
+  if (s.raftTrip && s.raftTrip.stage !== 'working') return true;
   const order = ORDERS.find(o => o.kind === s.order.kind);
-  return !!order && order.step(s, s.order.target, tick);
+  const target = s.order.target;
+  if (order && Number.isFinite(target?.x) && Number.isFinite(target?.y) &&
+      getReachDistanceToResource(getSettlerReach(s), target) === Infinity && !canReachByRaft(s, target)) {
+    showNotification(t('raft.noRoute'), true);
+    return false;
+  }
+  const ongoing = !!order && order.step(s, s.order.target, tick);
+  if (!ongoing && !s.isPossessed && s.raftTrip && s.raftTrip.stage === 'working') {
+    returnRaftToDock(s);
+    return true;
+  }
+  return ongoing;
 }

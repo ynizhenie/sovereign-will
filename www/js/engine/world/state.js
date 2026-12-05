@@ -97,6 +97,7 @@ export const game = {
   boars: [],
   blueprints: [],
   buildings: [],
+  rafts: [],              // player-built rafts used for crossing water between islands
   craftOrders: [],      // { key, category, id, crafter, stage, progress, for, yields?, waitFor? } things being made (#211)
   armorOrder: null,
   enemies: [],

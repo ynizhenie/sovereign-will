@@ -153,11 +153,45 @@ test('eight continent shapes are shared by Endless, the editor and generator set
   await page.locator('[data-continent-shape-options="generator-continent-shape"] [data-shape="archipelago"]').click();
   await expect(page.locator('#generator-continent-shape')).toHaveValue('archipelago');
   expect(await page.evaluate(() => loadData('generator-settings', {}).continent.shape)).toBe('archipelago');
+  const islandSlider = page.locator('#generator-fields [data-card="land"] input[type="range"]').nth(1);
+  await islandSlider.fill('72');
+  await islandSlider.dispatchEvent('change');
+  expect(await page.evaluate(() => [GAME_CONFIG.continent.islands, loadData('generator-settings', {}).continent.islands])).toEqual([0.72, 0.72]);
   await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-shape', 'archipelago');
+  await page.locator('#generator-fields [data-card="land"] input[type="range"]').nth(1).fill('35');
+  await page.locator('#generator-fields [data-card="land"] input[type="range"]').nth(1).dispatchEvent('change');
   await page.evaluate(() => showMenuScreen('endless'));
   await expect(page.locator('#endless-continent-shape')).toHaveValue('archipelago');
   await page.evaluate(() => showMenuScreen('editor'));
   await expect(page.locator('#editor-continent-shape')).toHaveValue('archipelago');
+});
+
+test('the generator shares the seed input, reroll and copy controls', async ({ page }) => {
+  await openGame(page);
+  await page.click('#open-generator');
+  const seedPanel = page.locator('[data-screen="generator"] #seed-settings');
+  await expect(seedPanel).toBeVisible();
+  await expect(seedPanel.locator('#seed-input')).toBeVisible();
+  await expect(seedPanel.locator('#seed-reroll')).toBeVisible();
+  await expect(seedPanel.locator('#seed-copy')).toBeVisible();
+  expect(await page.locator('#seed-settings').count()).toBe(1);
+
+  await seedPanel.locator('#seed-input').fill('generator-seed');
+  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-seed', 'generator-seed');
+  await seedPanel.locator('#seed-reroll').click();
+  const rerolledSeed = await seedPanel.locator('#seed-input').inputValue();
+  expect(rerolledSeed).not.toBe('generator-seed');
+  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-seed', rerolledSeed);
+
+  await page.evaluate(() => {
+    window.seedClipboardValue = null;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: value => { window.seedClipboardValue = value; return Promise.resolve(); } }
+    });
+  });
+  await seedPanel.locator('#seed-copy').click();
+  await expect.poll(() => page.evaluate(() => window.seedClipboardValue)).toBe(rerolledSeed);
 });
 
 test('mobile continent menus fit four shape choices per row and do not scroll into blank space', async ({ page }) => {
@@ -213,6 +247,79 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   });
   expect(new Set(outlines.map(map => map.outline)).size).toBe(8);
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+});
+
+test('a generated non-continent map has a one-tile water border', async ({ page }) => {
+  await openGame(page);
+  const border = await page.evaluate(() => {
+    mapSettings = { cols: 60, rows: 60 };
+    window.sim.start('water-border');
+    const water = new Set(waterTiles.map(tile => `${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`));
+    let edgeWater = 0;
+    for (let gx = 0; gx < COLS; gx++) {
+      if (!water.has(`${gx},0`) || !water.has(`${gx},${ROWS - 1}`)) return false;
+      edgeWater += 2;
+    }
+    for (let gy = 1; gy < ROWS - 1; gy++) {
+      if (!water.has(`0,${gy}`) || !water.has(`${COLS - 1},${gy}`)) return false;
+      edgeWater += 2;
+    }
+    return edgeWater === 2 * COLS + 2 * ROWS - 4;
+  });
+  expect(border).toBe(true);
+});
+
+test('island intensity forms detached land on every continent shape and keeps starts on the main land', async ({ page }) => {
+  await openGame(page);
+  const results = await page.evaluate(() => {
+    const output = {};
+    const lakes = GAME_CONFIG.continent.lakes;
+    GAME_CONFIG.continent.lakes = 0;
+    for (const shape of ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago', 'crescent', 'star']) {
+      GAME_CONFIG.continent.shape = shape;
+      GAME_CONFIG.continent.islands = shape === 'star' ? 0.35 : 1;
+      mapSettings = { cols: 128, rows: 128 };
+      window.sim.start(`islands-${shape}`);
+      const water = new Set(waterTiles.map(tile => `${tile.x},${tile.y}`));
+      const components = new Int32Array(128 * 128).fill(-1), sizes = [];
+      for (let start = 0; start < components.length; start++) {
+        const x = start % 128, y = Math.floor(start / 128);
+        if (components[start] !== -1 || water.has(`${x * TILE_SIZE + 15},${y * TILE_SIZE + 15}`)) continue;
+        const component = sizes.length;
+        const queue = [start];
+        components[start] = component;
+        for (let head = 0; head < queue.length; head++) {
+          const current = queue[head], gx = current % 128, gy = Math.floor(current / 128);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = gx + dx, ny = gy + dy;
+            if (nx < 0 || ny < 0 || nx >= 128 || ny >= 128) continue;
+            const next = ny * 128 + nx;
+            if (components[next] !== -1 || water.has(`${nx * TILE_SIZE + 15},${ny * TILE_SIZE + 15}`)) continue;
+            components[next] = component;
+            queue.push(next);
+          }
+        }
+        sizes.push(queue.length);
+      }
+      const hallIndex = Math.floor(townHall.y / TILE_SIZE) * 128 + Math.floor(townHall.x / TILE_SIZE);
+      const largest = sizes.indexOf(Math.max(...sizes));
+      output[shape] = {
+        islands: sizes.filter(size => size >= 30).length,
+        startOnLand: !water.has(`${townHall.x + 15},${townHall.y + 15}`),
+        startOnLargest: components[hallIndex] === largest
+      };
+    }
+    GAME_CONFIG.continent.shape = 'classic';
+    GAME_CONFIG.continent.islands = 0.35;
+    GAME_CONFIG.continent.lakes = lakes;
+    mapSettings = { cols: 40, rows: 40 };
+    return output;
+  });
+  for (const shape of Object.keys(results)) {
+    expect(results[shape].islands, shape).toBeGreaterThan(1);
+    expect(results[shape].startOnLand, shape).toBe(true);
+    expect(results[shape].startOnLargest, shape).toBe(true);
+  }
 });
 
 test('the continent lake setting increases lake area for the same seed', async ({ page }) => {
@@ -354,7 +461,7 @@ test('the continent lake setting increases lake area for the same seed', async (
   expect(lakeDistribution.tinyLakeIslands).toBe(0);
 });
 
-test('the archipelago keeps all its island land connected', async ({ page }) => {
+test('the archipelago island setting allows detached land', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
     GAME_CONFIG.continent.shape = 'archipelago';
@@ -385,7 +492,7 @@ test('the archipelago keeps all its island land connected', async ({ page }) => 
     return { land: land.length, connected: queue.length };
   });
   expect(result.land).toBeGreaterThan(0);
-  expect(result.connected).toBe(result.land);
+  expect(result.connected).toBeLessThan(result.land);
 });
 
 test('a setting changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
@@ -467,7 +574,7 @@ test('the generator identifies its active preset and keeps a typed number within
   await startCoast.dispatchEvent('change');
   expect(await page.evaluate(() => GAME_CONFIG.continent.startCoast)).toBe(100);
 
-  const margin = page.locator('#generator-fields [data-card="land"] input[type="range"]');
+  const margin = page.locator('#generator-fields [data-card="land"] input[type="range"]').first();
   await margin.fill('25');
   await margin.dispatchEvent('change');
   const biomeTotalBefore = await page.evaluate(() =>

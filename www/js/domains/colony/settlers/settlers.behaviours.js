@@ -18,7 +18,7 @@ import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deli
 import { getTerritoryBox, hasFog, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
 import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
-import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, rescueSettlerFromResource } from '../../../engine/movement/index.js';
+import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
 import { clearEnemyTents, engageEnemy, escortGatherers, fightEnemies, followCommand, holdPost, restockQuiver, isDefenseAlert, isInSafeArea, shelterFromEnemy, strikeBack } from '../../conflict/combat/index.js';
 import { isStunned, panic, playerMedicKeepsBack } from '../../conflict/morale/index.js';
 import { collectWorms, emptyFishTrap, fish } from '../../economy/fishing/index.js';
@@ -420,6 +420,10 @@ function medicKeepsBack(s, tick) {
 }
 
 function took(s, behaviour) {
+  if (s.raftTrip && s.raftTrip.stage === 'working') {
+    if (!s.raftTrip.behaviour) s.raftTrip.behaviour = behaviour;
+    else if (s.raftTrip.behaviour !== behaviour && !s.isPossessed) returnRaftToDock(s);
+  }
   s.lastBehaviour = behaviour;
   s.isIdle = behaviour === patrol;
   if (!s.isIdle) { s.idle = null; s.swaying = false; }
@@ -458,6 +462,11 @@ export function tickSettlers(dt) {
     prepareSettler(s, dt);
     if (!s.leaving && s.hp > 0) tauntVisibleEnemy(s);
     if (isStunned(s)) { s.isIdle = false; s.swaying = false; s.activity = 'stunned'; return; }
+    if (s.raftTrip && tickRaftTrip(s, dt, moveEntityTowardsFoot)) {
+      s.isIdle = false;
+      s.activity = 'raft';
+      return;
+    }
     const tick = s.drowsy ? (drowsyTick = drowsyTick || { ...settlerTick, dt: dt * GAME_CONFIG.daytime.drowsyPace }) : settlerTick;
     if (game.plagueMode && s.plagueHero) { tickPlagueHero(s, tick); return; }
     s.wasIdle = s.isIdle; // (cleanDung: only one that had nothing to do)
@@ -481,6 +490,7 @@ export function tickSettlers(dt) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }
+    if (s.raftTrip && s.raftTrip.stage === 'working' && !s.isPossessed) returnRaftToDock(s);
     s.lastBehaviour = null;
   }
   if (game.settlers.some(s => s.leftColony)) game.settlers = game.settlers.filter(s => !s.leftColony); // (#314: let go, gone)

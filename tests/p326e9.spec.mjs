@@ -67,7 +67,7 @@ test('a big map is saved as runs, not tile by tile, and opens as it was; a map s
   });
   expect(r.after).toEqual(r.before);
   expect(r.smaller).toBe(true);
-  expect(r.old).toEqual([3, 1]);
+  expect(r.old).toEqual([3 + 2 * 128 + 2 * 128 - 4, 1]);
   expect(errors).toEqual([]);
 });
 

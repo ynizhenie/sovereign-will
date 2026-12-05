@@ -6,7 +6,7 @@ import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
 import { t } from '../engine/platform/index.js';
 import { game, townHall } from '../engine/world/index.js';
 import { formatCost, storeCapacity, storeHome, storedTotal } from '../domains/colony/storage/index.js';
-import { getHallRepairStep, getRepairStep, toggleBuildingRepair } from '../domains/economy/building/index.js';
+import { getDockRaftCount, getDockRaftOrderCount, getHallRepairStep, getRepairStep, toggleBuildingRepair } from '../domains/economy/building/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
 import { getSelectedSettler } from '../domains/colony/settlers/index.js';
 import { craftPlace } from '../domains/colony/equipment/index.js';
@@ -98,9 +98,13 @@ export function renderBuildingCard() {
   // what's being made here (#211): the town hall's, or a smithy's
   const place = isHall ? 'hand' : def && def.crafts;
   const queue = place ? game.craftOrders.filter(o => craftPlace(o.category, o.id) === place) : [];
-  const queueText = queue.map(o => `${GAME_CONFIG[o.category][o.id].label} ${o.stage === 'work' ? `${Math.floor(o.progress * 100)}%` : t('card.waiting')}`).join(', ');
+  const raftOrderCount = !isHall && b.type === 'dock' ? getDockRaftOrderCount(b) : 0;
+  const queueText = [
+    ...queue.map(o => `${GAME_CONFIG[o.category][o.id].label} ${o.stage === 'work' ? `${Math.floor(o.progress * 100)}%` : t('card.waiting')}`),
+    ...(raftOrderCount ? [t('dock.raftInProgress', { count: raftOrderCount })] : [])
+  ].join(', ');
   const storeKey = isHall || b.type === 'warehouse' ? JSON.stringify(b.store || {}) + packsBy(b).map(p => p.join(':')).join(',') : '';
-  const key = [queueText, storeKey, isHall, b.type, b.baitLeft, b.bait, Math.floor(storedTotal(b)), Math.ceil(b.hp), b.repairRequested, b.arrows, b.fuelLeft, b.oreLoaded, b.coalLoaded, b.ironProduced, selected && selected.id, game.enemyCamp ? 'camp' : 'no-camp'].join('|');
+  const key = [queueText, storeKey, isHall, b.type, b.type === 'dock' ? getDockRaftCount(b) : '', b.baitLeft, b.bait, Math.floor(storedTotal(b)), Math.ceil(b.hp), b.repairRequested, b.arrows, b.fuelLeft, b.oreLoaded, b.coalLoaded, b.ironProduced, selected && selected.id, game.enemyCamp ? 'camp' : 'no-camp'].join('|');
   if (key === shownKey) return;
   shownKey = key;
   const { name, icon } = isHall ? hallName() : { name: def ? def.label : b.type, icon: def ? def.icon : 'build' };
@@ -116,6 +120,10 @@ export function renderBuildingCard() {
   if (b.type === 'campfire') info.push(t('card.fuel', { n: Math.round(b.fuelLeft || 0) }));
   if (isHall || b.type === 'warehouse') info.push(t('card.stored', { n: Math.floor(storedTotal(b)), max: game.gameMode === 'menu' ? '∞' : storeCapacity(b) })); // (#248)
   if (b.type === 'smelter') info.push(t('card.smelter', { ore: b.oreLoaded || 0, coal: b.coalLoaded || 0, iron: b.ironProduced || 0 }));
+  if (b.type === 'dock') {
+    const raft = GAME_CONFIG.buildings.dock.raft;
+    info.push(t('dock.rafts', { count: getDockRaftCount(b), max: raft.max }));
+  }
   if (def && def.desc) info.push(def.desc);
   if (queueText) info.push(t('card.queue', { list: queueText }));
   setRichText(document.getElementById('card-info'), info.join(' · '));
@@ -129,7 +137,8 @@ export function renderBuildingCard() {
     isHall && b.hp < b.maxHp ? formatCost(getHallRepairStep().left) : '',
     !isHall && b.hp < b.maxHp ? formatCost(getRepairStep(b).cost) : '',
     selected && selected.id, selected && selected.name, selected && selected.type,
-    def && def.sacrifice
+    def && def.sacrifice, b.type === 'dock' ? getDockRaftCount(b) : '',
+    b.type === 'dock' ? getDockRaftOrderCount(b) : ''
   ].join('|');
   if (actionKey === shownActionsKey) return;
   shownActionsKey = actionKey;

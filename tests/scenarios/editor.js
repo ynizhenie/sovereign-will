@@ -8,7 +8,7 @@ Object.assign(window.sim, (() => {
   async function handMadeMap() {
     localStorage.removeItem('sovereign-will-maps');
     await startEditor({ cols: 30, rows: 30, generate: false });
-    const empty = trees.length + waterTiles.length + naturalRocks.length + buildings.length;
+    const empty = trees.length + waterTiles.filter(tile => !tile.isOcean).length + naturalRocks.length + buildings.length;
     use('water', 6, 6, 3);       // a 3×3 pond...
     use('erase', 7, 7);          // ...with a hole in the middle
     use('tree', 20, 6);
@@ -19,7 +19,7 @@ Object.assign(window.sim, (() => {
     use('boar', 5, 20);
     use('sand', 12, 12);
     use('cactus', 12, 12);       // a cactus on the sand: both stay
-    use('rock', 1, 1);           // the border: nothing goes there
+    use('rock', 0, 0);           // the one-tile water border stays protected
     editor.tool = 'town_hall'; editorTap(18 * TILE_SIZE + 5, 14 * TILE_SIZE - 4); // snaps to the corner (540, 420)
     document.getElementById('editor-name').value = 'Пруд';
     saveEditorMap();
@@ -34,11 +34,11 @@ Object.assign(window.sim, (() => {
     resetGame();
     const result = {
       empty, saved: !!saved, chosen, size: [COLS, ROWS], hall: [townHall.x, townHall.y],
-      water: waterTiles.length, pondHole: !onTile(waterTiles, 7, 7),
+      water: waterTiles.filter(tile => !tile.isOcean).length, pondHole: !onTile(waterTiles, 7, 7),
       tree: !!onTile(trees, 20, 6) && !onTile(trees, 20, 6).apple, apple: !!(onTile(trees, 21, 6) || {}).apple,
       spawner: (onTile(naturalRocks, 22, 20) || {}).oreSpawner, coal: !!onTile(coalOres, 23, 20),
       wall: (onTile(buildings, 10, 20) || {}).type, boar: !!onTile(boars, 5, 20),
-      sand: !!onTile(desertTiles, 12, 12), cactus: !!onTile(cacti, 12, 12), border: !onTile(naturalRocks, 1, 1),
+      sand: !!onTile(desertTiles, 12, 12), cactus: !!onTile(cacti, 12, 12), border: !onTile(naturalRocks, 0, 0),
       settlers: settlers.length
     };
     setMapSource('random');
@@ -110,7 +110,7 @@ Object.assign(window.sim, (() => {
     use('sand', 8, 8); use('sand', 8, 8);
     const sandCleared = desertTiles.length === 0;
     use('water', 10, 10, 3); use('water', 10, 10, 3);
-    const pondCleared = waterTiles.length === 0;
+    const pondCleared = waterTiles.filter(tile => !tile.isOcean).length === 0;
     leaveEditor();
     return { treeCleared, replaced, sandCleared, pondCleared };
   }

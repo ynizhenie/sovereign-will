@@ -18,6 +18,47 @@ export function setWorldSize(cols, rows) {
   camera.zoom = Math.max(1, Math.min(cols, rows) / DEFAULT_MAP_TILES);
 }
 
+export function ensureWaterBorder(markExistingAsOcean = false) {
+  const waterByGrid = new Map(game.waterTiles.map(tile => [
+    `${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`,
+    tile
+  ]));
+  let changed = false;
+  const ensure = (gx, gy) => {
+    const key = `${gx},${gy}`;
+    const tile = waterByGrid.get(key);
+    if (tile) {
+      if (markExistingAsOcean && (!tile.isOcean || tile.isFishing)) {
+        tile.isOcean = true;
+        tile.isFishing = false;
+        changed = true;
+      }
+      return;
+    }
+    const water = {
+      x: gx * TILE_SIZE + TILE_SIZE / 2,
+      y: gy * TILE_SIZE + TILE_SIZE / 2,
+      isOcean: true,
+      isFishing: false,
+      fishTimer: 0,
+      fishCount: GAME_CONFIG.fishing.fishCapacity,
+      fishRegrowTimer: 0
+    };
+    game.waterTiles.push(water);
+    waterByGrid.set(key, water);
+    changed = true;
+  };
+  for (let gx = 0; gx < game.COLS; gx++) {
+    ensure(gx, 0);
+    if (game.ROWS > 1) ensure(gx, game.ROWS - 1);
+  }
+  for (let gy = 1; gy < game.ROWS - 1; gy++) {
+    ensure(0, gy);
+    if (game.COLS > 1) ensure(game.COLS - 1, gy);
+  }
+  if (changed) resetTileIndex();
+}
+
 // how many times the default map's area this one is: counts on the map (forests, lakes...) scale by it
 export function getMapAreaScale() {
   return (game.COLS * game.ROWS) / (DEFAULT_MAP_TILES * DEFAULT_MAP_TILES);

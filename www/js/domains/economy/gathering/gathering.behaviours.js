@@ -7,7 +7,7 @@ import { addUnitExperience, damageSettler, faceTowards, getUnitWorkSpeedMultipli
 import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged } from './gathering.rules.js';
 import { addCarryLoad, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isVisible, ORE_KINDS } from '../../world/index.js';
-import { getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
 import { isInSafeArea, TENT_ASSAULT_FIGHT_DISTANCE } from '../../conflict/combat/index.js';
 import { huntBoar } from '../hunting/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -128,6 +128,11 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   // costliest thing in here, and it was made for every settler every tick, whether there was work or not
   let settlerReach = null;
   const reachOf = () => settlerReach || (settlerReach = getSettlerReach(s));
+  const distanceTo = resource => {
+    const walking = getReachDistanceToResource(reachOf(), resource);
+    if (walking !== Infinity) return walking;
+    return canReachByRaft(s, resource) ? 1000 + Math.hypot(resource.x - s.x, resource.y - s.y) / TILE_SIZE : Infinity;
+  };
   // at night with no torch, nothing past the base (#257)
   const nightLimited = nightReach(s) !== Infinity;
   const withinNight = r => {
@@ -146,7 +151,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const handsFree = s.tool !== 'none' && handsFreeOnce(() => game.settlers.some(o => isFreeHands(o) && (!o.markTarget || !tick.markedResources.includes(o.markTarget))));
   const forHands = r => !getMapResourceDef(tick.resourceKind.get(r)).tool;
   const marked = tick.markedResources.filter(safeFromActiveRuinGolem)
-    .map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? getReachDistanceToResource(reachOf(), r) : Infinity }))
+    .map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? distanceTo(r) : Infinity }))
     .filter(m => m.d < Infinity && workers(m.r) < getWorkPriority(m.r) &&
       // (nor a second pair of hands on one someone's already going for)
       !(s.tool !== 'none' && forHands(m.r) && game.settlers.some(o => o !== s && o.markTarget === m.r)));
@@ -199,7 +204,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     for (const r of availableRes) {
       const offTiles = Math.max(Math.abs(r.x - s.x), Math.abs(r.y - s.y)) / TILE_SIZE;
       if (offTiles >= minDist + 1) continue;
-      const d = getReachDistanceToResource(reachOf(), r);
+      const d = distanceTo(r);
       if (d < minDist) { minDist = d; assignedRes = r; }
     }
     // a free hand picks ripe fruit too, like anything else it can reach: only the nearest, on the base's
@@ -210,7 +215,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
         if (tick.fruitAssignments.has(t) || skipped(t) || !isInSafeArea(t.x, t.y) || !withinNight(t)) continue;
         const offTiles = Math.max(Math.abs(t.x - s.x), Math.abs(t.y - s.y)) / TILE_SIZE;
         if (offTiles >= minDist + 1) continue;
-        const d = getReachDistanceToResource(reachOf(), t);
+        const d = distanceTo(t);
         if (d < minDist) { minDist = d; assignedRes = t; }
       }
       if (assignedRes && isTreeFruitReady(assignedRes)) tick.fruitAssignments.add(assignedRes);
@@ -377,6 +382,11 @@ export function harvest(s, tick, markedOnly = false) {
 
   let approachPos = getResourceApproachPoint(s, assignedRes);
   if (!approachPos) {
+    if (canReachByRaft(s, assignedRes)) {
+      moveEntityTowards(s, assignedRes.x, assignedRes.y, s.speed, false, tick.dt);
+      s.patrolTarget = null;
+      return true;
+    }
     // nowhere to stand next to it: pick something else for a while instead of standing here
     s.skippedResource = assignedRes;
     s.skippedUntilTick = game.pathTick + 5 * 60;

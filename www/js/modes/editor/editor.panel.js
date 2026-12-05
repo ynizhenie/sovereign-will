@@ -55,8 +55,12 @@ export function renderEditorPanel() {
       button.dataset.tool = tool.id;
       const label = tool.building ? getDefinition('buildings', tool.building).label : t(`editor.tool.${tool.id}`);
       button.innerHTML = `<span class="tile-name">${iconHtml(tool.icon)} <b>${escapeHtml(label)}</b></span>`;
-      // picked: the sheet steps aside for the map, the chip says what a tap puts down
-      onTap(button, () => { editor.tool = tool.id; closeSheet(); renderEditorPanel(); });
+      // Keep the category sheet open while choosing tools; the chip says what a map tap puts down.
+      onTap(button, () => {
+        editor.tool = tool.id;
+        editor.toolByCategory[tool.category] = tool.id;
+        renderEditorPanel();
+      });
       grid.appendChild(button);
       if (editor.tool === tool.id) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
     }
@@ -97,7 +101,8 @@ const editorMapCols = /** @type {HTMLInputElement} */ (document.getElementById('
 const editorMapRows = /** @type {HTMLInputElement} */ (document.getElementById('editor-map-rows'));
 // (the tool to begin with: the hand, the map moved and nothing put down till something's picked)
 const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, enemyCampCount: 1, ruinCount: GAME_CONFIG.ruins.defaultCount,
-  hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan', hideTimeAndWeather: true };
+  hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan',
+  toolByCategory: { terrain: 'water', nature: 'tree', buildings: 'town_hall' }, hideTimeAndWeather: true };
 const rememberEditorChoices = () => saveData('editor-choices', {
   size: editorNewSize,
   custom: editorUsesCustomSize,
@@ -110,7 +115,8 @@ const rememberEditorChoices = () => saveData('editor-choices', {
   hideTimeAndWeather: editor.hideTimeAndWeather,
   brush: editor.brush,
   category: editor.category,
-  tool: editor.tool
+  tool: editor.tool,
+  toolByCategory: { ...editor.toolByCategory }
 });
 const editorDimensions = () => {
   if (!editorUsesCustomSize) return { cols: editorNewSize, rows: editorNewSize };
@@ -183,6 +189,12 @@ export function initEditorPanel() {
   editor.brush = [1, 3, 5].includes(Number(saved.brush)) ? Number(saved.brush) : EDITOR_DEFAULTS.brush;
   editor.category = ['terrain', 'nature', 'buildings'].includes(saved.category) ? saved.category : EDITOR_DEFAULTS.category;
   editor.tool = saved.tool === 'pan' || saved.tool === 'erase' || EDITOR_TOOLS.some(tool => tool.id === saved.tool) ? saved.tool : EDITOR_DEFAULTS.tool;
+  editor.toolByCategory = { ...EDITOR_DEFAULTS.toolByCategory };
+  for (const [category, toolId] of Object.entries(saved.toolByCategory || {})) {
+    if (EDITOR_TOOLS.some(tool => tool.category === category && tool.id === toolId)) editor.toolByCategory[category] = toolId;
+  }
+  const savedTool = EDITOR_TOOLS.find(tool => tool.id === editor.tool);
+  if (savedTool) editor.toolByCategory[savedTool.category] = savedTool.id;
   renderEditorHallFaction();
   editorCustomSize.hidden = !editorUsesCustomSize;
   document.querySelectorAll('[data-editor-size]').forEach(button => button.classList.toggle('active',
@@ -271,8 +283,9 @@ export function initEditorPanel() {
   onTap(/** @type {HTMLElement} */ (document.getElementById('editor-hand')), () => { editor.tool = 'pan'; rememberEditorChoices(); closeSheet(); renderEditorPanel(); });
   // the dock: a category's sheet opens (again: closes); the eraser is picked at once
   document.querySelectorAll('[data-editor-category]').forEach(button => onTap(button, () => {
+    const sameCategory = editor.category === button.dataset.editorCategory;
     editor.category = /** @type {string} */ (button.dataset.editorCategory);
-    if (editor.tool !== 'erase') editor.tool = /** @type {{ id: string }} */ (EDITOR_TOOLS.find(tl => tl.category === editor.category)).id;
+    if (editor.tool !== 'erase') editor.tool = editor.toolByCategory[editor.category];
     rememberEditorChoices();
     renderEditorPanel();
     toggleSheet('editor', editor.category);

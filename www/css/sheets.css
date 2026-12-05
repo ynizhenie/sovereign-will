@@ -4,6 +4,7 @@
 
 /* ---- Groups: a container flows them; each asks for room for its tiles (--n of them, set where it's made) */
 .sheet-groups:not(.tab-pane), .tab-pane.active.sheet-groups { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.sheet-groups[hidden] { display: none; }
 .sheet-groups > #build-actions { display: contents; }
 .sheet-group { --n: 3; flex: var(--n) 1 min(100%, calc(var(--n) * 96px + 16px)); min-width: 0; box-sizing: border-box;
   padding: 4px 6px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07); }

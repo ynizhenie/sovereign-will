@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { camera, exportFile, loadData, onTap, saveData, t } from '../../engine/platform/index.js';
-import { TILE_SIZE, game, newWorldEpoch, rand, townHall } from '../../engine/world/index.js';
+import { TILE_SIZE, ensureWaterBorder, game, getGridPos, newWorldEpoch, rand, townHall } from '../../engine/world/index.js';
 import { createBuildingBlueprint } from '../../domains/economy/building/index.js';
 import { placeBeaches, setStartingWeather } from '../../domains/world/index.js';
 import { addMapResource } from '../../domains/economy/gathering/index.js';
@@ -172,9 +172,20 @@ export function* loadCustomMapSteps(map) {
   if (outposts.length || ruins.length) yield 0.1 + 0.75 * completed / total;
   camera.x = townHall.x; camera.y = townHall.y;
   if (hasBeachRuns) {
+    ensureWaterBorder(true);
     yield* loadEntries(beaches, t => game.beachTiles.push(at(t)));
   } else {
-    placeBeaches();
+    const interiorWater = game.waterTiles.filter(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx > 0 && gy > 0 && gx < game.COLS - 1 && gy < game.ROWS - 1;
+    });
+    if (interiorWater.length) {
+      placeBeaches(interiorWater);
+      ensureWaterBorder(true);
+    } else {
+      ensureWaterBorder(true);
+      placeBeaches();
+    }
   }
   // The terrain chunks may have been painted while this same-sized editor map was still open.
   newWorldEpoch();

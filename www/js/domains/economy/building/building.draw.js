@@ -10,7 +10,7 @@ import { getBuildingColor, getEnemyColor, getPlayerFaction } from '../../faction
 import { LINK, drawBackroomsWall, drawCampfireArt, drawDenArt, drawDoorArt, drawDummyArt, drawEnemyCampOutpostArt, drawHallArt, drawSmelterArt, drawSmithyArt, drawSpikesArt, drawStoneWall, drawTentArt, drawTorchPostArt, drawWallShadows, drawWarehouseArt, drawWatchtowerArt, drawWoodWall, drawWorkshopArt, pickDummyVariant, shadow } from './building.art.js';
 import { drawPortal } from '../../factions/demons/index.js';
 import { drawShadowPath, getDarkness, getSun, tileVariantHash } from '../../world/index.js';
-import { drawThingPicture } from '../../colony/settlers/index.js';
+import { drawPaddle, drawThingPicture } from '../../colony/settlers/index.js';
 
 // (#425) Buildings kept as pictures, and what each one's look depends on besides where it is (anything not here, or
 // moving every frame: a campfire's flames, a lit torch, a portal, a smelter's counts, is drawn each frame as before)
@@ -28,6 +28,7 @@ const PICTURE_KEYS = {
   dung_heap: b => b.dung || 0,
   dummy: b => b.variant || '',
   cage: b => (b.captive ? 1 : 0),
+  dock: b => b.pierWater ? `${b.pierWater.x},${b.pierWater.y}` : '',
   corpse_pit: b => (b.corpses || []).length
 };
 
@@ -339,6 +340,26 @@ export function drawBuildings() {
   // buildings on every frame made camera movement scale with the whole map.
   const v = getViewRect(90), nearby = [];
   forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => { if (!b.battleMazeWall) nearby.push(b); });
+  forEachInRect(game.rafts, v.x0, v.y0, v.x1, v.y1, raft => {
+    ctx.save();
+    ctx.translate(raft.x, raft.y);
+    ctx.rotate(raft.angle || 0);
+    shadow(0, 3, 24, 11, 4);
+    ctx.fillStyle = '#6d4520'; ctx.fillRect(-13, -7, 26, 14);
+    ctx.fillStyle = '#a47148'; ctx.fillRect(-12, -6, 24, 11);
+    ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
+    for (const x of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 5); ctx.stroke(); }
+    if (raft.passenger) {
+      const carrying = raft.passenger.carrying;
+      if (carrying && carrying.type) drawIcon(ctx, getResourceIconName(carrying.type), 8, 2, 8);
+    } else {
+      ctx.save();
+      ctx.rotate(-Math.PI / 2);
+      drawPaddle(0.65);
+      ctx.restore();
+    }
+    ctx.restore();
+  });
   const { links, doorLinks } = wallLinks(nearby);
   const doorStates = new Map();
   const wallShadows = nearby.filter(b => isWallPiece(b)).map(b => {
@@ -408,6 +429,21 @@ export function drawBuildings() {
       drawIcon(ctx, 'fish_trap', b.x, b.y, 26);
       if (!((b.baitLeft || 0) > 0)) drawIcon(ctx, 'worms', b.x + 9, b.y + 9, 10); // (needs bait, #248)
       for (let k = 0; k < (b.fish || 0); k++) { ctx.fillStyle = '#bdc3c7'; ctx.beginPath(); ctx.ellipse(b.x - 9 + k * 6, b.y - 13, 2.5, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else if (b.type === 'dock') {
+      const water = b.pierWater;
+      if (water) {
+        const dx = water.x - b.x, dy = water.y - b.y;
+        ctx.save();
+        ctx.translate((b.x + water.x) / 2, (b.y + water.y) / 2);
+        ctx.rotate(Math.atan2(dy, dx));
+        shadow(0, 2, 38, 17, 3);
+        ctx.fillStyle = '#6d4520'; ctx.fillRect(-19, -7, 38, 14);
+        ctx.fillStyle = '#a47148'; ctx.fillRect(-18, -6, 36, 11);
+        ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
+        for (const x of [-12, -4, 4, 12]) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 5); ctx.stroke(); }
+        ctx.restore();
+      }
+      drawIcon(ctx, 'dock', b.x, b.y, 26);
     } else if (b.type === 'dung_heap') {
       // a compost heap (#232): bigger the more dung it holds
       const share = Math.min(1, (b.dung || 0) / (GAME_CONFIG.buildings.dung_heap.dungCapacity || 5));

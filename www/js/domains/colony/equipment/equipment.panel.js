@@ -12,18 +12,22 @@ import { stock } from '../storage/index.js';
 import { getPlayerFaction, isForPlayerFaction } from '../../factions/index.js';
 import { craftRecipe, giveStored, makeToStore, takeApartRecipe, takeApartStored } from './equipment.rules.js';
 import { craftPlace, findWorkplace, getCraftOrderCost } from './equipment.crafting.js';
+import { getDismantleableRaftCount, getRaftDismantleOrderCount, orderDockRaft, orderRaftDismantling } from '../../economy/building/index.js';
 
 export const CRAFT_KINDS = ['tools', 'weapons', 'gear', 'supplies'];
-const PLACES = ['hand', 'workshop', 'smithy'];
+const PLACES = ['hand', 'workshop', 'smithy', 'dock'];
 
 // What a sub-tab shows: [category, item] the player's faction makes
 /** @returns {[string, any][]} */
 function itemsOfKind(kind) {
   /** @type {[string, any][]} */
   const recipes = Object.values(GAME_CONFIG.recipes).filter(r => r.kind === kind && isForPlayerFaction(r)).map(r => ['recipes', r]);
+  const rafts = kind === 'supplies'
+    ? /** @type {[string, any][]} */ ([['rafts', { ...GAME_CONFIG.buildings.dock.raft, id: 'raft', label: t('dock.raftName') }]])
+    : [];
   if (kind === 'tools') return [...Object.values(GAME_CONFIG.tools).filter(isForPlayerFaction).map(i => /** @type {[string, any]} */ (['tools', i])), ...recipes];
   if (kind === 'gear') return [...Object.values(GAME_CONFIG.gear).filter(isForPlayerFaction).map(i => /** @type {[string, any]} */ (['gear', i])), ...recipes];
-  if (kind === 'supplies') return recipes;
+  if (kind === 'supplies') return [...recipes, ...rafts];
   return [...Object.values(GAME_CONFIG.weapons).filter(w => w.id !== 'fist' && !w.hidden).map(i => /** @type {[string, any]} */ (['weapons', i])), ...recipes];
 }
 
@@ -43,6 +47,7 @@ function placeHeading(place) {
     const hall = getPlayerFaction().hall || 'hall';
     return { icon: hall === 'hall' ? 'hall' : hall, name: t(`hall.${hall}`) };
   }
+  if (place === 'dock') return { icon: GAME_CONFIG.buildings.dock.icon, name: GAME_CONFIG.buildings.dock.label };
   const def = Object.values(GAME_CONFIG.buildings).find(b => b.crafts === place && isForPlayerFaction(b)) ||
     Object.values(GAME_CONFIG.buildings).find(b => b.crafts === place);
   return { icon: def ? def.icon : 'build', name: def ? def.label : place };
@@ -89,13 +94,19 @@ function renderKind(kind) {
       const tile = makeTile(item, recipe ? ` [[to]] ${Object.values(item.produces)[0]}` : '');
       tile.dataset.info = key;
       tile.id = category === 'recipes' && item.id !== 'arrows' ? `btn-recipe-${item.id}` : `btn-${item.id}`; // (as the old buttons were)
-      onTap(tile, () => (recipe ? craftRecipe(item.id) : makeToStore(category, item.id)));
+      onTap(tile, () => (recipe ? craftRecipe(item.id) : category === 'rafts' ? orderDockRaft() : makeToStore(category, item.id)));
       const count = document.createElement('span');
       count.className = 'tile-count';
       tile.appendChild(count);
       wrap.appendChild(tile);
       let acts = null, give = null, apart = null;
-      if (!recipe) {
+      if (category === 'rafts') {
+        acts = document.createElement('div');
+        acts.className = 'tile-acts';
+        apart = actButton(t('craft.raftDismantleButton'), t('craft.raftDismantle'), 'row-apart', () => orderRaftDismantling());
+        acts.appendChild(apart);
+        wrap.appendChild(acts);
+      } else if (!recipe) {
         acts = document.createElement('div');
         acts.className = 'tile-acts';
         give = actButton(t('craft.giveButton'), t('craft.give'), 'row-give', () => giveStored(category, item.id));
@@ -136,7 +147,8 @@ export function showCraftKind(kind) {
 let shown = '';
 export function updateCraftLists(force = false) {
   const built = Object.fromEntries(PLACES.map(place => [place, !!findWorkplace(place)]));
-  const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built);
+  const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built) +
+    `|${game.rafts.length}|${getRaftDismantleOrderCount()}|${getDismantleableRaftCount()}`;
   if (!force && key === shown) return;
   shown = key;
   // (by hand is at the town hall, always there: only a workshop or a smithy can be not built yet)
@@ -147,12 +159,13 @@ export function updateCraftLists(force = false) {
     tileMark(r.button, 'tile-lock', 'lock', noPlace);
     const cost = getCraftOrderCost(r.category, r.id);
     r.button.dataset.craftCost = JSON.stringify(cost);
-    const stored = r.recipe ? Math.floor(stock[r.recipe] || 0) : game.armory[r.key] || 0; // (a recipe: what it makes, in the stock)
+    const stored = r.category === 'rafts' ? game.rafts.length
+      : r.recipe ? Math.floor(stock[r.recipe] || 0) : game.armory[r.key] || 0; // (a recipe: what it makes, in the stock)
     r.count.textContent = stored > 0 ? `×${stored}` : '';
     if (r.acts) {
       const recipe = r.recipe ? GAME_CONFIG.recipes[r.key.slice('recipes:'.length)] : null;
       const minToApart = recipe && recipe.disassemble ? Object.values(recipe.produces)[0] / (recipe.batches || 1) : 1;
-      r.acts.hidden = stored < minToApart;
+      r.acts.hidden = r.category === 'rafts' ? getDismantleableRaftCount() < 1 : stored < minToApart;
     }
   }
 }

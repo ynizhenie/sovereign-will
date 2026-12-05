@@ -59,6 +59,7 @@ export const buildingsConfig = {
     // anyone with a pickaxe, unmarked, as ore is (slowly, never used up). A source without one can't be marked
     mine: { id: 'mine', group: 'economy', icon: 'mine', cost: { wood: 15, stone: 10 }, demolishRefund: { wood: 8, stone: 5 }, onSpawner: true, build: { maxProgress: 80, hp: 150 } },
     fish_trap: { id: 'fish_trap', group: 'economy', icon: 'fish_trap', cost: { wood: 3, rope: 3 }, demolishRefund: { wood: 4 }, onWater: true, fishTrap: { seconds: 25, holds: 4, baitCatches: 3 }, build: { maxProgress: 50, hp: 60 } },
+    dock: { id: 'dock', group: 'economy', icon: 'dock', cost: { wood: 12, rope: 4 }, demolishRefund: { wood: 6 }, onShore: true, raft: { icon: 'raft', cost: { wood: 4, rope: 2 }, demolishRefund: { wood: 2, rope: 1 }, craftSeconds: 8, max: 3 }, build: { maxProgress: 100, hp: 100 } },
     // a torch post (#257): lit at dusk by a worker (postFirewood), it lights the ground round it till morning
     torch: { id: 'torch', group: 'economy', icon: 'torch', cost: { torches: 1 }, demolishRefund: { torches: 1 }, build: { maxProgress: 20, hp: 30 }, arrowsPass: true },
     // a place nearer than the town hall to bring resources to and fetch them from

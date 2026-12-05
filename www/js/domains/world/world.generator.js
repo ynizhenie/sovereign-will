@@ -2,7 +2,7 @@
 // in the numbers GAME_CONFIG.map asks for (scaled to the map's size)
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, anyWithin, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, anyWithin, ensureWaterBorder, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
 import { isSpawnSpotFree, isTileOccupied } from '../economy/building/index.js';
 import { addMapResource, getMapResourceDef } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -466,13 +466,13 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
     }
     tx = gx * TILE_SIZE + 15;
     ty = gy * TILE_SIZE + 15;
-    let inDesert = isDesertTile(tx, ty);
+    const onBeach = !!thingAt(game.beachTiles, tx, ty);
+    const inDesert = isDesertTile(tx, ty) || (type === 'cactus' && onBeach);
     let desertResource = type === 'cactus' || type === 'pebble';
     let cactusOutsideDesert = type === 'cactus' && !inDesert;
-    // (#326) a beach: only pebbles, stones, and palms on it
-    const onBeach = !!thingAt(game.beachTiles, tx, ty);
+    // (#326) a beach is sandy ground for cacti; otherwise only pebbles, stones, and palms stand on it.
     const desertPalm = palm && inDesert && anyWithin(game.beachTiles, tx, ty, 2 * TILE_SIZE);
-    const allowedBeach = palm ? onBeach || desertPalm : type === 'pebble' || type === 'boulder' || !onBeach;
+    const allowedBeach = palm ? onBeach || desertPalm : type === 'pebble' || type === 'boulder' || type === 'cactus' || !onBeach;
     if ((type !== 'boar' || !isInsideRuin(tx, ty)) &&
         Math.hypot(tx - townHall.x, ty - townHall.y) > 140 && !inEnemyTerritory(tx, ty) &&
         (!keep || keep({ x: tx, y: ty })) && isSpawnSpotFree(tx, ty) &&
@@ -1195,6 +1195,7 @@ export function* generateMapSteps() {
   const editorMarkers = game.gameMode === 'editor';
   placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
+  ensureWaterBorder();
 }
 
 export function markStartingZoneResources() {
@@ -1437,10 +1438,10 @@ function placeRockClusters() {
 // Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground; rocks can sit on top of it.
 export const BEACH_SPREAD = Math.PI * 0.4; // how far around the lake from the chosen side the sand reaches
 
-/** @param {{ x: number, y: number, isOcean?: boolean }[]} waters @param {((gx: number, gy: number) => boolean) | null} [secondShoreRing] */
-function placeBeachesAlong(waters, secondShoreRing = null) {
+/** @param {{ x: number, y: number, isOcean?: boolean }[]} waters @param {((gx: number, gy: number) => boolean) | null} [secondShoreRing] @param {{ x: number, y: number, isOcean?: boolean }[]} [connectedWater] */
+function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game.waterTiles) {
   const key = (x, y) => `${x},${y}`;
-  const watersByKey = new Map(game.waterTiles.map(w => [key(w.x, w.y), w]));
+  const watersByKey = new Map(connectedWater.map(w => [key(w.x, w.y), w]));
   const water = new Set(watersByKey.keys());
   const lakeWater = new Set(waters.map(w => key(w.x, w.y)));
   const beach = new Set(game.beachTiles.map(t => key(t.x, t.y)));
@@ -1471,7 +1472,11 @@ function placeBeachesAlong(waters, secondShoreRing = null) {
           if (!ring || ring > 2) continue;
           const gx = grid.gx + dx, gy = grid.gy + dy;
           const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
-          if (water.has(key(x, y)) || thingAt(game.desertTiles, x, y) || isBorderZone(gx, gy) ||
+          const outerShore = ring === 1 && (
+            (grid.gx === 0 && dx === 1) || (grid.gx === game.COLS - 1 && dx === -1) ||
+            (grid.gy === 0 && dy === 1) || (grid.gy === game.ROWS - 1 && dy === -1)
+          );
+          if (water.has(key(x, y)) || thingAt(game.desertTiles, x, y) || (isBorderZone(gx, gy) && !outerShore) ||
               (ring === 2 && !secondShoreRing?.(gx, gy))) continue;
           const tileKey = key(x, y);
           if (beach.has(tileKey)) continue;
@@ -1509,9 +1514,9 @@ function placeBeachesAlong(waters, secondShoreRing = null) {
   return added;
 }
 
-export function placeBeaches() {
+export function placeBeaches(waters = game.waterTiles) {
   game.beachTiles = [];
-  placeBeachesAlong(game.waterTiles);
+  placeBeachesAlong(waters, null, waters);
 }
 
 /** @param {{ x: number, y: number, isOcean?: boolean }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] */

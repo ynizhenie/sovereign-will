@@ -13,7 +13,7 @@ import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncC
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
 // (#326) the continent's settings that can be changed (what else is in GAME_CONFIG.continent is the generator's own)
-const CONTINENT_SHARE_KEYS = ['margin', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
+const CONTINENT_SHARE_KEYS = ['margin', 'islands', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
 const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
@@ -77,6 +77,7 @@ function renderContinentFields(container) {
   grid(card(container, 'land', t('gen.group.cland')), [
     continentShapeField(),
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
+    percentField(t('gen.c.islands'), () => C.islands, v => { C.islands = v; }),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
   grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(

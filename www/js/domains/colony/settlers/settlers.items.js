@@ -180,3 +180,19 @@ export function drawWorkTool(kind, k = 1) {
   }
   ctx.restore();
 }
+
+export function drawPaddle(k = 1) {
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6d4520';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(-2, -9); ctx.lineTo(1, 17); ctx.stroke();
+  ctx.fillStyle = '#a47148';
+  ctx.strokeStyle = '#6d4520';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-2, 14); ctx.lineTo(4, 17); ctx.lineTo(8, 26); ctx.lineTo(1, 28); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}

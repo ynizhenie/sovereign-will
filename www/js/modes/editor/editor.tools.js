@@ -9,12 +9,12 @@
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, setZoom, t } from '../../engine/platform/index.js';
-import { TILE_SIZE, applySeedFromUI, game, getGridPos, isBorderZone, resetTileIndex, townHall } from '../../engine/world/index.js';
+import { TILE_SIZE, applySeedFromUI, ensureWaterBorder, game, getGridPos, isBorderZone, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { isTileOccupied } from '../../domains/economy/building/index.js';
-import { isWaterReachable, placeEditorRuins, setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
+import { isDesertTile, isWaterReachable, placeBeaches, placeEditorRuins, setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
 import { closeOverlays, runLoading, showNotification } from '../../ui/index.js';
 import { addMapResource, getMapResourceDef } from '../../domains/economy/gathering/index.js';
-import { makeAppleTree } from '../../domains/economy/farming/index.js';
+import { makeAppleTree, makePalmTree } from '../../domains/economy/farming/index.js';
 import { exitToMainMenu, resetGameSteps } from '../../app/index.js';
 import { invalidateAllPaths } from '../../engine/movement/index.js';
 import { showMenuScreen } from '../menu/index.js';
@@ -69,7 +69,7 @@ export const editor = {
 
 export const tileKey = (x, y) => `${x},${y}`;
 
-// Take away whatever stands on the tile (sand stays: it's ground)
+// Take away tile contents while keeping the ground beneath them.
 export function clearEditorTile(x, y) {
   const here = o => Math.abs(o.x - x) < TILE_SIZE / 2 && Math.abs(o.y - y) < TILE_SIZE / 2;
   for (const list of ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'ironOres', 'coalOres',
@@ -107,6 +107,7 @@ export function tileHasTool(tool, gx, gy) {
 // The tool on one tile; clearing: take that thing away instead (a second tap with the same tool)
 export function applyEditorTool(tool, gx, gy, clearing) {
   if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS) return;
+  if (gx === 0 || gy === 0 || gx === game.COLS - 1 || gy === game.ROWS - 1) return;
   const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
   if (clearing) {
     if (!tileHasTool(tool, gx, gy)) return;
@@ -114,7 +115,7 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     else if (tool.id === 'ruin') game.editorRuins = game.editorRuins.filter(o => o.x !== x || o.y !== y);
     else if (tool.id === 'sand') game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
     else if (tool.id === 'savanna') game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
-    else if (tool.building && GAME_CONFIG.buildings[tool.building].onWater) {
+    else if (tool.building && (GAME_CONFIG.buildings[tool.building].onWater || GAME_CONFIG.buildings[tool.building].onSpawner)) {
       game.buildings = game.buildings.filter(b => b.x !== x || b.y !== y || b.type !== tool.building);
     }
     else clearEditorTile(x, y);
@@ -122,22 +123,25 @@ export function applyEditorTool(tool, gx, gy, clearing) {
   }
   if (tool.id === 'erase') {
     if (hasSomethingOn(x, y)) clearEditorTile(x, y);
-    else game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
+    else {
+      game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
+      game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
+    }
     game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
     return;
   }
-  // the border is where enemies come from: nothing goes there
-  if (isBorderZone(gx, gy)) return;
   if (tool.id === 'sand') {
     game.waterTiles = game.waterTiles.filter(w => w.x !== x || w.y !== y);
     game.naturalRocks = game.naturalRocks.filter(r => r.x !== x || r.y !== y);
     game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     if (!game.desertTiles.some(d => d.x === x && d.y === y)) game.desertTiles.push({ x, y });
     return;
   }
   if (tool.id === 'savanna') {
     game.waterTiles = game.waterTiles.filter(w => w.x !== x || w.y !== y);
     game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     if (!game.savannaTiles.some(d => d.x === x && d.y === y)) game.savannaTiles.push({ x, y });
     return;
   }
@@ -164,6 +168,12 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     game.editorRuins.push({ x, y });
     return;
   }
+  if (tool.building && GAME_CONFIG.buildings[tool.building].onShore) {
+    const besideWater = game.waterTiles.some(w => Math.abs(w.x - x) + Math.abs(w.y - y) === TILE_SIZE);
+    if (!besideWater || game.buildings.some(b => b.x === x && b.y === y)) return;
+    game.buildings.push(makeBuilt(tool.building, x, y));
+    return;
+  }
   // (#248) a fish trap sits on water; keep the water tile beneath it
   if (tool.building && GAME_CONFIG.buildings[tool.building].onWater) {
     const water = game.waterTiles.find(w => w.x === x && w.y === y);
@@ -180,6 +190,7 @@ export function applyEditorTool(tool, gx, gy, clearing) {
   if (tool.id === 'water') {
     game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
     game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     game.waterTiles.push({ x, y, isFishing: false, fishTimer: 0, fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0 });
   } else if (tool.id === 'rock') {
     addMapResource('natural_rock', x, y);
@@ -191,7 +202,11 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     game.buildings.push(makeBuilt(tool.building, x, y));
   } else if (tool.kind) {
     const r = addMapResource(tool.kind, x, y);
-    if (tool.id === 'apple_tree') makeAppleTree(r);
+    if (tool.kind === 'tree') {
+      const sandyGround = isDesertTile(x, y) || game.beachTiles.some(tile => tile.x === x && tile.y === y);
+      if (sandyGround) makePalmTree(r);
+      else if (tool.id === 'apple_tree') makeAppleTree(r);
+    }
   }
 }
 
@@ -243,6 +258,7 @@ const snapshot = () => ({
 function restore(shot) {
   for (const list of EDITOR_LISTS) game[list] = shot.lists[list];
   townHall.x = shot.hall.x; townHall.y = shot.hall.y;
+  ensureWaterBorder();
   clampCamera();
   resetTileIndex();
   invalidateAllPaths();
@@ -285,6 +301,8 @@ export function clearEditorMap() {
   clearAsked = -Infinity;
   remember();
   for (const list of EDITOR_LISTS) game[list] = [];
+  ensureWaterBorder();
+  placeBeaches();
   resetTileIndex();
   invalidateAllPaths();
   showNotification(t('editor.cleared'), false);

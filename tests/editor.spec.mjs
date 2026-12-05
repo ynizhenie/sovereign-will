@@ -20,16 +20,87 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => getDayPhase())).toBe('morning');
   expect(await page.evaluate(() => getDarkness())).toBe(0);
   await expect(page.locator('#editor-hide-time-weather-options [data-hide-time-weather="on"]')).toHaveClass(/active/);
+  const hasOceanBorder = () => page.evaluate(() => {
+    const water = new Map(waterTiles.map(tile => [`${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`, tile]));
+    for (let gx = 0; gx < COLS; gx++) {
+      if (!water.get(`${gx},0`)?.isOcean || !water.get(`${gx},${ROWS - 1}`)?.isOcean) return false;
+    }
+    for (let gy = 1; gy < ROWS - 1; gy++) {
+      if (!water.get(`0,${gy}`)?.isOcean || !water.get(`${COLS - 1},${gy}`)?.isOcean) return false;
+    }
+    return true;
+  });
+  expect(await hasOceanBorder()).toBe(true);
+  await page.evaluate(() => {
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'water'), 0, 0, true);
+    clearEditorMap();
+    clearEditorMap();
+  });
+  expect(await hasOceanBorder()).toBe(true);
+  expect(await page.evaluate(() => ({
+    count: beachTiles.length,
+    oneTileWide: beachTiles.every(tile => {
+      const gx = Math.floor(tile.x / TILE_SIZE), gy = Math.floor(tile.y / TILE_SIZE);
+      return gx === 1 || gx === COLS - 2 || gy === 1 || gy === ROWS - 2;
+    })
+  }))).toEqual({ count: 2 * 128 + 2 * 128 - 12, oneTileWide: true });
+  await page.evaluate(() => {
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'cactus'), 1, 1, false);
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'boar'), 2, 1, false);
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'sand'), 3, 1, false);
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'tree'), 4, 1, false);
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'apple_tree'), 5, 1, false);
+    applyEditorTool(EDITOR_TOOLS.find(tool => tool.id === 'tree'), 3, 1, false);
+  });
+  expect(await page.evaluate(() => ({
+    cactus: cacti.some(tile => tile.x === TILE_SIZE + 15 && tile.y === TILE_SIZE + 15),
+    cactusBeach: beachTiles.some(tile => tile.x === TILE_SIZE + 15 && tile.y === TILE_SIZE + 15),
+    boar: boars.some(tile => tile.x === 2 * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15),
+    boarBeach: beachTiles.some(tile => tile.x === 2 * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15),
+    treesBecomePalms: [4, 5].every(gx => {
+      const tree = trees.find(tile => tile.x === gx * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15);
+      return tree?.palm && !tree.apple;
+    }),
+    desertTreeBecomesPalm: (() => {
+      const tree = trees.find(tile => tile.x === 3 * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15);
+      return tree?.palm && !tree.apple;
+    })(),
+    palmBeachPreserved: [4, 5].every(gx => beachTiles.some(tile => tile.x === gx * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15)),
+    sandReplacedBeach: desertTiles.some(tile => tile.x === 3 * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15) &&
+      !beachTiles.some(tile => tile.x === 3 * TILE_SIZE + 15 && tile.y === TILE_SIZE + 15)
+  }))).toEqual({
+    cactus: true, cactusBeach: true, boar: true, boarBeach: true,
+    treesBecomePalms: true, desertTreeBecomesPalm: true, palmBeachPreserved: true, sandReplacedBeach: true
+  });
+  expect(await page.evaluate(() => {
+    const sourceTool = EDITOR_TOOLS.find(tool => tool.id === 'iron_spawner');
+    const mineTool = EDITOR_TOOLS.find(tool => tool.building === 'mine');
+    applyEditorTool(sourceTool, 10, 10, false);
+    applyEditorTool(mineTool, 10, 10, false);
+    const retainedAfterPlacement = naturalRocks.some(tile => tile.x === 10 * TILE_SIZE + 15 && tile.y === 10 * TILE_SIZE + 15 && tile.oreSpawner === 'iron');
+    applyEditorTool(mineTool, 10, 10, true);
+    return {
+      retainedAfterPlacement,
+      retainedAfterMineRemoval: naturalRocks.some(tile => tile.x === 10 * TILE_SIZE + 15 && tile.y === 10 * TILE_SIZE + 15 && tile.oreSpawner === 'iron'),
+      mineRemoved: !buildings.some(building => building.type === 'mine' && building.x === 10 * TILE_SIZE + 15 && building.y === 10 * TILE_SIZE + 15)
+    };
+  })).toEqual({ retainedAfterPlacement: true, retainedAfterMineRemoval: true, mineRemoved: true });
   await page.locator('[data-editor-category="terrain"]').click(); // its sheet
   await expect(page.locator('#editor-panel')).toBeVisible();
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="water"]')).toEqual(['[[water]] Вода']);
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="savanna"]')).toEqual(['[[savanna]] Саванна']);
+  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
+  await page.locator('#editor-tools [data-tool="water"]').click();
+  await expect(page.locator('#editor-panel')).toBeVisible();
+  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
   await page.locator('[data-editor-category="buildings"]').click();
+  await expect(page.locator('#editor-tools [data-tool="town_hall"]')).toHaveClass(/active/);
   await expect(page.locator('#editor-tools [data-tool="wall_stone"]')).toContainText('Каменная стена');
   await expect(page.locator('#editor-tools [data-tool="ruin"] .ic-ruin_chest')).toHaveCount(1);
 
   // a tap on the map with the Water tool puts water there
   await page.locator('[data-editor-category="terrain"]').click();
+  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
   await page.locator('#editor-tools [data-tool="water"]').click();
   // where a tile 4 to the left of the town hall is on the screen
   const spot = await page.evaluate(() => {
@@ -39,10 +110,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
   await page.mouse.click(spot.x, spot.y);
-  expect(await page.evaluate(() => waterTiles.length)).toBe(1);
+  expect(await page.evaluate(() => waterTiles.filter(tile => !tile.isOcean).length)).toBe(1);
 
-  await page.locator('[data-editor-category="terrain"]').click();
   await page.locator('#editor-tools [data-tool="savanna"]').click();
+  await page.locator('[data-editor-category="buildings"]').click();
+  await page.locator('[data-editor-category="terrain"]').click();
+  await expect(page.locator('#editor-tools [data-tool="savanna"]')).toHaveClass(/active/);
   const savannaSpot = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();
     const x = townHall.x + 12 * TILE_SIZE + 15, y = townHall.y + 12 * TILE_SIZE + 15;
@@ -52,7 +125,6 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.mouse.click(savannaSpot.x, savannaSpot.y);
   expect(await page.evaluate(() => savannaTiles.length)).toBe(1);
 
-  await page.locator('[data-editor-category="terrain"]').click();
   await expect(page.locator('#editor-brush')).toBeVisible(); // (the brush: a slider at the side)
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '3'; b.dispatchEvent(new Event('input')); });
   const pond = await page.evaluate(() => {
@@ -62,7 +134,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
   await page.mouse.click(pond.x, pond.y);
-  expect(await page.evaluate(() => [waterTiles.length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y + 8 * TILE_SIZE + 15))])).toEqual([10, false]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y + 8 * TILE_SIZE + 15))])).toEqual([10, false]);
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '1'; b.dispatchEvent(new Event('input')); });
 
   // Fish traps only sit on reachable water, and placing/removing one leaves water in place
@@ -81,9 +153,9 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => getDayPhase())).toBe('morning');
   expect(await page.evaluate(() => isWaterReachable(waterTiles.find(w => w.x === townHall.x - 4 * TILE_SIZE + 15 && w.y === townHall.y + 15)))).toBe(true);
   await page.mouse.click(spot.x, spot.y);
-  expect(await page.evaluate(() => [waterTiles.length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 1]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 1]);
   await page.mouse.click(spot.x, spot.y);
-  expect(await page.evaluate(() => [waterTiles.length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 0]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 0]);
 
   await page.locator('[data-dock="editor-map"]').click();
   const mapControls = await page.evaluate(() => ({
@@ -155,7 +227,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   // open it again: the water is still there
   await page.locator('#map-manager-list [data-map="Озерцо"]').click();
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
-  expect(await page.evaluate(() => [waterTiles.length, savannaTiles.length, COLS])).toEqual([10, 1, 128]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, savannaTiles.length, COLS])).toEqual([10, 1, 128]);
   expect(await page.evaluate(() => getDayPhase())).toBe('night');
   await page.locator('#btn-pause-toggle').click(); // the Menu is the pause button at the top (#145)
   await page.locator('#exit-to-menu-button').click();
@@ -183,7 +255,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#endless-open-maps')).toHaveText('Озерцо');
   await page.locator('#play-button').click();
   await started(page);
-  expect(await page.evaluate(() => [COLS, waterTiles.length, savannaTiles.length, gameMode])).toEqual([128, 10, 1, 'endless']);
+  expect(await page.evaluate(() => [COLS, waterTiles.filter(tile => !tile.isOcean).length, savannaTiles.length, gameMode])).toEqual([128, 10, 1, 'endless']);
   expect(await page.evaluate(() => [getWeather().kind, Number.isFinite(game.weather.left), getDarkness() > 0])).toEqual(['fog', true, true]);
 
   // delete it in the editor

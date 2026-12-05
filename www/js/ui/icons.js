@@ -499,6 +499,18 @@ export const ICONS = {
     icRound(c, '#c19a6b', 7, 8, 18, 16, 6);
     for (const x of [11, 16, 21]) icLine(c, '#8e6b3d', 1.5, [[x, 9], [x, 23]]);
   },
+  dock: c => {
+    icRound(c, '#6d4520', 2, 9, 28, 14, 2);
+    icRound(c, '#a47148', 4, 10, 24, 11, 1);
+    for (const x of [9, 16, 23]) icLine(c, '#6d4520', 1.5, [[x, 10], [x, 21]]);
+    icRect(c, '#8e5a2b', 14, 2, 4, 7);
+    icRect(c, '#8e5a2b', 14, 23, 4, 7);
+  },
+  raft: c => {
+    for (const x of [4, 10, 16, 22]) icRound(c, '#a47148', x, 11, 6, 12, 2);
+    icLine(c, '#6d4520', 2, [[3, 10], [27, 10]]);
+    icLine(c, '#6d4520', 2, [[3, 24], [27, 24]]);
+  },
 
   worms: c => {
     c.strokeStyle = '#e8a0a0'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();

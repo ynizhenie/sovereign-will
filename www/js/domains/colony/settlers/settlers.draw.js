@@ -9,7 +9,7 @@ import { game } from '../../../engine/world/index.js';
 import { armorOf, isCrossbowWeapon, isRangedWeapon, isSpearWeapon, isSwordWeapon, usesDagger } from '../equipment/index.js';
 import { drawHeadTexture, lookOf } from './settlers.looks.js';
 import { castShadow, drawShadowPath, getDarkness, getSun, MIN_SHADOW_ALPHA } from '../../world/index.js';
-import { drawHeldTool, drawHeldWeapon, drawWorkTool } from './settlers.items.js';
+import { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
 import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
 import { getEnemyColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
@@ -77,7 +77,7 @@ export function tickAnimation(unit, dt) {
         : null;
       unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
     }
-    unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
+    if (!unit.onRaft) unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
   }
   unit.lastX = unit.x; unit.lastY = unit.y;
   if (unit.swingT > 0) unit.swingT = Math.max(0, unit.swingT - dt);
@@ -470,7 +470,7 @@ export function ancientStoneGolemColor(unit) {
 /**
  * The figure round (x, y), r its old circle's radius.
  * @param {any} unit
- * @param {{ x: number, y: number, r: number, body: string, skin: string, camoColor?: string, camouflage?: boolean, horns?: boolean, lying?: boolean, dead?: boolean, hand?: boolean, shield?: boolean, handPoint?: { x: number, y: number }, carryPoint?: { x: number, y: number }, armor?: string | null, otherPoint?: { x: number, y: number } | null, simple?: boolean, shadow?: boolean }} o
+ * @param {{ x: number, y: number, r: number, body: string, skin: string, camoColor?: string, camouflage?: boolean, horns?: boolean, lying?: boolean, dead?: boolean, hand?: boolean, shield?: boolean, handPoint?: { x: number, y: number }, carryPoint?: { x: number, y: number }, armor?: string | null, otherPoint?: { x: number, y: number } | null, rowing?: boolean, simple?: boolean, shadow?: boolean }} o
  * (carryPoint: a load in both hands, both arms out to it, #298)
  * (handPoint: what its hand's at — the food it eats, a zombie's reaching hands, #298)
  * (#298) facing away from us, its arms (and what's in its hands, drawn by the caller) are behind its body
@@ -519,7 +519,7 @@ export function drawFigure(unit, o) {
   // legs, stepping while it walks (#306: a woman a little shorter)
   const look = lookOf(unit);
   const big = isBigBody(unit); // (#326: drawn a strongman)
-  const step = o.lying || o.dead ? 0 : Math.sin((unit.walk || 0) * 0.35) * r * (look.female ? 0.12 : 0.16);
+  const step = o.lying || o.dead || unit.onRaft ? 0 : Math.sin((unit.walk || 0) * 0.35) * r * (look.female ? 0.12 : 0.16);
   ctx.fillStyle = shadeUniform(o.camouflage ? -0.7 : -0.4);
   for (const [lx, dy] of [[-0.3, step], [0.3, -step]]) { ctx.beginPath(); ctx.roundRect(r * lx - r * 0.17, r * 0.25 + dy, r * 0.34, r * 0.72, r * 0.12); ctx.fill(); }
   if (o.camouflage) {
@@ -545,7 +545,7 @@ export function drawFigure(unit, o) {
   const right = z ? 1 : hand.x >= 0 ? 1 : -1;
   const other = carry ? { x: carry.x - across.x, y: carry.y - across.y } : strikePose ? strikePose.guard : o.otherPoint && !o.lying && !o.dead ? o.otherPoint : o.shield ? { x: -right * (r - 1), y: 3 } : shaft ? shaft : { x: -right * r * 0.72, y: r * 0.25 };
   // (both hands out: a load, a boxer, a zombie reaching, a spearman — its other arm's drawn even when behind)
-  const both = !!(carry || strikePose || z || shaft || unit.weapon === 'rifle');
+  const both = !!(carry || strikePose || z || shaft || unit.weapon === 'rifle' || o.rowing);
   const golemStrike = !!(strikePose && unit.ancientStoneGolem);
   const drawHand = point => {
     ctx.fillStyle = o.skin; ctx.beginPath(); ctx.arc(point.x, point.y, r * 0.15, 0, Math.PI * 2); ctx.fill();
@@ -943,12 +943,13 @@ function eatingAt(s) {
 // What a settler has in its hands, and whether what it holds is on its back instead
 /** @param {import('../../../engine/world/types.js').Settler} s */
 function settlerHands(s) {
-  const inHands = isCarryingInHands(s);
+  const rowing = !!s.onRaft;
+  const inHands = !rowing && isCarryingInHands(s);
   const crafting = isCrafting(s);
   // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
   // (#326) at work too (gathering, building, cooking...): the hands are on the job, the torch at its side
   const torchAside = (s.weapon === 'rifle' && s.torchInHand) || torchAtSide(s);
-  const torchHeld = s.torchInHand && !torchAside;
+  const torchHeld = !rowing && s.torchInHand && !torchAside;
   // (#279) at work with a hammer (building, making) or a knife (butchering, with no blade of its own), or
   // reaching into a bush: what it holds goes on its back, the hand's for the work
   const blade = isSwordWeapon(s.weapon) || isSpearWeapon(s.weapon);
@@ -959,8 +960,8 @@ function settlerHands(s) {
   const workTool = s.asleep ? null : crafting || ((s.working || 0) > 0 && s.workKind === 'build') ? 'hammer' : (s.working || 0) > 0 && s.workKind === 'butcher' && !blade ? 'knife'
     : isHealing(s) ? 'herbs' : null;
   const picking = (s.working || 0) > 0 && s.workKind === 'pick';
-  const onBack = s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
-  return { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack };
+  const onBack = rowing || s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
+  return { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack, rowing };
 }
 
 // (Lima, 30.11) Where a necromancer's staff's stone is (drawStaff's (21, 0)), in the world: through the very moves its
@@ -1060,7 +1061,7 @@ export function drawSettlers(only = null, bare = false) {
     if (s.isPossessed) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(s.x, s.y + r * 0.95, r * 0.95, r * 0.4, 0, 0, Math.PI * 2); ctx.stroke(); }
     // what it carries is in its hands, what it held goes on its back (in a backpack it stays out of sight,
     // the bar above says how full); making a thing, a hammer in its hands (#232)
-    const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack } = settlerHands(s);
+    const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack, rowing } = settlerHands(s);
     const k = itemScale(s);
     const food = s.eating && !s.asleep ? eatingAt(s) : null;
 
@@ -1069,7 +1070,7 @@ export function drawSettlers(only = null, bare = false) {
     // back behind it when it faces us or a side, in front when it faces away. Its side slot as that side is
     // near or far
     const away = facesAway(s) && !s.asleep, side = handSide(s);
-    const rifleInHand = s.weapon === 'rifle' && !s.asleep;
+    const rifleInHand = s.weapon === 'rifle' && !s.asleep && !rowing;
     const handBack = !rifleInHand && heldBehind(s) && !s.asleep, backBack = backBehind(s);
     // its weapon or tool, in its hand or across its back
     /** @param {boolean} [back] @param {string | null} [weapon] @param {boolean} [showBlood] */
@@ -1122,7 +1123,16 @@ export function drawSettlers(only = null, bare = false) {
     const faction = unitKin(s);
     if (s.temporary !== undefined) ctx.globalAlpha = 0.7; // a raised zombie, for a while
     if (s.asleep) ctx.globalAlpha = 0.85;
-    drawFigure(s, { x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s), camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans, horns: faction === 'demons', lying: !!s.asleep, hand: true, shield: !!s.shield, handPoint: food || undefined, carryPoint: inHands && !s.asleep ? carryAt(s) : undefined, otherPoint: onBack ? null : (bowDraw(s) || {}).other || null, armor: !s.asleep && armorOf(s) ? String(s.armor) : null, simple, shadow: false });
+    const stroke = Math.sin(animationTimeMs() / 260 + (s.id || 0)) * r * 0.12;
+    const rowHand = rowing ? { x: r * 0.72 + stroke, y: r * 0.38 + Math.abs(stroke) } : food || undefined;
+    const rowOther = rowing ? { x: r * 0.42 - stroke, y: r * 0.16 - Math.abs(stroke) } : onBack ? null : (bowDraw(s) || {}).other || null;
+    drawFigure(s, { x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s), camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans, horns: faction === 'demons', lying: !!s.asleep, hand: true, shield: !!s.shield, handPoint: rowHand, carryPoint: inHands && !s.asleep ? carryAt(s) : undefined, otherPoint: rowOther, rowing, armor: !s.asleep && armorOf(s) ? String(s.armor) : null, simple, shadow: false });
+    if (rowing && !simple) at(() => {
+      const facing = s.facing || 0;
+      ctx.translate(Math.cos(facing + Math.PI / 2) * r * 0.72, Math.sin(facing + Math.PI / 2) * r * 0.72);
+      ctx.rotate(facing + Math.sin(animationTimeMs() / 260 + (s.id || 0)) * 0.12);
+      drawPaddle(k * 0.85);
+    });
     ctx.globalAlpha = 1;
     drawBodyBlood(s, r);
     if (!simple) at(() => {
@@ -1139,7 +1149,7 @@ export function drawSettlers(only = null, bare = false) {
     if (crafting) drawWorkpiece(s);
     if (!simple && isCensored(s)) drawCensor(s, r, SKIN[faction] || SKIN.humans); // (#298)
     };
-    const key = `${simple ? 1 : 0}|${s.type}|${s.ancientStoneGolem ? 1 : 0}|${s.golemVariant || 0}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying ? s.carrying.type : ''}|`
+    const key = `${simple ? 1 : 0}|${s.type}|${s.ancientStoneGolem ? 1 : 0}|${s.golemVariant || 0}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying && !rowing ? s.carrying.type : ''}|${rowing ? 1 : 0}|`
       + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${facingStep(s.facing)}|${s.temporary !== undefined ? 1 : 0}`;
     drawUnitPicture(s, key, figure);
     if ((s.burning || 0) > 0) drawBurning(s.x, s.y, r);

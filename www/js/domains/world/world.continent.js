@@ -107,6 +107,10 @@ function quantile(values, share) {
 // (#326) in steps, a yield between its parts, each with how far along it is: the loading screen draws a frame between them (#322: it was one block, seconds on a slow phone)
 export function* generateContinent() {
   const C = config(), shape = isContinentShape(C.shape) ? C.shape : DEFAULT_CONTINENT_SHAPE;
+  const islandSetting = Number(C.islands);
+  const islandAmount = ['endless', 'editor'].includes(game.gameMode) && Number.isFinite(islandSetting)
+    ? Math.max(0, Math.min(1, islandSetting))
+    : 0;
   const shapeCount = continentShapeCountForSeed(shape, game.worldSeed.value);
   const bayAngles = shape === 'bays' ? continentBayAnglesForSeed(game.worldSeed.value) : null;
   const cols = game.COLS, rows = game.ROWS, n = cols * rows, side = Math.min(cols, rows);
@@ -126,7 +130,7 @@ export function* generateContinent() {
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
       const u = dx * Math.cos(turn) + dy * Math.sin(turn), v = -dx * Math.sin(turn) + dy * Math.cos(turn);
-      let e = continentShapeElevation(shape, u / rx, v / ry, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles);
+      let e = continentShapeElevation(shape, u / rx, v / ry, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles, islandAmount);
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < margin) e = -1;
       else e -= Math.max(0, (margin * 2 - fromEdge) / (margin * 2)) * 0.7; // (thinning out towards the edge)
@@ -135,7 +139,7 @@ export function* generateContinent() {
     }
   }
   smoothMask(land, cols, rows, i => elevation[i] > -1); // (not into the sea round the edge)
-  // the biggest mass is the continent; islands of 30 tiles or more stay, smaller ones go under
+  // Keep the main land mass for the starting area; the setting controls which detached islands survive.
   const mass = new Int32Array(n).fill(-1), sizes = [];
   for (let i = 0; i < n; i++) {
     if (!land[i] || mass[i] !== -1) continue;
@@ -152,8 +156,10 @@ export function* generateContinent() {
     sizes.push(queue.length);
   }
   const main = sizes.indexOf(Math.max(...sizes));
+  const minimumIslandSize = islandAmount > 0 ? Math.max(30, Math.round(110 - islandAmount * 80)) : 30;
   for (let i = 0; i < n; i++) {
-    if (land[i] && mass[i] !== main && (shape === 'archipelago' || sizes[mass[i]] < 30)) land[i] = 0;
+    if (land[i] && mass[i] !== main &&
+        ((shape === 'archipelago' && islandAmount === 0) || sizes[mass[i]] < minimumIslandSize)) land[i] = 0;
   }
   const mainland = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (land[i] && mass[i] === main) mainland[i] = 1;
@@ -250,10 +256,12 @@ export function* generateContinent() {
 
   // ---- The start: grassland or savanna far from the sea, with land, rock and trees round it, lakes and deserts few
   yield 0.38;
-  const canStart = shape === 'lake' ? (gx, gy) => {
+  const canStart = (gx, gy) => {
+    if (mainland[at(gx, gy)] !== 1) return false;
+    if (shape !== 'lake') return true;
     const x = (gx - cx) / rx, y = (gy - cy) / ry;
     return (x / 0.48) ** 2 + (y / 0.52) ** 2 >= 1;
-  } : undefined;
+  };
   const start = chooseStart(biome, coast, cols, rows, C, canStart);
   // (on the corner of four tiles, as on a default map: the tiles round it laid out for walking up to it)
   townHall.x = start.gx * TILE_SIZE; townHall.y = start.gy * TILE_SIZE;
