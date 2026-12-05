@@ -36,18 +36,24 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
   await page.click('#endless-world-preview');
   const groups = await page.evaluate(() => {
     const readShares = selector => [...document.querySelectorAll(selector)].map(input => Number(input.value));
-    const rawBiomeTotal = () => ['mountains', 'desert', 'savanna', 'forest', 'lakes']
-      .reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
+    const biomeShareKeys = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
+    const rawBiomeTotal = () => biomeShareKeys.reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
+    const rawGrassland = () => 1 - rawBiomeTotal();
     const rawNatureTotal = () => Object.values(GAME_CONFIG.continent.grow.grassland).reduce((sum, value) => sum + value, 0);
     const biomeSelector = '#generator-fields [data-card="biomes"] input[type="range"]';
     const natureSelector = '#generator-fields [data-card="nature"] .generator-grid:first-of-type input[type="range"]';
 
-    const biomeBefore = readShares(biomeSelector), rawBiomeBefore = rawBiomeTotal();
+    const biomeBefore = readShares(biomeSelector), rawGrasslandBefore = rawGrassland();
     const biomeSlider = document.querySelector(biomeSelector);
     biomeSlider.value = '60';
     biomeSlider.dispatchEvent(new Event('input', { bubbles: true }));
     biomeSlider.dispatchEvent(new Event('change', { bubbles: true }));
-    const biomeAfter = readShares(biomeSelector), rawBiomeAfter = rawBiomeTotal();
+    const biomeAfter = readShares(biomeSelector), rawGrasslandAfter = rawGrassland();
+    const grasslandSlider = document.querySelectorAll(biomeSelector)[5];
+    grasslandSlider.value = '40';
+    grasslandSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    grasslandSlider.dispatchEvent(new Event('change', { bubbles: true }));
+    const biomeAfterGrassland = readShares(biomeSelector), rawGrasslandAfterEdit = rawGrassland();
 
     const natureBefore = readShares(natureSelector), rawNatureBefore = rawNatureTotal();
     const natureSlider = document.querySelector(natureSelector);
@@ -60,15 +66,31 @@ test('biome sliders redistribute to 100%; nature sliders remain independent chan
     nextNatureSlider.dispatchEvent(new Event('change', { bubbles: true }));
     const natureAfter = readShares(natureSelector), rawNatureAfter = rawNatureTotal();
     return {
-      biome: { before: biomeBefore, after: biomeAfter, rawBefore: rawBiomeBefore, rawAfter: rawBiomeAfter },
+      biome: {
+        before: biomeBefore,
+        after: biomeAfter,
+        afterGrassland: biomeAfterGrassland,
+        labels: [...document.querySelectorAll('#generator-fields [data-card="biomes"] .generator-field > span:first-child')]
+          .map(label => label.textContent),
+        rawGrasslandBefore,
+        rawGrasslandAfter,
+        rawGrasslandAfterEdit
+      },
       nature: { before: natureBefore, after: natureAfter, rawBefore: rawNatureBefore, rawAfter: rawNatureAfter }
     };
   });
   expect(groups.biome.before.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
   expect(groups.biome.after.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
-  expect(groups.biome.rawAfter).toBeCloseTo(groups.biome.rawBefore, 8);
+  expect(groups.biome.before).toHaveLength(6);
+  expect(groups.biome.labels).toEqual(['Горы', 'Пустыня', 'Саванна', 'Лес', 'Озёра', 'Луга']);
+  expect(groups.biome.rawGrasslandBefore).toBeCloseTo(groups.biome.before[5] / 100, 8);
+  expect(groups.biome.rawGrasslandAfter).toBeCloseTo(groups.biome.after[5] / 100, 8);
   expect(groups.biome.after[0]).toBe(60);
   expect(groups.biome.after[1] / groups.biome.before[1]).toBeCloseTo(40 / (100 - groups.biome.before[0]), 1);
+  expect(groups.biome.afterGrassland).toHaveLength(6);
+  expect(groups.biome.afterGrassland.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 5);
+  expect(groups.biome.afterGrassland[5]).toBe(40);
+  expect(groups.biome.rawGrasslandAfterEdit).toBeCloseTo(0.4, 8);
   expect(groups.nature.after[0]).toBe(50);
   expect(groups.nature.after[1]).toBe(100);
   expect(groups.nature.after.slice(2)).toEqual(groups.nature.before.slice(2));
@@ -367,9 +389,10 @@ test('the continent lake setting increases lake area for the same seed', async (
     };
     const before = waterCounts();
     const sliders = [...document.querySelectorAll('#generator-fields [data-card="biomes"] input[type="range"]')];
-    const initialTotal = ['mountains', 'desert', 'savanna', 'forest', 'lakes']
-      .reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
-    const slider = sliders[sliders.length - 1];
+    const biomeShareKeys = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
+    const otherBiomeTotal = biomeShareKeys.reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
+    const initialTotal = otherBiomeTotal + Math.max(0, 1 - otherBiomeTotal);
+    const slider = sliders[4];
     slider.value = '75';
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     slider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -577,8 +600,11 @@ test('the generator identifies its active preset and keeps a typed number within
   const margin = page.locator('#generator-fields [data-card="land"] input[type="range"]').first();
   await margin.fill('25');
   await margin.dispatchEvent('change');
-  const biomeTotalBefore = await page.evaluate(() =>
-    ['mountains', 'desert', 'savanna', 'forest', 'lakes'].reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0));
+  const biomeTotalBefore = await page.evaluate(() => {
+    const total = ['mountains', 'desert', 'savanna', 'forest', 'lakes']
+      .reduce((sum, key) => sum + GAME_CONFIG.continent[key], 0);
+    return total + Math.max(0, 1 - total);
+  });
   await page.locator('#generator-fields [data-card="biomes"] input[type="range"]').first().evaluate(input => {
     input.value = '80';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -614,6 +640,8 @@ test('the editor shares Endless\' seed and opens generator settings from the pre
   await page.click('[data-screen="editor"] [data-world-preview]');
   await expect(page.locator('[data-screen="generator"]')).toBeVisible();
   await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
+  await expect(page.locator('#generator-fields [data-card="biomes"] input[type="range"]')).toHaveCount(6);
+  await expect(page.locator('#generator-fields [data-card="biomes"] .generator-field > span').last()).toHaveText('Луга');
   await page.click('[data-screen="generator"] [data-back-to]');
   await expect(page.locator('[data-screen="editor"]')).toBeVisible();
   const modeSeeds = await page.evaluate(() => {

@@ -117,6 +117,7 @@ let baseBoars = { boars: null, length: -1, tick: 0, count: 0 };
 
 // A new boar every 25 s while there are fewer than BOAR_LIMIT; faster behind the menu's hunt scene.
 export function tickBoarRespawn(dt) {
+  if (game.plagueMode) return;
   const isMenuHunt = game.gameMode === 'menu' && game.menuScene === 'hunt';
   const respawnSeconds = isMenuHunt ? MENU_HUNT_BOAR_RESPAWN_SECONDS : BOAR_RESPAWN_SECONDS;
   if (isMenuHunt) game.boarRespawnTimer = Math.min(game.boarRespawnTimer, respawnSeconds);

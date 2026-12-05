@@ -300,12 +300,14 @@ function applyPlagueMapSettings() {
   const settings = getPlagueMapSettings();
   const previous = {};
   for (const [key, value] of Object.entries(settings)) {
-    if (key === 'biomes') continue;
+    if (key === 'biomes' || key === 'nature') continue;
     previous[key] = GAME_CONFIG.map[key];
     GAME_CONFIG.map[key] = value;
   }
   previous.plagueBiomeShares = GAME_CONFIG.map.plagueBiomeShares;
   GAME_CONFIG.map.plagueBiomeShares = settings.biomes;
+  previous.plagueNature = GAME_CONFIG.map.plagueNature;
+  GAME_CONFIG.map.plagueNature = settings.nature;
   return () => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete GAME_CONFIG.map[key]; // (one the map doesn't have, as savannas)

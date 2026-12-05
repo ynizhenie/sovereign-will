@@ -9,12 +9,13 @@ import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
 import { renderItemList } from '../../ui/index.js';
 import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncContinentShapePicker } from '../menu/index.js';
-import { getPlagueMapSettings, PLAGUE_MAP_DEFAULTS, PLAGUE_MAP_GROUPS, PLAGUE_MAP_LIMITS, savePlagueMapSettings } from '../plague/index.js';
+import { getPlagueMapSettings, PLAGUE_MAP_DEFAULTS, PLAGUE_NATURE_BIOMES, savePlagueMapSettings } from '../plague/index.js';
 
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
 // (#326) the continent's settings that can be changed (what else is in GAME_CONFIG.continent is the generator's own)
 const CONTINENT_SHARE_KEYS = ['margin', 'islands', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
+const CONTINENT_BIOME_SHARE_KEYS = ['mountains', 'desert', 'savanna', 'forest', 'lakes'];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
 const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
@@ -36,7 +37,7 @@ export function cleanValue(raw, key = '', maximum = GENERATOR_MAX[key]) {
 }
 
 // A group of fields as a card that folds (open, or shut, as it was left): its name the card's head
-const cardsShut = new Set(['nature']);
+const cardsShut = new Set(['nature', 'plague-nature']);
 /** @param {HTMLElement} container @param {string} id @param {string} title */
 function card(container, id, title) {
   const box = document.createElement('details');
@@ -80,20 +81,32 @@ export function renderGeneratorFields() {
 
 function renderPlagueGeneratorFields(container) {
   const settings = getPlagueMapSettings();
-  const biomes = ['desert', 'savanna', 'forest', 'lakes', 'grassland'].map(key => ({
+  const biomes = ['mountains', 'desert', 'savanna', 'forest', 'lakes', 'grassland'].map(key => ({
     label: t(key === 'grassland' ? 'gen.group.grow.grassland' : `gen.c.${key}`),
     get: () => settings.biomes[key],
     set: value => { settings.biomes[key] = value; }
   }));
   const biomeFields = percentageGroupFields(biomes, () => savePlagueMapSettings(settings));
-  grid(card(container, 'plague-biomes', t('gen.group.cbiomes')), biomeFields.slice(0, 4));
-  for (const [group, keys] of PLAGUE_MAP_GROUPS) {
-    const box = card(container, `plague-${group}`, t(`gen.group.plague.${group}`));
-    grid(box, keys.map(key => generatorField(key, settings, () => {
-      savePlagueMapSettings(settings);
-      renderGeneratorFields();
-    }, PLAGUE_MAP_LIMITS[key])));
+  grid(card(container, 'plague-biomes', t('gen.group.cbiomes')), biomeFields);
+  const nature = card(container, 'plague-nature', t('gen.group.nature'));
+  for (const biome of PLAGUE_NATURE_BIOMES) {
+    const table = settings.nature[biome];
+    grid(nature, Object.keys(table).map(kind => plagueNatureField(kind, table, settings, biome)), t(`gen.group.grow.${biome}`));
   }
+}
+
+function plagueNatureField(kind, table, settings, biome) {
+  const label = t(`gen.res.${kind}`);
+  const field = labelledNumber(label, Math.round(table[kind] * 1000) / 10, raw => {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    table[kind] = Math.max(0, Math.min(1, value / 100));
+    savePlagueMapSettings(settings);
+    renderGeneratorFields();
+  }, 0, 100, 0.5, '%');
+  field.dataset.biome = biome;
+  field.dataset.resource = kind;
+  return field;
 }
 
 // (#326) The continent's: the sea round the land and the base's distance from it, the biomes' shares of the land, and what
@@ -106,12 +119,21 @@ function renderContinentFields(container) {
     percentField(t('gen.c.islands'), () => C.islands, v => { C.islands = v; }),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
-  grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(
-    ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k => ({
-      label: t(`gen.c.${k}`),
-      get: () => C[k],
-      set: v => { C[k] = v; }
-    }))));
+  const biomes = CONTINENT_BIOME_SHARE_KEYS.map(key => ({
+    label: t(`gen.c.${key}`),
+    get: () => C[key],
+    set: value => { C[key] = value; }
+  }));
+  biomes.push({
+    label: t('gen.group.grow.grassland'),
+    get: () => Math.max(0, 1 - CONTINENT_BIOME_SHARE_KEYS.reduce((sum, key) => sum + C[key], 0)),
+    set: value => {
+      const total = CONTINENT_BIOME_SHARE_KEYS.reduce((sum, key) => sum + C[key], 0);
+      if (!total) return;
+      for (const key of CONTINENT_BIOME_SHARE_KEYS) C[key] = C[key] / total * (1 - value);
+    }
+  });
+  grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(biomes));
   const nature = card(container, 'nature', t('gen.group.nature'));
   for (const biome of CONTINENT_BIOMES) {
     const table = C.grow[biome];
@@ -303,12 +325,12 @@ export function generatorField(key, map = GAME_CONFIG.map, afterChange = null, m
   const boxes = document.createElement('span');
   const box = (current, onChange) => {
     const input = document.createElement('input');
-    input.type = 'number';
     input.min = '0';
     if (maximum) input.max = String(maximum);
     input.step = '1';
     input.value = current;
     input.dataset.key = key;
+    input.type = 'number';
     input.addEventListener('change', () => {
       const clean = cleanValue(input.value, key, maximum);
       if (clean === null) { input.value = current; return; }

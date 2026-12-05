@@ -115,6 +115,27 @@ function drawPlaguePreview(canvas, seedText) {
     }
   };
   blobs('lakes', 'lakeWidth', 'lakeHeight', 1, 'lakes');
+  const mountainTarget = Math.round(cols * rows * settings.biomes.mountains);
+  let mountainPlaced = 0;
+  for (let attempt = 0; attempt < Math.max(12, Math.ceil(mountainTarget / 5)) && mountainPlaced < mountainTarget; attempt++) {
+    const rx = 2 + Math.floor(random() * 3), ry = 2 + Math.floor(random() * 3);
+    const cx = 2 + Math.floor(random() * (cols - 4)), cy = 2 + Math.floor(random() * (rows - 4));
+    const patch = [];
+    for (let gy = Math.max(1, cy - ry); gy <= Math.min(rows - 2, cy + ry); gy++) {
+      for (let gx = Math.max(1, cx - rx); gx <= Math.min(cols - 2, cx + rx); gx++) {
+        const index = gy * cols + gx;
+        if (terrain[index] === 0 && (gx - cx) ** 2 / rx ** 2 + (gy - cy) ** 2 / ry ** 2 <= 1) {
+          patch.push({ index, score: randomValue(seed, gx, gy) });
+        }
+      }
+    }
+    patch.sort((a, b) => a.score - b.score);
+    for (const tile of patch) {
+      if (mountainPlaced >= mountainTarget) break;
+      terrain[tile.index] = 6;
+      mountainPlaced++;
+    }
+  }
   blobs('deserts', 'desertRadiusX', 'desertRadiusY', 2, 'desert');
   blobs('savannas', 'savannaRadiusX', 'savannaRadiusY', 3, 'savanna');
   const forestTarget = Math.round(cols * rows * settings.biomes.forest);
@@ -131,9 +152,20 @@ function drawPlaguePreview(canvas, seedText) {
     }
   }
 
+  const dominantBiome = Object.entries(settings.biomes).find(([biome, share]) =>
+    biome !== 'grassland' && settings.biomes.grassland <= 1e-8 && share >= 1 - 1e-8);
+  const dominantKind = {
+    mountains: 6, desert: 2, savanna: 3, forest: 4, lakes: 1
+  }[dominantBiome?.[0]];
+  if (dominantKind !== undefined) {
+    for (let index = 0; index < terrain.length; index++) {
+      if (terrain[index] === 0) terrain[index] = dominantKind;
+    }
+  }
+
   const colors = {
     0: [83, 125, 68], 1: [30, 67, 91], 2: [174, 151, 92],
-    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110]
+    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110], 6: [115, 113, 109]
   };
   const context = canvas.getContext('2d');
   if (!context) return;
