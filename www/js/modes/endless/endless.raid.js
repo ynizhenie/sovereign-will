@@ -3,7 +3,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { camera, clampCamera, ctx, onTap, t } from '../../engine/platform/index.js';
-import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, rand, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, createWorldSeed, game, getGridPos, rand, townHall } from '../../engine/world/index.js';
 import { getReachSteps, getSettlerReach, invalidateAllPaths, isTileBlockedForSettler, moveEntityTowards } from '../../engine/movement/index.js';
 import { addResources, canAfford, deliverWhenNothingToDo, formatCost, moveSettlerToTownHall, payCost, showCostError, stock, takeStock } from '../../domains/colony/storage/index.js';
 import { closeSelectedCard, drawIcon, escapeHtml, iconHtml, richText, showNotification } from '../../ui/index.js';
@@ -14,10 +14,12 @@ import { treatWounded } from '../../domains/conflict/healing/index.js';
 import { createConfiguredEnemy, dressForWave, getEnemyDef, getWavePresetPool } from '../../domains/conflict/waves/index.js';
 import { getEnemyFaction, getPlayerFaction } from '../../domains/factions/index.js';
 import { createBuildingBlueprint } from '../../domains/economy/building/index.js';
-import { inEnemyTerritory, inTerritory, isNight } from '../../domains/world/index.js';
+import { getFrontierTiles, inEnemyTerritory, inTerritory, isNight } from '../../domains/world/index.js';
 import { playSound } from '../../app/index.js';
 
 const config = () => GAME_CONFIG.raid;
+const campSelectionRandom = index =>
+  createWorldSeed(`${game.worldSeed?.value || 'default-world-seed'}:enemy-camp:${index}`).random;
 const CAMP_LAYOUTS = ['square', 'broken', 'open', 'stone'];
 let lastCampGrowthWave = -1;
 const camps = () => game.enemyCamps?.length ? game.enemyCamps : game.enemyCamp ? [game.enemyCamp] : [];
@@ -175,24 +177,40 @@ function destroyEnemyCamp(camp = currentRaidCamp(), notify = true) {
 }
 
 /** @param {import('../../engine/world/types.js').Point | null} [at] */
-function findEnemyCampCentre(at = null) {
+function findEnemyCampCentre(at = null, selectionRandom = rand) {
   const radius = config().campRadiusTiles;
   const clear = radius + 1;
-  const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
+  const editorFrontier = game.gameMode === 'editor' ? getFrontierTiles(true) : null;
+  const reach = getSettlerReach({ x: townHall.x, y: townHall.y }, false, editorFrontier);
+  const canReach = (gx, gy) => (!editorFrontier ||
+    (gx >= editorFrontier.gx0 && gx <= editorFrontier.gx1 && gy >= editorFrontier.gy0 && gy <= editorFrontier.gy1)) &&
+    getReachSteps(reach, gx, gy) >= 0;
   const hall = getGridPos(townHall.x, townHall.y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
-  // inTerritory treats every tile outside Endless as buildable, so editor markers avoid the starting square directly.
-  const inProtectedTerritory = (gx, gy) => game.gameMode === 'editor'
-    ? gx >= Math.ceil(hall.gx - startHalf) && gx < hall.gx + startHalf &&
-      gy >= Math.ceil(hall.gy - startHalf) && gy < hall.gy + startHalf
-    : inTerritory(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15);
+  const inProtectedTerritory = (gx, gy) => {
+    if (game.gameMode === 'endless') return inTerritory(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15);
+    const inStartZone = gx >= Math.ceil(hall.gx - startHalf) && gx < hall.gx + startHalf &&
+      gy >= Math.ceil(hall.gy - startHalf) && gy < hall.gy + startHalf;
+    const buildingRadius = GAME_CONFIG.territory.buildingTiles;
+    return inStartZone || game.buildings.some(building => {
+      if (building.side === 'red') return false;
+      const grid = getGridPos(building.x, building.y);
+      return (gx - grid.gx) ** 2 + (gy - grid.gy) ** 2 <= buildingRadius ** 2;
+    });
+  };
   const blocked = new Set([...game.waterTiles, ...game.naturalRocks, ...game.buildings]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
+  const ruinMarkers = [
+    ...game.editorRuins,
+    ...game.enemies.filter(enemy => enemy.ancientStoneGolem && enemy.golemHome).map(enemy => enemy.golemHome)
+  ];
   const ruins = new Set([...game.ruinWalls, ...game.loot.filter(object => object.ruinCache)]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
-  for (const marker of game.editorRuins) {
+  for (const marker of ruinMarkers) {
     const grid = getGridPos(marker.x, marker.y);
-    ruins.add(`${grid.gx},${grid.gy}`);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      ruins.add(`${grid.gx + dx},${grid.gy + dy}`);
+    }
   }
   for (const camp of camps()) {
     const centre = getGridPos(camp.x, camp.y);
@@ -220,7 +238,7 @@ function findEnemyCampCentre(at = null) {
     for (let dy = -clear; dy <= clear; dy++) for (let dx = -clear; dx <= clear; dx++) {
       if (ruins.has(`${centre.gx + dx},${centre.gy + dy}`)) return null;
     }
-    if (getReachSteps(reach, centre.gx, centre.gy) < 0) return null;
+    if (!canReach(centre.gx, centre.gy)) return null;
     return { gx: centre.gx, gy: centre.gy, radius };
   }
   const candidates = [];
@@ -238,22 +256,22 @@ function findEnemyCampCentre(at = null) {
           if (ruins.has(`${gx + dx},${gy + dy}`)) { available = false; break; }
         }
       }
-      if (!available || getReachSteps(reach, gx, gy) < 0) continue;
+      if (!available || !canReach(gx, gy)) continue;
       const distance = Math.hypot(gx * TILE_SIZE - townHall.x, gy * TILE_SIZE - townHall.y);
       candidates.push({ gx, gy, distance });
     }
   }
   candidates.sort((a, b) => b.distance - a.distance);
   const far = candidates.slice(0, Math.max(1, Math.ceil(candidates.length * 0.12)));
-  const pick = far[Math.floor(rand() * far.length)];
+  const pick = far[Math.floor(selectionRandom() * far.length)];
   if (!pick) return null;
   return { gx: pick.gx, gy: pick.gy, radius };
 }
 
-/** @param {import('../../engine/world/types.js').Point | null} [at] */
-export function createEnemyCamp(at = null) {
+/** @param {import('../../engine/world/types.js').Point | null} [at] @param {() => number} [selectionRandom] */
+export function createEnemyCamp(at = null, selectionRandom = rand) {
   if (game.gameMode !== 'endless' || game.enemyCampDestroyed) return null;
-  const centre = findEnemyCampCentre(at);
+  const centre = findEnemyCampCentre(at, selectionRandom);
   if (!centre) { showNotification(t('raid.campUnavailable'), true); return null; }
   const camp = {
     id: camps().reduce((max, existing) => Math.max(max, existing.id || 0), 0) + 1,
@@ -280,13 +298,13 @@ export function createEnemyCamps(count = game.enemyCampCount ?? 1) {
   game.enemyCampDestroyed = false;
   if (game.customMap) {
     for (const outpost of game.editorOutposts.slice(0, 3)) {
-      if (!createEnemyCamp(outpost)) break;
+      createEnemyCamp(outpost);
     }
     game.enemyCampDestroyed = game.enemyCamps.length === 0;
     return;
   }
   for (let i = 0; i < count; i++) {
-    if (!createEnemyCamp()) break;
+    if (!createEnemyCamp(null, campSelectionRandom(i))) break;
   }
   game.enemyCampDestroyed = game.enemyCamps.length === 0;
   game.raidCampId = game.enemyCamps[0]?.id ?? null;
@@ -297,7 +315,7 @@ export function placeEditorOutposts(count) {
   if (game.gameMode !== 'editor') return;
   count = Math.max(0, Math.min(3, Math.floor(Number(count) || 0)));
   for (let i = 0; i < count; i++) {
-    const centre = findEnemyCampCentre();
+    const centre = findEnemyCampCentre(null, campSelectionRandom(i));
     if (!centre) break;
     game.editorOutposts.push({
       x: centre.gx * TILE_SIZE + TILE_SIZE / 2,

@@ -5,7 +5,7 @@ import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt
 import { ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
-import { CHUNK, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
+import { CHUNK, chunkPictures, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
 import { drawWallShadows, LINK } from '../building/index.js';
 
 export function getHarvestMaxHp(resource) {
@@ -422,14 +422,27 @@ export function drawCactiBouldersGrassBushes() {
   const wallStamp = (cx, cy) => (wallsByChunk.get(`${cx},${cy}`) || [])
     .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0},${wall.ruinDesertVariant ?? ''}`).join(';');
   wallStamp.empty = (cx, cy) => !wallsByChunk.has(`${cx},${cy}`);
+  wallStamp.dirty = (cx, cy) => {
+    const now = `${game.COLS}x${game.ROWS}|${wallStamp(cx, cy)}`, suffix = `|${cx},${cy}`;
+    for (const [key, chunk] of chunkPictures('ruin-walls')) {
+      if (key.endsWith(suffix) && chunk.stamp !== now) return true;
+    }
+    return false;
+  };
   const wallScale = Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max(getViewScale(), 0.01)))));
   drawChunks('ruin-walls', wallScale, wallStamp, (g, x0, y0, x1, y1) => {
     const was = drawingOn(g);
     paintOn(g);
     try {
-      for (const wall of game.ruinWalls) {
+      const size = CHUNK * TILE_SIZE, candidates = new Set();
+      const cx0 = Math.max(0, Math.floor(x0 / size)), cx1 = Math.floor(x1 / size);
+      const cy0 = Math.max(0, Math.floor(y0 / size)), cy1 = Math.floor(y1 / size);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        for (const item of wallsByChunk.get(`${cx},${cy}`) || []) candidates.add(item);
+      }
+      for (const { wall, links } of candidates) {
         if (wall.x + 32 < x0 || wall.x - 32 > x1 || wall.y + 32 < y0 || wall.y - 32 > y1) continue;
-        drawRuinWallArt(wall, linksOf(wall));
+        drawRuinWallArt(wall, links);
       }
     } finally {
       paintOn(null);

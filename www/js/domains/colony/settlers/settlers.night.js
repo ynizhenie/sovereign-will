@@ -47,7 +47,7 @@ function nearbyEnemyThreat(s) {
   return someEnemyNear(s.x, s.y, radius, enemy => {
     if (enemy.hp <= 0 || enemy.ghostly ||
       (enemy.campGuard && !(game.raidActive && enemy.campId === game.raidCampId)) ||
-      (enemy.ancientStoneGolem && !enemy.golemActive)) return false;
+      (enemy.ancientStoneGolem && (!enemy.golemActive || !enemy.attackTarget || enemy.attackTarget.hp <= 0))) return false;
     const threatRadius = enemy.ancientStoneGolem
       ? golemRadius
       : GAME_CONFIG.defense.workerAlarm;

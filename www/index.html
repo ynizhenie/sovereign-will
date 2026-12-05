@@ -143,9 +143,9 @@
         <div class="world-preview-row">
           <div data-seed-slot="endless">
             <div id="seed-settings" class="seed-settings">
-                <label for="seed-input" data-i18n="menu.seed">World seed</label>
+                <label id="seed-label" data-i18n="menu.seed">World seed</label>
                 <div class="seed-row">
-                    <input id="seed-input" type="text" value="default-world-seed" maxlength="24" autocapitalize="characters" spellcheck="false" autocomplete="off" />
+                    <input id="seed-input" type="text" aria-labelledby="seed-label" value="default-world-seed" maxlength="24" autocapitalize="characters" spellcheck="false" autocomplete="off" />
                     <button id="seed-reroll" type="button" data-i18n-title="menu.newSeed" aria-label="New random seed"><i class="ic ic-reroll"></i></button>
                     <button id="seed-copy" type="button" data-i18n-title="menu.copySeed" aria-label="Copy seed"><i class="ic ic-copy"></i></button>
                 </div>

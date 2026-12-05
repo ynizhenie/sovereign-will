@@ -988,7 +988,8 @@ export function drawFigureShadows(units, view, radiusOf = unit => unit.visualRad
   /** @type {Map<number, Path2D>} */
   const shapes = new Map();
   for (const unit of units) {
-    if (isPet(unit) || unit.asleep || unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
+    if (isPet(unit) || (unit.asleep && !unit.ancientStoneGolem) ||
+        unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
     const r = radiusOf(unit);
     const height = r * 1.6, ox = sun.dx * height, oy = sun.dy * height;
     const sway = unit.swaying ? Math.sin(animationTimeMs() / 450 + (unit.id ?? 0)) * 2.5 : 0;

@@ -38,6 +38,25 @@ test('battle mode: an empty field split in two, placing and removing units (#38)
   expect(r.afterRemove).toBe(0);
 });
 
+test('switching to savanna fills the battle field without adding map resources', async ({ page }) => {
+  await openBattle(page);
+  const field = await page.evaluate(() => {
+    setBattleField('glade');
+    setBattleField('savanna');
+    return {
+      savannaTiles: game.savannaTiles.length,
+      area: game.COLS * game.ROWS,
+      otherTerrain: game.waterTiles.length + game.desertTiles.length + game.beachTiles.length,
+      resources: [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes,
+        game.sticks, game.pebbles, game.logs, game.ironOres, game.coalOres, game.boars, game.naturalRocks]
+        .reduce((count, list) => count + list.length, 0)
+    };
+  });
+  expect(field).toEqual({
+    savannaTiles: field.area, area: field.area, otherTerrain: 0, resources: 0
+  });
+});
+
 test('battle menu and Battle settings choose and apply the battlefield size', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
@@ -374,6 +393,22 @@ test('the ancient stone golem starts active for either side in Battle', async ({
     damage: 40,
     golemWasNotStunned: true
   });
+});
+
+test('battle golems use desert variants when the battlefield is a desert', async ({ page }) => {
+  await openBattle(page);
+  const variants = await page.evaluate(() => {
+    setBattleField('desert');
+    battle.preset = 'neutral:ancient_stone_golem';
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    for (const gx of [10, 12, 30, 32]) battleTap(at(gx).x, at(gx).y);
+    return {
+      field: battle.field,
+      green: settlers.map(unit => unit.golemDesertVariant),
+      red: enemies.map(unit => unit.golemDesertVariant)
+    };
+  });
+  expect(variants).toEqual({ field: 'desert', green: [0, 1], red: [0, 1] });
 });
 
 test('battle golems stun non-golem targets from either side', async ({ page }) => {

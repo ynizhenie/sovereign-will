@@ -572,6 +572,37 @@ test('editor and Endless generate the same seeded terrain and starting boars', a
   expect(result[1].startingBoars).toBe(await page.evaluate(() => startingBoarCount()));
 });
 
+test('editor and Endless place seeded ruins and enemy camps at the same sites', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { placeEditorOutposts, createEnemyCamps } = await import('/js/modes/endless/endless.raid.js');
+    const positions = list => list.map(point => [Math.floor(point.x / TILE_SIZE), Math.floor(point.y / TILE_SIZE)])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const generate = mode => {
+      game.gameMode = mode;
+      game.customMap = null;
+      game.mapSettings = { cols: 128, rows: 128 };
+      game.ruinCount = 4;
+      game.editorRuinCount = 4;
+      game.enemyCampCount = 2;
+      window.sim.start('editor-endless-ruin-parity');
+      if (mode === 'editor') {
+        game.settlers = [];
+        placeEditorOutposts(2);
+        return { ruins: positions(game.editorRuins), camps: positions(game.editorOutposts) };
+      }
+      createEnemyCamps(2);
+      return {
+        ruins: positions(game.enemies.filter(enemy => enemy.ancientStoneGolem).map(enemy => enemy.golemHome)),
+        camps: positions(game.enemyCamps)
+      };
+    };
+    return { editor: generate('editor'), endless: generate('endless') };
+  });
+  expect(result.endless.ruins).toEqual(result.editor.ruins);
+  expect(result.endless.camps).toEqual(result.editor.camps);
+});
+
 test('an Endless respawn restores the seeded boar count inside the player territory', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
@@ -958,6 +989,39 @@ test('editor ruin markers have their own limit and persist in saved maps', async
   expect(result.markerTiles).toEqual([[8, 8], [9, 8], [10, 8], [11, 8], [12, 8], [13, 8]]);
 });
 
+test('generated editor markers remain placeable after saving and loading in Endless', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { createWorldSeed } = await import('/js/engine/world/rng.js');
+    const { placeEditorRuins } = await import('/js/domains/world/world.generator.js');
+    const { placeEditorOutposts, createEnemyCamps } = await import('/js/modes/endless/endless.raid.js');
+    const { serializeMap, loadCustomMap } = await import('/js/modes/editor/editor.maps.js');
+    game.gameMode = 'editor';
+    game.customMap = null;
+    game.mapSettings = { cols: 128, rows: 128 };
+    game.editorRuinCount = 0;
+    window.sim.start('editor-markers-roundtrip');
+    game.worldSeed = createWorldSeed('editor-marker-placement');
+    placeEditorRuins(4);
+    placeEditorOutposts(2);
+    const saved = serializeMap('Marker roundtrip');
+    game.gameMode = 'endless';
+    game.customMap = saved;
+    loadCustomMap(saved);
+    resetTileIndex();
+    placeRuinsAt(game.editorRuins);
+    createEnemyCamps(game.editorOutposts.length);
+    return {
+      ruinMarkers: saved.ruins.length,
+      ruins: game.enemies.filter(enemy => enemy.ancientStoneGolem).length,
+      campMarkers: saved.outposts.length,
+      camps: game.enemyCamps.length
+    };
+  });
+  expect(result.ruins).toBe(result.ruinMarkers);
+  expect(result.camps).toBe(result.campMarkers);
+});
+
 test('editor-placed ruins inside the player zone must fit at its edge when loaded', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(async () => {
@@ -982,6 +1046,37 @@ test('editor-placed ruins inside the player zone must fit at its edge when loade
     };
   });
   expect(result).toEqual({ walls: 0, caches: 0, golems: 0 });
+});
+
+test('saved ruin markers try a layout that fits near the map edge', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { createWorldSeed } = await import('/js/engine/world/rng.js');
+    const { placeRuinsAt } = await import('/js/domains/world/world.generator.js');
+    game.gameMode = 'endless';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('saved-ruin-marker-edge');
+    game.worldSeed = createWorldSeed('1');
+    townHall.x = 64 * TILE_SIZE + 15;
+    townHall.y = 64 * TILE_SIZE + 15;
+    for (const list of ['waterTiles', 'buildings', 'blueprints', 'enemyTents', 'ironOres', 'coalOres',
+      'naturalRocks', 'editorOutposts', 'boars', 'loot', 'corpses', 'settlers', 'enemies', 'enemyCamps',
+      'trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'logs', 'stumps']) {
+      game[list] = [];
+    }
+    game.enemyCamp = null;
+    game.ruinWalls = [];
+    resetTileIndex();
+    placeRuinsAt([{ x: 122 * TILE_SIZE + 15, y: 64 * TILE_SIZE + 15 }]);
+    return {
+      walls: game.ruinWalls.length,
+      caches: game.loot.filter(item => item.ruinCache).length,
+      golems: game.enemies.filter(enemy => enemy.ancientStoneGolem).length
+    };
+  });
+  expect(result.walls).toBeGreaterThan(0);
+  expect(result.caches).toBeGreaterThan(0);
+  expect(result.golems).toBe(1);
 });
 
 test('outside ruins keep double chest loot after a building expands the player zone over them', async ({ page }) => {

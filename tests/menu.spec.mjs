@@ -32,6 +32,15 @@ test('focusing the seed selects it but does not copy it to the clipboard', async
   expect(result.selection).toBeGreaterThan(0);
 });
 
+test('tapping the seed label does not focus the seed input in Endless or the editor', async ({ page }) => {
+  await openGame(page);
+  for (const screen of ['endless', 'editor']) {
+    await page.evaluate(name => showMenuScreen(name), screen);
+    await page.locator('#seed-label').click();
+    expect(await page.locator('#seed-input').evaluate(input => input === document.activeElement)).toBe(false);
+  }
+});
+
 test('the seed copy button copies the current seed', async ({ page }) => {
   await openGame(page);
   const seed = await page.locator('#seed-input').inputValue();

@@ -7,7 +7,7 @@
 // at a few hundred a frame in turn, and at once those a unit stands by. A tree growing or lying felled isn't kept: it's
 // drawn on the game's canvas as ever.
 
-import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
+import { TILE_SIZE, forEachInRect, game, registerWorldResetter, thingAt, worldEpoch } from '../../../engine/world/index.js';
 import { animationTime, getBaseScale, getMaxZoom, glDrop, glDropAll, glKeep, glSway, glSwayDropAll, glWind } from '../../../engine/platform/index.js';
 import { windNow } from '../../world/index.js';
 import { pictureBox, pictureOf } from './gathering.sprites.js';
@@ -37,6 +37,15 @@ const state = {
 const same = (seen, list) => seen.list === list && seen.length === list.length && seen.first === list[0] && seen.last === list[list.length - 1];
 const standing = t => !t.isGrowing && !t.fallen;
 const lookOf = t => (t.apple ? (t.applesReady ? 2 : 1) : 0);
+
+function releaseNatureCache() {
+  glDropAll(); glSwayDropAll();
+  state.world = -1; state.res = 0;
+  state.small = SMALL.map(nothing); state.trees = nothing(); state.grass = nothing();
+  state.looks.clear(); state.loose.clear(); state.turn = []; state.at = 0;
+}
+
+registerWorldResetter(releaseNatureCache);
 
 function keep(layer, kind, o, z) {
   const c = pictureOf(kind, o, state.res), [x0, y0] = pictureBox(kind), res = state.res;
@@ -71,10 +80,8 @@ export function keepNatureOnCard() {
   // (pictures as sharp as the closest zoom shows them; the card makes them smaller by itself further out)
   const res = Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max(getBaseScale() * getMaxZoom(), 0.01)))));
   if (state.world !== worldEpoch() || state.res !== res) {
-    glDropAll(); glSwayDropAll();
+    releaseNatureCache();
     state.world = worldEpoch(); state.res = res;
-    state.small = SMALL.map(nothing); state.trees = nothing(); state.grass = nothing();
-    state.looks.clear(); state.loose.clear(); state.turn = []; state.at = 0;
   }
   SMALL.forEach(([kind, listOf], n) => {
     changes(state.small[n], listOf(), o => keep(0, kind, o, n * 1e7 + o.y), o => glDrop(0, o));

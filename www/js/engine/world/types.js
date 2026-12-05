@@ -262,6 +262,7 @@
  * @property {boolean} [ancientStoneGolem]
  * @property {boolean} [golemActive]
  * @property {boolean} [golemLevelApplied]
+ * @property {boolean} [golemActivationSpoken]
  * @property {number | null} [golemActivationWave]
  * @property {boolean} [asleep]
  * @property {number} [golemVariant]
@@ -269,6 +270,7 @@
  * @property {string} [ruinId]
  * @property {{ x0: number, y0: number, x1: number, y1: number }} [ruinBounds] the ruin it guards
  * @property {Point} [golemHome]
+ * @property {Point} [golemSpawn]
  * @property {Enemy | null} [golemTarget]
  * @property {Enemy | Settler | null} [golemAggroTarget]
  * @property {number} [golemAttackCooldown]
@@ -443,7 +445,7 @@
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
- * @property {Point[]} editorRuins ruin markers in a custom map
+ * @property {{ x: number, y: number, ruinShape?: number }[]} editorRuins ruin markers in a custom map
  * @property {number} editorRuinCount ruin markers to place when creating a map in the editor
  * @property {Object | null} worldSeed
  * @property {number} COLS

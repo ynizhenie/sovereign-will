@@ -46,6 +46,34 @@ test('grass gives herbs and splits its seed chance between wheat and rice; trees
   expect(r.apple.bonus.appleSaplings).toBeUndefined();
 });
 
+test('gathered item types use carry capacity, including big settlers and backpacks', () => {
+  const { makeSettler } = window.sim.helpers;
+  window.sim.start('gather-stack-capacity');
+  game.loot.length = 0;
+  const settlers = [
+    makeSettler(1, 0, 0),
+    makeSettler(2, 0, 0, { type: 'big' }),
+    makeSettler(3, 0, 0, { backpack: true }),
+    makeSettler(4, 0, 0, { type: 'big', backpack: true })
+  ];
+  for (const settler of settlers) {
+    const resource = { x: 0, y: 0, hp: 1, yield: { herbs: 1, wheatSeeds: 1 }, items: [] };
+    game.loot.push(resource);
+    finishHarvest(settler, resource, 'loot');
+  }
+  const r = settlers.map(settler => ({
+    loads: settler.carrying.loads,
+    capacity: getCarryCapacity(settler),
+    room: hasRoomToCarry(settler)
+  }));
+  expect(r).toEqual([
+    { loads: 2, capacity: 1, room: false },
+    { loads: 2, capacity: 2, room: false },
+    { loads: 2, capacity: 2, room: false },
+    { loads: 2, capacity: 3, room: true }
+  ]);
+});
+
 test('a felled tree falls first, leaving its stump till it grows again elsewhere, then its log is cut into two pieces lying there, its wood shared between them (#279, #298)', async () => {
   const r = await (() => {
     const { makeSettler } = window.sim.helpers;

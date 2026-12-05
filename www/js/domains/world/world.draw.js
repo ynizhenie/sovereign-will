@@ -1,7 +1,7 @@
 // The ground: grass, water, rock, desert and ore, each joining its own kind
 
 import { drawIcon } from '../../ui/index.js';
-import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, townHall, worldEpoch } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, registerWorldResetter, townHall, worldEpoch } from '../../engine/world/index.js';
 import { animationTimeMs, camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
 import { drawHarvestProgress } from '../economy/gathering/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
@@ -102,6 +102,42 @@ export const chunkStats = () => ({ ...stats });
 const paintTotals = { count: 0, ms: 0 };
 export const chunkPaintTotals = () => ({ ...paintTotals });
 
+function releaseWorldDerivedIndexes() {
+  sandKeys = { n: -1, desert: null, beach: null, keys: new Set() };
+  terrainStamps = { lists: [], stamps: new Map(), empty: new Set(), sea: new Set(), bounds: new Map() };
+  terrainListsSeen = -1;
+  grassStamps = { lists: [], stamps: new Map() };
+  savannaWeightEpoch = -1;
+  savannaWeightSignature = '';
+  savannaWeightCache.clear();
+  rockMassPaletteCache = { signature: -1, palettes: new Map() };
+  rockCorners = { tiles: null, of: new Map() };
+  fishy = { lists: [], list: [] };
+  spots = { version: -1, list: [], acc: [], at: 0 };
+  fishTiles = { from: null, every: 0, list: [], set: new Set() };
+}
+
+function releaseWorldChunks() {
+  if (glReady()) {
+    for (const layers of [chunkLayers, spareLayers]) for (const chunks of layers.values()) {
+      for (const chunk of chunks.values()) glForgetChunk(chunk);
+    }
+  }
+  chunkLayers.clear();
+  spareLayers.clear();
+  drawnChunks.clear();
+  waitingPieces.clear();
+  farCursor.clear();
+  paintJobs.clear();
+  cacheWorldEpoch = -1;
+  previousView = null;
+  previousScale = 0;
+  stats.holes = 0; stats.late = 0; stats.pending = 0; stats.warmReady = 0; stats.warmTotal = 0;
+  releaseWorldDerivedIndexes();
+}
+
+registerWorldResetter(releaseWorldChunks);
+
 // The layer's pictures on the screen at resolution res (canvas pixels per world unit), each painted by
 // paint(g, x0, y0, x1, y1) when it's new or its stamp(cx, cy) changed, laid down on target. keepOld: a piece
 // waiting its turn to be painted shows any picture of it there is meanwhile (out of date, or of another size)
@@ -121,11 +157,7 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
     previousView = null; previousScale = 0;
     stats.holes = 0; stats.late = 0; stats.pending = 0; stats.warmReady = 0; stats.warmTotal = 0;
     // These derived indexes are tied to world lists and may have identical lengths on a new map.
-    sandKeys = { n: -1, desert: null, beach: null, keys: new Set() };
-    terrainStamps = { lists: [], stamps: new Map(), empty: new Set(), sea: new Set(), bounds: new Map() }; terrainListsSeen = -1;
-    grassStamps = { lists: [], stamps: new Map() };
-    fishy = { lists: [], list: [] };
-    spots = { version: -1, list: [], acc: [], at: 0 };
+    releaseWorldDerivedIndexes();
   }
   let chunks = chunkLayers.get(layer);
   if (!chunks) chunkLayers.set(layer, (chunks = new Map()));

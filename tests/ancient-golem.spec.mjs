@@ -77,6 +77,8 @@ test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby 
     } finally {
       ctx.fillRect = originalFillRect;
     }
+    const activationSpeech = golem.say?.text ?? null;
+    const activationSpoken = !!golem.golemActivationSpoken;
     for (let i = 0; i < 20; i++) tickEnemies(0.1);
     golem.golemActive = false;
     golem.asleep = true;
@@ -89,6 +91,9 @@ test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby 
       dormant,
       healthBars: { dormant: dormantHealthBars, active: activeHealthBars },
       activationWave: golem.golemActivationWave,
+      activationSpeech,
+      activationSpoken,
+      reactivationKeepsSpeech: golem.say?.text === activationSpeech,
       level: golem.level,
       maxHp: golem.maxHp,
       awake: golem.golemActive && !golem.asleep,
@@ -104,11 +109,45 @@ test('ruins spawn a dormant golem; collecting a cache wakes it to attack nearby 
   expect(result.dormant).toEqual({ active: false, asleep: true, moved: false, hurt: false });
   expect(result.healthBars).toEqual({ dormant: 0, active: 1 });
   expect(result.activationWave).toBe(20);
+  expect(result.activationSpeech).toBeTruthy();
+  expect(result.activationSpoken).toBe(true);
+  expect(result.reactivationKeepsSpeech).toBe(true);
   expect(result.level).toBe(2);
   expect(result.maxHp).toBe(425);
   expect(result.awake).toBe(true);
   expect(result.attacked).toBe(true);
   expect(result.attackWake).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a dormant ruin golem still casts a shadow', async ({ page }) => {
+  const errors = await openGame(page);
+  const shadows = await page.evaluate(async () => {
+    const { drawFigureShadows } = await import('/js/domains/colony/settlers/index.js');
+    game.gameMode = 'endless';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('dormant-golem-shadow');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const sleepingSettler = createSettler('normal', 9005, golem.x + 30, golem.y);
+    golem.asleep = true;
+    sleepingSettler.asleep = true;
+    const originalEllipse = Path2D.prototype.ellipse;
+    let ellipses = 0;
+    Path2D.prototype.ellipse = function (...args) {
+      ellipses++;
+      return originalEllipse.apply(this, args);
+    };
+    try {
+      drawFigureShadows([golem, sleepingSettler], {
+        x0: golem.x - 100, y0: golem.y - 100, x1: golem.x + 100, y1: golem.y + 100
+      });
+    } finally {
+      Path2D.prototype.ellipse = originalEllipse;
+    }
+    return ellipses;
+  });
+  expect(shadows).toBe(1);
   expect(errors).toEqual([]);
 });
 
@@ -491,16 +530,32 @@ test('stone golems do not speak on either side', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('workers do not taunt a dormant ruin golem', async ({ page }) => {
+test('workers taunt a ruin golem only while it is attacking', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
+    const settlers = game.settlers;
+    game.settlers = [];
+    game.gameMode = 'menu';
+    tickVoices(100);
+    game.settlers = settlers;
+    game.gameMode = 'endless';
     const worker = createSettler('normal', 9004, 300, 300);
+    worker.enemyKey = 'demon_imp';
     const dormantGolem = createConfiguredEnemy({ x: 340, y: 300 }, 'ancient_stone_golem', 'big');
     dormantGolem.ancientStoneGolem = true;
     dormantGolem.golemActive = false;
-    return { taunted: tauntOnSight(worker, dormantGolem), said: !!worker.say };
+    const dormantTaunted = tauntOnSight(worker, dormantGolem);
+    dormantGolem.golemActive = true;
+    const idleTaunted = tauntOnSight(worker, dormantGolem);
+    const idleSaid = !!worker.say;
+    dormantGolem.attackTarget = worker;
+    const attackingTaunted = tauntOnSight(worker, dormantGolem);
+    return { dormantTaunted, idleTaunted, idleSaid, attackingTaunted, attackSaid: !!worker.say };
   });
-  expect(result).toEqual({ taunted: false, said: false });
+  expect(result).toEqual({
+    dormantTaunted: false, idleTaunted: false, idleSaid: false,
+    attackingTaunted: true, attackSaid: true
+  });
   expect(errors).toEqual([]);
 });
 
@@ -572,6 +627,28 @@ test('a ruin golem guards seven tiles and workers retaliate when it attacks', as
     healedWithoutTargets: true, healedWithNearbyTarget: false,
     didNotFightWhilePathWasClear: true, retaliated: true
   });
+  expect(errors).toEqual([]);
+});
+
+test('an active ruin golem returns to its spawn when it has no target', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ancient-golem-idle-position');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem?.golemSpawn) throw new Error('No ruin golem spawn position');
+    game.enemies = [golem];
+    game.settlers = [];
+    const spawn = { ...golem.golemSpawn };
+    Object.assign(golem, {
+      golemActive: true, asleep: false, golemHome: { x: spawn.x + 5 * TILE_SIZE, y: spawn.y },
+      x: spawn.x + TILE_SIZE, y: spawn.y, golemTarget: null, golemAggroTarget: null,
+      struckBy: null, struckTick: -Infinity, path: null, pathTarget: null
+    });
+    tickEnemies(1 / 60);
+    return { spawn, target: golem.pathTarget };
+  });
+  expect(result.target).toEqual(result.spawn);
   expect(errors).toEqual([]);
 });
 
@@ -675,6 +752,39 @@ test('workers skip resources in an active golem guard area unless they are marke
     return { availableWhileDormant, availableAutomatically, availableWhenMarked };
   });
   expect(result).toEqual({ availableWhileDormant: true, availableAutomatically: false, availableWhenMarked: true });
+  expect(errors).toEqual([]);
+});
+
+test('workers can collect marked corpse loot in an active golem guard area', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { createSettlerTick } = await import('/js/domains/colony/settlers/settlers.behaviours.js');
+    const { pickResourceToHarvest } = await import('/js/domains/economy/gathering/gathering.behaviours.js');
+    window.sim.start('ancient-golem-marked-corpse-loot');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const worker = createSettler('normal', 9003, townHall.x, townHall.y);
+    game.settlers = [worker];
+    game.enemies = [golem];
+    for (const list of ['trees', 'cacti', 'boulders', 'ruinWalls', 'grassList', 'berryBushes', 'sticks', 'pebbles',
+      'logs', 'ironOres', 'coalOres', 'naturalRocks', 'farmPlots', 'boars']) game[list] = [];
+    golem.golemHome = { x: townHall.x, y: townHall.y };
+    golem.x = townHall.x;
+    golem.y = townHall.y;
+    golem.golemActive = true;
+    const pile = { x: townHall.x + 60, y: townHall.y, hp: 1, maxHp: 1, yield: { herbs: 1 }, items: [], corpseDropAge: 0, priority: 0 };
+    game.loot = [pile];
+
+    game.pathTick++;
+    const availableAutomatically = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    pile.priority = 1;
+    worker.pickedRes = null;
+    worker.markTarget = null;
+    game.pathTick += 10;
+    const availableWhenMarked = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    return { availableAutomatically, availableWhenMarked };
+  });
+  expect(result).toEqual({ availableAutomatically: false, availableWhenMarked: true });
   expect(errors).toEqual([]);
 });
 

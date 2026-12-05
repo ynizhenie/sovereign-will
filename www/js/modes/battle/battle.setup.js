@@ -189,10 +189,11 @@ export function makeBattleUnit(entry) {
   if (preset.ancientStoneGolem) {
     const sameSideGolems = battle.lineup.filter(unit => unit.presetId === entry.presetId && battleSide(unit.x) === battleSide(entry.x));
     const golemVariant = entry.golemVariant ?? (entry.golemVariant = Math.max(0, sameSideGolems.indexOf(entry)) % 2);
+    const golemDesertVariant = battle.field === 'desert' ? golemVariant : null;
     if (battleSide(entry.x) === 'red') {
       const en = createConfiguredEnemy({ x: entry.x, y: entry.y }, 'ancient_stone_golem', 'big', undefined, look);
       Object.assign(en, { ancientStoneGolem: true, golemActive: true, asleep: false, battleEntry: entry,
-        golemVariant,
+        golemVariant, golemDesertVariant,
         radius: GAME_CONFIG.settlerTypes.big.radius, visualRadius: GAME_CONFIG.settlerTypes.big.visualRadius,
         speed: GAME_CONFIG.settlerTypes.big.speed, facing: Math.PI });
       en.look = look;
@@ -203,7 +204,7 @@ export function makeBattleUnit(entry) {
     } else {
       const id = entry.id ?? (entry.id = battle.nextId++);
       const s = createSettler('big', id, entry.x, entry.y, { look, ancientStoneGolem: true, golemVariant });
-      Object.assign(s, { ancientStoneGolem: true, golemActive: true, asleep: false, golemVariant,
+      Object.assign(s, { ancientStoneGolem: true, golemActive: true, asleep: false, golemVariant, golemDesertVariant,
         role: 'soldier', weapon: 'fist', tool: 'none', battleEntry: entry, facing: 0 });
       const track = getUnitProgressionTrack(s);
       setUnitExperience(s, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
@@ -283,7 +284,8 @@ function battleRifleEnemyKey(factionId) {
 // A clear field: the ground picked in the settings, the town hall out of the way, no waves, no animals
 export function setUpBattleField() {
   game.mapSettings = { cols: battle.fieldCols, rows: battle.fieldRows };
-  resetGame();
+  // Reset session state with an empty map; generating a normal world here would be discarded below.
+  resetGame({ cols: battle.fieldCols, rows: battle.fieldRows, menuScene: true });
   battleBuildingsCacheKey = null;
   for (const list of [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.ironOres, game.coalOres, game.boars,
     game.naturalRocks, game.waterTiles, game.farmPlots, game.desertTiles, game.savannaTiles, game.beachTiles]) list.length = 0;

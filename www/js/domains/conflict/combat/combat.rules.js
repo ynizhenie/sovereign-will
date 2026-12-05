@@ -4,7 +4,7 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { game, getGridPos, getTileIndex, isDoor, onceThisTick, rand, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
 import { armorOf, getWeaponStats, helmetOf, isArrowWeapon, isCrossbowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
-import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing } from '../../colony/settlers/index.js';
+import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, speakGolemActivation, startSwing } from '../../colony/settlers/index.js';
 import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { woundBoar } from '../../economy/hunting/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
@@ -411,7 +411,10 @@ export function damageEnemy(en, amount) {
   if (helmet) damage *= 1 - helmet.damageReduction; // (#326, 27.10, 27)
   en.hp -= damage;
   if (damage > 0 && en.ancientStoneGolem) {
-    if (!en.golemActive) en.golemActivationWave = game.waveNum;
+    if (!en.golemActive) {
+      en.golemActivationWave = game.waveNum;
+      speakGolemActivation(en);
+    }
     en.golemActive = true;
     en.asleep = false;
   }

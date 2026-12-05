@@ -43,8 +43,9 @@ export function canSettlerHarvest(s, r, tick) {
 
   if (r.oreSpawner && !hasMine(r)) return false; // (#326, 27.10, 26: a mine on it first)
   if (kind === 'grass' && game.boars.some(b => (b.hidden || b.hideTarget) && b.hideTarget === r)) return false;
-  // loot (#210): not while an enemy is close to it
-  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, enemy => !enemy.ancientStoneGolem || enemy.golemActive)) return false; // (#306: an enemy close to it)
+  // loot (#210): not while an enemy is close, unless the player marked it past an active ruin golem
+  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, enemy =>
+    (!enemy.ancientStoneGolem || enemy.golemActive) && !(enemy.ancientStoneGolem && enemy.golemActive && r.priority > 0))) return false; // (#306: an enemy close to it)
   if (isCorpseResourceLoot(r)) return true;
   if (kind === 'grass' && hasToolFamily(s.tool, 'medic')) return true; // medics gather grass for herbs
   if (kind === 'grass' && tick.idleFarmer === s) return true; // so does a farmer with nothing else to do
@@ -302,9 +303,18 @@ export function pickApplesFrom(s, target, dt) {
     target.pickTick = game.pathTick;
     if (s.pickProgress >= apples.pickSeconds) {
       s.pickProgress = 0;
-      for (const [item, amount] of Object.entries(apples.yield)) giveResourceToSettler(s, item, amount);
-      addCarryLoad(s);
-      for (const [item, chance] of Object.entries(apples.bonusChance || {})) if (rand() < chance) giveResourceToSettler(s, item, 1);
+      const carriedTypes = new Set();
+      for (const [item, amount] of Object.entries(apples.yield)) {
+        giveResourceToSettler(s, item, amount);
+        if (amount > 0) carriedTypes.add(item);
+      }
+      for (const [item, chance] of Object.entries(apples.bonusChance || {})) {
+        if (rand() < chance) {
+          giveResourceToSettler(s, item, 1);
+          carriedTypes.add(item);
+        }
+      }
+      addCarryLoad(s, Math.max(1, carriedTypes.size));
       target.applesReady = false;
       target.appleGrowth = 0;
       markTreesChanged(); // (its apples grow again)

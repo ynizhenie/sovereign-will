@@ -246,10 +246,13 @@ export function initEndlessSetup() {
           else { const size = Number(button.dataset.mapSize); game.mapSettings = { cols: size, rows: size }; }
           mapOptions.forEach(btn => btn.classList.remove('active'));
           button.classList.add('active');
+          refreshWorldPreviews();
       });
   });
-  mapColsInput.addEventListener('change', applyCustomMap);
-  mapRowsInput.addEventListener('change', applyCustomMap);
+  [mapColsInput, mapRowsInput].forEach(input => input.addEventListener('change', () => {
+    applyCustomMap();
+    refreshWorldPreviews();
+  }));
   difficultyOptions.forEach(button => onTap(button, () => {
     game.gameDifficulty = /** @type {string} */ (button.dataset.difficulty);
     difficultyOptions.forEach(b => b.classList.toggle('active', b === button));
@@ -313,8 +316,12 @@ export function restoreEndlessChoices() {
     }
   }
   const remember = () => {
+    const choices = loadData('endlessChoices', {});
     /** @type {Record<string, string | boolean | null>} */
-    const out = { waveCustom: waveCustom.value, mapCols: mapColsInput.value, mapRows: mapRowsInput.value, customMap: game.customMap && game.customMap.name };
+    const out = {
+      waveCustom: waveCustom.value, mapCols: mapColsInput.value, mapRows: mapRowsInput.value,
+      customMap: game.customMap?.name ?? (mapSource === 'random' ? choices.customMap ?? null : null)
+    };
     for (const name of CHOICES) {
       if (mapSource === 'custom' && name === 'enemyCampCount') { out[name] = String(game.enemyCampCount); continue; }
       if (mapSource === 'custom' && name === 'ruinCount') { out[name] = String(game.ruinCount); continue; }

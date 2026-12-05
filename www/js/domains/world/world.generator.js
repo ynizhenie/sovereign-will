@@ -2,7 +2,7 @@
 // in the numbers GAME_CONFIG.map asks for (scaled to the map's size)
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, anyWithin, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, anyWithin, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
 import { isSpawnSpotFree, isTileOccupied } from '../economy/building/index.js';
 import { addMapResource, getMapResourceDef } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -83,6 +83,7 @@ export function getOreSpawners(kind) {
 
 /** @type {{ list: any[] | null, keys: Set<string> }} */
 let waterGridCache = { list: null, keys: new Set() };
+registerWorldResetter(() => { waterGridCache = { list: null, keys: new Set() }; });
 function waterGridKeys() {
   if (waterGridCache.list !== game.waterTiles) {
     waterGridCache = {
@@ -490,6 +491,9 @@ export function spawnResource(type, nearX = null, nearY = null, spread = 180, pi
 
 /** @type {{ walls: any[] | null, rocks: any[] | null, wallCount: number, rockCount: number, bounds: { x0: number, y0: number, x1: number, y1: number }[] }} */
 let ruinBoundsCache = { walls: null, rocks: null, wallCount: -1, rockCount: -1, bounds: [] };
+registerWorldResetter(() => {
+  ruinBoundsCache = { walls: null, rocks: null, wallCount: -1, rockCount: -1, bounds: [] };
+});
 function ruinBoundsOnMap() {
   if (ruinBoundsCache.walls === game.ruinWalls && ruinBoundsCache.rocks === game.naturalRocks &&
       ruinBoundsCache.wallCount === game.ruinWalls.length && ruinBoundsCache.rockCount === game.naturalRocks.length) {
@@ -709,8 +713,8 @@ const RUIN_FLOOR_SHAPES = [
   [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2], [3, 2]]
 ];
 
-function makeRuinLayout() {
-  const floor = RUIN_FLOOR_SHAPES[Math.floor(rand() * RUIN_FLOOR_SHAPES.length)];
+function makeRuinLayout(shapeIndex = Math.floor(rand() * RUIN_FLOOR_SHAPES.length)) {
+  const floor = RUIN_FLOOR_SHAPES[shapeIndex];
   const floorKeys = new Set(floor.map(([x, y]) => `${x},${y}`));
   const wallKeys = new Set();
   for (const [x, y] of floor) {
@@ -730,6 +734,7 @@ function makeRuinLayout() {
   const middleX = (maxX - minX) / 2;
   bottom.sort((a, b) => Math.abs(a[0] - middleX) - Math.abs(b[0] - middleX));
   return {
+    shapeIndex,
     width: maxX - minX + 1,
     height: maxY - minY + 1,
     floors,
@@ -738,7 +743,7 @@ function makeRuinLayout() {
   };
 }
 
-/** @param {number} [count] @param {{ x: number, y: number }[] | null} [markers] @param {boolean} [editorMarkers] */
+/** @param {number} [count] @param {{ x: number, y: number, ruinShape?: number }[] | null} [markers] @param {boolean} [editorMarkers] */
 function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, markers = null, editorMarkers = false) {
   if (!editorMarkers && (game.gameMode !== 'endless' || game.plagueMode)) return;
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
@@ -751,7 +756,6 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     minX: Math.ceil(hall.gx - startHalf), maxX: Math.ceil(hall.gx + startHalf),
     minY: Math.ceil(hall.gy - startHalf), maxY: Math.ceil(hall.gy + startHalf)
   };
-  const enforceStartZone = !editorMarkers;
   const touchesStartZone = site => site.gx < startZone.maxX && site.gx + site.layout.width > startZone.minX &&
     site.gy < startZone.maxY && site.gy + site.layout.height > startZone.minY;
   const fitsStartZone = site => site.gx >= startZone.minX && site.gx + site.layout.width <= startZone.maxX &&
@@ -774,7 +778,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       y: (gy + (layout.height - 1) / 2) * TILE_SIZE + 15
     };
     const site = { gx, gy, center, layout };
-    if (enforceStartZone && touchesStartZone(site) &&
+    if (touchesStartZone(site) &&
         (!fitsStartZone(site) || !atStartZoneEdge(site))) return null;
     if (overlaps(site)) return null;
     for (let dy = 0; dy < layout.height; dy++) {
@@ -883,8 +887,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   };
   const placeSite = (site, starting = false) => {
     if (editorMarkers) {
-      game.editorRuins.push(site.center);
-      sites.push(site);
+      game.editorRuins.push({ ...site.center, ruinShape: site.layout.shapeIndex });
       return;
     }
     const ruinId = `${site.center.x},${site.center.y}`;
@@ -948,7 +951,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
         ruinLootMultiplier
       });
     }
-    placeRubble(site, ruinId, cacheCells, starting || (enforceStartZone && fitsStartZone(site)));
+    placeRubble(site, ruinId, cacheCells, starting || fitsStartZone(site));
     const cacheKeys = new Set(cacheCells.map(([x, y]) => `${x},${y}`));
     const rubbleKeys = new Set(game.naturalRocks.filter(rock => rock.ruinId === ruinId && rock.ruinInteriorRubble)
       .map(rock => `${Math.floor(rock.x / TILE_SIZE) - site.gx},${Math.floor(rock.y / TILE_SIZE) - site.gy}`));
@@ -962,48 +965,43 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       })[0];
     if (!golemFloor) throw new Error(`No free interior tile for ruin golem at ${ruinId}`);
     const golemDef = GAME_CONFIG.enemies[GAME_CONFIG.ruins.golem.enemyKey];
+    const golemSpawn = { x: (site.gx + golemFloor[0]) * TILE_SIZE + 15, y: (site.gy + golemFloor[1]) * TILE_SIZE + 15 };
     game.enemies.push({
       enemyKey: golemDef.id, ancientStoneGolem: true, golemActive: false, golemLevelApplied: false,
       golemActivationWave: null, ruinId, ruinBounds,
       golemVariant: rand() < 0.5 ? 0 : 1,
       ...(ruinDesertVariant === null ? {} : { golemDesertVariant: ruinDesertVariant }),
-      golemHome: { ...site.center }, golemTarget: null, golemAggroTarget: null,
+      golemHome: { ...site.center }, golemSpawn, golemTarget: null, golemAggroTarget: null,
       type: golemDef.type, bigBody: true,
-      x: (site.gx + golemFloor[0]) * TILE_SIZE + 15,
-      y: (site.gy + golemFloor[1]) * TILE_SIZE + 15,
+      x: golemSpawn.x, y: golemSpawn.y,
       hp: golemDef.hp, maxHp: golemDef.hp, radius: golemDef.radius, visualRadius: 18,
       speed: golemDef.speed, damage: golemDef.damage, hitDamage: golemDef.damage,
       weapon: golemDef.weapon, reward: {}, attackCooldown: 0, golemAttackCooldown: 0,
       path: [], pathTarget: null, pathTimer: 0, buildTarget: null,
       look: { female: false, style: 1, shade: 0 }, asleep: true
     });
-    sites.push(site);
   };
 
   if (markers !== null) {
     for (const marker of markers.slice(0, maxRuins)) {
-      const layout = makeRuinLayout(), grid = getGridPos(marker.x, marker.y);
-      const gx = grid.gx - Math.floor((layout.width - 1) / 2);
-      const gy = grid.gy - Math.floor((layout.height - 1) / 2);
-      const site = validSite(gx, gy, layout);
-      if (!site) continue;
-      if (!isFree(site)) carveSite(site);
-      placeSite(site);
-    }
-    resetTileIndex();
-    return;
-  }
-
-  if (editorMarkers) {
-    for (let n = 0; n < count; n++) {
-      const layout = makeRuinLayout();
+      const grid = getGridPos(marker.x, marker.y);
+      const savedShape = Number.isInteger(marker.ruinShape) &&
+        marker.ruinShape >= 0 && marker.ruinShape < RUIN_FLOOR_SHAPES.length
+        ? marker.ruinShape
+        : null;
+      const firstShape = savedShape ?? Math.floor(rand() * RUIN_FLOOR_SHAPES.length);
       let site = null;
-      for (let attempt = 0; attempt < 800 && !site; attempt++) {
-        const gx = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.COLS - 2 * BORDER_MARGIN - layout.width - 1));
-        const gy = BORDER_MARGIN + 1 + Math.floor(rand() * Math.max(1, game.ROWS - 2 * BORDER_MARGIN - layout.height - 1));
+      for (let offset = 0; offset < RUIN_FLOOR_SHAPES.length && !site; offset++) {
+        const shapeIndex = (firstShape + offset) % RUIN_FLOOR_SHAPES.length;
+        const layout = makeRuinLayout(shapeIndex);
+        const gx = grid.gx - Math.floor((layout.width - 1) / 2);
+        const gy = grid.gy - Math.floor((layout.height - 1) / 2);
         site = validSite(gx, gy, layout);
       }
-      if (site) placeSite(site);
+      if (!site) continue;
+      if (!isFree(site)) carveSite(site);
+      sites.push(site);
+      placeSite(site);
     }
     resetTileIndex();
     return;
@@ -1037,9 +1035,10 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const freeStartingSites = startingSites.filter(isFree);
   const options = freeStartingSites.length ? freeStartingSites : startingSites;
   const startSite = options.length ? options[Math.floor(rand() * options.length)] : null;
+  const plannedSites = [];
   if (startSite) {
-    if (!freeStartingSites.length) carveSite(startSite);
-    placeSite(startSite, true);
+    sites.push(startSite);
+    plannedSites.push({ site: startSite, starting: true, needsCarving: !freeStartingSites.length });
   }
 
   for (let n = 0; n < extraCount; n++) {
@@ -1052,9 +1051,13 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       if (candidate) site = candidate;
     }
     if (site) {
-      if (!isFree(site)) carveSite(site);
-      placeSite(site);
+      sites.push(site);
+      plannedSites.push({ site, starting: false, needsCarving: !isFree(site) });
     }
+  }
+  for (const planned of plannedSites) {
+    if (!editorMarkers && planned.needsCarving) carveSite(planned.site);
+    placeSite(planned.site, planned.starting);
   }
   resetTileIndex();
 }

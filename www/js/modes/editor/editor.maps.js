@@ -70,7 +70,10 @@ export function serializeMap(name) {
     spawners: game.naturalRocks.filter(r => r.oreSpawner).map(r => [...tile(r), r.oreSpawner]),
     boars: game.boars.filter(b => !b.isCarcass).map(tile),
     outposts: game.editorOutposts.map(tile),
-    ruins: game.editorRuins.map(tile),
+    ruins: game.editorRuins.map(marker => {
+      const position = tile(marker);
+      return Number.isInteger(marker.ruinShape) ? [...position, marker.ruinShape] : position;
+    }),
     buildings: game.buildings.map(b => [b.type, ...tile(b)])
   };
 }
@@ -150,7 +153,10 @@ export function* loadCustomMapSteps(map) {
     game.buildings.push(makeBuilt(type, p.x, p.y));
   });
   game.editorOutposts = outposts.map(at);
-  game.editorRuins = ruins.map(at);
+  game.editorRuins = ruins.map(([gx, gy, ruinShape]) => ({
+    ...at([gx, gy]),
+    ...(Number.isInteger(ruinShape) ? { ruinShape } : {})
+  }));
   completed += outposts.length + ruins.length;
   if (outposts.length || ruins.length) yield 0.1 + 0.75 * completed / total;
   camera.x = townHall.x; camera.y = townHall.y;

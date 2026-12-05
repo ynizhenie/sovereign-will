@@ -196,6 +196,33 @@ test('Endless resource rewards and successful item drops lie by the corpse and d
   expect(errors).toEqual([]);
 });
 
+test('a dead settler drops its carried resources and armory items without a loot roll', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('carried-items-drop-with-corpse');
+    game.gameMode = 'endless';
+    game.plagueMode = false;
+    game.loot = [];
+    const settler = createSettler('normal', 9200, townHall.x, townHall.y);
+    settler.carrying = {
+      type: 'bundle',
+      items: [
+        { type: 'wood', amount: 3 },
+        { type: 'armory:weapons:iron_sword', amount: 1 }
+      ]
+    };
+    const corpse = { x: townHall.x + 120, y: townHall.y, radius: 11 };
+    dropSettlerLoot(settler, corpse);
+    const pile = game.loot.find(drop => drop.corpseDropAge !== undefined);
+    return { yield: pile?.yield, items: pile?.items };
+  });
+  expect(result).toEqual({
+    yield: { wood: 3 },
+    items: ['weapons:iron_sword']
+  });
+  expect(errors).toEqual([]);
+});
+
 test('corpse resource drops move off blocked tiles to reachable ground', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {

@@ -99,12 +99,17 @@ export function resetSharedReach() { sharedReach = { signature: null, size: 0, b
 /** @param {Reach | undefined} r @param {number} index @param {number | null} signature @param {number} size */
 const nearTo = (r, index, signature, size) => !!r && r.signature === signature && r.steps.length === size && r.steps[index] !== -1 && r.steps[index] <= REACH_SLACK;
 
-export function getSettlerReach(settler, fullMap = false) {
+/** @param {import('../world/types.js').Point} settler @param {boolean} [fullMap] @param {{ gx0: number, gy0: number, gx1: number, gy1: number } | null} [boundsOverride] */
+export function getSettlerReach(settler, fullMap = false, boundsOverride = null) {
   const start = getGridPos(settler.x, settler.y);
   const startIndex = start.gy * game.COLS + start.gx;
   const allowBattleBorder = game.gameMode === 'battle' && !!settler.panic;
   const battle = game.gameMode === 'battle';
-  const signature = (getTileIndex().signature * 31 + (battle ? 4 : 0) + (fullMap ? 2 : 0) + (allowBattleBorder ? 1 : 0)) | 0;
+  let signature = (getTileIndex().signature * 31 + (battle ? 4 : 0) + (fullMap ? 2 : 0) + (allowBattleBorder ? 1 : 0)) | 0;
+  if (boundsOverride) {
+    signature = (((((signature * 31 + boundsOverride.gx0) * 31 + boundsOverride.gy0) * 31 +
+      boundsOverride.gx1) * 31 + boundsOverride.gy1) | 0);
+  }
   const size = game.COLS * game.ROWS;
   /** @type {Reach | undefined} */
   const using = settler.reachUse, own = settler.reachCache;
@@ -128,7 +133,7 @@ export function getSettlerReach(settler, fullMap = false) {
     steps = new Int16Array(size).fill(-1);
   }
   let b = fullMap ? { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 }
-    : reachBounds() || { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
+    : boundsOverride || reachBounds() || { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
   if (start.gx < b.gx0 || start.gx > b.gx1 || start.gy < b.gy0 || start.gy > b.gy1) b = { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
   const queue = [startIndex];
   if (startIndex >= 0 && startIndex < steps.length) steps[startIndex] = 0;

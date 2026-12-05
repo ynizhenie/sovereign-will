@@ -256,18 +256,33 @@ test('save names can be changed and a selected save can be exported then importe
   await expect(page.locator('#save-list .tile-name b').filter({ hasText: 'My colony' })).toHaveCount(2);
 });
 
-test('a choice tapped on a phone is kept: a random map after a custom one stays random (#420)', async ({ page }) => {
+test('a custom map selection is remembered when switching to and from a random map', async ({ page }) => {
   await openGame(page);
   const saved = await page.evaluate(() => {
+    localStorage.setItem('sovereign-will-maps', JSON.stringify({
+      Island: {
+        name: 'Island', cols: 128, rows: 128, hall: [1920, 1920],
+        waterRuns: [], sandRuns: [], savannaRuns: [], beachRuns: [], resources: {},
+        apples: [], spawners: [], boars: [], outposts: [], ruins: [], buildings: []
+      }
+    }));
     const button = /** @type {HTMLElement} */ (document.querySelector('[data-map-source="random"]'));
-    const touch = new Touch({ identifier: 1, target: button, clientX: 5, clientY: 5 });
     localStorage.setItem('sovereign-will-endlessChoices', JSON.stringify({ mapSource: 'custom', customMap: 'Island' }));
+    showMenuScreen('endless');
+    setMapSource('custom');
+    const touch = new Touch({ identifier: 1, target: button, clientX: 5, clientY: 5 });
     button.dispatchEvent(new TouchEvent('touchstart', { touches: [touch], changedTouches: [touch], bubbles: true }));
     button.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch], bubbles: true, cancelable: true }));
-    return JSON.parse(localStorage.getItem('sovereign-will-endlessChoices') || '{}');
+    const afterRandom = JSON.parse(localStorage.getItem('sovereign-will-endlessChoices') || '{}');
+    setMapSource('custom');
+    return {
+      choices: afterRandom,
+      selectedAfterSwitchingBack: game.customMap?.name
+    };
   });
-  expect(saved.mapSource).toBe('random');
-  expect(saved.customMap).toBeNull();
+  expect(saved.choices.mapSource).toBe('random');
+  expect(saved.choices.customMap).toBe('Island');
+  expect(saved.selectedAfterSwitchingBack).toBe('Island');
 });
 
 test('the game saves itself into its save when a wave is beaten, when the app goes to the background and when it is left for the menu', async ({ page }) => {

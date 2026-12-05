@@ -410,11 +410,13 @@ function tickRuinGolem(golem, dt) {
     if (golem.hp < golem.maxHp) {
       golem.hp = Math.min(golem.maxHp, golem.hp + GAME_CONFIG.ruins.golem.regenerationPerSecond * dt);
     }
-    if (Math.hypot(golem.golemHome.x - golem.x, golem.golemHome.y - golem.y) > 8) {
-      moveEntityTowards(golem, golem.golemHome.x, golem.golemHome.y, golem.speed, true, dt);
+    if (!golem.golemSpawn) golem.golemSpawn = { x: golem.x, y: golem.y };
+    if (Math.hypot(golem.golemSpawn.x - golem.x, golem.golemSpawn.y - golem.y) > 8) {
+      moveEntityTowards(golem, golem.golemSpawn.x, golem.golemSpawn.y, golem.speed, true, dt);
     }
     return;
   }
+  golem.golemSpawn ||= { x: golem.x, y: golem.y };
   golem.attackTarget = target;
   const distance = Math.hypot(target.x - golem.x, target.y - golem.y);
   const reach = golem.radius + (target.visualRadius || target.radius) + 10;

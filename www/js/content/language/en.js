@@ -867,6 +867,7 @@ export const enLanguage = {
       'voice.undead.camp': 'Quiet... no warm breath.|The dead... keep watch.|Nothing stirs beyond the graves.',
       'voice.undead.charge': 'Braaains!|Join us!|Uuuurgh!|Slowly... all will fall.|To the graves...',
       'voice.undead.charge.vs.undead': 'Back... into the ground!|Fall apart!|Uuuurgh!',
+      'voice.golem.activation': 'Who dares wake me?|I will grind you to dust!|Your bones will adorn these ruins!|Run while you can. I never tire.|None will leave these ruins alive!',
       'dock.craft': 'Craft',
       'dock.units': 'Units',
       'units.count': 'Settlers and pets: {n}',

@@ -139,9 +139,10 @@ export function getTerritoryBox() {
 // What the map's edge was to waves, scouts, enemies running away, corpses carried out and raids: where they
 // come in from and go off to. A default-sized map's is the whole map, as before. In tiles, both ends in it
 /** @returns {{ gx0: number, gy0: number, gx1: number, gy1: number }} */
-export function getFrontierTiles() {
+/** @param {boolean} [includeEditorTerritory] */
+export function getFrontierTiles(includeEditorTerritory = false) {
   const all = { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
-  if (!hasTerritory()) return all;
+  if (!hasTerritory() && !(includeEditorTerritory && game.gameMode === 'editor')) return all;
   const box = getTerritory().box, d = config().waveTiles + BORDER_MARGIN;
   return {
     gx0: Math.max(0, box.x0 / TILE_SIZE - d), gy0: Math.max(0, box.y0 / TILE_SIZE - d),
