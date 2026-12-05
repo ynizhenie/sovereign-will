@@ -43,7 +43,7 @@ html, body, button, input, select, textarea { font-family: var(--font); }
 
 /* ---- Planks: every button-like thing is a piece of wood; chosen ones are green with a glow */
 .btn, .menu-button, #play-button, .tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option,
-.difficulty-option, .cards-option, .fps-option, .faction-option, .menu-gear, #seed-reroll, #btn-generate-name,
+.difficulty-option, .cards-option, .fps-option, .faction-option, .menu-gear, #seed-reroll, #seed-copy, #btn-generate-name,
 .item-row .item-name, .item-row .item-delete, .item-row .item-confirm, .item-row .item-cancel,
 .resources-grid div, .resource-group-members div {
   background: var(--plank) center / cover;
@@ -65,18 +65,18 @@ html, body, button, input, select, textarea { font-family: var(--font); }
 }
 .btn.active, .tab-btn.active, .wave-option.active, .map-option.active, .battle-size-option.active, .map-source-option.active,
 .editor-size-option.active, .difficulty-option.active, .cards-option.active, .fps-option.active, .faction-option.active,
-.item-row .item-name.active, .resources-grid .resource-group.open, .menu-button-primary, #play-button {
+.item-row .item-name.active, .resources-grid .resource-group.open, .menu-button-primary, #play-button, .mode-play-button {
   background: var(--plank-green) center / cover;
   border: none;
   color: var(--text-bright);
   box-shadow: var(--glow);
 }
 @media (hover: hover) {
-  .menu-button-primary:not(:disabled):hover, #play-button:not(:disabled):hover, .btn.active:not(:disabled):hover {
+  .menu-button-primary:not(:disabled):hover, #play-button:not(:disabled):hover, .mode-play-button:not(:disabled):hover, .btn.active:not(:disabled):hover {
     background-image: var(--plank-green-hover);
   }
 }
-.menu-button-primary:not(:disabled):active, #play-button:not(:disabled):active, .btn.active:not(:disabled):active {
+  .menu-button-primary:not(:disabled):active, #play-button:not(:disabled):active, .mode-play-button:not(:disabled):active, .btn.active:not(:disabled):active {
   background-image: var(--plank-green-pressed);
 }
 /* a build mode switched on in the panel: teal, so it reads as "on" rather than "chosen" */
@@ -142,6 +142,12 @@ button.cant-afford { opacity: 0.55; }
 }
 /* a screen itself is clear: the pane under it is #menu-glass, the same one from screen to screen */
 #main-menu .main-menu-content[data-screen] { background: none; box-shadow: none; }
+/* (the centered Settings panel uses the same dark compact colour as the eye and language boxes; after the clear screens' rule, or that one wins) */
+#main-menu .main-menu-content[data-screen="settings"] {
+  background: rgba(13, 20, 13, 0.94);
+  border: 1px solid rgba(180, 195, 180, 0.28);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
 #menu-glass { position: absolute; z-index: 0; pointer-events: none; border-radius: 8px; opacity: 0;
   background: rgba(30, 50, 34, 0.42); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
   /* (it's moved by a transform the graphics card plays, placeGlass: smooth while the scene keeps the page busy) */
@@ -151,7 +157,7 @@ button.cant-afford { opacity: 0.55; }
 @media (max-height: 520px) {
   .main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"] { gap: 8px; }
   /* (the pause menu's too: its buttons all alike, none looking pressed) */
-.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button, #main-menu #play-button, #main-menu #plague-play { min-height: 46px; font-size: 17px; border-width: 16px 22px; }
+.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button { min-height: 46px; font-size: 17px; border-width: 16px 22px; }
 }
 body.menu-ui-hidden #menu-glass, body.loading #menu-glass { display: none; }
 @media (prefers-reduced-motion: reduce) { #menu-glass { transition: none; } }
@@ -164,6 +170,10 @@ body.menu-world #main-menu { background: transparent; }
   min-height: 0; height: 26px; padding: 0 10px 0 6px !important; border-radius: 6px; background: var(--plank) center / cover;
   color: #f1ead2; font-size: 12px !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45); }
 .menu-back .ic { width: 14px; height: 14px; }
+.menu-info-button { position: absolute !important; top: 8px; right: 8px; z-index: 2; width: 34px; height: 34px; padding: 0;
+  display: grid; place-items: center; border: none; border-radius: 6px; background: var(--plank) center / cover;
+  color: #f1ead2; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45); cursor: pointer; }
+.menu-info-button .ic { width: 20px; height: 20px; }
 /* (a screen with it a row taller at the top: its name under it, not beside it, where a long one ran into it on a phone) */
 #main-menu .main-menu-content:has(> .menu-back) { padding-top: 40px; }
 @media (hover: hover) { .menu-back:hover { color: #fff; filter: brightness(1.12); } }
@@ -176,7 +186,7 @@ body.menu-world #main-menu { background: transparent; }
 /* the first screen's buttons (and Play's modes): a plank framed in metal corners, the corners kept whatever the size */
 .main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu .main-menu-content { gap: 16px; }
 /* (the pause menu's too: its buttons all alike, none looking pressed) */
-.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button, #main-menu #play-button, #main-menu #plague-play {
+.main-menu-content[data-screen="home"] .menu-button, .main-menu-content[data-screen="modes"] .menu-button, .main-menu-content[data-screen="editor-hub"] .menu-button, .main-menu-content[data-screen="start"] .menu-button, #pause-menu .menu-button {
   min-height: 62px;
   padding: 0;
   font-size: 20px;
@@ -212,8 +222,8 @@ body.menu-world #main-menu { background: transparent; }
 /* A plank not chosen raised, not sunk: a light edge on top, a shadow under it, its words
    light (the dark plank and dim words read as a button already pressed); pressed, it goes down a little */
 html:root :is(.btn, .menu-button, .tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option,
-  .difficulty-option, .cards-option, .fps-option, .faction-option, .menu-gear, #seed-reroll, #btn-generate-name, .item-row .item-name,
-  .item-row .item-delete, #dock .dock-btn):not(.active):not(.on):not(.menu-button-primary):not(#play-button) {
+  .difficulty-option, .cards-option, .fps-option, .faction-option, .menu-gear, #seed-reroll, #seed-copy, #btn-generate-name, .item-row .item-name,
+  .item-row .item-delete, #dock .dock-btn):not(.active):not(.on):not(.menu-button-primary):not(#play-button):not(.mode-play-button) {
   background: linear-gradient(to bottom, rgba(255, 238, 200, 0.12), rgba(0, 0, 0, 0.16)), var(--plank) center / cover;
   box-shadow: inset 0 1px 0 rgba(255, 235, 190, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.45);
 }
@@ -223,8 +233,8 @@ html:root .wave-options.segmented > button:not(.active) { color: #cfc8ad; }
 html:root .music-toggle.on, html:root .music-listen.on { background: var(--plank-green) center / cover; border-color: transparent; }
 /* (not the framed buttons of the first screens and the pause: they're a picture of their own, plank and frame; the raised
    look put a second plank under the frame of all but the first, and their words another colour) */
-html:root :is(.main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu) .menu-button, html:root #main-menu #play-button, html:root #main-menu #plague-play {
+html:root :is(.main-menu-content[data-screen="home"], .main-menu-content[data-screen="modes"], .main-menu-content[data-screen="editor-hub"], .main-menu-content[data-screen="start"], #pause-menu) .menu-button {
   background: none !important; box-shadow: none !important; color: var(--text-menu) !important;
 }
 /* (a mode's Play: under its settings, framed as the first screens' buttons, not across the whole screen) */
-#main-menu #play-button, #main-menu #plague-play { width: min(100%, 420px); justify-self: center; margin: 8px auto 0; text-transform: none; }
+#main-menu .mode-play-button { width: min(100%, 420px); justify-self: center; margin: 8px auto 10px; text-transform: none; }

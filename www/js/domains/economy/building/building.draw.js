@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { drawIcon, fillRichText, getResourceIconName } from '../../../ui/index.js';
-import { ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
 import { TILE_SIZE, forEachInRect, game, isBorderZone, townHall } from '../../../engine/world/index.js';
 import { formatCost } from '../../colony/storage/index.js';
 import { getHallRepairStep, getSmelterLimits, needsRepair } from './building.rules.js';
@@ -263,9 +263,9 @@ export function drawUpgrades() {
   }
 }
 
-// (#326) Walls and doors join: a piece's neighbours (the four tiles round it that hold a wall or a door)
+// (#326) Walls and doors join their neighbouring wall pieces.
 const isWallPiece = b => b.type === 'wall_wood' || b.type === 'wall_stone' || b.type === 'door' || b.type === 'iron_door';
-function wallLinks(buildings = game.buildings) {
+export function wallLinks(buildings = game.buildings) {
   const at = new Map();
   for (const b of buildings) if (isWallPiece(b)) at.set(`${Math.round(b.x / TILE_SIZE)},${Math.round(b.y / TILE_SIZE)}`, b);
   const links = new Map(), doorLinks = new Map();
@@ -290,7 +290,7 @@ function wallLinks(buildings = game.buildings) {
 }
 
 // A door opens as someone comes to it and shuts after (the animation is only drawn, nothing waits for it)
-let lastDraw = performance.now();
+let lastDraw;
 function doorOpening(b, dt) {
   const near = u => u.hp > 0 && Math.abs(u.x - b.x) < 26 && Math.abs(u.y - b.y) < 26;
   const wanted = game.settlers.some(near) || game.enemies.some(near) ? 1 : 0;
@@ -334,11 +334,11 @@ export function drawLitWindows() {
 
 // Buildings, each kind its own way, with their damage, health and repair, and demolition marks
 export function drawBuildings() {
-  const now = performance.now(), dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now;
+  const now = animationTimeMs(), dt = lastDraw === undefined ? 0 : Math.min(0.1, Math.max(0, (now - lastDraw) / 1000)); lastDraw = now;
   // Wall links and building art only need this view and its neighbours. Scanning all
   // buildings on every frame made camera movement scale with the whole map.
   const v = getViewRect(90), nearby = [];
-  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => nearby.push(b));
+  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => { if (!b.battleMazeWall) nearby.push(b); });
   const { links, doorLinks } = wallLinks(nearby);
   const doorStates = new Map();
   const wallShadows = nearby.filter(b => isWallPiece(b)).map(b => {

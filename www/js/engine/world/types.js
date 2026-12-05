@@ -23,6 +23,10 @@
  * @property {string} type           GAME_CONFIG.settlerTypes key ('normal', 'big', 'zombie'...)
  * @property {boolean} [plagueHero]
  * @property {boolean} [plagueUnit]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
  * @property {{x: number, y: number} | null} [plagueMoveTarget]
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
@@ -173,6 +177,7 @@
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {boolean} [fled]        gone without a corpse or loot
  * @property {any} [feeding]         the pet a settler is feeding
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
@@ -204,6 +209,7 @@
  * @property {{ x: number, y: number, a: number, age: number, fromEnemy: boolean, bolt?: boolean }[]} [stuck]  (#326) arrows in it, where they struck (offsets from it)
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {{ icon: string, until: number } | null} [orderBubble] an order showing over it (a commander's, #279)
  * @property {{ text: string, until: number }} [say] its current spoken phrase
  * @property {string} enemyKey       GAME_CONFIG.enemies key
@@ -237,6 +243,7 @@
  * @property {number} [musterUntil]  the tick a wave's enemy stops gathering and attacks (#279)
  * @property {Point[]} [musterRoute] safe waypoints around the player's territory before a wave
  * @property {boolean} [waveTentBuilder] builder assigned to construct this wave's spawner
+ * @property {boolean} [releaseBuilderOnLanding] a timed raft wave builder not yet ashore
  * @property {boolean} [portalTransit] held at a demon wave portal
  * @property {Point} [muster]        where it gathers
  * @property {boolean} [captain]     a commander with a banner, telling its own whom to go for (#279)
@@ -252,11 +259,27 @@
  * @property {number} [trappedFor]   seconds till it's free
  * @property {string} type           'normal', 'big', 'archer'...
  * @property {boolean} [bigBody]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {boolean} [golemLevelApplied]
+ * @property {boolean} [golemActivationSpoken]
+ * @property {number | null} [golemActivationWave]
+ * @property {boolean} [asleep]
+ * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
+ * @property {string} [ruinId]
+ * @property {{ x0: number, y0: number, x1: number, y1: number }} [ruinBounds] the ruin it guards
+ * @property {Point} [golemHome]
+ * @property {Point} [golemSpawn]
+ * @property {Enemy | null} [golemTarget]
+ * @property {Enemy | Settler | null} [golemAggroTarget]
+ * @property {number} [golemAttackCooldown]
  * @property {number} x
  * @property {number} y
  * @property {number} hp
  * @property {number} maxHp
  * @property {number} radius
+ * @property {number} [visualRadius]
  * @property {number} speed
  * @property {number} damage      a second in melee, an arrow's for an archer
  * @property {number} [attackCooldown]
@@ -318,6 +341,7 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {number | null} [builderId] who of the party builds it
  * @property {number} x              its tile's centre
@@ -340,6 +364,7 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {boolean} [enemyCampOutpost] the camp warehouse that supplies its firekeeper
  * @property {number} [campId] the persistent camp this building belongs to
@@ -420,6 +445,8 @@
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
+ * @property {{ x: number, y: number, ruinShape?: number }[]} editorRuins ruin markers in a custom map
+ * @property {number} editorRuinCount ruin markers to place when creating a map in the editor
  * @property {Object | null} worldSeed
  * @property {number} COLS
  * @property {number} ROWS
@@ -445,6 +472,7 @@
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)
  * @property {Object[]} cacti
  * @property {Object[]} boulders
+ * @property {Object[]} ruinWalls
  * @property {Object[]} grassList
  * @property {Object[]} berryBushes
  * @property {Object[]} farmPlots
@@ -505,6 +533,7 @@
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number } | null} enemyCamp the enemy's persistent camp on the Endless map
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number }[]} enemyCamps persistent enemy camps
  * @property {number} enemyCampCount number of persistent camps selected in Endless
+ * @property {number} ruinCount number of generated ruins selected in Endless
  * @property {boolean} fogEnabled whether the Endless map's unexplored area is hidden
  * @property {number | null} raidCampId the camp currently selected for raid or scouting
  * @property {boolean} enemyCampDestroyed

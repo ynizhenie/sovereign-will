@@ -5,17 +5,17 @@ import { isRangedWeapon } from '../../colony/equipment/index.js';
 import { TILE_SIZE, firstOf, game, getGridPos, isDoor, rand, someNear, townHall } from '../../../engine/world/index.js';
 import { getFrontier, getTerritoryMask, hasFog, inEnemyTerritory, inTerritory, isNight } from '../../world/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
-import { enemyBuildingAttack, enemyDamagePerSecond, enemyHitCooldown, findNearestEnemyTent, getEnemyDef } from './waves.rules.js';
+import { enemyBuildingAttack, enemyDamagePerSecond, enemyHitCooldown, findNearestEnemyTent, getEnemyDef, setEnemyLevelForWave } from './waves.rules.js';
 import { getEnemyFaction } from '../../factions/index.js';
 import { addUnitExperience, damageSettler, faceTowards, getUnitAttackSpeedMultiplier, getUnitHealingSpeedMultiplier, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing, tauntOnSight } from '../../colony/settlers/index.js';
 import { scheduleRespawn } from '../../economy/gathering/index.js';
 import { isShelter } from '../healing/index.js';
 import { enemyNecromancy } from '../../factions/undead/index.js';
 import { clampEntityToBounds, collidesWithBoxList, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
-import { getProjectileAimPoint, hasLineOfFire, hasMeleeReach, shouldUseRangedDagger } from '../combat/index.js';
+import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
 import { findTowerExit } from '../towers/index.js';
 import { playSound } from '../../../app/index.js';
-import { enemyMedicKeepsBack, enemyPanic, ghostScare, isGhostStunned, necromancerKeepsBack, shakeMorale } from '../morale/index.js';
+import { enemyMedicKeepsBack, enemyPanic, ghostScare, isStunned, necromancerKeepsBack, shakeMorale } from '../morale/index.js';
 import { markPlagueEnemyEscaped, plagueEnemyTarget } from '../../../modes/plague/index.js';
 
 let waveTerritoryMaskTick = -1;
@@ -175,7 +175,8 @@ function enemyGhost(en) {
   }
 
   const reach = g.diveTiles * TILE_SIZE;
-  const nearby = x => game.settlers.filter(s => s.hp > 0 && !s.panic && !isGhostStunned(s) && !isUntouchable(s) && Math.hypot(s.x - x.x, s.y - x.y) <= reach);
+  const nearby = x => game.settlers.filter(s => s.hp > 0 && !s.ancientStoneGolem && !s.panic && !isStunned(s) &&
+    !isUntouchable(s) && Math.hypot(s.x - x.x, s.y - x.y) <= reach);
   const targets = [...nearby(en), ...(en.escort ? nearby(en.escort) : [])];
   let target = null, best = Infinity;
   for (const settler of targets) {
@@ -258,7 +259,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     if ((en.rifleAmmo || 0) <= 0 && en.attackCooldown === 0) en.rifleAmmo = GAME_CONFIG.weapons.rifle.combat.magazine;
   }
   if (en.portalTransit) return;
-  if (isGhostStunned(en)) return;
+  if (isStunned(en)) return;
   const activeCampGuard = en.campGuard && game.raidActive && en.campId === game.raidCampId;
   const chasingScout = en.campGuard && en.scoutChasing && en.attackTarget &&
     game.settlers.includes(en.attackTarget);
@@ -292,6 +293,10 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   if (en.hp < en.maxHp * 0.3 && !en.hurtVoiceSpoken && !getEnemyDef(en).pet &&
       speak(en, getEnemyFaction().id, 'hurt', true)) en.hurtVoiceSpoken = true;
   clampEntityToBounds(en);
+  if (en.ancientStoneGolem && game.gameMode !== 'battle') {
+    tickRuinGolem(en, dt);
+    return;
+  }
   const enemyDef = getEnemyDef(en);
   if (game.plagueMode && tickPlagueEnemy(en, dt)) return;
   if (en.buildTarget) { buildEnemyTent(en, dt); return; }
@@ -369,6 +374,74 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     if (target !== townHall) tick.meleeFighting.set(target, (tick.meleeFighting.get(target) || 0) + 1);
     enemyStrike(en, enemyDef, meleeDef, target, dt);
   }
+}
+
+function tickRuinGolem(golem, dt) {
+  if (!golem.golemActive) {
+    golem.asleep = true;
+    return;
+  }
+  if (!golem.golemLevelApplied) {
+    setEnemyLevelForWave(golem, golem.golemActivationWave ?? game.waveNum);
+    golem.golemLevelApplied = true;
+  }
+  golem.asleep = false;
+  if (isStunned(golem)) return;
+  const isLiveUnit = unit => unit && unit.hp > 0 && !isUntouchable(unit) &&
+    (game.settlers.includes(unit) || game.enemies.includes(unit));
+  const struckRecently = game.pathTick - (golem.struckTick ?? -Infinity) < STRUCK_TICKS;
+  if (struckRecently && isLiveUnit(golem.struckBy)) golem.golemAggroTarget = golem.struckBy;
+  else if (golem.golemAggroTarget === golem.struckBy) golem.golemAggroTarget = null;
+  if (!isLiveUnit(golem.golemAggroTarget)) golem.golemAggroTarget = null;
+  const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+  const inRange = unit => Math.hypot(unit.x - golem.golemHome.x, unit.y - golem.golemHome.y) <= radius;
+  let target = golem.golemAggroTarget;
+  if (!target) {
+    if (!isLiveUnit(golem.golemTarget) || !inRange(golem.golemTarget) ||
+        (golem.golemTarget.ancientStoneGolem && !golem.golemTarget.golemActive)) golem.golemTarget = null;
+    target = golem.golemTarget || [...game.settlers, ...game.enemies]
+      .filter(unit => unit !== golem && isLiveUnit(unit) && inRange(unit) &&
+        (!unit.ancientStoneGolem || unit.golemActive))
+      .sort((a, b) => Math.hypot(a.x - golem.x, a.y - golem.y) - Math.hypot(b.x - golem.x, b.y - golem.y))[0] || null;
+    golem.golemTarget = target;
+  }
+  if (!target) {
+    golem.attackTarget = null;
+    if (golem.hp < golem.maxHp) {
+      golem.hp = Math.min(golem.maxHp, golem.hp + GAME_CONFIG.ruins.golem.regenerationPerSecond * dt);
+    }
+    if (!golem.golemSpawn) golem.golemSpawn = { x: golem.x, y: golem.y };
+    if (Math.hypot(golem.golemSpawn.x - golem.x, golem.golemSpawn.y - golem.y) > 8) {
+      moveEntityTowards(golem, golem.golemSpawn.x, golem.golemSpawn.y, golem.speed, true, dt);
+    }
+    return;
+  }
+  golem.golemSpawn ||= { x: golem.x, y: golem.y };
+  golem.attackTarget = target;
+  const distance = Math.hypot(target.x - golem.x, target.y - golem.y);
+  const reach = golem.radius + (target.visualRadius || target.radius) + 10;
+  if (distance > reach || !hasMeleeReach(golem, target)) {
+    moveEntityTowards(golem, target.x, target.y, golem.speed, true, dt);
+    return;
+  }
+  faceTowards(golem, target.x, target.y);
+  golem.golemAttackCooldown = Math.max(0, (golem.golemAttackCooldown || 0) - dt);
+  if (golem.golemAttackCooldown > 0) return;
+  golem.golemAttackCooldown = GAME_CONFIG.ruins.golem.strikeCooldown / getUnitAttackSpeedMultiplier(golem, 'melee');
+  startSwing(golem, 0.5);
+  golem.struckAt = game.pathTick;
+  playSound('swing', golem);
+  const damage = GAME_CONFIG.ruins.golem.strikeDamage;
+  if (game.settlers.includes(target)) {
+    damageSettler(target, damage, golem);
+  } else {
+    target.lastHitBy = golem;
+    damageEnemy(target, damage);
+    target.struckBy = golem;
+    target.struckTick = game.pathTick;
+  }
+  tryGolemStun(golem, target);
+  playSound('hit', target);
 }
 const STRUCK_TICKS = 120; // (2 s: how long a hit turns it)
 
@@ -513,7 +586,7 @@ function holdGuardPost(en, dt) {
       faceTowards(partner, en.x, en.y);
     }
   } else if (en.campPatrolTarget && Math.hypot(en.campPatrolTarget.x - en.x, en.campPatrolTarget.y - en.y) > 6) {
-    moveEntityTowards(en, en.campPatrolTarget.x, en.campPatrolTarget.y, en.speed * 0.6, true, dt);
+    moveEntityTowards(en, en.campPatrolTarget.x, en.campPatrolTarget.y, en.speed * 0.6, true, dt, false, blocksPlayerTerritory);
   } else {
     faceTowards(en, partner?.x ?? en.campPatrolTarget?.x ?? camp.x, partner?.y ?? en.campPatrolTarget?.y ?? camp.y);
   }
@@ -986,7 +1059,10 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     let splashRadius = enemyDef.splash.radius;
     let splashDamage = blow * en.damage * enemyDef.splash.share;
     if (target === townHall) townHall.hp -= blow * en.damage;
-    else damageSettler(target, blow * en.damage, en, getUnitWeaponProgressionTrack(en));
+    else {
+      damageSettler(target, blow * en.damage, en, getUnitWeaponProgressionTrack(en));
+      tryGolemStun(en, target);
+    }
 
     /** @type {any[]} */
     const around = game.settlers.filter(s => s !== target && Math.hypot(en.x - s.x, en.y - s.y) < splashRadius + s.radius);
@@ -994,10 +1070,16 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     const edge = o => Math.hypot(en.x - o.x, en.y - o.y) - (o.radius || 0);
     for (const o of around.sort((a, b) => edge(a) - edge(b)).slice(0, GAME_CONFIG.combatAI.splashMax - 1)) {
       if (o === townHall) townHall.hp -= splashDamage;
-      else damageSettler(o, splashDamage, en, getUnitWeaponProgressionTrack(en));
+      else {
+        damageSettler(o, splashDamage, en, getUnitWeaponProgressionTrack(en));
+        tryGolemStun(en, o);
+      }
     }
   } else {
     if (target === townHall) townHall.hp -= cooldown * meleeDamage;
-    else damageSettler(target, cooldown * meleeDamage, en, getUnitWeaponProgressionTrack(en));
+    else {
+      damageSettler(target, cooldown * meleeDamage, en, getUnitWeaponProgressionTrack(en));
+      tryGolemStun(en, target);
+    }
   }
 }

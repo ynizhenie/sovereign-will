@@ -82,10 +82,11 @@ function savePlagueSettings() {
   const rangeFromMenu = kind => {
     const box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
     const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
-    // (the two numbers as they're typed: the standard ones are what the fields begin with)
     const [from, to] = SPAWN_RANGES[kind].default;
-    const custom = Number(inputs[0].value) !== from || Number(inputs[1].value) !== to;
-    return spawnRange(kind, { custom, from: inputs[0].value, to: inputs[1].value });
+    const custom = box.querySelector('[data-plague-range-mode="custom"]')?.classList.contains('active') === true;
+    return spawnRange(kind, custom
+      ? { custom: true, from: inputs[0].value, to: inputs[1].value }
+      : { custom: false, from, to });
   };
   const settings = {
     difficulty: document.querySelector('#plague-difficulty-options [data-plague-difficulty].active')?.getAttribute('data-plague-difficulty') === 'hard' ? 'hard' : 'normal',
@@ -104,6 +105,10 @@ function showSpawnRanges(settings) {
     const range = settings[kind], box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
     const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
     inputs[0].value = String(range.from); inputs[1].value = String(range.to);
+    box.querySelectorAll('[data-plague-range-mode]').forEach(button => button.classList.toggle('active',
+      /** @type {HTMLElement} */ (button).dataset.plagueRangeMode === (range.custom ? 'custom' : 'standard')));
+    const fields = /** @type {HTMLElement | null} */ (box.querySelector('.plague-range-fields'));
+    if (fields) fields.hidden = !range.custom;
   }
 }
 
@@ -731,6 +736,19 @@ export function initPlagueRules() {
   game.plagueSettings = plagueSettings;
   document.querySelectorAll('[data-plague-range]').forEach(box => {
     box.querySelectorAll('input').forEach(input => input.addEventListener('change', savePlagueSettings));
+    box.querySelectorAll('[data-plague-range-mode]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
+      const kind = /** @type {HTMLElement} */ (box).dataset.plagueRange;
+      const custom = /** @type {HTMLElement} */ (button).dataset.plagueRangeMode === 'custom';
+      box.querySelectorAll('[data-plague-range-mode]').forEach(option => option.classList.toggle('active', option === button));
+      const fields = /** @type {HTMLElement | null} */ (box.querySelector('.plague-range-fields'));
+      if (fields) fields.hidden = !custom;
+      if (!custom && kind) {
+        const [from, to] = SPAWN_RANGES[kind].default;
+        const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
+        inputs[0].value = String(from); inputs[1].value = String(to);
+      }
+      savePlagueSettings();
+    }));
   });
   document.querySelectorAll('#plague-difficulty-options [data-plague-difficulty]').forEach(button => {
     button.classList.toggle('active', button.getAttribute('data-plague-difficulty') === plagueSettings.difficulty);

@@ -16,7 +16,7 @@ let possessionCameraPan = null;
 const POSSESSION_CAMERA_PAN_SECONDS = 0.45;
 const POSSESSION_CAMERA_FOLLOW_SECONDS = 0.12;
 
-// The selected settler's info: what it's doing, when it's next hungry, what it carries (#326: a line each, all of it)
+// The selected settler's info: what it's doing, when it's next hungry, what it carries (#326)
 export function renderSettlerInfo(s) {
   if (progressionViewSettler && progressionViewSettler !== s) progressionViewSettler = null;
   const info = document.getElementById('selected-info');
@@ -25,8 +25,11 @@ export function renderSettlerInfo(s) {
     renderProgressionView(info, s);
     return;
   }
+  const items = s.carrying ? (s.carrying.items || [s.carrying]) : [];
+  const carried = items.filter(item => item.amount > 0).map(item => `${Math.round(item.amount)}[[${getResourceIconName(item.type)}]]`).join(' ');
   const activity = `activity.${s.activity || 'patrol'}`;
-  const beforeProgression = [t(activity) === activity ? t('activity.patrol') : t(activity)];
+  const activityText = t(activity) === activity ? t('activity.patrol') : t(activity);
+  const beforeProgression = [carried ? `${activityText}: ${carried}` : activityText];
   beforeProgression.push(getPlayerFaction().eats ? t('info.hungry', { seconds: Math.max(0, Math.ceil(getHungerSeconds(s))) }) : t('info.noHunger'));
   if (s.temporary !== undefined) beforeProgression.push(t('info.crumbles', { seconds: Math.ceil(s.temporary) }));
   const activeTrack = getUnitDisplayProgressionTrack(s);
@@ -40,10 +43,8 @@ export function renderSettlerInfo(s) {
       ? t('info.progression', { skill: t(`progression.${track}`), level, experience, next: getUnitExperienceForLevel(level + 1, track) })
       : t('info.progressionMax', { skill: t(`progression.${track}`), level, experience: getUnitExperienceForLevel(level, track) });
   });
-  const afterProgression = [{ text: s.panic ? t('info.panic') : t('info.morale', { n: Math.round(getMorale(s)) }), className: '' }]; // (#207)
-  const items = s.carrying ? (s.carrying.items || [s.carrying]) : [];
-  const carried = items.filter(item => item.amount > 0).map(item => `${Math.round(item.amount)}[[${getResourceIconName(item.type)}]]`).join(' ');
-  afterProgression.push({ text: carried ? `${t('info.carries')} ${carried}` : '', className: 'selected-carrying-line' });
+  const afterProgression = s.ancientStoneGolem ? []
+    : [{ text: s.panic ? t('info.panic') : t('info.morale', { n: Math.round(getMorale(s)) }), className: '' }]; // (#207)
   if (s.orderTarget || s.orderSpot) afterProgression.push({ text: t(s.orderTarget ? 'info.orderedAttack' : s.holdOrder ? 'info.orderedStill' : 'info.orderedHold'), className: '' }); // (#326)
   const text = JSON.stringify(['details', beforeProgression, activeTrack, progressionRows, afterProgression]);
   if (info.dataset.text === text) return;

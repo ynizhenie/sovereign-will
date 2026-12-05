@@ -46,6 +46,42 @@ test('the terrain is drawn from its pictures at every zoom, zoomed in too; the p
   expect(errors).toEqual([]);
 });
 
+test('ocean shoals show a quarter as many fish as lakes', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    isPaused = true;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ocean-fish-density');
+    const coords = [];
+    for (let gy = 32; gy < 96; gy++) for (let gx = 32; gx < 96; gx++) {
+      coords.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+    }
+    camera.x = 64 * TILE_SIZE;
+    camera.y = 64 * TILE_SIZE;
+    setZoom(getMaxZoom() * 0.6);
+    const countShoals = isOcean => {
+      waterTiles = coords.map(tile => ({ ...tile, isOcean, isFishing: false, fishCount: 1 }));
+      resetTileIndex();
+      drawSand();
+      let fish = 0;
+      const ellipse = ctx.ellipse;
+      ctx.ellipse = function (x, y, rx, ry, ...rest) {
+        if (rx === 4 && ry === 2) fish++;
+        return ellipse.call(this, x, y, rx, ry, ...rest);
+      };
+      try { drawWater(); } finally { ctx.ellipse = ellipse; }
+      return fish;
+    };
+    return { lake: countShoals(false), ocean: countShoals(true) };
+  });
+  expect(result.lake).toBeGreaterThan(0);
+  expect(result.ocean).toBeGreaterThan(0);
+  expect(result.lake / result.ocean).toBeGreaterThan(3.6);
+  expect(result.lake / result.ocean).toBeLessThan(4.4);
+  expect(errors).toEqual([]);
+});
+
 test('a crowd setting off at once searches for its ways a few at a time, not all in one tick (#322)', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

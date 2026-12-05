@@ -136,6 +136,42 @@ test('beach sand still draws over a savanna tile', async ({ page }) => {
   expect(result).toBe(true);
 });
 
+test('beach sand is kept under a shoreline rock', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const old = {
+      water: game.waterTiles, beach: game.beachTiles, savanna: game.savannaTiles,
+      rocks: game.naturalRocks, desert: game.desertTiles
+    };
+    try {
+      const water = { x: 450, y: 300 };
+      const side = (tileVariantHash(water.x + 1, water.y) % 360) * Math.PI / 180;
+      const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const target = directions.map(([dx, dy]) => ({ x: water.x + dx * TILE_SIZE, y: water.y + dy * TILE_SIZE }))
+        .find(tile => {
+          let off = Math.abs(Math.atan2(tile.y - water.y, tile.x - water.x) - side) % (Math.PI * 2);
+          if (off > Math.PI) off = Math.PI * 2 - off;
+          return off <= Math.PI * 0.4;
+        });
+      if (!target) throw new Error('No beach-facing adjacent tile found');
+      game.waterTiles = [water];
+      game.beachTiles = [];
+      game.savannaTiles = [];
+      game.naturalRocks = [{ ...target, hp: 100, maxHp: 100 }];
+      game.desertTiles = [];
+      placeBeaches();
+      return game.beachTiles.some(tile => tile.x === target.x && tile.y === target.y);
+    } finally {
+      game.waterTiles = old.water;
+      game.beachTiles = old.beach;
+      game.savannaTiles = old.savanna;
+      game.naturalRocks = old.rocks;
+      game.desertTiles = old.desert;
+    }
+  });
+  expect(result).toBe(true);
+});
+
 test('ordinary trees and apple trees render with the shared leafy canopy', async ({ page }) => {
   await openGame(page);
   const imageSize = await page.evaluate(() => {

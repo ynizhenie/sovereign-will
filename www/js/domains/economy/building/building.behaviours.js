@@ -174,7 +174,8 @@ export function build(s, tick) {
   // (#279) torch posts by night with no worker up to build them: a soldier awake does
   const torchesOnly = s.role !== 'worker' && isNight() && !s.towerAssignment && !game.settlers.some(o => o.role === 'worker' && !o.asleep);
   if (game.blueprints.length > 0 && !s.carrying && (s.role === 'worker' || torchesOnly)) {
-    let hasNearbyEnemy = game.enemies.some(en => Math.hypot(en.x - s.x, en.y - s.y) < 220);
+    let hasNearbyEnemy = game.enemies.some(en => en.hp > 0 &&
+      !(en.ancientStoneGolem && !en.golemActive) && Math.hypot(en.x - s.x, en.y - s.y) < 220);
     if (!hasNearbyEnemy) {
       let bestBp = /** @type {import('../../../engine/world/types.js').Blueprint | null} */ (null);
       let minDist = Infinity;

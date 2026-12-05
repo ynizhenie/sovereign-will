@@ -63,6 +63,22 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  async function generatedContinentBeachSave({ seed = 'editor-continent-beaches' } = {}) {
+    document.getElementById('seed-input').value = seed;
+    await startEditor({ cols: 128, rows: 128, generate: true });
+    const beachesBefore = beachTiles.length;
+    document.getElementById('editor-name').value = 'Continent beach test';
+    const saved = saveEditorMap();
+    const map = loadSavedMaps()['Continent beach test'];
+    const savedBeaches = map?.beachRuns?.reduce((sum, run) => sum + run[2], 0) || 0;
+    const beachesAfterSave = beachTiles.length;
+    const maps = loadSavedMaps();
+    delete maps['Continent beach test'];
+    storeSavedMaps(maps);
+    leaveEditor();
+    return { saved, beachesBefore, savedBeaches, beachesAfterSave };
+  }
+
   async function generatedSavedMapWithoutCameraMove({ seed = 'editor-beaches-no-pan' } = {}) {
     game.mapSettings = { cols: 40, rows: 40 };
     document.getElementById('seed-input').value = seed;
@@ -102,20 +118,23 @@ Object.assign(window.sim, (() => {
   async function outpostCamps() {
     await startEditor({ cols: 128, rows: 128, generate: false });
     use('outpost', 36, 64); use('outpost', 92, 64);
+    use('ruin', 64, 36);
     const map = serializeMap('outposts');
     leaveEditor();
     gameMode = 'endless';
     game.customMap = map;
     resetGame();
+    placeRuinsAt(editorRuins);
     createEnemyCamps(0);
     const placed = enemyCamps.map(camp => [Math.floor(camp.x / TILE_SIZE), Math.floor(camp.y / TILE_SIZE)]);
+    const ruinsPlaced = ruinWalls.length;
     game.customMap = { ...map, outposts: [] };
     resetGame();
     createEnemyCamps(3);
     const none = enemyCamps.length === 0;
     game.customMap = null;
-    return { markersSaved: map.outposts.length, placed, none };
+    return { markersSaved: map.outposts.length, ruinsSaved: map.ruins.length, placed, ruinsPlaced, none };
   }
 
-  return { handMadeMap, generatedRoundTrip, generatedSavedMapWithoutCameraMove, toggleClear, outpostCamps };
+  return { handMadeMap, generatedRoundTrip, generatedContinentBeachSave, generatedSavedMapWithoutCameraMove, toggleClear, outpostCamps };
 })());

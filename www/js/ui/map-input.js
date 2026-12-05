@@ -1,7 +1,7 @@
 // A tap on the map, by the mode the panel set: select a settler, mark a resource, order, build, mark zones
 
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
-import { canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
+import { cameraDragMoved, canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
 import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHall } from '../engine/world/index.js';
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
@@ -20,12 +20,14 @@ import { getPlayerFaction } from '../domains/factions/index.js';
 import { isDefeated, isLocked, isPlacingRaidPortal, raid, raidTap } from '../modes/endless/index.js';
 import { battle, battleTap } from '../modes/battle/index.js';
 import { editorTap } from '../modes/editor/index.js';
-import { commandTap } from '../domains/conflict/combat/index.js';
+import { canReachGolemOnFoot, commandTap } from '../domains/conflict/combat/index.js';
 import { scoutTapped } from '../domains/conflict/waves/index.js';
 
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
 const canTargetCamp = target => !isCampTarget(target) ||
   (game.raidActive && target.campId === game.raidCampId);
+const canTargetEnemy = enemy => canTargetCamp(enemy) &&
+  (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y));
 
 export function handleCanvasClick() {
   // battle mode: the field is editable only during setup; combat runs without player commands
@@ -148,7 +150,12 @@ function commandAtEnemy() {
   const away = p => Math.hypot(mouse.x - p.x, mouse.y - p.y);
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
-  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12) ||
+  const clickedGolem = game.enemies.find(enemy => enemy.hp > 0 && enemy.ancientStoneGolem &&
+    canTargetEnemy(enemy) && away(enemy) < enemy.radius + 12);
+  if (clickedGolem && picked.some(s => !canReachGolemOnFoot(s, clickedGolem))) {
+    return commandTap(picked, mouse.x, mouse.y);
+  }
+  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12) ||
     game.enemyTents.some(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)) ||
     game.buildings.some(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10);
@@ -226,7 +233,7 @@ function enemyTapped() {
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
   const enemy = [
-    ...game.enemies.filter(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12),
+    ...game.enemies.filter(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12),
     ...game.enemyTents.filter(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : tentRadius)),
     ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10)
@@ -439,6 +446,7 @@ export function setMode(mode) {
 export function initMapInput() {
   canvas.addEventListener('pointerup', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && cameraDragMoved) return;
 
     if (e.pointerType === 'touch' && !isTap) return;
     closeOverlays(); // a tap on the map closes the open sheet (a drag to look around doesn't)

@@ -57,6 +57,29 @@ export const menuWorld = {
   demonFight: { next: 0, gap: 6, down: 0, groups: 0, awaitingMeal: false, patrolIndex: 0 }
 };
 
+let menuWorldResizeDeferred = false, menuWorldResizeReleaseTimer = 0;
+const MENU_RESIZE_RELEASE_DELAY = 500;
+const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
+
+function isMenuTextField(target) {
+  if (!(target instanceof HTMLElement) || !document.getElementById('main-menu').contains(target)) return false;
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true;
+  return target instanceof HTMLInputElement && !target.disabled && !target.readOnly && !NON_TEXT_INPUT_TYPES.has(target.type);
+}
+
+function updateMenuWorldResizeDeferral() {
+  if (isMenuTextField(document.activeElement)) {
+    menuWorldResizeDeferred = true;
+    clearTimeout(menuWorldResizeReleaseTimer);
+    menuWorldResizeReleaseTimer = 0;
+  } else if (menuWorldResizeDeferred && !menuWorldResizeReleaseTimer) {
+    menuWorldResizeReleaseTimer = window.setTimeout(() => {
+      menuWorldResizeDeferred = false;
+      menuWorldResizeReleaseTimer = 0;
+    }, MENU_RESIZE_RELEASE_DELAY);
+  }
+}
+
 export function isMenuWorld() {
   return game.gameMode === 'menu';
 }
@@ -508,6 +531,9 @@ function clampDemonSceneUnits() {
 
 // Back to an ordinary (not running) Endless before a real game, a battle or the editor is set up
 export function leaveMenuWorld() {
+  menuWorldResizeDeferred = false;
+  clearTimeout(menuWorldResizeReleaseTimer);
+  menuWorldResizeReleaseTimer = 0;
   document.getElementById('main-menu').classList.add('lifted'); // never dark again
   document.body.classList.remove('menu-ui-hidden');
   game.gameMode = 'endless';
@@ -550,8 +576,9 @@ export function syncMenuWorld() {
   const showing = getComputedStyle(document.getElementById('main-menu')).display !== 'none';
   if (isMenuWorld()) {
     if (!showing || game.gameStarted) { leaveMenuWorld(); return; }
+    updateMenuWorldResizeDeferral();
     fitCanvasToScreen();
-    if (menuWorld.size !== `${canvas.width}x${canvas.height}`) enterMenuWorld();
+    if (!menuWorldResizeDeferred && menuWorld.size !== `${canvas.width}x${canvas.height}`) enterMenuWorld();
     game.waveTimer = Infinity;
   } else if (showing && !game.gameStarted && game.gameMode === 'endless') {
     enterMenuWorld();

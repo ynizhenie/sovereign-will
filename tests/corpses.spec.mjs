@@ -95,6 +95,40 @@ test('the worms on an old corpse crawl and wriggle as the game goes on', async (
   expect(errors).toEqual([]);
 });
 
+test('worms on corpses animate at the selected 30 or 60 FPS rate', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('worm-fps-test');
+    const corpse = { x: townHall.x + 60, y: townHall.y + 60, radius: 11, side: 'settler', kind: 'normal',
+      age: GAME_CONFIG.corpses.seconds * 0.6, big: false, wormsTaken: false };
+    corpses = [corpse];
+    setRenderFps('60');
+    const points = () => {
+      const found = [], original = ctx.lineTo;
+      ctx.lineTo = function (x, y) {
+        if (String(ctx.strokeStyle) === '#e91e63') found.push([x, y]);
+        return original.call(this, x, y);
+      };
+      try { drawCorpses(); } finally { ctx.lineTo = original; }
+      return found[0];
+    };
+    const samples = fps => {
+      setAnimationFps(String(fps));
+      const result = [];
+      for (let tick = 600; tick < 606; tick++) { pathTick = tick; result.push(points()); }
+      return result;
+    };
+    const at60 = samples(60), at30 = samples(30);
+    setAnimationFps('60');
+    return { at60, at30 };
+  });
+  expect(result.at60[0]).not.toEqual(result.at60[1]);
+  expect(result.at30[0]).toEqual(result.at30[1]);
+  expect(result.at30[2]).toEqual(result.at30[3]);
+  expect(result.at30[1]).not.toEqual(result.at30[2]);
+  expect(errors).toEqual([]);
+});
+
 test('Endless resource rewards and successful item drops lie by the corpse and decay with it', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
@@ -102,6 +136,7 @@ test('Endless resource rewards and successful item drops lie by the corpse and d
     game.gameMode = 'endless';
     game.plagueMode = false;
     settlers = [];
+    loot = []; // (the start ruin's chests: not dropped by anyone)
     stock.food = 0;
     const itemChance = GAME_CONFIG.loot.itemChance, resourceChance = GAME_CONFIG.loot.resourceChance;
     try {
@@ -161,6 +196,33 @@ test('Endless resource rewards and successful item drops lie by the corpse and d
   expect(errors).toEqual([]);
 });
 
+test('a dead settler drops its carried resources and armory items without a loot roll', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('carried-items-drop-with-corpse');
+    game.gameMode = 'endless';
+    game.plagueMode = false;
+    game.loot = [];
+    const settler = createSettler('normal', 9200, townHall.x, townHall.y);
+    settler.carrying = {
+      type: 'bundle',
+      items: [
+        { type: 'wood', amount: 3 },
+        { type: 'armory:weapons:iron_sword', amount: 1 }
+      ]
+    };
+    const corpse = { x: townHall.x + 120, y: townHall.y, radius: 11 };
+    dropSettlerLoot(settler, corpse);
+    const pile = game.loot.find(drop => drop.corpseDropAge !== undefined);
+    return { yield: pile?.yield, items: pile?.items };
+  });
+  expect(result).toEqual({
+    yield: { wood: 3 },
+    items: ['weapons:iron_sword']
+  });
+  expect(errors).toEqual([]);
+});
+
 test('corpse resource drops move off blocked tiles to reachable ground', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
@@ -194,6 +256,47 @@ test('corpse resource drops move off blocked tiles to reachable ground', async (
     }
   });
   expect(result).toEqual({ moved: true, passable: true, reachable: true });
+  expect(errors).toEqual([]);
+});
+
+test('wave corpse loot outside the territory is gathered automatically or when marked', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { createSettlerTick } = await import('/js/domains/colony/settlers/settlers.behaviours.js');
+    const { pickResourceToHarvest } = await import('/js/domains/economy/gathering/gathering.behaviours.js');
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('corpse-loot-outside-territory');
+    game.gameMode = 'endless';
+    game.gameStarted = true;
+    game.waveNum = 1;
+    game.waveTimer = 0;
+    game.wavePreparation = null;
+    game.enemies = [];
+    game.loot = [];
+    game.boars = [];
+    game.pathTick++;
+    let x = townHall.x + 30;
+    while ((inTerritory(x, townHall.y) || isInSafeArea(x, townHall.y)) && x < WORLD_WIDTH - 60) x += 30;
+    if (x >= WORLD_WIDTH - 60 || inTerritory(x, townHall.y) || isInSafeArea(x, townHall.y)) {
+      throw new Error('Could not find a corpse-loot spot outside the territory and safe area');
+    }
+    const worker = createSettler('normal', 9010, townHall.x, townHall.y);
+    worker.role = 'worker';
+    worker.tool = 'none';
+    worker.weapon = 'fist';
+    game.settlers = [worker];
+    const pile = { x, y: townHall.y, yield: { stone: 1 }, items: [], corpseDropAge: 0, priority: 0 };
+    game.loot = [pile];
+    game.pathTick++;
+    const automatic = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    pile.priority = 1;
+    worker.pickedRes = null;
+    worker.markTarget = null;
+    game.pathTick += 10;
+    const marked = pickResourceToHarvest(worker, createSettlerTick(1 / 60)) === pile;
+    return { outsideTerritory: !inTerritory(pile.x, pile.y), outsideSafeArea: !isInSafeArea(pile.x, pile.y), automatic, marked };
+  });
+  expect(result).toEqual({ outsideTerritory: true, outsideSafeArea: true, automatic: true, marked: true });
   expect(errors).toEqual([]);
 });
 

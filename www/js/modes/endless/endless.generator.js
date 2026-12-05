@@ -6,8 +6,9 @@
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
+import { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
 import { renderItemList } from '../../ui/index.js';
-import { showMenuScreen } from '../menu/index.js';
+import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncContinentShapePicker } from '../menu/index.js';
 
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
@@ -15,7 +16,7 @@ export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map))
 const CONTINENT_SHARE_KEYS = ['margin', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
-const continentSettings = () => ({ ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
+const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
 export const STANDARD_CONTINENT_SETTINGS = JSON.parse(JSON.stringify(continentSettings()));
 // GAME_CONFIG.map's a continent uses, in groups (the rest were the small maps' own, 27.10, 18)
 /** @type {[string, string[]][]} */
@@ -64,6 +65,8 @@ export function renderGeneratorFields() {
   for (const [group, keys] of GENERATOR_GROUPS) {
     grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(generatorField));
   }
+  syncContinentShapePickers();
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   updatePresetSelection();
 }
 
@@ -72,20 +75,62 @@ export function renderGeneratorFields() {
 function renderContinentFields(container) {
   const C = GAME_CONFIG.continent;
   grid(card(container, 'land', t('gen.group.cland')), [
+    continentShapeField(),
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
-  grid(card(container, 'biomes', t('gen.group.cbiomes')), ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k =>
-    percentField(t(`gen.c.${k}`), () => C[k], v => { C[k] = v; })));
+  grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(
+    ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k => ({
+      label: t(`gen.c.${k}`),
+      get: () => C[k],
+      set: v => { C[k] = v; }
+    }))));
   const nature = card(container, 'nature', t('gen.group.nature'));
   for (const biome of CONTINENT_BIOMES) {
     const table = C.grow[biome];
-    grid(nature, Object.keys(table).map(kind => {
-      const others = Object.entries(table).filter(([k]) => k !== kind).reduce((a, [, c]) => a + c, 0);
-      const remaining = Math.max(0, 1 - others);
-      return percentField(t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }, remaining, '0.1');
-    }), t(`gen.group.grow.${biome}`));
+    grid(nature, Object.keys(table).map(kind => percentField(
+      t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }
+    )), t(`gen.group.grow.${biome}`));
   }
+}
+
+function continentShapeField() {
+  const row = document.createElement('label');
+  row.className = 'generator-field continent-shape-field';
+  const name = document.createElement('span');
+  name.textContent = t('gen.c.shape');
+  name.dataset.i18n = 'gen.c.shape';
+  const select = document.createElement('select');
+  select.className = 'continent-shape-select';
+  select.dataset.continentShape = '';
+  select.id = 'generator-continent-shape';
+  for (const shape of CONTINENT_SHAPES) {
+    const option = document.createElement('option');
+    option.value = shape;
+    option.textContent = t(`gen.shape.${shape}`);
+    option.dataset.i18n = `gen.shape.${shape}`;
+    select.appendChild(option);
+  }
+  row.append(name, select);
+  enhanceContinentShapePicker(select);
+  return row;
+}
+
+function syncContinentShapePickers() {
+  const shape = isContinentShape(GAME_CONFIG.continent.shape) ? GAME_CONFIG.continent.shape : DEFAULT_CONTINENT_SHAPE;
+  document.querySelectorAll('[data-continent-shape]').forEach(select => {
+    /** @type {HTMLSelectElement} */ (select).value = shape;
+    syncContinentShapePicker(/** @type {HTMLSelectElement} */ (select));
+  });
+}
+
+function setContinentShape(shape) {
+  if (!isContinentShape(shape)) return;
+  GAME_CONFIG.continent.shape = shape;
+  syncContinentShapePickers();
+  rememberSettings();
+  updatePresetSelection();
+  renderWorldPreviews(document.getElementById('seed-input').value, shape, GAME_CONFIG.continent);
 }
 
 // A field of a share, shown and typed as a percent (the value kept as a share, 0..max)
@@ -97,6 +142,61 @@ function percentField(label, get, set, max = 1, step = 'any') {
     rememberSettings();
     renderGeneratorFields();
   }, 0, Math.round(max * 100), step, '%');
+}
+
+// A set of weights shown as percentages; changing one keeps the group's total and the other weights' ratio
+function percentageGroupFields(fields) {
+  const weights = () => fields.map(field => Math.max(0, Number(field.get()) || 0));
+  const percentages = (values, fixedIndex = null, fixedValue = 0) => {
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (!total) return values.map(() => 0);
+    const candidates = values.map((_, index) => index).filter(index => index !== fixedIndex);
+    const largest = candidates.length
+      ? candidates.reduce((best, index) => values[index] > values[best] ? index : best, candidates[0])
+      : fixedIndex;
+    const result = values.map((weight, index) => {
+      if (index === fixedIndex) return Math.round(fixedValue * 2) / 2;
+      return index === largest ? 0 : Math.round(weight / total * 200) / 2;
+    });
+    result[largest] = 100 - result.reduce((sum, value) => sum + value, 0);
+    return result;
+  };
+  const rows = fields.map((field, index) => {
+    const row = labelledNumber(field.label, percentages(weights())[index], raw => {
+      updateGroup(index, raw);
+      rememberSettings();
+      renderGeneratorFields();
+    }, 0, 100, 0.5, '%');
+    /** @type {HTMLInputElement} */ (row.querySelector('input')).addEventListener('input', event => {
+      updateGroup(index, /** @type {HTMLInputElement} */ (event.currentTarget).value);
+    });
+    return row;
+  });
+  function updateGroup(index, raw) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    const current = weights();
+    const currentTotal = current.reduce((sum, weight) => sum + weight, 0);
+    if (!currentTotal && value <= 0) return;
+    const total = currentTotal || 1;
+    const otherTotal = currentTotal - current[index];
+    const remainder = total * (1 - Math.min(100, Math.max(0, value)) / 100);
+    fields.forEach((field, fieldIndex) => {
+      const next = fieldIndex === index
+        ? total - remainder
+        : otherTotal
+          ? remainder * current[fieldIndex] / otherTotal
+          : remainder / (fields.length - 1);
+      field.set(next);
+    });
+    const displayed = percentages(weights(), index, Math.min(100, Math.max(0, value)));
+    rows.forEach((row, fieldIndex) => {
+      const input = /** @type {HTMLInputElement} */ (row.querySelector('input'));
+      input.value = String(displayed[fieldIndex]);
+      if (input.nextElementSibling) updateRangeDisplay(input, 100);
+    });
+  }
+  return rows;
 }
 
 // A field of a whole number, up to max
@@ -125,15 +225,38 @@ function labelledNumber(label, value, onChange, min, max, step, unit) {
   input.addEventListener('change', () => onChange(input.value));
   boxes.appendChild(input);
   if (input.type === 'range') {
-    const shown = document.createElement('i');
-    shown.className = 'gen-value';
-    const show = () => { shown.textContent = `${input.value}%`; input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`); };
+    const valueInput = document.createElement('input');
+    valueInput.type = 'number';
+    valueInput.className = 'gen-value';
+    valueInput.min = input.min;
+    valueInput.max = input.max;
+    valueInput.step = input.step;
+    valueInput.value = input.value;
+    valueInput.setAttribute('aria-label', `${label} (%)`);
+    valueInput.addEventListener('input', () => {
+      if (valueInput.value === '') return;
+      input.value = valueInput.value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    valueInput.addEventListener('change', () => {
+      if (valueInput.value === '') { valueInput.value = input.value; return; }
+      onChange(input.value);
+    });
+    const unitLabel = document.createElement('span');
+    unitLabel.className = 'gen-percent-unit';
+    unitLabel.textContent = '%';
+    boxes.append(valueInput, unitLabel);
+    const show = () => updateRangeDisplay(input, max);
     input.addEventListener('input', show);
     show();
-    boxes.appendChild(shown);
   } else if (unit) boxes.appendChild(document.createTextNode(` ${unit}`));
   row.append(name, boxes);
   return row;
+}
+
+function updateRangeDisplay(input, max) {
+  if (input.nextElementSibling instanceof HTMLInputElement) input.nextElementSibling.value = input.value;
+  input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`);
 }
 
 // One labelled field: "from - to" for a range, a single box for a number
@@ -215,11 +338,17 @@ function completePresetSettings(settings) {
 }
 
 function currentPreset() {
-  const current = currentSettings();
-  if (settingsMatch(current, { map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS })) return { kind: 'standard' };
+  const current = presetSettings(currentSettings());
+  if (settingsMatch(current, presetSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS }))) return { kind: 'standard' };
   const presets = loadPresets();
-  const name = Object.keys(presets).find(key => settingsMatch(current, completePresetSettings(presets[key])));
+  const name = Object.keys(presets).find(key => settingsMatch(current, presetSettings(completePresetSettings(presets[key]))));
   return name ? { kind: 'saved', name } : null;
+}
+
+function presetSettings(settings) {
+  const preset = JSON.parse(JSON.stringify(settings));
+  if (preset.continent) delete preset.continent.shape;
+  return preset;
 }
 
 function updatePresetSelection() {
@@ -280,9 +409,9 @@ export function renderPresetList() {
 // The screen, from Endless or the editor (27.10, 19): Back goes back there
 export function openGenerator(from) {
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
-  // (from the editor, where the switch is the Island's: the island's settings)
+  // The same map generator serves Endless and the editor.
   const title = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] h1'));
-  title.dataset.i18n = from === 'editor' ? 'gen.islandTitle' : 'menu.generator';
+  title.dataset.i18n = 'menu.generator';
   title.textContent = t(title.dataset.i18n);
   setPresetMenu(false); renderGeneratorFields(); renderPresetList(); showMenuScreen('generator');
 }
@@ -290,7 +419,17 @@ export function openGenerator(from) {
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessGenerator() {
   const saved = loadData('generator-settings', null);
-  if (saved && typeof saved === 'object' && saved.map && saved.continent) applyMapSettings(saved);
+  if (saved && typeof saved === 'object' && saved.map && saved.continent) {
+    applyMapSettings(saved);
+    if (isContinentShape(saved.continent.shape)) GAME_CONFIG.continent.shape = saved.continent.shape;
+  }
+  document.querySelectorAll('[data-continent-shape]').forEach(select => enhanceContinentShapePicker(/** @type {HTMLSelectElement} */ (select)));
+  syncContinentShapePickers();
+  document.getElementById('main-menu').addEventListener('change', event => {
+    const select = /** @type {Element} */ (event.target).closest?.('[data-continent-shape]');
+    if (select) setContinentShape(/** @type {HTMLSelectElement} */ (select).value);
+  });
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   onTap(document.getElementById('open-generator'), () => openGenerator('endless'));
   document.querySelectorAll('#main-menu [data-back-to]').forEach(button => onTap(button, () => showMenuScreen(button.dataset.backTo)));
   onTap(document.getElementById('preset-pick'), () => setPresetMenu(document.getElementById('preset-menu').hidden));
@@ -316,7 +455,7 @@ export function initEndlessGenerator() {
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     const name = nameField.value.trim() || t('gen.presetN', { n });
-    presets[name] = currentSettings();
+    presets[name] = presetSettings(currentSettings());
     savePresets(presets);
     stopNaming();
     renderPresetList();

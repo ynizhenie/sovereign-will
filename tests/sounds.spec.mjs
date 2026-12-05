@@ -1,6 +1,30 @@
 import { test, expect } from './helpers.mjs';
 import { openGame } from './helpers.mjs';
 
+test('menu startup prepares audio and finishes its intro without resetting the home screen', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__bridged === true);
+  await page.waitForFunction(() => !!menuWorld.scene);
+  await page.waitForTimeout(1000);
+
+  const state = await page.evaluate(() => ({
+    audioCreated: !!audio.ctx,
+    intro: document.getElementById('main-menu').classList.contains('intro'),
+    screen: document.getElementById('main-menu').dataset.menuScreen,
+    homeVisible: !document.querySelector('[data-screen="home"]').hidden,
+    homeAnimation: getComputedStyle(document.querySelector('[data-screen="home"]')).animationName,
+    titleDisplay: getComputedStyle(document.querySelector('#menu-title span')).display
+  }));
+  expect(state).toEqual({ audioCreated: true, intro: false, screen: 'home', homeVisible: true, homeAnimation: 'none', titleDisplay: 'block' }); // (inline-block, made block as the title's a flex box)
+
+  await page.mouse.click(5, 5);
+  await page.waitForFunction(() => audio.ctx.state === 'running' && audio.layers.menu.step > 0);
+  expect(errors).toEqual([]);
+});
+
 test('sound starts with the first tap; menu music in the menu, the ambient in Endless, battle music while a wave is on (#174)', async ({ page }) => {
   const errors = await openGame(page);
   await page.mouse.click(5, 5); // the first gesture

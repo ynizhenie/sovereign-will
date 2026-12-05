@@ -95,6 +95,7 @@ Object.assign(window.sim, (() => {
   function demonWave({ seed = 'demon-wave' } = {}) {
     sides.enemy.faction = 'demons';
     start(seed);
+    enemies = enemies.filter(en => !en.ancientStoneGolem); // (the ruins' golems, asleep in them: no part of a wave)
     waveNum = 11; startNextWave();
     const minDist = GAME_CONFIG.factions.demons.minPortalTiles * TILE_SIZE;
     const kinds = [...new Set(enemies.map(en => en.enemyKey))];

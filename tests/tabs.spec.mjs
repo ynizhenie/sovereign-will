@@ -35,7 +35,7 @@ test('the base zone is hidden by default and can be toggled in Zones', async ({ 
       button.click();
       drawBaseZoneBoundary();
       const activeStyle = getComputedStyle(button);
-      const activeColor = activeStyle.backgroundImage.includes('plank-green') ? 'green' : activeStyle.backgroundImage; // (on: green, as anything chosen)
+      const activeColor = activeStyle.backgroundImage.includes('rgba(41, 128, 185, 0.72)') ? 'blue' : activeStyle.backgroundImage;
       const activeTextColor = activeStyle.color;
       const shown = game.showBaseZone && button.classList.contains('on') && boundaries === 1;
       button.click();
@@ -51,7 +51,7 @@ test('the base zone is hidden by default and can be toggled in Zones', async ({ 
   });
   expect(result).toEqual({
     defaultOff: true, separateCategory: true, hiddenByDefault: true,
-    activeColor: 'green', activeTextColor: 'rgb(255, 255, 255)',
+    activeColor: 'blue', activeTextColor: 'rgb(255, 255, 255)',
     shown: true, hiddenAgain: true, resetForNewGame: true
   });
   expect(errors).toEqual([]);

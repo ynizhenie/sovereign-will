@@ -6,6 +6,7 @@ import { ctx } from '../../../engine/platform/index.js';
 import { castShadow, drawShadowPath, tileVariantHash, windSway } from '../../world/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
+import { drawStoneWall } from '../building/index.js';
 
 // Where it's drawn: the screen, or (#322) a picture of a piece of the ground (paintOn)
 /** @type {CanvasRenderingContext2D | null} */
@@ -302,6 +303,53 @@ export function drawBoulderArt(b) {
   pen().strokeStyle = 'rgba(0, 0, 0, 0.3)'; pen().lineWidth = 1;
   pen().beginPath(); pen().moveTo(x + 2, y - 1); pen().lineTo(x + 5, y + 3); pen().lineTo(x + 4, y + 7); pen().stroke();
   if (h % 3 === 0) { pen().fillStyle = 'rgba(80, 140, 60, 0.7)'; pen().beginPath(); pen().ellipse(x - 6, y + 4, 4, 2.5, 0.4, 0, Math.PI * 2); pen().fill(); }
+}
+
+export function drawRuinWallArt(w, links = 0) {
+  const desertVariant = Number.isInteger(w.ruinDesertVariant) ? w.ruinDesertVariant : null;
+  drawStoneWall(w.x, w.y, links, desertVariant);
+  const h = variant(w), x = w.x, y = w.y, g = pen();
+  const cracks = [
+    [[-4, -8], [-1, -3], [-3, 1]],
+    [[4, -9], [1, -4], [4, 0]],
+    [[-5, 4], [-1, 1], [2, 7]],
+    [[5, 5], [2, 1], [4, -3]]
+  ];
+  g.save();
+  g.strokeStyle = desertVariant === null
+    ? 'rgba(31, 37, 38, 0.62)'
+    : desertVariant === 0 ? 'rgba(110, 79, 43, 0.62)' : 'rgba(104, 57, 38, 0.62)';
+  g.lineWidth = 0.8;
+  g.beginPath();
+  cracks[h % cracks.length].forEach(([dx, dy], i) => i
+    ? g.lineTo(x + dx, y + dy)
+    : g.moveTo(x + dx, y + dy));
+  g.stroke();
+  if (h % 3 === 0) {
+    g.fillStyle = 'rgba(34, 39, 39, 0.26)';
+    g.fillRect(x + (h % 2 ? 3 : -6), y + 3, 3, 4);
+  }
+  if (desertVariant !== null) {
+    g.strokeStyle = desertVariant === 0 ? 'rgba(115, 82, 45, 0.72)' : 'rgba(105, 61, 40, 0.72)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    if (desertVariant === 0) {
+      g.moveTo(x - 3, y - 5); g.lineTo(x, y - 7); g.lineTo(x + 3, y - 5);
+      g.lineTo(x, y - 3); g.closePath();
+    } else {
+      g.moveTo(x - 4, y - 5); g.lineTo(x + 4, y - 5);
+      g.moveTo(x - 3, y - 2); g.lineTo(x + 3, y - 2);
+    }
+    g.stroke();
+  }
+  if (w.ruinMossy) {
+    const side = h % 2 ? -1 : 1;
+    g.fillStyle = '#4d633d';
+    g.beginPath(); g.ellipse(x + side * 3, y - 7, 4.5, 2.4, -0.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#78834d';
+    g.beginPath(); g.ellipse(x + side * 4, y - 8, 2.2, 1.2, 0.1, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
 }
 
 // A tuft of tall grass: curved blades in a few greens, now and then a small flower

@@ -1,6 +1,6 @@
 // A building's card (#211): a tap on a building or the town hall opens it as a sheet: its name, how it
-// stands, what's in it, and what can be done there. The town hall's has the hiring; a damaged one its
-// repair; the demons' circle takes the selected settler in.
+// stands, what's in it, and what can be done there. The town hall offers hiring and upgrades; a damaged
+// building can be repaired; the demons' circle takes the selected settler in.
 
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
 import { t } from '../engine/platform/index.js';

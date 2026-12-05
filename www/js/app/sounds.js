@@ -323,7 +323,7 @@ const battleKey = { key: '', track: '' };
 function battleSituation() {
   let green = 0, red = 0;
   for (const entry of battle.lineup) {
-    if (entry.building) continue;
+    if (entry.building || entry.presetId === 'neutral:ancient_stone_golem') continue;
     if (entry.x < game.WORLD_WIDTH / 2) green++; else red++;
   }
   if (green === 1 && red === 1) return 'duel';
@@ -369,7 +369,8 @@ function pickedMix() {
   if (game.plagueMode) return { [plagueTrack()]: pause }; // (#404: its own, not the colony's or the fight's)
   // a wave is on until the last enemy and enemy tent are gone
   const fighting = game.enemies.some(enemy =>
-    (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId)) && !enemy.scout && !enemy.prepWave) ||
+    !enemy.ancientStoneGolem && (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId)) &&
+    !enemy.scout && !enemy.prepWave) ||
     (!game.wavePreparation && (game.enemyTents.some(tent => !tent.campStructure) ||
       game.enemyTentBlueprints.some(site => !site.campStructure)));
   const mix = { [trackFor(fighting)]: pause };

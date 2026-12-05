@@ -123,15 +123,21 @@ export function foremanOrders(s, tick) {
   s.orderTo = null;
   s.orderIn = c.everySeconds;
   if (!need) return true;
+  const toolFamily = getToolFamily(to.tool);
+  const pendingTool = to.targetEquipment?.tool;
+  const pendingFamily = pendingTool === undefined ? toolFamily : getToolFamily(pendingTool);
+  if (need.family && pendingFamily !== need.family && to.targetEquipment) return true;
+  if (need.family && toolFamily === need.family) return true;
+  const replacementTool = need.family && toolFamily !== need.family && !to.targetEquipment
+    ? storedTool(need.family) : null;
+  if (need.family && toolFamily !== need.family && !to.targetEquipment && !replacementTool) return true;
   const sameFocus = to.focus?.resource === need.resource && to.focus.until > game.pathTick;
   const alreadyWorking = to.activity === 'harvest' && to.pickedRes &&
     ((to.pickedRes.yield || GAME_CONFIG.mapResources[tick.resourceKind.get(to.pickedRes)]?.yield || {})[need.resource] || 0) > 0;
   const pendingToolMatches = need.family && getToolFamily(to.targetEquipment?.tool) === need.family;
+  if (replacementTool && !takeFromArmory(`tools:${replacementTool}`)) return true;
+  if (replacementTool) to.targetEquipment = { weapon: 'fist', tool: replacementTool, role: 'worker', keep: true };
   to.focus = { resource: need.resource, until: game.pathTick + c.focusSeconds * 60 };
-  if (need.family && getToolFamily(to.tool) !== need.family && !to.targetEquipment) {
-    const tool = storedTool(need.family);
-    if (tool && takeFromArmory(`tools:${tool}`)) to.targetEquipment = { weapon: 'fist', tool, role: 'worker', keep: true }; // (its own into the armory)
-  }
   if ((sameFocus && (getToolFamily(to.tool) === need.family || pendingToolMatches)) || alreadyWorking) return true;
   const name = ensureUnitName(to, getPlayerFaction().id, game.settlers);
   showOrder(s, to, GAME_CONFIG.resources[need.resource].icon, t('order.foreman', { name, resource: GAME_CONFIG.resources[need.resource].label }));

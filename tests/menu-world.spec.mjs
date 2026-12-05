@@ -33,6 +33,58 @@ test('behind the menu the game runs a little world: a soldier with a spear, a wa
   expect(errors).toEqual([]);
 });
 
+test('editing a menu field does not regenerate the menu world during viewport resizing', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  await page.evaluate(() => {
+    showMenuScreen('endless');
+    enterMenuWorld('hunt');
+    window.menuWorldSettler = settlers[0];
+    document.getElementById('seed-input').focus();
+  });
+  await page.setViewportSize({ width: 900, height: 500 });
+  await page.waitForTimeout(120);
+  expect(await page.evaluate(() => settlers[0] === window.menuWorldSettler)).toBe(true);
+
+  await page.locator('#seed-input').blur();
+  await page.waitForTimeout(650);
+  expect(await page.evaluate(() => settlers[0] === window.menuWorldSettler)).toBe(false);
+});
+
+test('the Endless world preview updates when the selected map size changes', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  await page.evaluate(() => {
+    setMapSource('random');
+    showMenuScreen('endless');
+  });
+  const preview = page.locator('#endless-world-preview');
+  await page.locator('#main-menu [data-screen="endless"] [data-map-size="128"]').click();
+  await expect(preview).toHaveAttribute('data-cols', '128');
+  await expect(preview).toHaveAttribute('data-rows', '128');
+
+  await page.locator('#main-menu [data-screen="endless"] [data-map-size="custom"]').click();
+  await page.locator('#map-cols').fill('240');
+  await page.locator('#map-cols').dispatchEvent('change');
+  await page.locator('#map-rows').fill('224');
+  await page.locator('#map-rows').dispatchEvent('change');
+  await expect(preview).toHaveAttribute('data-cols', '240');
+  await expect(preview).toHaveAttribute('data-rows', '224');
+});
+
+test('a new world releases the previous terrain chunks before the next render', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const chunks = await page.evaluate(async () => {
+    const { chunkPictures } = await import('/js/domains/world/world.draw.js');
+    const before = chunkPictures('grass').size;
+    newWorldEpoch();
+    return { before, after: chunkPictures('grass').size };
+  });
+  expect(chunks.before).toBeGreaterThan(0);
+  expect(chunks.after).toBe(0);
+});
+
 test('the demon menu group has at most three medics and two archers', async ({ page }) => {
   await page.goto('/');
   await opened(page);
@@ -125,7 +177,7 @@ test('playing leaves the menu world for a real game, and the menu brings it back
   await page.goto('/');
   await opened(page);
   await page.evaluate(() => enterMenuWorld('hunt')); // (the boar hunt: one scene of the menu's, #256)
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await page.click('#play-button');
   const game = await page.evaluate(() => ({ mode: gameMode, started: gameStarted, cls: document.body.classList.contains('menu-world'), settlers: settlers.length, waveTimer: Number.isFinite(waveTimer), torches: stock.torches }));
   expect(game).toEqual({ mode: 'endless', started: true, cls: false, settlers: 2, waveTimer: true, torches: 3 });

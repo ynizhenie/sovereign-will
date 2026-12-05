@@ -2,32 +2,64 @@
 
 // ---- Drawing and the panel
 
-import { canvas, ctx, getViewRect, screenPixelRatio, t } from '../../engine/platform/index.js';
+import { canvas, ctx, screenPixelRatio, t } from '../../engine/platform/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { game } from '../../engine/world/index.js';
+import { game, TILE_SIZE } from '../../engine/world/index.js';
 import { sides } from '../../domains/factions/index.js';
-import { battle } from './battle.setup.js';
+import { areShadowsEnabled, getSun } from '../../domains/world/index.js';
+import { drawBackroomsWall } from '../../domains/economy/building/index.js';
+import { battle, getBackroomsMazeVersion } from './battle.setup.js';
+
+/** @type {{ key: string, canvas: HTMLCanvasElement | null }} */
+let backroomsFloor = { key: '', canvas: null };
 
 export function drawBackroomsFloor() {
-  const view = getViewRect();
-  const x0 = Math.max(0, Math.floor(view.x0 / 30) * 30), x1 = Math.min(game.WORLD_WIDTH, view.x1);
-  const y0 = Math.max(0, Math.floor(view.y0 / 30) * 30), y1 = Math.min(game.WORLD_HEIGHT, view.y1);
-  ctx.fillStyle = '#b7a45e';
-  ctx.fillRect(0, 0, game.WORLD_WIDTH, game.WORLD_HEIGHT);
-  for (let y = y0; y < y1; y += 30) {
-    for (let x = x0; x < x1; x += 30) {
-      const hash = Math.imul(x / 30 + 1, 374761393) ^ Math.imul(y / 30 + 1, 668265263);
-      ctx.fillStyle = ['#c5b66e', '#c2b16a', '#c8b972', '#bead65'][hash & 3];
-      ctx.fillRect(x, y, 30, 30);
-      ctx.fillStyle = 'rgba(255, 242, 174, 0.14)';
-      ctx.fillRect(x, y, 30, 1);
-      ctx.fillStyle = 'rgba(101, 81, 37, 0.12)';
-      ctx.fillRect(x, y + 29, 30, 1);
-      ctx.fillStyle = 'rgba(94, 75, 35, 0.1)';
-      ctx.fillRect(x + 5 + ((hash >>> 4) & 15), y + 6 + ((hash >>> 9) & 14), 2, 2);
-      if ((hash & 7) === 0) ctx.fillRect(x + 18, y + 20, 3, 1);
+  const key = `${game.WORLD_WIDTH}x${game.WORLD_HEIGHT}:${battle.time}:${areShadowsEnabled()}:${getBackroomsMazeVersion()}`;
+  let floor = backroomsFloor.canvas;
+  if (!floor || backroomsFloor.key !== key) {
+    const canvas = document.createElement('canvas');
+    canvas.width = game.WORLD_WIDTH;
+    canvas.height = game.WORLD_HEIGHT;
+    const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    g.fillStyle = '#b7a45e';
+    g.fillRect(0, 0, game.WORLD_WIDTH, game.WORLD_HEIGHT);
+    for (let y = 0; y < game.WORLD_HEIGHT; y += 30) {
+      for (let x = 0; x < game.WORLD_WIDTH; x += 30) {
+        const gx = x / 30, gy = y / 30;
+        const hash = Math.imul(gx + 1, 374761393) ^ Math.imul(gy + 1, 668265263);
+        g.fillStyle = ['#c5b66e', '#c2b16a', '#c8b972', '#bead65'][hash & 3];
+        g.fillRect(x, y, 30, 30);
+        g.fillStyle = 'rgba(255, 242, 174, 0.14)';
+        g.fillRect(x, y, 30, 1);
+        g.fillStyle = 'rgba(101, 81, 37, 0.12)';
+        g.fillRect(x, y + 29, 30, 1);
+        g.fillStyle = 'rgba(94, 75, 35, 0.1)';
+        g.fillRect(x + 5 + ((hash >>> 4) & 15), y + 6 + ((hash >>> 9) & 14), 2, 2);
+        if ((hash & 7) === 0) g.fillRect(x + 18, y + 20, 3, 1);
+      }
     }
+    const walls = game.buildings.filter(wall => wall.battleMazeWall);
+    if (areShadowsEnabled() && walls.length) {
+      const sun = getSun(), height = 18, ox = sun.dx * height, oy = sun.dy * height;
+      const shadow = new Path2D();
+      for (const wall of walls) {
+        shadow.rect(wall.x - TILE_SIZE / 2 + Math.min(0, ox), wall.y - TILE_SIZE / 2 + Math.min(0, oy),
+          TILE_SIZE + Math.abs(ox), TILE_SIZE + Math.abs(oy));
+      }
+      g.save();
+      g.globalAlpha = sun.alpha;
+      g.fillStyle = '#000';
+      g.fill(shadow);
+      g.restore();
+    }
+    for (const wall of walls) drawBackroomsWall(wall.x, wall.y, wall.battleMazeMask || 0, g);
+    backroomsFloor = { key, canvas };
+    floor = canvas;
   }
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(floor, 0, 0, game.WORLD_WIDTH, game.WORLD_HEIGHT);
+  ctx.restore();
 }
 
 export function drawBattleOverlay() {

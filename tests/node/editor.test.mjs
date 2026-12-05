@@ -20,6 +20,14 @@ test('a generated map saved from the editor loads back exactly (#37)', async () 
   expect(r.beachRunsPreserved).toBe(true);
 });
 
+test('saving a generated continent keeps its shoreline sand', async () => {
+  const result = await sim.generatedContinentBeachSave();
+  expect(result.saved).toBe(true);
+  expect(result.beachesBefore).toBeGreaterThan(0);
+  expect(result.savedBeaches).toBe(result.beachesBefore);
+  expect(result.beachesAfterSave).toBe(result.beachesBefore);
+});
+
 test('a generated map saves its beaches before the camera moves, then loads them in Endless', async () => {
   const result = await sim.generatedSavedMapWithoutCameraMove();
   expect(result.saved).toBe(true);
@@ -33,7 +41,7 @@ test('the same tool again clears the tile; another thing replaces it (#143)', as
 });
 
 test('editor outposts become enemy camps at their marked tiles; no markers means no camps', async () => {
-  expect(await sim.outpostCamps({})).toEqual({
-    markersSaved: 2, placed: [[36, 64], [92, 64]], none: true
-  });
+  const result = await sim.outpostCamps({});
+  expect(result).toMatchObject({ markersSaved: 2, ruinsSaved: 1, placed: [[36, 64], [92, 64]], none: true });
+  expect(result.ruinsPlaced).toBeGreaterThan(0);
 });

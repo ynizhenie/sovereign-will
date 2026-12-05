@@ -107,18 +107,29 @@ export function renderBattlePanel() {
   panel.dataset.category = battle.category;
   const presets = document.getElementById('battle-presets');
   presets.innerHTML = '';
+  const groupedBuildings = battle.category === 'buildings';
+  presets.classList.toggle('sheet-groups', groupedBuildings);
   // picked: the sheet steps aside for the field, the chip says what a tap places
   let chosen = '';
   // (#326) in sections under headings, as Endless's Build and Craft: no sub-tabs. Units: a faction each;
-  // buildings: everyone's, then each faction's own
+  // buildings: the same purpose groups as Endless's Build tab
   let grid = presets;
-  const section = title => {
+  const section = (title, count) => {
     const heading = document.createElement('div');
     heading.className = 'panel-heading';
     heading.textContent = title;
-    grid = document.createElement('div');
-    grid.className = 'tile-grid';
-    presets.append(heading, grid);
+    const nextGrid = document.createElement('div');
+    nextGrid.className = 'tile-grid';
+    if (groupedBuildings) {
+      const group = document.createElement('div');
+      group.className = 'sheet-group panel-section';
+      group.style.setProperty('--n', String(count));
+      group.append(heading, nextGrid);
+      presets.appendChild(group);
+    } else {
+      presets.append(heading, nextGrid);
+    }
+    grid = nextGrid;
   };
   // a tile (as Endless's, #255): its icons and name, and under them what it is in a fight
   const add = (id, active, icons, name, stats, pick) => {
@@ -132,19 +143,27 @@ export function renderBattlePanel() {
   };
   const factions = Object.values(GAME_CONFIG.factions).filter(f => f.ready);
   if (battle.category === 'buildings') {
-    for (const faction of [null, ...factions]) {
-      const ids = getBattleBuildings(faction && faction.id);
+    const available = new Set([
+      ...getBattleBuildings(),
+      ...factions.flatMap(faction => getBattleBuildings(faction.id))
+    ]);
+    for (const group of ['defense', 'economy', 'homes']) {
+      const ids = Object.values(GAME_CONFIG.buildings)
+        .filter(def => available.has(def.id) && (def.group || 'economy') === group)
+        .map(def => def.id);
       if (!ids.length) continue;
-      section(faction ? faction.label : t('battle.buildingsCommon'));
+      section(t(`panel.${group}`), ids.length);
       for (const id of ids) {
         const def = getDefinition('buildings', id);
         add(id, battle.building === id, [def.icon], def.label, `[[heart]]${(def.build && def.build.hp) || ''}`, () => { battle.building = id; });
       }
     }
   } else {
-    for (const faction of factions) {
+    for (const faction of [...factions, { id: 'neutral', label: t('battle.neutralUnits') }]) {
+      const factionPresets = getBattlePresets().filter(p => p.faction === faction.id && (p.size !== 'big' || p.ancientStoneGolem));
+      if (!factionPresets.length) continue;
       section(faction.label);
-      for (const preset of getBattlePresets().filter(p => p.faction === faction.id && p.size !== 'big')) {
+      for (const preset of factionPresets) {
         const shown = (battle.big && bigPresetOf(preset)) || preset; // (#326: as a big one, when the switch is on)
         const { icons, hp, damage } = presetStats(shown);
         add(preset.id, battle.preset === preset.id, icons, battlePresetLabel(shown), `[[heart]]${hp} [[swords]]${damage}`, () => {
@@ -255,12 +274,17 @@ function renderBattleFieldSizes() {
 function presetStats(preset) {
   const kind = GAME_CONFIG.settlerTypes[preset.type], weapon = getDefinition('weapons', preset.weapon);
   const tool = preset.tool && getDefinition('tools', preset.tool);
-  const hit = kind.bite ? kind.bite.damage : kind.pet ? 0 : preset.weapon === 'fist' && tool && tool.combatDamage ? tool.combatDamage : weapon.combat.damage;
-  const armour = kind.pet ? null : battleArmor(battle.armor);
+  const hit = preset.ancientStoneGolem ? GAME_CONFIG.ruins.golem.strikeDamage
+    : kind.bite ? kind.bite.damage : kind.pet ? 0 : preset.weapon === 'fist' && tool && tool.combatDamage ? tool.combatDamage : weapon.combat.damage;
+  const armour = kind.pet || preset.ancientStoneGolem ? null : battleArmor(battle.armor);
   const track = getUnitProgressionTrack(preset), level = track ? battle.level : 1;
-  const hp = kind.hp + (armour && !isRangedWeapon(preset.weapon) ? armour.hpBonus : 0) + getUnitHealthBonus(track === 'melee' ? level : 1);
-  const damage = Math.round(hit * kind.damageMultiplier);
-  return { icons: [kind.icon, tool ? tool.icon : weapon.icon], hp: Math.round(hp), damage };
+  const baseHp = preset.ancientStoneGolem ? GAME_CONFIG.enemies.ancient_stone_golem.hp : kind.hp;
+  const hp = baseHp + (armour && !isRangedWeapon(preset.weapon) ? armour.hpBonus : 0) + getUnitHealthBonus(track === 'melee' ? level : 1);
+  const damage = preset.ancientStoneGolem ? hit : Math.round(hit * kind.damageMultiplier);
+  const icons = preset.ancientStoneGolem ? ['ancient_stone_golem']
+    : kind.pet ? [kind.icon]
+      : [kind.icon, tool ? tool.icon : weapon.icon];
+  return { icons, hp: Math.round(hp), damage };
 }
 
 // The top bar's middle: placing, fighting or who won, and how many stand on each side

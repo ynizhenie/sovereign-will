@@ -48,7 +48,7 @@ function healOnAlly(unit, allies, dt) {
 // the town hall, out of the fight.
 // In battle mode, where there's no hall to run to, away from the nearest enemy
 export function panic(s, tick) {
-  if (!s.panic || s.isPossessed) return false;
+  if (!s.panic || s.isPossessed || s.ancientStoneGolem) return false;
   // the undead don't run: they fight on in a panic, weaker (getWeaponStats, morale.panicDamage, #232)
   const faction = Object.values(GAME_CONFIG.factions).find(f => f.units.includes(s.type))?.id || getPlayerFaction().id;
   if (faction === 'undead') return false;
@@ -76,7 +76,7 @@ export function panic(s, tick) {
 // An enemy in a panic: to its nearest tent (grave, portal) to heal and steady, or off the map's edge.
 // True: it took the step
 export function enemyPanic(en, dt) {
-  if (!en.panic) return false;
+  if (!en.panic || en.ancientStoneGolem) return false;
   const faction = enemyFactionOf(en.enemyKey).id;
   if (faction === 'undead') return false; // they fight on, weaker (enemyStrike, #232)
   if (faction === 'demons' && healOnAlly(en, game.enemies, dt)) return true;

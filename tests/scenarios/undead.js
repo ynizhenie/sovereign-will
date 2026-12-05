@@ -279,6 +279,7 @@ Object.assign(window.sim, (() => {
   function undeadEnemies({ seed = 'undead-enemy' } = {}) {
     sides.enemy.faction = 'undead';
     start(seed);
+    enemies = enemies.filter(en => !en.ancientStoneGolem); // (the ruins' golems: no part of a wave)
     waveNum = 11; startNextWave();
     const kinds = [...new Set(enemies.concat(...enemyRafts.map(raft => raft.units)).map(en => en.enemyKey))].sort();
     clearResources();

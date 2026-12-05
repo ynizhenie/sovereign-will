@@ -6,7 +6,7 @@
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { TILE_SIZE, forEachInRect, game, townHall } from '../../engine/world/index.js';
 import { isVisible } from './world.fog.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
+import { animationTime, camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
 import { getBuildingColor, getEnemyColor, getSettlerColor } from '../factions/index.js';
 
 const config = () => GAME_CONFIG.daytime;
@@ -161,7 +161,7 @@ export function drawDarkness() {
   g.fillRect(0, 0, sheet.width, sheet.height);
   g.globalCompositeOperation = 'destination-out';
   const scale = getViewScale() * SHEET_SCALE, lights = getLights();
-  const flicker = 1 + Math.sin(performance.now() / 120) * 0.02;
+  const flicker = 1 + Math.sin(animationTime() * 1000 / 120) * 0.02;
   for (const light of lights) {
     if (light.color) continue;
     const x = (light.x - camera.x) * scale + sheet.width / 2, y = (light.y - camera.y) * scale + sheet.height / 2;
@@ -206,7 +206,7 @@ export function drawFireflies() {
   const scale = getViewScale();
   if ((phase !== 'evening' && phase !== 'night') || scale < 0.25) return;
   const view = getViewRect(TILE_SIZE);
-  const seconds = performance.now() / 1000;
+  const seconds = animationTime();
   const dusk = Math.min(1, getDarkness() / (config().darkness || 1));
   ctx.save();
   ctx.globalCompositeOperation = 'screen';

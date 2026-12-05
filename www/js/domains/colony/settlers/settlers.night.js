@@ -7,7 +7,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, townHall } from '../../../engine/world/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
 import { fetchFromStorage, findNearestStorage, getFreeStock, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../storage/index.js';
 import { baseRadiusToward, isDefenseAlert } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
@@ -39,6 +39,20 @@ export function onFuelDuty(s) {
   if (!game.settlers.some(o => onWatch(o))) return false;
   const cutter = game.settlers.filter(o => o.role === 'worker' && getDefinition('tools', o.tool) && getDefinition('tools', o.tool).family === 'axe' && !o.isPossessed).sort((a, b) => a.id - b.id)[0];
   return cutter === s;
+}
+
+function nearbyEnemyThreat(s) {
+  const golemRadius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+  const radius = Math.max(golemRadius, GAME_CONFIG.defense.workerAlarm);
+  return someEnemyNear(s.x, s.y, radius, enemy => {
+    if (enemy.hp <= 0 || enemy.ghostly ||
+      (enemy.campGuard && !(game.raidActive && enemy.campId === game.raidCampId)) ||
+      (enemy.ancientStoneGolem && (!enemy.golemActive || !enemy.attackTarget || enemy.attackTarget.hp <= 0))) return false;
+    const threatRadius = enemy.ancientStoneGolem
+      ? golemRadius
+      : GAME_CONFIG.defense.workerAlarm;
+    return Math.hypot(enemy.x - s.x, enemy.y - s.y) <= threatRadius;
+  });
 }
 
 // How far a settler may go now: at night with no torch to be had, only the base (#257)
@@ -95,8 +109,7 @@ export function fetchNightTorch(s, tick) {
 
 // A wave coming at night: everyone woken (wakeSeconds before it)
 function waveDue() {
-  return game.waveTimer <= config().wakeSeconds || isDefenseAlert() ||
-    game.enemies.some(enemy => !enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId));
+  return game.waveTimer <= config().wakeSeconds || isDefenseAlert();
 }
 
 // (#279) the enemy's tents or portals still standing at night: the soldiers stay up to go and break them, or
@@ -202,7 +215,8 @@ export function sleepAtNight(s, tick) {
   s.drowsy = ordered;
   if (ordered && !s.asleep && game.pathTick - (s.grumbledAt || -1e9) > 60 * 25 && says(s, 'sleepy')) s.grumbledAt = game.pathTick; // (once said, not again for a while)
   const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s);
-  const awake = !isNight() || waveDue() || s.isPossessed || onWatch(s) || onFuelDuty(s) || s.temporary !== undefined || upForTents(s) || ordered || hasEquipmentWork;
+  const awake = !isNight() || waveDue() || nearbyEnemyThreat(s) || s.isPossessed || onWatch(s) || onFuelDuty(s) ||
+    s.temporary !== undefined || upForTents(s) || ordered || hasEquipmentWork;
   if (awake) {
     s.sleepSpot = null; // (a new one when it goes to bed again, from where it is then)
     if (s.asleep) {

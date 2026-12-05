@@ -25,8 +25,6 @@ export function renderBuildTab() {
   });
   for (const section of Object.values(buildSections)) {
     section.parentNode.hidden = section.children.length === 0;
-    // (how wide it asks to be: half its tiles across, so the sheet's groups sit in two rows, 2026-11-30)
-    const style = section.parentNode.style;
-    if (style && typeof style.setProperty === 'function') style.setProperty('--cols', String(Math.ceil(section.children.length / 2)));
+    section.parentNode.style.setProperty('--n', String(section.children.length)); // (how wide it asks to be)
   }
 }

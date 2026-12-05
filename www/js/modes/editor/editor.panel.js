@@ -7,8 +7,8 @@ import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
-import { showMenuScreen } from '../menu/index.js';
-import { openGenerator, setMapSource } from '../endless/index.js';
+import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen, syncMenuGeneratorControls } from '../menu/index.js';
+import { openGenerator, renderCustomMapList, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';
 import { EDITOR_TOOLS, clearEditorMap, editor, redoEditor, saveEditorMap, startEditor, undoEditor } from './editor.tools.js';
 
@@ -38,8 +38,10 @@ export function renderEditorPanel() {
   tools.innerHTML = '';
   let chosen = '';
   const shown = EDITOR_TOOLS.filter(tl => tl.category === editor.category);
-  const landmarks = new Set(['town_hall', 'outpost']);
-  const groups = editor.category === 'buildings'
+  const groupedBuildings = editor.category === 'buildings';
+  tools.classList.toggle('sheet-groups', groupedBuildings);
+  const landmarks = new Set(['town_hall', 'outpost', 'ruin']);
+  const groups = groupedBuildings
     ? [
       { title: t('editor.section.hallAndOutpost'), section: '', tools: shown.filter(tl => landmarks.has(tl.id)) },
       { title: t('battle.buildingsCommon'), section: '', tools: shown.filter(tl =>
@@ -52,11 +54,16 @@ export function renderEditorPanel() {
       tools: shown.filter(tl => (tl.section || '') === section)
     }));
   for (const group of groups) {
-    if (editor.category === 'buildings' || groups.length > 1 || group.section) {
+    const section = groupedBuildings ? document.createElement('div') : tools;
+    if (groupedBuildings) {
+      section.className = 'sheet-group panel-section';
+      if (typeof section.style?.setProperty === 'function') section.style.setProperty('--n', String(group.tools.length));
+    }
+    if (groupedBuildings || groups.length > 1 || group.section) {
       const heading = document.createElement('div');
       heading.className = 'panel-heading';
       heading.textContent = group.title || t(`editor.section.${group.section}`);
-      tools.appendChild(heading);
+      section.appendChild(heading);
     }
     const grid = document.createElement('div');
     grid.className = 'tile-grid';
@@ -71,7 +78,8 @@ export function renderEditorPanel() {
       grid.appendChild(button);
       if (editor.tool === tool.id) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
     }
-    tools.appendChild(grid);
+    section.appendChild(grid);
+    if (groupedBuildings) tools.appendChild(section);
   }
   document.querySelectorAll('[data-start-time]').forEach(b => b.classList.toggle('on', b.dataset.startTime === editor.startTime));
   document.querySelectorAll('[data-editor-weather]').forEach(b => b.classList.toggle('on', b.dataset.editorWeather === editor.weather));
@@ -100,16 +108,21 @@ export function updateEditorTitle() {
 
 export let editorNewSize = 192;
 let editorUsesCustomSize = false;
+let editorCampCount = 1;
+let editorRuinCount = GAME_CONFIG.ruins.defaultCount;
 const editorCustomSize = /** @type {HTMLElement} */ (document.getElementById('editor-map-custom'));
 const editorMapCols = /** @type {HTMLInputElement} */ (document.getElementById('editor-map-cols'));
 const editorMapRows = /** @type {HTMLInputElement} */ (document.getElementById('editor-map-rows'));
 // (the tool to begin with: the hand, the map moved and nothing put down till something's picked)
-const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan', hideTimeAndWeather: true };
+const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, enemyCampCount: 1, ruinCount: GAME_CONFIG.ruins.defaultCount,
+  hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan', hideTimeAndWeather: true };
 const rememberEditorChoices = () => saveData('editor-choices', {
   size: editorNewSize,
   custom: editorUsesCustomSize,
   cols: editorMapCols.value,
   rows: editorMapRows.value,
+  enemyCampCount: editorCampCount,
+  ruinCount: editorRuinCount,
   hallFaction: editor.hallFaction,
   startTime: editor.startTime,
   hideTimeAndWeather: editor.hideTimeAndWeather,
@@ -125,6 +138,27 @@ const editorDimensions = () => {
   };
   return { cols: dimension(editorMapCols), rows: dimension(editorMapRows) };
 };
+const editorCountChoice = (value, max, fallback) => Number.isInteger(Number(value))
+  ? Math.max(0, Math.min(max, Number(value))) : fallback;
+
+function syncEditorMarkerOptions() {
+  const generate = loadData('editorGenerate', true) !== false;
+  const shownCampCount = generate ? editorCampCount : 0;
+  const shownRuinCount = generate ? editorRuinCount : 0;
+  const campOptions = document.querySelectorAll('.editor-camp-count-option');
+  campOptions.forEach(button => {
+    button.classList.toggle('active', Number(button.dataset.editorEnemyCampCount) === shownCampCount);
+    /** @type {HTMLButtonElement} */ (button).disabled = !generate;
+  });
+  const ruinOptions = document.querySelectorAll('.editor-ruin-count-option');
+  ruinOptions.forEach(button => {
+    button.classList.toggle('active', Number(button.dataset.editorRuinCount) === shownRuinCount);
+    /** @type {HTMLButtonElement} */ (button).disabled = !generate;
+  });
+  document.getElementById('editor-camp-count').setAttribute('aria-disabled', String(!generate));
+  document.getElementById('editor-ruin-count').setAttribute('aria-disabled', String(!generate));
+  syncMenuGeneratorControls();
+}
 
 function renderEditorHallFaction() {
   const picker = document.getElementById('editor-hall-faction');
@@ -147,12 +181,16 @@ function renderEditorHallFaction() {
 // What this file sets up as the game starts (called by app/boot.js)
 // A new map in the editor, the land generated or bare, at the size chosen
 /** @param {boolean} generate */
-export function newEditorMap(generate) { startEditor({ ...editorDimensions(), generate }); }
+export function newEditorMap(generate) {
+  startEditor({ ...editorDimensions(), generate, enemyCampCount: generate ? editorCampCount : 0, ruinCount: generate ? editorRuinCount : 0 });
+}
 
 export function initEditorPanel() {
   const saved = loadData('editor-choices', EDITOR_DEFAULTS);
   editorNewSize = [128, 192, 256].includes(Number(saved.size)) ? Number(saved.size) : EDITOR_DEFAULTS.size;
   editorUsesCustomSize = !!saved.custom;
+  editorCampCount = editorCountChoice(saved.enemyCampCount, 3, EDITOR_DEFAULTS.enemyCampCount);
+  editorRuinCount = editorCountChoice(saved.ruinCount, GAME_CONFIG.ruins.maxCount, EDITOR_DEFAULTS.ruinCount);
   editorMapCols.value = String(Math.max(128, Math.min(512, Number(saved.cols) || EDITOR_DEFAULTS.cols)));
   editorMapRows.value = String(Math.max(128, Math.min(512, Number(saved.rows) || EDITOR_DEFAULTS.rows)));
   const savedHallFaction = saved.hallFaction || saved.faction;
@@ -173,11 +211,40 @@ export function initEditorPanel() {
     editorCustomSize.hidden = !editorUsesCustomSize;
     document.querySelectorAll('[data-editor-size]').forEach(b => b.classList.toggle('active', b === button));
     rememberEditorChoices();
+    refreshWorldPreviews();
   }));
-  [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', rememberEditorChoices));
+  const editorRuinCountContainer = document.getElementById('editor-ruin-count');
+  editorRuinCountContainer.innerHTML = '';
+  for (let count = 0; count <= GAME_CONFIG.ruins.maxCount; count++) {
+    const button = document.createElement('button');
+    button.className = `wave-option editor-ruin-count-option${count === editorRuinCount ? ' active' : ''}`;
+    button.dataset.editorRuinCount = String(count);
+    button.textContent = String(count);
+    onTap(button, () => {
+      editorRuinCount = count;
+      syncEditorMarkerOptions();
+      rememberEditorChoices();
+      refreshWorldPreviews();
+    });
+    editorRuinCountContainer.appendChild(button);
+  }
+  initSegmentedOptions(editorRuinCountContainer);
+  const editorCampCountOptions = document.querySelectorAll('.editor-camp-count-option');
+  editorCampCountOptions.forEach(button => {
+    onTap(button, () => {
+      editorCampCount = Number(button.dataset.editorEnemyCampCount);
+      syncEditorMarkerOptions();
+      rememberEditorChoices();
+      refreshWorldPreviews();
+    });
+  });
+  syncEditorMarkerOptions();
+  [editorMapCols, editorMapRows].forEach(input => input.addEventListener('change', () => {
+    rememberEditorChoices();
+    refreshWorldPreviews();
+  }));
   document.getElementById('mode-editor').disabled = false;
-  onTap(document.getElementById('mode-editor'), () => showMenuScreen('editor-hub'));
-  onTap(/** @type {HTMLElement} */ (document.getElementById('editor-open-new')), () => showMenuScreen('editor'));
+  onTap(document.getElementById('mode-editor'), () => showMenuScreen('editor'));
   initMapManager({
     openEditor: map => startEditor({ map }),
     selectEndless: map => {
@@ -198,13 +265,19 @@ export function initEditorPanel() {
         if (!game.customMap) choices.mapSource = 'random';
         saveData('endlessChoices', choices);
         if (!game.customMap) setMapSource('random');
+        else renderCustomMapList();
       }
     }
   });
   // a new map: one button, the land generated or not by the switch beside it (remembered)
   const markGenerate = () => document.querySelectorAll('[data-editor-generate]').forEach(b => b.classList.toggle('active', (/** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on') === (loadData('editorGenerate', true) !== false)));
   markGenerate();
-  document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => { saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on'); markGenerate(); }));
+  document.querySelectorAll('[data-editor-generate]').forEach(b => onTap(/** @type {HTMLElement} */ (b), () => {
+    saveData('editorGenerate', /** @type {HTMLElement} */ (b).dataset.editorGenerate === 'on');
+    markGenerate();
+    syncEditorMarkerOptions();
+    refreshWorldPreviews();
+  }));
   onTap(/** @type {HTMLElement} */ (document.getElementById('editor-new')), () => newEditorMap(loadData('editorGenerate', true) !== false));
   // (#326, 27.10, 19) the shared seed panel's generator settings
   onTap(document.getElementById('editor-open-generator'), () => openGenerator('editor'));

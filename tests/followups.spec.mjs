@@ -26,14 +26,16 @@ test('on a phone the bottom panel is compact, and the selected settler\'s card s
     selectedSettler = s;
     updateUI();
     const box = () => { const bar = document.getElementById('selected-bar'); const b = bar.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height), getComputedStyle(bar.querySelector('.selected-unit-content')).overflowY]; };
-    const carryingLineHeight = () => document.querySelector('.selected-carrying-line').getBoundingClientRect().height;
     const empty = box();
-    const emptyCarryingLineHeight = carryingLineHeight();
+    const emptyCarryingLines = document.querySelectorAll('.selected-carrying-line').length;
     s.carrying = { items: [{ type: 'wood', amount: 3 }, { type: 'stone', amount: 2 }, { type: 'leather', amount: 1 }] };
     s.activity = 'deliverCarrying';
     updateUI();
     return { panel: document.getElementById('bottom-panel').getBoundingClientRect().height, empty, carrying: box(), screen: innerHeight,
-      emptyCarryingLineHeight, carryingLineHeight: carryingLineHeight(), shown: document.getElementById('selected-info').textContent };
+      emptyCarryingLines, carryingLines: document.querySelectorAll('.selected-carrying-line').length,
+      firstLine: document.querySelector('#selected-info > div').textContent,
+      activityText: t('activity.deliverCarrying'),
+      shown: document.getElementById('selected-info').textContent };
   });
   expect(r.panel).toBeLessThan(280);
   // (#326) the card stays the same size as its contents change, within about half the screen
@@ -41,8 +43,10 @@ test('on a phone the bottom panel is compact, and the selected settler\'s card s
   expect(r.carrying[1]).toBe(r.empty[1]);
   expect(r.carrying[1]).toBeLessThanOrEqual(Math.min(r.screen * 0.3, 220) + 1);
   expect(r.carrying[2]).toBe('auto');
-  expect(r.emptyCarryingLineHeight).toBeGreaterThan(0);
-  expect(r.carryingLineHeight).toBe(r.emptyCarryingLineHeight);
+  expect(r.emptyCarryingLines).toBe(0);
+  expect(r.carryingLines).toBe(0);
+  expect(r.firstLine.startsWith(r.activityText)).toBe(true);
+  expect(r.firstLine).toContain('3');
   expect(r.shown).toContain('3');
 });
 

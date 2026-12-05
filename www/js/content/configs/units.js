@@ -33,7 +33,7 @@ export const unitsConfig = {
   ],
   
   // kinds of settlers: stats, how many population slots they take, damage multiplier, and what hiring / upgrading costs.
-  // carryLoads: how many gathered loads (one tree, one boulder, one boar...) it carries before going home
+  // carryLoads: how many gathered item types it carries before going home; extra item types use extra loads
   settlerTypes: {
     normal: { id: 'normal', icon: 'worker', hp: 100, speed: 1.0, radius: 11, visualRadius: 11, population: 1, damageMultiplier: 1, carryLoads: 1, hireCost: { food: 15 } },
     big: { id: 'big', icon: 'giant', big: true, hp: 250, speed: 0.7, radius: 13, visualRadius: 18, population: 2, damageMultiplier: 1.8, carryLoads: 2, hireCost: { food: 30, wood: 15 }, upgradeCost: { food: 15, wood: 15 } },

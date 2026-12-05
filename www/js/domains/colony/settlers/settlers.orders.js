@@ -20,7 +20,7 @@ import { showNotification } from '../../../ui/index.js';
 import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
 import { getHarvestableResources, getMapResourceDef, getMapResourceKind, workResource } from '../../economy/gathering/index.js';
-import { getResourceApproachPoint, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
@@ -36,13 +36,17 @@ import { cleanDung } from './settlers.idle.js';
 
 export const handsFull = p => p.carrying && !hasRoomToCarry(p);
 export const walkTo = (s, x, y, tick) => moveEntityTowards(s, x, y, s.speed, false, tick.dt);
+const canReachGolemOnFoot = (settler, golem) =>
+  getReachDistanceToResource(getSettlerReach(settler), golem) !== Infinity;
 
 export const ORDERS = [
   {
     kind: 'attack',
-    find: (p, near) => game.enemies.find(en => !en.ghostly && near(en, en.radius + 15)) || game.enemyTents.find(et => near(et, 25)),
+    find: (p, near) => game.enemies.find(en => !en.ghostly && near(en, en.radius + 15) &&
+      (!en.ancientStoneGolem || canReachGolemOnFoot(p, en))) || game.enemyTents.find(et => near(et, 25)),
     step: (s, target, tick) => {
-      if ((!game.enemies.includes(target) || target.ghostly) && !game.enemyTents.includes(target)) return false;
+      if ((!game.enemies.includes(target) || target.ghostly ||
+          (target.ancientStoneGolem && !canReachGolemOnFoot(s, target))) && !game.enemyTents.includes(target)) return false;
       if (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0)) return false;
       const combat = getWeaponStats(s, 'combat');
       const reach = game.enemyTents.includes(target) ? combat.tentReach : combat.approach + target.radius;
@@ -59,9 +63,9 @@ export const ORDERS = [
   },
   {
     kind: 'dive',
-    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => near(en, en.radius + 15)) : null),
+    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => !en.ancientStoneGolem && near(en, en.radius + 15)) : null),
     step: (s, target) => {
-      if (!game.enemies.includes(target) || s.ghostGone > 0) return false;
+      if (!game.enemies.includes(target) || target.ancientStoneGolem || s.ghostGone > 0) return false;
       const d = Math.hypot(target.x - s.x, target.y - s.y), step = GAME_CONFIG.pets.ghost.diveSpeed * GAME_CONFIG.movementScale;
       if (d <= Math.max(14, step)) { haunt(s, target); return false; }
       s.x += (target.x - s.x) / d * step; s.y += (target.y - s.y) / d * step;
@@ -315,6 +319,11 @@ export function orderPossessed(p, x, y) {
     const refusal = order.check && order.check(p, target);
     if (refusal) { showNotification(t(refusal), true); return true; }
     p.order = { kind: order.kind, target };
+    p.path = null;
+    return true;
+  }
+  if (game.enemies.some(en => en.ancientStoneGolem && near(en, en.radius + 15) && !canReachGolemOnFoot(p, en))) {
+    p.order = null;
     p.path = null;
     return true;
   }

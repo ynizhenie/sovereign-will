@@ -1,6 +1,16 @@
 * {
   box-sizing: border-box;
 }
+/* Scrollable menus and sheets keep touch/wheel scrolling, but never draw a system scrollbar. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
 html, body {
   margin: 0;
   padding: 0;
@@ -241,7 +251,7 @@ button.btn-no { animation: btn-no 0.35s ease; }
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.25s ease, transform 0.25s ease;
-  z-index: 1000;
+  z-index: 10001;
   box-shadow: 0 4px 12px rgba(0,0,0,0.6);
   text-align: center;
   border: 1px solid rgba(255,255,255,0.2);
@@ -270,7 +280,7 @@ button.btn-no { animation: btn-no 0.35s ease; }
   color: #eee;
 }
 /* behind the main menu: a little world of the game's own (#193, menu-scene.js), the game's panels hidden */
-#main-menu { background: #0b0c0e; overflow-y: auto; }
+#main-menu { background: #0b0c0e; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
 /* the world behind the menu steps back (darker, duller, darker still at the edges) so the menu stands out;
    no blur (#256) */
 body.menu-world #main-menu { background: transparent; }
@@ -305,7 +315,8 @@ body.menu-ui-hidden #menu-scene-bar { display: flex; }
 #main-menu.lifted #intro-curtain { opacity: 0; }
 @keyframes title-drop { 0% { opacity: 0; transform: translateY(-60px); } 70% { opacity: 1; transform: translateY(6px); } 100% { opacity: 1; transform: translateY(0); } }
 @keyframes menu-rise { 0% { opacity: 0; transform: translateY(16px); } 100% { opacity: 1; transform: translateY(0); } }
-#main-menu.intro .menu-title span { display: inline-block; animation: title-drop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+#menu-title span { display: inline-block; }
+#main-menu.intro .menu-title span { animation: title-drop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
 #main-menu.intro .main-menu-content[data-screen="home"] { animation: menu-rise 0.4s ease-out 0.2s both; }
 body.menu-world #defeat-overlay { display: none !important; }
 #main-menu .main-menu-content { position: relative; z-index: 1; flex-shrink: 0; }
@@ -322,6 +333,18 @@ body.menu-world #defeat-overlay { display: none !important; }
   flex-direction: column;
   gap: 16px;
   text-align: center;
+}
+
+/* Every secondary menu uses the same phone-sized panel, at every window size. */
+#main-menu .main-menu-content[data-screen]:not([data-screen="home"]) {
+  width: min(420px, calc(94vw / var(--menu-zoom)));
+  max-width: none;
+  max-height: var(--menu-room);
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+  gap: 9px;
+  padding: 14px;
 }
 
 .main-menu-content[data-screen="endless"] {
@@ -367,6 +390,8 @@ body.menu-world #defeat-overlay { display: none !important; }
 .mode-title-trigger .ic { width: 0.85em; height: 0.85em; opacity: 0.75; }
 .mode-title-trigger:hover, .mode-title-trigger:focus-visible { color: #f1c40f; }
 .mode-title-trigger:focus-visible { outline: 2px solid #f1c40f; outline-offset: 3px; border-radius: 3px; }
+.mode-description-screen { max-width: 520px; text-align: center; }
+.mode-description-screen p { margin: 0; color: #e4dcc0; font-size: 15px; line-height: 1.5; }
 
 .main-menu-content[data-screen="endless"] .wave-settings { gap: 4px; }
 .main-menu-content[data-screen="plague"] { max-height: var(--menu-room); overflow-y: auto; }
@@ -385,7 +410,15 @@ body.menu-world #defeat-overlay { display: none !important; }
 }
 .endless-world-settings .wave-options { gap: 3px; margin-top: 3px; }
 .endless-world-settings .wave-option { padding: 5px 0; font-size: 11px; }
-
+.endless-world-settings .cards-option { padding: 5px 0; font-size: 11px; }
+.endless-world-settings .camp-count-option:disabled,
+.endless-world-settings .ruin-count-option:disabled { opacity: 0.65; cursor: not-allowed; }
+.editor-marker-settings .editor-camp-count-option:disabled,
+.editor-marker-settings .editor-ruin-count-option:disabled,
+.seed-settings.is-disabled input:disabled,
+.seed-settings.is-disabled button:disabled,
+.continent-shape-choice.is-disabled .continent-shape-option:disabled,
+#editor-open-generator:disabled { opacity: 0.65; cursor: not-allowed; }
 /* the game's name on the main menu's first screen (no plate behind it): the buttons in the middle of the
    screen, the name in the middle of the space above them. --title-size is its letters' height: 10% of
    the screen's width (it fits a phone's width with room to spare), at least 34px, at most 110px */
@@ -396,30 +429,10 @@ body.menu-world #defeat-overlay { display: none !important; }
 /* (--ui-scale: the player's Interface size, Settings > General, on the menu and the game's panels alike) */
 #main-menu { --menu-auto: 1; --menu-zoom: calc(var(--menu-auto) * var(--ui-scale, 1)); zoom: var(--menu-zoom);
   --menu-top: clamp(16px, 9vh, 96px); --menu-room: calc(100vh / var(--menu-zoom) - var(--menu-top) - 24px); }
-@media (min-width: 900px) and (min-height: 520px) { #main-menu { --menu-auto: 1.15; } }
-@media (min-width: 1300px) and (min-height: 760px) { #main-menu { --menu-auto: 1.3; } }
-@media (min-width: 1700px) and (min-height: 950px) { #main-menu { --menu-auto: 1.45; } }
 .hud-layer, #pause-menu { zoom: var(--ui-scale, 1); }
-/* On a wide screen the long screens laid out wide, in two columns, rather than scrolling down: Endless's (Play and
-   Saves side by side, the factions on the left, the rest beside them), the Plague's, and the generator's cards */
-@media (min-width: 900px) and (min-height: 520px) {
-  #main-menu .main-menu-content[data-screen="endless"]:not([hidden]), #main-menu .main-menu-content[data-screen="plague"]:not([hidden]),
-  #main-menu .main-menu-content[data-screen="generator"]:not([hidden]) {
-    width: min(780px, calc(94vw / var(--menu-zoom))); max-width: none;
-    display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; column-gap: 18px; align-content: start; align-items: start; }
-  #main-menu .main-menu-content[data-screen="endless"] > h1, #main-menu .main-menu-content[data-screen="plague"] > h1,
-  #main-menu .main-menu-content[data-screen="generator"] > :not(.menu-back) { grid-column: 1 / -1; }
-  #main-menu .main-menu-content[data-screen="endless"] > .faction-settings { grid-column: 1; grid-row: span 3; }
-  #main-menu .main-menu-content[data-screen="endless"] > [data-seed-slot], #main-menu .main-menu-content[data-screen="endless"] > .endless-more { grid-column: 1 / -1; }
-  #main-menu .endless-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; align-items: start; }
-  #main-menu .main-menu-content[data-screen="plague"] > :not(h1):not(.menu-back):not(button) { grid-column: 1 / -1; }
-  #main-menu .generator-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: start; }
-  #main-menu .generator-fields > [data-card="nature"] { grid-column: 1 / -1; }
-  #main-menu .generator-fields > [data-card="nature"] .generator-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
-}
 /* a screen other than the first: from near the top, not in the middle of the screen (room below for a group's panel
    on a phone, and Modes not floating halfway down) */
-#main-menu:not([data-menu-screen="home"]) { justify-content: flex-start; padding-top: var(--menu-top); padding-bottom: 16px; }
+#main-menu:not([data-menu-screen="home"]) { justify-content: center; padding: 16px; }
 .menu-title {
   position: relative;
   z-index: 1;
@@ -483,6 +496,24 @@ body.menu-world #defeat-overlay { display: none !important; }
   border: 1px solid #2ecc71;
   border-radius: 6px;
   cursor: pointer;
+}
+
+#main-menu .mode-play-button {
+  width: min(100%, 420px);
+  min-height: 52px;
+  height: 52px;
+  margin: 8px auto 10px;
+  padding: 0 18px;
+  border: none !important;
+  border-radius: 6px;
+  background: var(--plank-green) center / cover !important;
+  color: var(--text-bright) !important;
+  box-shadow: var(--glow) !important;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 52px;
+  text-align: center;
+  text-transform: none;
 }
 
 #play-button:active {
@@ -576,9 +607,14 @@ body.menu-world #defeat-overlay { display: none !important; }
   font-weight: bold;
   cursor: pointer;
 }
+.fps-option:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .main-menu-content[hidden] {
   display: none;
+}
+#main-menu .main-menu-content[data-screen="settings"][hidden],
+#main-menu [data-drawer][hidden] {
+  display: none !important;
 }
 
 .menu-button:disabled {
@@ -672,6 +708,30 @@ body.menu-world #defeat-overlay { display: none !important; }
   text-transform: uppercase;
 }
 
+.continent-shape-choice { width: 100%; text-align: left; }
+.continent-shape-choice > label { padding-left: 4px; color: #d4cfb6; }
+.continent-shape-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%; }
+.continent-shape-option { min-width: 0; padding: 6px 2px; font-size: 10px; line-height: 1.15; white-space: normal; }
+.continent-shape-native { display: none !important; }
+.generator-field.continent-shape-field { display: block; }
+.generator-field.continent-shape-field > span:first-child { display: block; }
+.generator-field.continent-shape-field .continent-shape-options { gap: 4px; margin-top: 4px; }
+.world-preview-row { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.world-preview-row > [data-seed-slot] { flex: 1; min-width: 0; }
+.world-preview-row .seed-settings { min-width: 0; }
+.world-preview-panel, .generator-preview {
+  flex: none;
+  padding: 4px;
+  border: 1px solid rgba(200, 192, 206, 0.16);
+  border-radius: 8px;
+  background: rgba(7, 11, 7, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.continent-preview { display: block; image-rendering: auto; }
+.world-preview-panel [hidden] { display: none !important; }
+.world-preview-panel .saved-map-preview { width: 112px; height: 112px; border-radius: 4px; image-rendering: auto; }
+.generator-preview { display: flex; justify-content: center; align-self: center; width: max-content; }
+
 #seed-input {
   width: 100%;
   padding: 8px 10px;
@@ -694,7 +754,7 @@ body.menu-world #defeat-overlay { display: none !important; }
 }
 
 /* small unlabeled button next to the seed: a new random seed */
-#seed-reroll, #btn-generate-name {
+#seed-reroll, #seed-copy, #btn-generate-name {
   flex: 0 0 auto;
   width: 34px;
   background: #111318;
@@ -705,7 +765,7 @@ body.menu-world #defeat-overlay { display: none !important; }
   cursor: pointer;
 }
 
-#seed-reroll:active, #btn-generate-name:active {
+#seed-reroll:active, #seed-copy:active, #btn-generate-name:active {
   border-color: #7cc35a;
 }
 
@@ -744,7 +804,7 @@ body[data-hud="editor"] .editor-only { display: inline-flex; }
 .editor-visibility-setting { margin: 6px 0; }
 
 /* lists of saved maps and presets (#143): a row each, with its own delete that asks first */
-.item-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; flex-shrink: 0; }
+.item-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-x: hidden; overflow-y: auto; flex-shrink: 0; }
 .item-row { display: flex; align-items: center; gap: 4px; }
 .item-row .item-name { flex: 1; min-width: 0; text-align: left; padding: 7px 10px; background: #252830; border: 1px solid #353a46;
   border-radius: 5px; color: #ddd; font-size: 12px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -765,7 +825,6 @@ body[data-hud="editor"] .editor-only { display: inline-flex; }
 #selected-info .progression-button:focus-visible { outline: 1px solid #f1c40f; outline-offset: 1px; }
 #selected-info .progression-view-title { font-weight: bold; color: #eee; }
 #selected-info .progression-list { display: flex; flex-direction: column; gap: 1px; }
-#selected-info .selected-carrying-line { height: 1.4em; overflow: hidden; white-space: nowrap; }
 
 /* sections of the panel's tabs (#181) */
 .panel-heading { font-size: 10px; color: #8a91a0; text-transform: uppercase; letter-spacing: 0.5px; margin: 6px 0 3px; text-align: center; }
@@ -787,11 +846,22 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 /* (nothing saved yet: said in the middle, as the list would be) */
 #save-list .item-list-empty, #map-manager-list .item-list-empty { grid-column: 1 / -1; width: 100%; align-self: stretch; text-align: center; font-size: 14px; color: var(--text-dim, #a9b0a0); padding: 10px 0; }
 /* the Plague's two ranges: a label, then from – to */
-.plague-range-fields { display: flex; align-items: center; gap: 8px; }
+.plague-range-fields { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.plague-range-fields[hidden] { display: none; }
 .plague-range-fields input { width: 72px; }
 .plague-range > div:first-child { text-align: center; }
+.plague-range-mode { width: 100%; }
+.plague-range-option { flex: 1; min-height: 32px; }
 /* (the one button above the settings now: across the screen) */
-#main-menu .main-menu-content[data-screen="endless"] > #play-button, #main-menu .main-menu-content[data-screen="plague"] > #plague-play { grid-column: 1 / -1; grid-row: auto; order: 99; }
+#main-menu .main-menu-content[data-screen="endless"] > #endless-load,
+#main-menu .main-menu-content[data-screen="plague"] > #plague-load,
+#main-menu .main-menu-content[data-screen="editor"] > #editor-new {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  width: min(100%, 420px);
+  justify-self: center;
+  margin: 4px auto 0;
+}
 #save-list { width: 100%; }
 
 /* factions and their colours (#43) */
@@ -823,9 +893,25 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .main-menu-content {
   position: relative;
   max-height: var(--menu-room);
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  #main-menu .main-menu-content[data-screen="home"] {
+    max-height: none;
+    overflow: visible;
+  }
+  #pause-menu .main-menu-content {
+    max-height: calc(100vh / var(--ui-scale, 1) - 24px);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+}
+#main-menu .main-menu-content.generator-screen[data-screen="generator"] {
+  max-height: min(calc(75vh / var(--menu-zoom)), var(--menu-room));
   overflow-y: auto;
 }
-.main-menu-content.generator-screen { max-height: min(calc(75vh / var(--menu-zoom)), var(--menu-room)); }
 /* The map generator: a card a group that folds (its head its name), a share a slider with its value, a count a number */
 .generator-fields { display: flex; flex-direction: column; gap: 10px; text-align: left; font-size: 13px; }
 .gen-card { background: rgba(0, 0, 0, 0.18); padding: 6px 12px 10px; }
@@ -846,7 +932,9 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .generator-field input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff8e2, #d9cfae 70%); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); }
 .generator-field input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: none; border-radius: 50%; background: #e9e2c8; }
-.gen-value { flex: 0 0 40px; text-align: right; font-style: normal; font-size: 12px; color: #e8c76a; font-variant-numeric: tabular-nums; }
+.generator-field input[type="number"].gen-value { flex: 0 0 54px; width: 54px; padding: 3px 2px; }
+.gen-value { text-align: center; font-style: normal; font-size: 12px; color: #e8c76a; font-variant-numeric: tabular-nums; }
+.gen-percent-unit { flex: none; margin-left: -6px; color: #e8c76a; font-size: 12px; }
 /* the presets: the chosen one's name, a list of them dropping from it; Save on the right */
 .preset-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .preset-label { flex: none; color: #d4cfb6; font-size: 14px; }
@@ -857,7 +945,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
   transform: rotate(45deg); transition: transform 0.2s; }
 #preset-pick[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
 /* the list drops down over what's under it */
-.preset-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 100%; max-height: 260px; overflow: auto;
+.preset-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 100%; max-height: 260px; overflow-x: hidden; overflow-y: auto;
   display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 8px; background: #2a3322; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); }
 .preset-menu[hidden] { display: none; }
 .preset-menu #preset-standard { flex: none; height: 35px; padding: 0 14px; text-align: left; }
@@ -873,7 +961,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 #preset-name[hidden], .preset-bar.naming #preset-pick { display: none; }
 
 /* (#326) the selected settler's card: everything shown, scrolling when there's a lot */
-.selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: min(94vw, 400px); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 48px 8px 10px; }
+.selected-unit-box.has-settler { position: relative; display: flex; flex-direction: column; width: var(--selected-card-width, min(94vw, 400px)); height: min(30vh, 220px); box-sizing: border-box; white-space: normal; overflow: hidden; padding: 8px 48px 8px 10px; }
 .sel-head { display: flex; align-items: center; gap: 6px; min-height: 36px; flex-shrink: 0; }
 .selected-unit-content { flex: 1; min-height: 0; margin-right: -48px; padding-right: 48px; overflow-y: auto; }
 .selected-name-button { min-width: 0; max-width: 45%; padding: 0; border: 0; background: none; color: #f1c40f; font: inherit; font-size: 13px; font-weight: bold; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -891,6 +979,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .sel-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .sel-actions .btn { font-size: 11px; padding: 5px 6px; min-height: 0; white-space: normal; line-height: 1.2; }
 .sel-actions .btn.on { background: #1e8449; border-color: #27ae60; }
+.unit-give-btn:disabled, .unit-remove-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .give-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-top: 6px; }
 .give-list[hidden] { display: none; }
 .give-list .btn { font-size: 11px; padding: 5px 6px; min-height: 0; }
@@ -1247,12 +1336,13 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 #card-actions:empty { display: none; }
 
 /* what the selected settler holds, a "take off" on each */
-.selected-gear { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
+.selected-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; justify-content: stretch; margin-top: 6px; }
 .selected-gear[hidden] { display: none; }
 .selected-gear .btn { padding: 2px 7px; font-size: 11px; min-height: 0; }
 .selected-gear .btn .ic-no { width: 10px; height: 10px; }
 /* a thing it has: its name, then into the store or taken apart (#248) */
 .gear-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 2px 1px 6px; font-size: 11px; border: 1px solid #4a5160; border-radius: 5px; }
+.unit-gear-off-item { width: 100%; justify-content: flex-start; }
 .selected-gear .btn-store { background: #3f7a2e; }
 .info-cost { color: #c9cdd6; }
 .info-cost b { color: #fff; font-variant-numeric: tabular-nums; }
@@ -1295,25 +1385,31 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 /* the saves as tiles (#254): its world, its wave and time; a small × in the corner, red while it asks */
 /* saved games and maps: a row each, its tile (tap to load / pick) and, beside it, Rename, Export and the × */
 .save-tiles { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-.save-tile-wrap { position: relative; min-width: 0; display: flex; flex-direction: row; align-items: stretch; gap: 6px; }
+.save-tile-wrap { position: relative; width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; display: grid !important; grid-template-columns: minmax(0, 1fr) !important; align-items: stretch; gap: 2px;
+  overflow: hidden; padding: 4px; border: 1px solid rgba(200, 192, 206, 0.16); border-radius: 8px; background: rgba(7, 11, 7, 0.28); }
 .save-tile-wrap.current .save-tile { box-shadow: 0 0 0 2px #7cc35a; }
-.save-tile-wrap .save-tile { flex: 1 1 auto; min-width: 0; min-height: 48px; text-align: left; }
-.save-name-input { display: none; flex: 1 1 auto; min-width: 0; box-sizing: border-box; text-align: left; padding: 0 12px; }
+.save-tile-wrap .save-tile { width: 100% !important; min-width: 0; min-height: 32px; text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.save-tile-wrap .tile-name { width: 100%; }
+.save-tile-wrap .tile-name b { width: 100%; overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
+.save-tile-wrap .tile-cost { width: 100%; white-space: normal; }
+.save-name-input { display: none; width: 100%; min-width: 0; box-sizing: border-box; text-align: left; padding: 0 12px; }
 .save-tile-wrap.renaming .save-name-input { display: block; }
 .save-tile-wrap.renaming .save-tile { display: none; }
-.save-map-actions, .save-map-confirm-buttons { display: flex; align-items: stretch; gap: 4px; flex: none; }
-.save-map-actions .btn.tile-act { flex: none; padding: 0 12px; font-size: 13px; }
-.save-map-actions .save-delete { flex: 0 0 28px; min-height: 28px; padding: 2px 4px; font-size: 10px; }
+.save-map-actions, .save-map-confirm-buttons { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: 1 / -1; align-items: stretch; gap: 3px; width: 100% !important; max-width: 100%; box-sizing: border-box; }
+.save-map-actions .btn.tile-act { width: 100%; min-width: 0; height: 32px; padding: 2px 2px; font-size: 9.5px; line-height: 1.05; white-space: nowrap; overflow: visible; text-overflow: clip; }
+.save-map-actions .save-rename,
+.save-map-actions .save-export,
+.save-map-actions .save-delete { width: 100%; min-width: 0; }
+.save-map-actions .save-delete { min-height: 30px; padding: 0 4px; }
 .save-map-actions .save-delete[hidden] { display: none; }
 .save-map-actions .save-export[hidden] { display: none; }
-.save-map-actions .save-delete.asking { flex: 1 1 auto; padding: 2px 8px; } /* (a save's "Delete?", in Export's place) */
-.save-map-confirm { display: flex; flex-direction: column; gap: 4px; }
+.save-map-confirm { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
 .save-map-confirm .item-question { font-size: 12px; line-height: 1.2; text-align: center; color: #f1c40f; }
-.save-map-confirm-buttons .btn { flex: 1 1 0; min-width: 0; min-height: 28px; padding: 4px; }
+.save-map-confirm-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.save-map-confirm-buttons .btn { width: 100%; min-width: 0; height: 30px; padding: 0 6px; }
 
 /* the blight-by-itself switch (#253) */
 #btn-auto-blight.on { background: #6c3483; border-color: #a569bd; }
-#btn-base-zone.on { background: #117864; border-color: #48c9b0; color: #fff; }
 
 /* Cards (#255): a locked thing's tile greyed under a lock; three cards over the map after a wave beaten */
 .btn.tile.locked { opacity: 0.45; filter: grayscale(0.8); }
@@ -1586,6 +1682,8 @@ body[data-hud="endless"] .day-clock { display: block; }
 /* (#279) what's not the faction's in the Zones tab stays hidden (a tile's display would show it) */
 #tab-farming .eats-only[hidden], #tab-farming .farm-only[hidden], #tab-farming .undead-only[hidden] { display: none !important; }
 #tab-farming .undead-only { margin-top: 6px; }
+#tab-farming .btn.tile { flex-direction: row; align-items: center; gap: 4px; }
+#tab-farming .btn-demolish, #build-action-controls .btn-demolish { background: var(--plank-red) center / cover !important; }
 .settings-note { font-size: 12px; color: #f1c40f; margin-top: 4px; }
 
 /* (#326) while the game starts: only the dark background, not the menu half made */
@@ -1629,6 +1727,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .language-list .language-option { justify-content: center; }
 /* (a developers' row, hidden: its class's display mustn't show it) */
 .dev-setting[hidden] { display: none; }
+#screen-orientation-setting[hidden] { display: none; }
 /* (glide.js) the soft light sliding under the mouse along a row of options */
 .glide { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; border-radius: 6px; opacity: 0;
   background: rgba(255, 236, 190, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 228, 160, 0.45), 0 0 10px rgba(255, 220, 140, 0.18);
@@ -1650,7 +1749,55 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .wave-options.switch:has(> .fps-option:last-of-type.active) { background: #4f7a3a; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 10px rgba(120, 190, 90, 0.35); }
 .wave-options.switch:has(> .fps-option:last-of-type.active)::after { transform: translateX(28px); }
 /* Settings' groups: a panel drawn out beside Settings (under it on a narrow screen), stretching out to its place */
-#main-menu .settings-drawer:not([hidden]) { position: fixed; z-index: 2; margin: 0; overflow-y: auto; max-width: none;
+#main-menu .main-menu-content[data-screen="settings"] {
+  width: min(420px, calc(94vw / var(--menu-zoom)));
+  max-width: none;
+  max-height: var(--menu-room);
+  overflow-y: auto;
+  text-align: left;
+  display: flex;
+}
+#main-menu .main-menu-content[data-screen="settings"] > h1 {
+  width: 100%;
+  text-align: center;
+}
+@media (max-width: 899px), (max-height: 519px) {
+  #main-menu .main-menu-content[data-screen="settings"] {
+    width: min(420px, calc(94vw / var(--menu-zoom)));
+    max-height: var(--menu-room);
+    gap: 8px;
+    padding: 14px;
+  }
+  #main-menu .main-menu-content[data-screen="settings"] > h1 {
+    margin: 0;
+  }
+  #main-menu .main-menu-content[data-screen="settings"] .settings-category {
+    width: 100%;
+  }
+  #main-menu .main-menu-content[data-screen="settings"] .settings-category h2 {
+    margin: 6px 0 2px;
+  }
+  #main-menu .main-menu-content[data-screen="settings"] .wave-settings {
+    gap: 4px;
+  }
+  #main-menu .main-menu-content[data-screen="settings"] .volume-row {
+    flex-wrap: wrap;
+  }
+}
+.settings-category {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.settings-category h2 {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 18px;
+  color: var(--text-bright);
+}
+#main-menu .settings-drawer:not([hidden]) { position: fixed; z-index: 2; margin: 0; overflow-x: hidden; overflow-y: auto; max-width: none;
   top: var(--drawer-top); left: var(--drawer-left); width: var(--drawer-width); max-height: var(--drawer-max-height);
   background: rgba(30, 50, 34, 0.42); transform-origin: left center; animation: drawer-out 0.36s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 #main-menu .settings-drawer.below:not([hidden]) { transform-origin: center top; animation-name: drawer-down; }
@@ -1673,7 +1820,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .volume-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
 /* Sound's Advanced, and the music player's own screen: wide, in the middle, the tracks in two columns where there's room */
 .settings-advanced { margin-top: 4px; }
-#main-menu .main-menu-content.music-screen { width: min(760px, 94vw); max-width: none; max-height: var(--menu-room); overflow-y: auto; }
+#main-menu .main-menu-content.music-screen { width: min(420px, 94vw); max-width: none; max-height: var(--menu-room); overflow-y: auto; }
 .music-screen #music-player:not(#x) { max-height: none; overflow: visible; }
 /* a card a group, side by side where there's room; a night track with a moon by its name */
 /* A row of options as one segmented track, no gaps: the chosen one's green plank slides along it, as a switch's
@@ -1695,7 +1842,7 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .music-screen > h1 { display: flex; align-items: center; gap: 14px; } /* ——— Music ——— */
 .music-screen > h1::before, .music-screen > h1::after { content: ''; flex: 1; height: 2px; background: linear-gradient(to right, transparent, rgba(232, 199, 106, 0.7)); }
 .music-screen > h1::after { background: linear-gradient(to left, transparent, rgba(232, 199, 106, 0.7)); }
-.music-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.music-cards { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
 .music-card { background: rgba(0, 0, 0, 0.18); border-radius: 0; padding: 6px 12px 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
 .music-card .music-group { margin-top: 4px; }
 .music-number { margin-right: 6px; font-size: 12px; color: #e8c76a; white-space: nowrap; }
@@ -1709,14 +1856,15 @@ body.menu-ui-hidden #menu-flags { display: none; }
 @keyframes menu-screen-in { from { opacity: 0; } to { opacity: 1; } }
 /* (the blur behind a screen off while it comes in: fading a blurred backdrop is what stuttered) */
 /* (backwards, not both: a transform left on a panel after it came in put the scene's canvas over it) */
-#main-menu .main-menu-content:not([hidden]) { animation: menu-screen-in 0.26s ease 0.05s backwards; }
+/* Start screen transitions only after the menu has been used, so ending the intro cannot replay the home fade. */
+#main-menu.menu-ready .main-menu-content:not([hidden]) { animation: menu-screen-in 0.26s ease 0.05s backwards; }
 /* the language's flag and the eye: on the first screen only */
 #main-menu:not([data-menu-screen="home"]) #menu-flags, #main-menu:not([data-menu-screen="home"]) #menu-eye-box { display: none !important; }
-@media (prefers-reduced-motion: reduce) { #main-menu .main-menu-content:not([hidden]) { animation: none; } .glide { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #main-menu.menu-ready .main-menu-content:not([hidden]) { animation: none; } .glide { transition: none; } }
 .language-option .flag { flex: none; }
 
 /* (#326) the music player in Settings: a long list that scrolls inside the panel */
-#music-player { max-height: 38vh; overflow-y: auto; text-align: left; padding-right: 2px; }
+#music-player { max-height: 38vh; overflow-x: hidden; overflow-y: auto; text-align: left; padding-right: 2px; }
 .music-group { margin: 10px 0 4px; font-size: 12px; font-weight: bold; color: #e8c76a; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .music-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .music-row.off .music-name { opacity: 0.45; }
@@ -1740,10 +1888,12 @@ body.editor-mode:not(.menu-world) #editor-brush { display: flex; zoom: var(--ui-
 .editor-map-grid { display: grid; grid-template-columns: 1fr; gap: 6px 22px; }
 @media (min-width: 700px) { .editor-map-grid { grid-template-columns: 1fr 1fr; } }
 .editor-map-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#editor-hall-faction { flex: none; }
+#editor-clear { background: var(--plank-red) center / cover !important; }
 
 /* the saves' and maps' screens wide enough for a row of a save and its buttons */
-#main-menu .main-menu-content.save-manager:not([hidden]) { width: min(620px, calc(94vw / var(--menu-zoom))); max-width: none; }
-.save-map-actions .btn.tile-act { align-self: center; height: 38px; }
+#main-menu .main-menu-content.save-manager:not([hidden]) { width: min(420px, calc(94vw / var(--menu-zoom))); max-width: none; }
+.save-map-actions .btn.tile-act { align-self: center; height: 30px; }
 #save-actions { display: flex; gap: 8px; }
 #save-actions .menu-button { flex: 1; min-height: 44px; padding: 8px 12px; font-size: 15px; }
 
@@ -1821,8 +1971,6 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 .battle-colors { display: grid; grid-template-columns: 1fr; gap: 6px 20px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 @media (min-width: 760px) { .battle-colors { grid-template-columns: 1fr 1fr; } }
 .battle-colors .color-options { justify-content: flex-start; }
-#sheet-frame:has(> [data-sheet="battle-settings"].open) { width: min(920px, 100%); max-height: min(72vh, 520px); }
-#sheet-frame:has(> #battle-panel.open) { max-height: min(60vh, 560px); }
 
 #battle-actions #battle-fight { flex: none; }
 /* a notice in a battle comes up under Fight!, never over it */
@@ -1842,6 +1990,13 @@ body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46
 /* Endless's and the Plague's settings: each one's name at the left over its choices, as a form reads, not centred */
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .wave-settings > div:not([class]):first-child,
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .endless-world-settings > div > div:first-child,
+#main-menu [data-screen="editor"] .editor-marker-settings > div > div:first-child,
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .plague-range > div:first-child,
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .seed-settings > label { text-align: left; align-self: stretch; padding-left: 4px; }
-#main-menu [data-screen="plague"] .plague-range-fields { justify-content: flex-start; }
+#main-menu [data-screen="editor"] .wave-settings.switch-row > div[data-i18n="editor.generateLand"] {
+  flex: 1;
+  align-self: stretch;
+  padding-left: 4px;
+  text-align: left;
+}
+#main-menu [data-screen="plague"] .plague-range-fields { justify-content: center; }

@@ -233,6 +233,14 @@ export const ICONS = {
     icRing(c, '#5dade2', 3, 16, 16, 10, Math.PI * 0.1, Math.PI * 0.9);
     icFill(c, '#5dade2', [[10, 28], [5, 21], [13, 21]]);
   },
+  copy: c => {
+    icRound(c, '#95a5a6', 4, 6, 18, 22, 2);
+    icRound(c, '#ecf0f1', 10, 5, 18, 23, 2);
+    icRound(c, '#5d6d7e', 14, 3, 9, 5, 2);
+    icLine(c, '#5d6d7e', 1.5, [[14, 14], [24, 14]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 19], [24, 19]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 24], [21, 24]]);
+  },
   // (#326) a path: worn earth with a few pebbles
   path: c => {
     icFill(c, '#8a6f45', [[2, 22], [10, 8], [20, 6], [30, 10], [22, 26], [8, 28]]);
@@ -528,6 +536,14 @@ export const ICONS = {
   // ---- Settlers and gear
   worker: c => drawHumanUnit(c, '#2ecc71', 0.75),
   giant: c => drawHumanUnit(c, '#27ae60', 1.05),
+  ancient_stone_golem: c => {
+    icFill(c, '#606966', [[7, 8], [11, 3], [21, 4], [27, 11], [25, 18], [21, 20], [23, 28], [9, 28], [11, 20], [6, 16]]);
+    icFill(c, '#858d88', [[8, 8], [12, 4], [20, 5], [25, 11], [23, 17], [19, 20], [21, 27], [11, 27], [13, 19], [8, 15]]);
+    icLine(c, '#d6b95d', 2, [[11, 11], [14, 11]]);
+    icLine(c, '#d6b95d', 2, [[19, 11], [22, 11]]);
+    icLine(c, '#555c59', 1.5, [[16, 15], [13, 18], [16, 21], [14, 24]]);
+    icLine(c, '#555c59', 1.5, [[18, 19], [16, 22]]);
+  },
   backpack: c => {
     icRound(c, '#a0522d', 6, 6, 20, 23, 5); icRound(c, '#8e5a2b', 9, 15, 14, 10, 3);
     icRing(c, '#6d4520', 2.5, 16, 7, 5, Math.PI, 0); icRect(c, '#f39c12', 15, 18, 2.5, 3);
@@ -777,6 +793,24 @@ export const ICONS = {
     icLine(c, 'rgba(255, 255, 255, 0.35)', 1, [[13, 9], [18, 9]]);
     icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
     icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
+  },
+  ruin_wall: c => {
+    icRect(c, '#35434b', 3, 11, 26, 12);
+    icRect(c, '#71818a', 4, 12, 24, 10);
+    for (const x of [5, 11, 17, 23]) icRect(c, '#4b5961', x, 12, 1, 10);
+    icRect(c, '#52616a', 12, 7, 8, 18);
+    icRect(c, '#71818a', 13, 8, 6, 16);
+    icLine(c, 'rgba(255, 255, 255, 0.35)', 1, [[13, 9], [18, 9]]);
+    icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
+    icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
+  },
+  ruin_chest: c => {
+    icRect(c, '#4e342e', 3, 11, 26, 17);
+    icRect(c, '#8e5a2b', 4, 8, 24, 8);
+    icLine(c, '#c49a58', 1.3, [[5, 10], [27, 10], [27, 15]]);
+    icLine(c, '#5c3a17', 1.2, [[4, 17], [28, 17]]);
+    icRect(c, '#d4ac0d', 14, 15, 4, 8);
+    icRect(c, '#f4d03f', 15, 16, 2, 4);
   },
   // (#306) as in the world: a wooden base, iron points on it
   spikes: c => {

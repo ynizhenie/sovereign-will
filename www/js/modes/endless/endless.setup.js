@@ -1,14 +1,15 @@
 // The Endless menu before a game: wave interval, map (random or saved, its size), difficulty, factions and
 // colours, the seed, and Play
 
-import { openTab, runLoading } from '../../ui/index.js';
+import { openTab, runLoading, showNotification } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, loadSetting, onTap, saveData, saveSetting, t } from '../../engine/platform/index.js';
 import { applySeedFromUI, createDefaultSeed, game } from '../../engine/world/index.js';
 import { loadSides, setSideColor, setSideFaction, sides } from '../../domains/factions/index.js';
 import { resetGameSteps } from '../../app/index.js';
-import { mainMenu } from '../menu/index.js';
+import { mainMenu, refreshWorldPreviews, renderSavedMapPreview, syncMenuGeneratorControls } from '../menu/index.js';
 import { loadSavedMaps } from '../editor/index.js';
+import { placeRuinsAt } from '../../domains/world/index.js';
 import { createEnemyCamps } from './endless.raid.js';
 import { clearActiveSave, selectActiveSaveForSeed } from './endless.saves.js';
 
@@ -44,6 +45,8 @@ export const applyCustomMap = () => { game.mapSettings = { cols: clampInput(mapC
 // difficulty (Endless)
 export const difficultyOptions = document.querySelectorAll('#difficulty-options .difficulty-option');
 const enemyCampCountOptions = document.querySelectorAll('.camp-count-option');
+const ruinCountContainer = document.getElementById('ruin-count');
+const ruinCountOptions = () => ruinCountContainer.querySelectorAll('.ruin-count-option');
 const fogEnabledOptions = document.querySelectorAll('.fog-option');
 
 let starting = false;
@@ -52,6 +55,7 @@ export const startGame = async (e) => {
     if (starting) return; // (a second tap while the world is made)
     starting = true;
     try {
+      const usingCustomMap = mapSource === 'custom' && !!game.customMap;
       clearActiveSave();
       const selectedCards = /** @type {HTMLElement | null} */ (document.querySelector('.cards-option.active'));
       game.cardMode = selectedCards?.dataset.cards === 'on';
@@ -69,9 +73,14 @@ export const startGame = async (e) => {
       // (#299) the size picked in the menu (its default one too, never tapped)
       const picked = /** @type {HTMLElement | null} */ (document.querySelector('.map-option.active'));
       if (picked) { if (picked.dataset.mapSize === 'custom') applyCustomMap(); else game.mapSettings = { cols: Number(picked.dataset.mapSize), rows: Number(picked.dataset.mapSize) }; }
+      const selectedRuinCount = /** @type {HTMLElement | null} */ (document.querySelector('.ruin-count-option.active'));
+      if (!usingCustomMap) {
+        game.ruinCount = Math.max(0, Math.min(GAME_CONFIG.ruins.maxCount, Number(selectedRuinCount?.dataset.ruinCount ?? GAME_CONFIG.ruins.defaultCount)));
+      }
       await runLoading('loading.world', resetGameSteps(), () => {
         const selectedCampCount = /** @type {HTMLElement | null} */ (document.querySelector('.camp-count-option.active'));
-        game.enemyCampCount = Math.max(0, Math.min(3, Number(selectedCampCount?.dataset.enemyCampCount ?? 1)));
+        if (!usingCustomMap) game.enemyCampCount = Math.max(0, Math.min(3, Number(selectedCampCount?.dataset.enemyCampCount ?? 1)));
+        if (game.customMap && game.editorRuins.length) placeRuinsAt(game.editorRuins);
         const selectedFog = /** @type {HTMLElement | null} */ (document.querySelector('.fog-option.active'));
         game.fogEnabled = selectedFog?.dataset.fogEnabled !== 'false';
         createEnemyCamps(game.enemyCampCount);
@@ -84,6 +93,20 @@ export const startGame = async (e) => {
 
 // Endless: random (generated) map, or one of the saved maps
 export let mapSource = 'random';
+
+function updateMapCountOptions() {
+  const map = mapSource === 'custom' ? game.customMap : null;
+  const campCount = map ? Math.min(3, map.outposts?.length || 0) : game.enemyCampCount ?? 1;
+  const ruinCount = map ? Math.min(GAME_CONFIG.ruins.maxCount, map.ruins?.length || 0) : game.ruinCount ?? GAME_CONFIG.ruins.defaultCount;
+  enemyCampCountOptions.forEach(button => {
+    button.disabled = !!map;
+    button.classList.toggle('active', Number(button.dataset.enemyCampCount) === campCount);
+  });
+  ruinCountOptions().forEach(button => {
+    button.disabled = !!map;
+    button.classList.toggle('active', Number(button.dataset.ruinCount) === ruinCount);
+  });
+}
 
 export function renderCustomMapList() {
   const maps = loadSavedMaps();
@@ -103,6 +126,16 @@ export function renderCustomMapList() {
     mapsButton.textContent = t('editor.savedMaps');
     mapsButton.removeAttribute('title');
   }
+  const randomPreview = /** @type {HTMLCanvasElement | null} */ (document.getElementById('endless-world-preview'));
+  const customPreview = /** @type {HTMLCanvasElement | null} */ (document.getElementById('endless-custom-map-preview'));
+  if (!randomPreview || !customPreview) throw new Error('The Endless map previews are missing');
+  const selectedMap = mapSource === 'custom' ? game.customMap : null;
+  randomPreview.hidden = !!selectedMap;
+  customPreview.hidden = !selectedMap;
+  if (selectedMap) renderSavedMapPreview(customPreview, selectedMap);
+  else refreshWorldPreviews();
+  updateMapCountOptions();
+  syncMenuGeneratorControls();
 }
 
 export function setMapSource(source) {
@@ -152,6 +185,18 @@ function closeColorPops() {
 
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessSetup() {
+  ruinCountContainer.innerHTML = '';
+  for (let count = 0; count <= GAME_CONFIG.ruins.maxCount; count++) {
+    const button = document.createElement('button');
+    button.className = `wave-option ruin-count-option${count === game.ruinCount ? ' active' : ''}`;
+    button.dataset.ruinCount = String(count);
+    button.textContent = String(count);
+    onTap(button, () => {
+      game.ruinCount = count;
+      ruinCountOptions().forEach(option => option.classList.toggle('active', option === button));
+    });
+    ruinCountContainer.appendChild(button);
+  }
   // a side's colour circle: its others drop from it; a tap anywhere else puts them away
   document.querySelectorAll('[data-color-pick]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
     const pop = /** @type {HTMLElement} */ (document.getElementById(`colors-${/** @type {HTMLElement} */ (button).dataset.colorPick}`));
@@ -201,10 +246,13 @@ export function initEndlessSetup() {
           else { const size = Number(button.dataset.mapSize); game.mapSettings = { cols: size, rows: size }; }
           mapOptions.forEach(btn => btn.classList.remove('active'));
           button.classList.add('active');
+          refreshWorldPreviews();
       });
   });
-  mapColsInput.addEventListener('change', applyCustomMap);
-  mapRowsInput.addEventListener('change', applyCustomMap);
+  [mapColsInput, mapRowsInput].forEach(input => input.addEventListener('change', () => {
+    applyCustomMap();
+    refreshWorldPreviews();
+  }));
   difficultyOptions.forEach(button => onTap(button, () => {
     game.gameDifficulty = /** @type {string} */ (button.dataset.difficulty);
     difficultyOptions.forEach(b => b.classList.toggle('active', b === button));
@@ -212,8 +260,34 @@ export function initEndlessSetup() {
   onTap(playButton, startGame);
   // the small button next to the seed: a new random seed
   onTap(document.getElementById('seed-reroll'), () => {
-    document.getElementById('seed-input').value = createDefaultSeed();
-    saveSetting('worldSeed', document.getElementById('seed-input').value);
+    const seed = document.getElementById('seed-input');
+    seed.value = createDefaultSeed();
+    seed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  onTap(document.getElementById('seed-copy'), async () => {
+    const seed = document.getElementById('seed-input').value;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(seed);
+      else {
+        const area = document.createElement('textarea');
+        area.value = seed;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        let copied;
+        try {
+          area.select();
+          copied = document.execCommand('copy');
+        } finally {
+          area.remove();
+        }
+        if (!copied) throw new Error('Clipboard copy was rejected');
+      }
+      showNotification(t('menu.seedCopied', { seed }), false);
+    } catch (error) {
+      console.error('Could not copy world seed', error);
+      showNotification(t('menu.seedCopyFailed'), true);
+    }
   });
   document.querySelectorAll('[data-map-source]').forEach(button => onTap(button, () => setMapSource(button.dataset.mapSource)));
   onTap(document.getElementById('mode-endless'), renderCustomMapList); // maps may have changed in the editor
@@ -225,7 +299,7 @@ export function initEndlessSetup() {
 // (#326) What's picked on the Endless screen kept from one visit to the next: the difficulty, the cards, the waves' interval,
 // the map's size and where it comes from, the custom numbers (the sides, factions and colours, are kept by factions/). Put
 // back as if tapped, once every screen's buttons are set up (app/boot.js)
-const CHOICES = ['difficulty', 'cards', 'waveInterval', 'mapSize', 'mapSource', 'enemyCampCount', 'fogEnabled'];
+const CHOICES = ['difficulty', 'cards', 'waveInterval', 'mapSize', 'enemyCampCount', 'ruinCount', 'mapSource', 'fogEnabled'];
 const attrOf = name => `data-${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
 export function restoreEndlessChoices() {
   const screen = document.querySelector('[data-screen="endless"]');
@@ -242,9 +316,18 @@ export function restoreEndlessChoices() {
     }
   }
   const remember = () => {
+    const choices = loadData('endlessChoices', {});
     /** @type {Record<string, string | boolean | null>} */
-    const out = { waveCustom: waveCustom.value, mapCols: mapColsInput.value, mapRows: mapRowsInput.value, customMap: game.customMap && game.customMap.name };
-    for (const name of CHOICES) { const active = screen.querySelector(`.active[${attrOf(name)}]`); if (active) out[name] = /** @type {string} */ (active.getAttribute(attrOf(name))); }
+    const out = {
+      waveCustom: waveCustom.value, mapCols: mapColsInput.value, mapRows: mapRowsInput.value,
+      customMap: game.customMap?.name ?? (mapSource === 'random' ? choices.customMap ?? null : null)
+    };
+    for (const name of CHOICES) {
+      if (mapSource === 'custom' && name === 'enemyCampCount') { out[name] = String(game.enemyCampCount); continue; }
+      if (mapSource === 'custom' && name === 'ruinCount') { out[name] = String(game.ruinCount); continue; }
+      const active = screen.querySelector(`.active[${attrOf(name)}]`);
+      if (active) out[name] = /** @type {string} */ (active.getAttribute(attrOf(name)));
+    }
     saveData('endlessChoices', out);
   };
   screen.addEventListener('click', remember);

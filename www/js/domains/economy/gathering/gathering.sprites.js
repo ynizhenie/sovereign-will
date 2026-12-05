@@ -4,7 +4,7 @@
 // screen's resolution, and laid down with one call; the shadows of all of a kind on the screen are filled as one shape. A tuft
 // of grass is painted leaning a few ways, and laid down as the wind has it now.
 
-import { ctx, getViewScale, glReady, glSprite } from '../../../engine/platform/index.js';
+import { animationTime, ctx, getViewScale, glReady, glSprite } from '../../../engine/platform/index.js';
 import { tileVariantHash, windSway } from '../../world/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
 import { drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawPebblesArt, drawStickArt, drawStumpArt, drawTreeArt, paintOn, paintVariant } from './gathering.art.js';
@@ -79,7 +79,7 @@ export function drawSprites(kind, things) {
     // Reuse the still sprite and shear it around the base of the blades. The wind angle
     // stays continuous instead of jumping between a few cached lean images.
     // (#322: the shear set straight into the canvas's transform, one call a tuft instead of four round each picture)
-    const windTime = performance.now() / 1000, m = ctx.getTransform();
+    const windTime = animationTime(), m = ctx.getTransform();
     if (glReady()) {
       // (to the graphics card's canvas: the same picture, the same lean round the foot of the blades)
       for (const o of things) {

@@ -73,6 +73,7 @@ test('a dog is hired at the hall, keeps by a soldier, bites an enemy near, flush
 test('a dog without allied soldiers advances toward an enemy instead of wandering off', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(() => {
+    ruinWalls.length = 0; invalidateAllPaths(); // (the start ruin stood between them on this small map)
     spawnSettler('dog');
     const dog = settlers.find(s => s.type === 'dog');
     Object.assign(dog, { x: townHall.x + 180, y: townHall.y, petSleep: 0 });
@@ -363,9 +364,45 @@ test('player archers do not target enemy ghosts', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('friendly and enemy ghosts ignore stone golems', async ({ page }) => {
+  const errors = await start(page, 'undead');
+  const result = await page.evaluate(async () => {
+    const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
+    const { ORDERS } = await import('/js/domains/colony/settlers/settlers.orders.js');
+    const friendlyGhost = createSettler('ghost', 9101, townHall.x + 120, townHall.y);
+    const enemyGolem = createConfiguredEnemy({ x: friendlyGhost.x + 10, y: friendlyGhost.y }, 'ancient_stone_golem', 'big');
+    game.settlers = [friendlyGhost];
+    game.enemies = [enemyGolem];
+    const enemyGolemHp = enemyGolem.hp;
+    const ghostDive = ORDERS.find(order => order.kind === 'dive');
+    const orderedTarget = ghostDive.find(friendlyGhost, () => true);
+    tickPet(friendlyGhost, { dt: 1 / 60, isWaveActive: true });
+
+    const playerGolem = createSettler('big', 9102, townHall.x + 240, townHall.y, { ancientStoneGolem: true });
+    const enemyGhost = createConfiguredEnemy({ x: playerGolem.x + 10, y: playerGolem.y }, 'undead_ghost');
+    game.settlers = [playerGolem];
+    game.enemies = [enemyGhost];
+    tickEnemy(enemyGhost, 1 / 60);
+    return {
+      friendlyGhostIgnored: friendlyGhost.ghostHits === undefined && enemyGolem.hp === enemyGolemHp,
+      friendlyGhostCannotSelectGolem: orderedTarget === undefined,
+      enemyGhostIgnored: enemyGhost.ghostHits === undefined && playerGolem.hp === playerGolem.maxHp,
+      enemyGhostStillExists: enemyGhost.hp > 0
+    };
+  });
+  expect(result).toEqual({
+    friendlyGhostIgnored: true,
+    friendlyGhostCannotSelectGolem: true,
+    enemyGhostIgnored: true,
+    enemyGhostStillExists: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('ghosts stun undead instead of panicking; big undead need two ghosts', async ({ page }) => {
   const errors = await start(page, 'undead');
-  const playerResult = await page.evaluate(() => {
+  const playerResult = await page.evaluate(async () => {
+    const { drawMoraleMarks } = await import('/js/domains/conflict/morale/morale.draw.js');
     const { makeSettler } = window.sim.helpers;
     const playerZombie = makeSettler(101, townHall.x + 120, townHall.y, {
       type: 'zombie', role: 'soldier', weapon: 'sword', speed: 0
@@ -383,16 +420,25 @@ test('ghosts stun undead instead of panicking; big undead need two ghosts', asyn
     const bigStunnedAfterOne = !!playerBigZombie.ghostStunnedUntil;
     ghostScare(playerBigZombie, 'settler');
     tickSettlers(1 / 60);
+    const originalFill = ctx.fill;
+    let stunMarks = 0;
+    ctx.fill = function (...args) {
+      if (ctx.fillStyle === '#c9b8df') stunMarks++;
+      return originalFill.apply(this, args);
+    };
+    try { drawMoraleMarks(); } finally { ctx.fill = originalFill; }
     return {
       smallStunned: playerZombie.ghostStunnedUntil > game.pathTick,
       bigStunnedAfterOne,
       bigStunnedAfterTwo: playerBigZombie.ghostStunnedUntil > game.pathTick,
       playerDidNotMove: playerZombie.x === position.x && playerZombie.y === position.y,
-      playerDidNotAttack: foe.hp === foeHp
+      playerDidNotAttack: foe.hp === foeHp,
+      stunMarks
     };
   });
 
-  const enemyResult = await page.evaluate(() => {
+  const enemyResult = await page.evaluate(async () => {
+    const { drawMoraleMarks } = await import('/js/domains/conflict/morale/morale.draw.js');
     const enemyZombie = createConfiguredEnemy({ x: townHall.x + 240, y: townHall.y }, 'undead_zombie');
     const enemyBigZombie = createConfiguredEnemy({ x: townHall.x + 300, y: townHall.y }, 'undead_big_zombie');
     enemyZombie.speed = enemyBigZombie.speed = 0;
@@ -407,20 +453,28 @@ test('ghosts stun undead instead of panicking; big undead need two ghosts', asyn
     const bigStunnedAfterOne = !!enemyBigZombie.ghostStunnedUntil;
     ghostScare(enemyBigZombie, 'enemy');
     tickEnemy(enemyZombie, 1 / 60);
+    const originalFill = ctx.fill;
+    let stunMarks = 0;
+    ctx.fill = function (...args) {
+      if (ctx.fillStyle === '#c9b8df') stunMarks++;
+      return originalFill.apply(this, args);
+    };
+    try { drawMoraleMarks(); } finally { ctx.fill = originalFill; }
     return {
       smallStunned: enemyZombie.ghostStunnedUntil > game.pathTick,
       bigStunnedAfterOne,
       bigStunnedAfterTwo: enemyBigZombie.ghostStunnedUntil > game.pathTick,
-      enemyDidNotMove: enemyZombie.x === position.x && enemyZombie.y === position.y
+      enemyDidNotMove: enemyZombie.x === position.x && enemyZombie.y === position.y,
+      stunMarks
     };
   });
 
   expect(playerResult).toEqual({
     smallStunned: true, bigStunnedAfterOne: false, bigStunnedAfterTwo: true,
-    playerDidNotMove: true, playerDidNotAttack: true
+    playerDidNotMove: true, playerDidNotAttack: true, stunMarks: 2
   });
   expect(enemyResult).toEqual({
-    smallStunned: true, bigStunnedAfterOne: false, bigStunnedAfterTwo: true, enemyDidNotMove: true
+    smallStunned: true, bigStunnedAfterOne: false, bigStunnedAfterTwo: true, enemyDidNotMove: true, stunMarks: 2
   });
   expect(errors).toEqual([]);
 });

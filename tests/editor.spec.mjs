@@ -8,9 +8,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.locator('#editor-open-maps').click();
   await expect(page.locator('#map-manager-list')).toContainText('Сохранённых карт пока нет');
   await page.locator('[data-screen="maps"] [data-back]').click();
-  // (the editor's first screen: New map and My maps; New map's own: its size, the land generated or not, Create)
-  await expect(page.locator('[data-screen="editor-hub"]')).toBeVisible();
-  await page.locator('#editor-open-new').click();
+  await expect(page.locator('[data-screen="editor"]')).toBeVisible();
   await expect(page.locator('#editor-new')).toHaveText('Создать');
   await expect(page.locator('[data-editor-generate="on"]')).toHaveClass(/active/);
   await page.locator('[data-editor-size="128"]').click();
@@ -28,6 +26,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="savanna"]')).toEqual(['[[savanna]] Саванна']);
   await page.locator('[data-editor-category="buildings"]').click();
   await expect(page.locator('#editor-tools [data-tool="wall_stone"]')).toContainText('Каменная стена');
+  await expect(page.locator('#editor-tools [data-tool="ruin"] .ic-ruin_chest')).toHaveCount(1);
 
   // a tap on the map with the Water tool puts water there
   await page.locator('[data-editor-category="terrain"]').click();
@@ -87,6 +86,17 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => [waterTiles.length, buildings.filter(b => b.type === 'fish_trap').length])).toEqual([10, 0]);
 
   await page.locator('[data-dock="editor-map"]').click();
+  const mapControls = await page.evaluate(() => ({
+    hallButtonHeights: [...document.querySelectorAll('#editor-hall-faction .faction-option')]
+      .map(button => button.getBoundingClientRect().height),
+    standardButtonHeight: document.getElementById('editor-save').getBoundingClientRect().height,
+    clearHeading: document.getElementById('editor-clear').parentElement.previousElementSibling.dataset.i18n,
+    clearBackground: getComputedStyle(document.getElementById('editor-clear')).backgroundImage
+  }));
+  expect(mapControls.hallButtonHeights.length).toBeGreaterThan(0);
+  expect(Math.max(...mapControls.hallButtonHeights)).toBeLessThanOrEqual(mapControls.standardButtonHeight + 2);
+  expect(mapControls.clearHeading).toBe('editor.clearHeading');
+  expect(mapControls.clearBackground).toContain('frame-red.webp');
   await page.locator('[data-editor-weather="fog"]').click();
   expect(await page.evaluate(() => getWeather().kind)).toBe('clear');
   await page.locator('[data-hide-time-weather="off"]').click();
@@ -108,6 +118,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.locator('#btn-pause-toggle').click(); // the Menu is the pause button at the top (#145)
   await page.locator('#exit-to-menu-button').click();
   await expect(page.locator('#main-menu')).toBeVisible();
+  await page.locator('[data-screen="home"] #mode-editor').click(); // (My maps is on the editor's screen now)
   await page.locator('#editor-open-maps').click();
   await expect(page.locator('#map-manager-list [data-map="Озерцо"]')).toContainText('Озерцо');
 
@@ -148,14 +159,22 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => getDayPhase())).toBe('night');
   await page.locator('#btn-pause-toggle').click(); // the Menu is the pause button at the top (#145)
   await page.locator('#exit-to-menu-button').click();
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('#open-modes').click();
 
   // Endless: Custom map lists it, and hides the map size and generator
-  await page.locator('[data-screen="editor-hub"] [data-back]').click();
-  await page.locator('#open-modes').click(); // (the modes are behind Play)
-  await page.locator('#mode-endless').click(); await page.click('#start-new');
+  await page.locator('#mode-endless').click();
   await expect(page.locator('#endless-open-maps')).toBeHidden();
   await page.locator('[data-map-source="custom"]').click();
   await expect(page.locator('#endless-open-maps')).toBeVisible();
+  await expect(page.locator('#seed-input')).toBeDisabled();
+  await expect(page.locator('#seed-reroll')).toBeDisabled();
+  await page.locator('[data-map-source="random"]').click();
+  await expect(page.locator('#seed-input')).toBeEnabled();
+  await expect(page.locator('#seed-reroll')).toBeEnabled();
+  await page.locator('[data-map-source="custom"]').click();
+  await expect(page.locator('#seed-input')).toBeDisabled();
+  await expect(page.locator('#seed-reroll')).toBeDisabled();
   await page.locator('#endless-open-maps').click();
   await expect(page.locator('#map-manager-list .save-tile-wrap.current [data-map="Озерцо"]')).toBeVisible();
   await expect(page.locator('#open-generator')).toBeHidden();
@@ -184,4 +203,195 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.locator('#map-manager-list [data-delete-map="Озерцо"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Озерцо"]').click();
   await expect(page.locator('#map-manager-list')).toContainText('Сохранённых карт пока нет');
+});
+
+test('new editor maps place the selected camp and ruin markers', async ({ page }) => {
+  await openGame(page);
+  await page.locator('[data-screen="endless"] [data-back]').click();
+  await page.locator('[data-screen="modes"] [data-back]').click();
+  await page.locator('#mode-editor').click();
+  const markerButtonStyles = await page.evaluate(() => {
+    const style = selector => {
+      const button = document.querySelector(selector);
+      const computed = getComputedStyle(button);
+      return [computed.paddingTop, computed.paddingBottom, computed.fontSize, computed.borderRadius, computed.fontWeight];
+    };
+    return [
+      style('#enemy-camp-count .camp-count-option'),
+      style('#editor-camp-count .editor-camp-count-option'),
+      style('#ruin-count .ruin-count-option'),
+      style('#editor-ruin-count .editor-ruin-count-option')
+    ];
+  });
+  expect(markerButtonStyles[1]).toEqual(markerButtonStyles[0]);
+  expect(markerButtonStyles[3]).toEqual(markerButtonStyles[2]);
+  await expect(page.locator('#editor-camp-count')).toHaveClass(/segmented/);
+  await expect(page.locator('#editor-camp-count .segment-thumb')).toHaveCount(1);
+  await expect(page.locator('#editor-ruin-count')).toHaveClass(/segmented/);
+  await expect(page.locator('#editor-ruin-count .segment-thumb')).toHaveCount(1);
+  await page.locator('[data-editor-size="128"]').click();
+  await page.locator('[data-editor-generate="off"]').click();
+  await expect(page.locator('[data-editor-enemy-camp-count="0"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-editor-ruin-count="0"]')).toHaveClass(/active/);
+  expect(await page.locator('.editor-camp-count-option').evaluateAll(options => options.every(option => option.disabled))).toBe(true);
+  expect(await page.locator('.editor-ruin-count-option').evaluateAll(options => options.every(option => option.disabled))).toBe(true);
+  await expect(page.locator('#seed-input')).toBeDisabled();
+  await expect(page.locator('#seed-reroll')).toBeDisabled();
+  await expect(page.locator('#editor-continent-shape')).toBeDisabled();
+  expect(await page.locator('[data-continent-shape-options="editor-continent-shape"] button')
+    .evaluateAll(options => options.every(option => option.disabled))).toBe(true);
+  await expect(page.locator('#editor-open-generator')).toBeDisabled();
+  const disabledMarkerStyles = await page.evaluate(() => {
+    const endlessCamp = document.querySelector('#enemy-camp-count .camp-count-option');
+    const endlessRuin = document.querySelector('#ruin-count .ruin-count-option');
+    endlessCamp.disabled = true;
+    endlessRuin.disabled = true;
+    const style = selector => {
+      const computed = getComputedStyle(document.querySelector(selector));
+      return [computed.opacity, computed.cursor];
+    };
+    return [
+      style('#enemy-camp-count .camp-count-option'),
+      style('#editor-camp-count .editor-camp-count-option'),
+      style('#ruin-count .ruin-count-option'),
+      style('#editor-ruin-count .editor-ruin-count-option')
+    ];
+  });
+  expect(disabledMarkerStyles[1]).toEqual(disabledMarkerStyles[0]);
+  expect(disabledMarkerStyles[3]).toEqual(disabledMarkerStyles[2]);
+  await page.locator('#editor-new').click();
+  await expect(page.locator('#loading-screen')).toBeVisible();
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+  expect(await page.evaluate(() => [editorOutposts.length, editorRuins.length])).toEqual([0, 0]);
+
+  await page.evaluate(() => { leaveEditor(); showMenuScreen('editor'); });
+  await page.locator('[data-editor-generate="on"]').click();
+  await expect(page.locator('#seed-input')).toBeEnabled();
+  await expect(page.locator('#editor-continent-shape')).toBeEnabled();
+  await expect(page.locator('#editor-open-generator')).toBeEnabled();
+  await page.locator('[data-editor-enemy-camp-count="2"]').click();
+  await page.locator('[data-editor-ruin-count="3"]').click();
+  await page.locator('#editor-new').click();
+  await expect(page.locator('#loading-screen')).toBeVisible();
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+  expect(await page.evaluate(() => [editorOutposts.length, editorRuins.length])).toEqual([2, 3]);
+});
+
+test('Endless locks the seed for a selected custom map only', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    localStorage.setItem('sovereign-will-maps', JSON.stringify({
+      'Seed test': {
+        name: 'Seed test', cols: 128, rows: 128, hall: [1920, 1920],
+        waterRuns: [], sandRuns: [], savannaRuns: [], beachRuns: [], resources: {},
+        apples: [], spawners: [], boars: [], outposts: [], ruins: [], buildings: []
+      }
+    }));
+    showMenuScreen('endless');
+    setMapSource('custom');
+  });
+  await expect(page.locator('#seed-input')).toBeDisabled();
+  await expect(page.locator('#seed-reroll')).toBeDisabled();
+  await page.locator('[data-map-source="random"]').click();
+  await expect(page.locator('#seed-input')).toBeEnabled();
+  await expect(page.locator('#seed-reroll')).toBeEnabled();
+});
+
+test('saved maps have terrain previews and an empty editor previews grass', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    localStorage.setItem('sovereign-will-maps', JSON.stringify({
+      'Preview map': {
+        name: 'Preview map', cols: 128, rows: 128, hall: [1920, 1920],
+        waterRuns: [[20, 20, 20]], sandRuns: [], savannaRuns: [], beachRuns: [],
+        resources: {}, apples: [], spawners: [], boars: [], outposts: [], ruins: [], buildings: []
+      }
+    }));
+    showMenuScreen('editor');
+  });
+  await page.locator('[data-editor-generate="off"]').click();
+  await page.locator('[data-editor-size="custom"]').click();
+  await page.locator('#editor-map-cols').fill('128');
+  await page.locator('#editor-map-cols').dispatchEvent('change');
+  await page.locator('#editor-map-rows').fill('512');
+  await page.locator('#editor-map-rows').dispatchEvent('change');
+  const emptyPreview = await page.locator('[data-screen="editor"] [data-world-preview]').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let minX = canvas.width, maxX = -1, minY = canvas.height, maxY = -1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 1] > pixels[i] && pixels[i + 1] > pixels[i + 2]) {
+        const pixel = i / 4, x = pixel % canvas.width, y = Math.floor(pixel / canvas.width);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    return {
+      kind: canvas.dataset.previewKind,
+      aspect: (maxX - minX + 1) / (maxY - minY + 1),
+      size: [canvas.dataset.cols, canvas.dataset.rows],
+      outside: [...pixels.slice(0, 3)]
+    };
+  });
+  expect(emptyPreview.kind).toBe('empty-editor');
+  expect(emptyPreview.size).toEqual(['128', '512']);
+  expect(emptyPreview.aspect).toBeGreaterThan(0.2);
+  expect(emptyPreview.aspect).toBeLessThan(0.3);
+  expect(emptyPreview.outside).toEqual([0, 0, 0]);
+
+  await page.locator('[data-editor-generate="on"]').click();
+  const generatedAspect = await page.locator('[data-screen="editor"] [data-world-preview]').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let minX = canvas.width, maxX = -1, minY = canvas.height, maxY = -1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 0 && pixels[i + 1] === 0 && pixels[i + 2] === 0) continue;
+      const pixel = i / 4, x = pixel % canvas.width, y = Math.floor(pixel / canvas.width);
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    return {
+      kind: canvas.dataset.previewKind,
+      aspect: (maxX - minX + 1) / (maxY - minY + 1),
+      size: [canvas.dataset.cols, canvas.dataset.rows],
+      outside: [...pixels.slice(0, 3)]
+    };
+  });
+  expect(generatedAspect.kind).toBe('generated-world');
+  expect(generatedAspect.size).toEqual(['128', '512']);
+  expect(generatedAspect.aspect).toBeGreaterThan(0.1);
+  expect(generatedAspect.aspect).toBeLessThan(0.5);
+  expect(generatedAspect.outside).toEqual([0, 0, 0]);
+
+  await page.locator('#editor-open-maps').click();
+  await expect(page.locator('#map-manager-list .saved-map-preview')).toHaveCount(0);
+  await page.locator('[data-screen="maps"] [data-back]').click();
+  await page.locator('[data-screen="editor"] [data-back]').click();
+  await page.locator('#open-modes').click();
+  await page.locator('#mode-endless').click();
+  const randomPreviewSize = await page.locator('#endless-world-preview').evaluate(canvas => {
+    const { width, height } = canvas.getBoundingClientRect();
+    return [width, height];
+  });
+  await page.locator('[data-map-source="custom"]').click();
+  await page.locator('#endless-open-maps').click();
+  await page.locator('#map-manager-list [data-map="Preview map"]').click();
+  const savedPreview = await page.locator('#endless-custom-map-preview').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const waterPixel = (20 * canvas.width + 20) * 4;
+    const { width, height } = canvas.getBoundingClientRect();
+    return {
+      kind: canvas.dataset.previewKind,
+      water: pixels[waterPixel + 2] > pixels[waterPixel + 1] && pixels[waterPixel + 1] > pixels[waterPixel],
+      waterColor: { r: pixels[waterPixel], g: pixels[waterPixel + 1], b: pixels[waterPixel + 2] },
+      outside: [...pixels.slice(0, 3)],
+      size: [width, height]
+    };
+  });
+  expect(savedPreview.kind).toBe('saved-map');
+  expect(savedPreview.water).toBe(true);
+  expect(savedPreview.waterColor).toEqual({ r: expect.any(Number), g: expect.any(Number), b: expect.any(Number) });
+  expect(savedPreview.waterColor.r).toBeLessThan(36);
+  expect(savedPreview.waterColor.g).toBeLessThan(80);
+  expect(savedPreview.waterColor.b).toBeLessThan(110);
+  expect(savedPreview.outside).toEqual([0, 0, 0]);
+  expect(savedPreview.size).toEqual(randomPreviewSize);
 });

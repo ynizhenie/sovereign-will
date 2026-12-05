@@ -73,6 +73,12 @@ test('maps are faction-independent, the editor shows every faction building, and
     const tools = [...document.querySelectorAll('#editor-tools [data-tool]')].map(b => b.dataset.tool);
     const buildingSections = [...document.querySelectorAll('#editor-tools .panel-heading')].map(h => h.textContent);
     const hasHealth = !!document.querySelector('#editor-tools .tile-cost');
+    const buildingLayout = {
+      display: getComputedStyle(document.getElementById('editor-tools')).display,
+      allGroupsFramed: [...document.getElementById('editor-tools').children].every(group =>
+        group.classList.contains('sheet-group') && group.classList.contains('panel-section') &&
+        !!group.querySelector(':scope > .panel-heading') && group.querySelectorAll(':scope > .tile-grid > .tile').length > 0)
+    };
     document.getElementById('editor-name').value = 'Кладбище';
     saveEditorMap();
     leaveEditor();
@@ -87,8 +93,9 @@ test('maps are faction-independent, the editor shows every faction building, and
     setMapSource('random');
     return {
       buildings: ['town_hall', 'outpost', 'tent', 'grave', 'demon_den'].every(id => tools.includes(id)),
-      sections: ['Ратуша и аванпост', 'Общие', 'Люди', 'Демоны', 'Нежить'].every(name => buildingSections.includes(name)),
-      landmarksAboveCommon: buildingSections.indexOf('Ратуша и аванпост') < buildingSections.indexOf('Общие'),
+      sections: ['Важные объекты', 'Общие', 'Люди', 'Демоны', 'Нежить'].every(name => buildingSections.includes(name)),
+      landmarksAboveCommon: buildingSections.indexOf('Важные объекты') < buildingSections.indexOf('Общие'),
+      buildingLayout,
       editorFactionChoice: !!document.querySelector('#editor-faction'),
       hallFactionButtons,
       hallFactionPickerVisible,
@@ -105,6 +112,10 @@ test('maps are faction-independent, the editor shows every faction building, and
     buildings: true,
     sections: true,
     landmarksAboveCommon: true,
+    buildingLayout: expect.objectContaining({
+      display: 'flex',
+      allGroupsFramed: true
+    }),
     editorFactionChoice: false,
     hallFactionButtons: 3,
     hallFactionPickerVisible: true,

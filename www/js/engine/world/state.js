@@ -51,6 +51,9 @@ export const game = {
   enemyCamp: null,          // the enemy's persistent camp on the Endless map
   enemyCampCount: 1,        // selected Endless camp count, 0..3
   editorOutposts: [],       // editor markers that become enemy camps when their map is played
+  ruinCount: 4,             // selected generated ruin count, 0..GAME_CONFIG.ruins.maxCount
+  editorRuins: [],          // editor markers that become ruins when their map is played
+  editorRuinCount: 0,       // editor menu count used while generating markers for a new map
   fogEnabled: true,
   raidCampId: null,
   enemyCampDestroyed: false,
@@ -61,6 +64,7 @@ export const game = {
   trees: [],
   cacti: [],
   boulders: [],
+  ruinWalls: [],
   grassList: [],
   berryBushes: [],
   farmPlots: [],

@@ -39,6 +39,117 @@ test('a settler sleeps within one tile of its shelter, avoiding an apple tree', 
   expect(errors).toEqual([]);
 });
 
+test('a stone golem elsewhere on the map does not keep settlers awake at night', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('night-active-stone-golem');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const settler = window.sim.helpers.makeSettler(9100, townHall.x + 100, townHall.y);
+    settlers = [settler];
+    golem.golemActive = true;
+    golem.x = townHall.x + 500;
+    golem.y = townHall.y;
+    game.enemies = [golem];
+    waveTimer = 999;
+    dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 5;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    for (let frame = 0; frame < 900 && !settler.asleep; frame++) {
+      game.pathTick++;
+      sleepAtNight(settler, tick);
+    }
+    return { asleep: !!settler.asleep };
+  });
+  expect(result).toEqual({ asleep: true });
+  expect(errors).toEqual([]);
+});
+
+test('a nearby enemy wakes a sleeper, but a distant enemy does not', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('night-near-enemy-threat');
+    const settler = window.sim.helpers.makeSettler(9101, townHall.x + 100, townHall.y);
+    game.settlers = [settler];
+    const enemy = { x: settler.x + 500, y: settler.y, hp: 100 };
+    game.enemies = [enemy];
+    waveTimer = 999;
+    dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 5;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    for (let frame = 0; frame < 900 && !settler.asleep; frame++) {
+      game.pathTick++;
+      sleepAtNight(settler, tick);
+    }
+    const sleptWithDistantEnemy = !!settler.asleep;
+    enemy.x = settler.x + 100;
+    game.pathTick++;
+    sleepAtNight(settler, tick);
+    return { sleptWithDistantEnemy, wokeForNearbyEnemy: !settler.asleep };
+  });
+  expect(result).toEqual({ sleptWithDistantEnemy: true, wokeForNearbyEnemy: true });
+  expect(errors).toEqual([]);
+});
+
+test('a nearby active golem wakes a sleeper within its guard radius', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('night-near-active-stone-golem');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const settler = createSettler('normal', 9102, 1500, 1500);
+    settler.asleep = true;
+    game.settlers = [settler];
+    golem.x = 1530;
+    golem.y = 1500;
+    golem.golemActive = true;
+    golem.attackTarget = settler;
+    game.enemies = [golem];
+    waveTimer = 999;
+    dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 5;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    game.pathTick++;
+    sleepAtNight(settler, tick);
+    const awake = !settler.asleep;
+    settler.x = golem.x + 40;
+    settler.path = [];
+    settler.pathTarget = { x: golem.x - 100, y: golem.y };
+    damageSettler(settler, 1, golem);
+    game.pathTick++;
+    tickSettlers(1 / 60);
+    return { awake, retaliated: settler.fightTarget === golem };
+  });
+  expect(result).toEqual({ awake: true, retaliated: true });
+  expect(errors).toEqual([]);
+});
+
+test('an active golem without an attack target does not keep nearby settlers awake', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('night-idle-active-stone-golem');
+    const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
+    if (!golem) throw new Error('No generated ruin golem');
+    const settler = createSettler('normal', 9103, 1500, 1500);
+    settler.asleep = true;
+    game.settlers = [settler];
+    golem.x = settler.x + 30;
+    golem.y = settler.y;
+    golem.golemActive = true;
+    golem.attackTarget = null;
+    game.enemies = [golem];
+    waveTimer = 999;
+    dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 5;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    game.pathTick++;
+    sleepAtNight(settler, tick);
+    return { stayedAsleep: !!settler.asleep };
+  });
+  expect(result).toEqual({ stayedAsleep: true });
+  expect(errors).toEqual([]);
+});
+
 test('if one shelter is full, a settler uses another; if all are full, it falls back to the town hall', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
