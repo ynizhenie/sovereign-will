@@ -95,9 +95,12 @@ export function wallShadowShape(piece) {
 }
 
 // The pieces' shapes where they stand, the walls' (10 high) and the doors' (8): put together again only when the
-// pieces in view change or a door moves, not every frame; the sun moves them along as it goes
-/** @type {{ key: number, count: number, shapes: { x: number, y: number, tall: boolean, parts: { m: DOMMatrix | null, rects: number[][] }[] }[], dx: number, dy: number, shadow: Path2D | null } | null} */
-let wallShadowShapes = null;
+// pieces in view change or a door moves, not every frame; the sun moves them along as it goes. One kept a caller and
+// its doors apart: the walls' shapes stay while a door swings (a fight at the gate moved one a frame, and every wall
+// in view was put together again a frame), and the ruins' walls, drawn after the buildings', don't put out theirs
+/** @typedef {{ key: number, count: number, shapes: { x: number, y: number, tall: boolean, parts: { m: DOMMatrix | null, rects: number[][] }[] }[], dx: number, dy: number, shadow: Path2D | null }} WallShadowShapes */
+/** @type {Map<string, WallShadowShapes>} */
+const wallShadowShapes = new Map();
 const WALL_KINDS = ['wall_wood', 'wall_stone', 'door', 'iron_door'];
 
 // Each rectangle into the path as a closed shape of its own, its corners worked out here (put together with addPath
@@ -113,10 +116,26 @@ function addRect(path, ox, oy, m, [x, y, w, h]) {
   path.closePath();
 }
 
-// Fill one combined silhouette so connected wall sections do not darken each other's shadows.
-/** @param {WallShadowPiece[]} pieces */
-export function drawWallShadows(pieces) {
+// Fill one combined silhouette so connected wall sections do not darken each other's shadows (the walls' and the
+// doors' fall into the same picture of the shadows, one black over the other: no darker where they meet)
+/** @param {WallShadowPiece[]} pieces @param {string} [slot] */
+export function drawWallShadows(pieces, slot = 'buildings') {
   if (!pieces.length) return;
+  /** @type {WallShadowPiece[]} */
+  const still = [], doors = [];
+  for (const piece of pieces) (piece.type === 'door' || piece.type === 'iron_door' ? doors : still).push(piece);
+  for (const shadow of [wallShadowPath(still, slot), wallShadowPath(doors, `${slot}|doors`)]) {
+    if (!shadow) continue;
+    ctx.save();
+    ctx.filter = 'blur(1.5px)';
+    drawShadowPath(ctx, shadow.path, getSun().alpha, false, shadow.key);
+    ctx.restore();
+  }
+}
+
+/** @param {WallShadowPiece[]} pieces @param {string} slot @returns {{ path: Path2D, key: number } | null} */
+function wallShadowPath(pieces, slot) {
+  if (!pieces.length) return null;
   const sun = getSun();
   // (#425) the pieces as a number, not a line of text a frame (a phone spent more on that than on the walls)
   let key = 17;
@@ -124,12 +143,13 @@ export function drawWallShadows(pieces) {
     key = Math.imul(key, 31) + piece.x * 7 + piece.y * 13 + piece.mask * 101 + (piece.open || 0) * 997 + WALL_KINDS.indexOf(piece.type) * 7919 | 0;
     if (piece.swing) key = Math.imul(key, 31) + piece.swing.x * 3 + piece.swing.y * 5 | 0;
   }
-  if (!wallShadowShapes || key !== wallShadowShapes.key || pieces.length !== wallShadowShapes.count) {
+  let kept = wallShadowShapes.get(slot);
+  if (!kept || key !== kept.key || pieces.length !== kept.count) {
     const shapes = pieces.map(piece => ({ x: piece.x, y: piece.y, tall: piece.type === 'wall_wood' || piece.type === 'wall_stone', parts: wallShadowShape(piece) }));
-    wallShadowShapes = { key, count: pieces.length, shapes, dx: NaN, dy: NaN, shadow: null };
+    kept = { key, count: pieces.length, shapes, dx: NaN, dy: NaN, shadow: null };
+    wallShadowShapes.set(slot, kept);
   }
   // (and cast as before while the sun hasn't moved a tenth of a pixel)
-  const kept = wallShadowShapes;
   if (!kept.shadow || Math.abs(kept.dx - sun.dx) * 10 > 0.1 || Math.abs(kept.dy - sun.dy) * 10 > 0.1) {
     const shadow = new Path2D();
     for (const { x, y, tall, parts } of kept.shapes) {
@@ -138,11 +158,7 @@ export function drawWallShadows(pieces) {
     }
     Object.assign(kept, { shadow, dx: sun.dx, dy: sun.dy });
   }
-  const shadow = /** @type {Path2D} */ (kept.shadow);
-  ctx.save();
-  ctx.filter = 'blur(1.5px)';
-  drawShadowPath(ctx, shadow, sun.alpha, false, kept.key);
-  ctx.restore();
+  return { path: /** @type {Path2D} */ (kept.shadow), key: kept.key };
 }
 
 // A palisade: logs side by side, their sharpened tops, bands of rope across

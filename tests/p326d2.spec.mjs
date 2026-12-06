@@ -134,7 +134,8 @@ test('walls and doors join (a run, corners, a T, a cross, a lone post) and a doo
 test('connected walls and doors cast one combined angular shadow', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const { beginShadowFrame, endShadowFrame } = await import('/js/domains/world/index.js');
     const originals = {
       closePath: Path2D.prototype.closePath,
       ellipse: Path2D.prototype.ellipse,
@@ -156,13 +157,17 @@ test('connected walls and doors cast one combined angular shadow', async ({ page
       return originals.fill.apply(this, args);
     };
     try {
+      // (in the world's frame: the walls' and the doors' shadows go into the frame's picture of the shadows, black over
+      // black, the sun's darkness laid on it once, so none is filled straight onto the screen and none darkens another)
+      beginShadowFrame(ctx);
       drawWallShadows([
         { x: 300, y: 300, type: 'wall_wood', mask: 2 },
         { x: 330, y: 300, type: 'wall_stone', mask: 10 },
         { x: 360, y: 300, type: 'door', mask: 10, open: 0, swing: { x: 0, y: 1 } }
       ]);
-      return { rectangles, ellipses, combinedPasses: fills.length };
+      return { rectangles, ellipses, filledOnScreen: fills.length };
     } finally {
+      endShadowFrame();
       Path2D.prototype.closePath = originals.closePath;
       Path2D.prototype.ellipse = originals.ellipse;
       ctx.fill = originals.fill;
@@ -170,7 +175,7 @@ test('connected walls and doors cast one combined angular shadow', async ({ page
   });
   expect(result.rectangles).toBeGreaterThan(0);
   expect(result.ellipses).toBe(0);
-  expect(result.combinedPasses).toBe(1);
+  expect(result.filledOnScreen).toBe(0);
   expect(errors).toEqual([]);
 });
 

@@ -79,6 +79,7 @@ test('map dimensions cannot be changed after opening it in the editor', async ({
   await page.locator('#mode-editor').click();
   await page.locator('[data-editor-size="128"]').click();
   await page.evaluate(() => newEditorMap(false));
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
   expect(await page.locator('[data-resize]').count()).toBe(0);
   expect(await page.locator('#editor-resize-panel').count()).toBe(0);
   expect(await page.locator('#editor-drag').count()).toBe(0);
