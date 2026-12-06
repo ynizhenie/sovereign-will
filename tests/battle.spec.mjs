@@ -38,11 +38,69 @@ test('battle mode: an empty field split in two, placing and removing units (#38)
   expect(r.afterRemove).toBe(0);
 });
 
+test('battle can place katana fighters on either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    battle.preset = 'humans:katana';
+    battleTap(at(10).x, at(10).y);
+    battleTap(at(30).x, at(30).y);
+    return {
+      friendly: settlers[0]?.weapon,
+      enemy: enemies[0]?.weapon,
+      normal: !!getBattlePreset('humans:katana'),
+      big: !!getBattlePreset('humans:big_katana')
+    };
+  });
+  expect(result).toEqual({ friendly: 'katana', enemy: 'katana', normal: true, big: true });
+  await expect(page.locator('#battle-presets [data-preset="humans:katana"]')).toContainText('Катана');
+});
+
+test('battle unit faction categories can be collapsed and stay collapsed after choosing another unit', async ({ page }) => {
+  await openBattle(page);
+  await showCategory(page, 'units');
+  const humans = page.locator('#battle-presets [data-battle-faction="humans"]');
+  const neutral = page.locator('#battle-presets [data-battle-faction="neutral"]');
+  await expect(page.locator('#battle-presets')).toHaveClass(/sheet-groups/);
+  await expect(humans).toHaveClass(/sheet-group/);
+  await humans.locator('[data-battle-faction-toggle]').click();
+  await expect(humans.locator('.tile-grid')).toBeHidden();
+  await expect(humans.locator('[data-battle-faction-toggle]')).toHaveAttribute('aria-expanded', 'false');
+  await neutral.locator('[data-battle-faction-toggle]').click();
+  await expect(neutral.locator('.tile-grid')).toBeHidden();
+  await page.locator('#battle-presets [data-preset="undead:sword"]').click();
+  await expect(page.locator('#battle-presets [data-battle-faction="humans"] .tile-grid')).toBeHidden();
+  await expect(page.locator('#battle-presets [data-battle-faction="neutral"] .tile-grid')).toBeHidden();
+});
+
+test('switching to savanna fills the battle field without adding map resources', async ({ page }) => {
+  await openBattle(page);
+  const field = await page.evaluate(() => {
+    setBattleField('glade');
+    setBattleField('savanna');
+    return {
+      savannaTiles: game.savannaTiles.length,
+      area: game.COLS * game.ROWS,
+      otherTerrain: game.waterTiles.length + game.desertTiles.length + game.beachTiles.length,
+      resources: [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes,
+        game.sticks, game.pebbles, game.logs, game.ironOres, game.coalOres, game.boars, game.naturalRocks]
+        .reduce((count, list) => count + list.length, 0)
+    };
+  });
+  expect(field).toEqual({
+    savannaTiles: field.area, area: field.area, otherTerrain: 0, resources: 0
+  });
+});
+
 test('battle menu and Battle settings choose and apply the battlefield size', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await expect(page.locator('[data-screen="battle"] [data-battle-size="medium"]')).toHaveClass(/active/);
+  for (const [size, label] of [['small', '20x13'], ['medium', '40x26'], ['large', '80x52']]) {
+    await expect(page.locator(`[data-screen="battle"] [data-battle-size="${size}"]`)).toHaveText(label);
+    await expect(page.locator(`[data-sheet="battle-settings"] [data-battle-size="${size}"]`)).toHaveText(label);
+  }
   const activeColors = await page.evaluate(() => [
     getComputedStyle(document.querySelector('[data-screen="battle"] [data-battle-size="medium"]')).backgroundColor,
     getComputedStyle(document.querySelector('.map-option.active')).backgroundColor
@@ -208,7 +266,7 @@ test('Battles can zoom out enough to see the whole field', async ({ page }) => {
   expect(r.view.y1).toBeGreaterThan(r.height);
 });
 
-test('one Units sheet for both sides, every faction under its heading in the same order; armour, shield and banner for units; buildings everyone\'s, then each faction\'s (#142, #279, #326)', async ({ page }) => {
+test('one Units sheet for both sides; battle buildings use Endless Build categories (#142, #279, #326)', async ({ page }) => {
   await openBattle(page);
   await showCategory(page, 'units');
   const sheet = await page.evaluate(() => {
@@ -219,21 +277,55 @@ test('one Units sheet for both sides, every faction under its heading in the sam
     }
     return sections;
   });
-  expect(sheet.map(s => s.name)).toEqual(['Люди', 'Демоны', 'Нежить']);
+  expect(sheet.map(s => s.name)).toEqual(['Люди', 'Демоны', 'Нежить', 'Нейтральные существа']);
   const order = ids => ids.map(id => id.split(':')[1]);
   expect(order(sheet[0].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'medic', 'pet']); // (the big ones are the Big switch's, #326)
   expect(order(sheet[1].tiles)).toEqual(order(sheet[0].tiles)); // (a medic with a bag: the demons' too)
   expect(order(sheet[2].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'necromancer', 'pet']);
+  expect(sheet[3].tiles).toEqual(['neutral:ancient_stone_golem']);
+  const golemCard = page.locator('[data-preset="neutral:ancient_stone_golem"]');
+  await expect(golemCard.locator('.tile-name b')).toHaveText('Древний каменный голем');
+  await expect(golemCard.locator('.tile-name i.ic-ancient_stone_golem')).toHaveCount(1);
+  await expect(golemCard.locator('.tile-name i.ic-giant, .tile-name i.ic-fist')).toHaveCount(0);
+  await expect(golemCard.locator('.tile-cost')).toHaveText('400 40');
   expect(await page.locator('[data-battle-category="units"]').innerText()).toBe('Юниты');
   await expect(page.locator('#battle-factions')).toHaveCount(0); // (no sub-tabs)
   await expect(page.locator('[data-battle-gear="armor"]')).toBeVisible();
   await expect(page.locator('[data-battle-gear="banner"]')).toBeVisible();
   await showCategory(page, 'buildings');
   await expect(page.locator('[data-battle-gear="armor"]')).toBeHidden();
-  const headings = await page.locator('#battle-presets .panel-heading').allInnerTexts();
-  expect(headings[0]).toBe('Общие');
+  const groups = await page.locator('#battle-presets > .sheet-group').evaluateAll(elements => elements.map(group => ({
+    heading: group.querySelector('.panel-heading')?.textContent,
+    tiles: [...group.querySelectorAll('[data-preset]')].map(button => button.dataset.preset)
+  })));
+  expect(groups.map(group => group.heading)).toEqual(['Оборона', 'Поселение', 'Хозяйство']);
+  const buildStyle = await page.locator('#battle-presets').evaluate(element => ({
+    display: getComputedStyle(element).display,
+    frame: getComputedStyle(element.firstElementChild).borderTopStyle,
+    radius: getComputedStyle(element.firstElementChild).borderTopLeftRadius
+  }));
+  expect(buildStyle).toEqual({ display: 'flex', frame: 'solid', radius: '8px' });
   const shown = await page.$$eval('#battle-presets .tile', bs => bs.map(b => b.dataset.preset));
   expect(shown).toEqual(expect.arrayContaining(['wall_wood', 'watchtower', 'grave', 'portal', 'sacrifice_circle']));
+  expect(groups[0].tiles).toEqual(expect.arrayContaining(['wall_wood', 'watchtower']));
+  expect(groups[1].tiles).toEqual(['tent', 'demon_den', 'grave', 'workshop', 'smithy', 'campfire', 'smelter']);
+  expect(groups[2].tiles).toEqual(expect.arrayContaining(['warehouse', 'corpse_pit', 'dummy', 'torch', 'portal', 'sacrifice_circle']));
+});
+
+test('battle pet cards show their pet icons without fist icons', async ({ page }) => {
+  await openBattle(page);
+  await showCategory(page, 'units');
+  const pets = await page.locator('#battle-presets .tile[data-preset$=":pet"]').evaluateAll(tiles =>
+    tiles.map(tile => ({
+      preset: tile.dataset.preset,
+      icons: [...tile.querySelectorAll('.tile-name i')].map(icon =>
+        [...icon.classList].find(name => name.startsWith('ic-'))?.slice(3))
+    })));
+  expect(pets).toEqual([
+    { preset: 'humans:pet', icons: ['dog'] },
+    { preset: 'demons:pet', icons: ['beast'] },
+    { preset: 'undead:pet', icons: ['ghost'] }
+  ]);
 });
 
 test('holding Units for five seconds unlocks the battle rifle and releasing resets progress', async ({ page }) => {
@@ -302,7 +394,161 @@ test('any unit on either side: on the left one of yours, on the right an enemy, 
     return { wrong, count: BATTLE_PRESETS.length };
   });
   expect(r.wrong).toEqual([]);
-  expect(r.count).toBe(57); // (the big ones too, #326: 19 each; 27.10, 32: a big archer, crossbowman, medic or necromancer too)
+  expect(r.count).toBe(64); // (the big ones too, #326: katana and ranged/trade presets have matching big bodies)
+});
+
+test('the ancient stone golem starts active for either side in Battle', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    battle.preset = 'neutral:ancient_stone_golem';
+    battleTap(at(10).x, at(10).y);
+    battleTap(at(30).x, at(30).y);
+    battleTap(at(12).x, at(12).y);
+    battleTap(at(32).x, at(32).y);
+    const shape = unit => ({ variant: unit.golemVariant, female: unit.look.female, maxHp: unit.maxHp });
+    const target = enemies[0], attacker = settlers[0];
+    attacker.x = target.x - 20;
+    attacker.y = target.y;
+    game.worldSeed.setState(1);
+    const hpBefore = target.hp;
+    performAttack(attacker, target.x, target.y, false, target);
+    return {
+      green: settlers.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, type: unit.type, ...shape(unit) })),
+      red: enemies.map(unit => ({ golem: unit.ancientStoneGolem, active: unit.golemActive, asleep: unit.asleep, type: unit.enemyKey, ...shape(unit) })),
+      damage: hpBefore - target.hp,
+      golemWasNotStunned: target.stunnedUntil === undefined
+    };
+  });
+  expect(result).toEqual({
+    green: [
+      { golem: true, active: true, type: 'big', variant: 0, female: false, maxHp: 400 },
+      { golem: true, active: true, type: 'big', variant: 1, female: false, maxHp: 400 }
+    ],
+    red: [
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 0, female: false, maxHp: 400 },
+      { golem: true, active: true, asleep: false, type: 'ancient_stone_golem', variant: 1, female: false, maxHp: 400 }
+    ],
+    damage: 40,
+    golemWasNotStunned: true
+  });
+});
+
+test('battle golems use desert variants when the battlefield is a desert', async ({ page }) => {
+  await openBattle(page);
+  const variants = await page.evaluate(() => {
+    setBattleField('desert');
+    battle.preset = 'neutral:ancient_stone_golem';
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    for (const gx of [10, 12, 30, 32]) battleTap(at(gx).x, at(gx).y);
+    return {
+      field: battle.field,
+      green: settlers.map(unit => unit.golemDesertVariant),
+      red: enemies.map(unit => unit.golemDesertVariant)
+    };
+  });
+  expect(variants).toEqual({ field: 'desert', green: [0, 1], red: [0, 1] });
+});
+
+test('battle golems stun non-golem targets from either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    const enemy = createConfiguredEnemy({ x: 1020, y: 1000 }, 'raider');
+    game.settlers = [playerGolem];
+    game.enemies = [enemy];
+    game.worldSeed.setState(1);
+    performAttack(playerGolem, enemy.x, enemy.y, false, enemy);
+    const greenStunned = enemy.stunnedUntil - game.pathTick;
+
+    const player = createSettler('normal', 9002, 920, 600);
+    const enemyGolem = createConfiguredEnemy({ x: 900, y: 600 }, 'ancient_stone_golem', 'big');
+    game.settlers = [player];
+    game.enemies = [enemyGolem];
+    game.pathTick = 1;
+    enemyGolem.asleep = false;
+    enemyGolem.nextStrikeTick = game.pathTick;
+    game.worldSeed.setState(1);
+    tickEnemy(enemyGolem, 1 / 60);
+    return {
+      greenStunned,
+      redStunned: player.stunnedUntil - game.pathTick
+    };
+  });
+  expect(result).toEqual({ greenStunned: 120, redStunned: 120 });
+});
+
+test('a battle golem has the same rendered height on either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.preset = 'neutral:ancient_stone_golem';
+    battleTap(10 * TILE_SIZE + 15, 10 * TILE_SIZE + 15);
+    battleTap(30 * TILE_SIZE + 15, 10 * TILE_SIZE + 15);
+    const player = settlers[0], enemy = enemies[0];
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 160;
+    const target = canvas.getContext('2d');
+    const previousContext = drawingOn(target);
+    const previousPictures = unitPictures.on;
+    const previousCamera = { x: camera.x, y: camera.y, zoom: camera.zoom };
+    const healthBars = [];
+    const originalFillRect = target.fillRect.bind(target);
+    target.fillRect = function (x, y, width, height) {
+      if (width === 30 && height === 4) healthBars.push({ x, y, width, height });
+      return originalFillRect(x, y, width, height);
+    };
+    unitPictures.on = false;
+    camera.x = WORLD_WIDTH / 2;
+    camera.y = WORLD_HEIGHT / 2;
+    camera.zoom = 1;
+    const height = (unit, draw) => {
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.clearRect(0, 0, canvas.width, canvas.height);
+      camera.x = unit.x;
+      camera.y = unit.y;
+      target.setTransform(1, 0, 0, 1, 80 - unit.x, 80 - unit.y);
+      draw(unit);
+      const pixels = target.getImageData(0, 0, canvas.width, canvas.height).data;
+      let top = canvas.height, bottom = -1;
+      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+        if (pixels[(y * canvas.width + x) * 4 + 3]) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+      }
+      return bottom - top + 1;
+    };
+    try {
+      const playerHeight = height(player, unit => drawSettlers(unit));
+      const playerBar = healthBars.find(bar => Math.abs(bar.x - (player.x - 15)) < 1);
+      healthBars.length = 0;
+      const enemyHeight = height(enemy, drawEnemy);
+      const enemyBar = healthBars.find(bar => Math.abs(bar.x - (enemy.x - 15)) < 1);
+      return {
+        player: playerHeight,
+        enemy: enemyHeight,
+        healthBars: {
+          player: {
+            x: playerBar.x - player.x,
+            y: playerBar.y - (player.y - (player.visualRadius || player.radius) * 1.45 - 6),
+            width: playerBar.width, height: playerBar.height
+          },
+          enemy: {
+            x: enemyBar.x - enemy.x,
+            y: enemyBar.y - (enemy.y - (enemy.visualRadius || enemy.radius) * 1.45 - 6),
+            width: enemyBar.width, height: enemyBar.height
+          }
+        }
+      };
+    } finally {
+      target.fillRect = originalFillRect;
+      camera.x = previousCamera.x;
+      camera.y = previousCamera.y;
+      camera.zoom = previousCamera.zoom;
+      unitPictures.on = previousPictures;
+      drawingOn(previousContext);
+    }
+  });
+  expect(Math.abs(result.player - result.enemy)).toBeLessThanOrEqual(2);
+  expect(result.healthBars.player).toMatchObject({ width: 30, height: 4 });
+  expect(result.healthBars.enemy).toEqual(result.healthBars.player);
 });
 
 test('a battle has no commander unless the player gives a banner (#279)', async ({ page }) => {
@@ -393,27 +639,39 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
     const walls = buildings.filter(building => building.battleMazeWall);
     const columns = Math.floor((game.COLS - 6) / 3) + 1;
     const rows = Math.floor((game.ROWS - 6) / 3) + 1;
-    const start = { x: 2 * TILE_SIZE + 15, y: 2 * TILE_SIZE + 15 };
-    const finish = {
-      x: (2 + (columns - 1) * 3) * TILE_SIZE + 15,
-      y: (2 + (rows - 1) * 3) * TILE_SIZE + 15
-    };
+    const roomXs = Array.from({ length: columns }, (_, cx) => 2 + cx * 3);
+    const roomYs = Array.from({ length: rows }, (_, cy) => 2 + cy * 3);
+    roomXs[columns - 1] = game.COLS - BORDER_MARGIN - 2;
+    roomYs[rows - 1] = game.ROWS - BORDER_MARGIN - 2;
+    const room = (cx, cy) => ({ x: roomXs[cx], y: roomYs[cy] });
+    const startRoom = room(0, 0), finishRoom = room(columns - 1, rows - 1);
+    const start = { x: startRoom.x * TILE_SIZE + 15, y: startRoom.y * TILE_SIZE + 15 };
+    const finish = { x: finishRoom.x * TILE_SIZE + 15, y: finishRoom.y * TILE_SIZE + 15 };
     const playerPath = findPathAStar(start.x, start.y, finish.x, finish.y);
     const enemyPath = findPathAStar(start.x, start.y, finish.x, finish.y, true);
     const before = walls.length;
     // (looked at before the taps below: the second one puts a wall on the open floor)
     const lineupCleared = battle.lineup.length === 0 && settlers.length === 0 && enemies.length === 0;
     const wallKeys = new Set(walls.map(building => `${getGridPos(building.x, building.y).gx},${getGridPos(building.x, building.y).gy}`));
+    const wallMasksComplete = walls.every(building => {
+      const { gx, gy } = getGridPos(building.x, building.y);
+      return Boolean(building.battleMazeMask & 1) === wallKeys.has(`${gx},${gy - 1}`) &&
+        Boolean(building.battleMazeMask & 2) === wallKeys.has(`${gx + 1},${gy}`) &&
+        Boolean(building.battleMazeMask & 4) === wallKeys.has(`${gx},${gy + 1}`) &&
+        Boolean(building.battleMazeMask & 8) === wallKeys.has(`${gx - 1},${gy}`);
+    });
     const middleRoom = Math.ceil(columns / 2);
-    const crossingX = 2 + (middleRoom - 1) * 3 + 2;
-    const crossings = Array.from({ length: rows }, (_, row) => 2 + row * 3)
+    const crossingX = room(middleRoom - 1, 0).x + 2;
+    const crossings = roomYs
       .filter(y => !wallKeys.has(`${crossingX},${y}`) && !wallKeys.has(`${crossingX + 1},${y}`) &&
         !wallKeys.has(`${crossingX},${y + 1}`) && !wallKeys.has(`${crossingX + 1},${y + 1}`)).length;
+    const playableEdgeFilled = [finishRoom.x, finishRoom.x + 1].every(x =>
+      [finishRoom.y, finishRoom.y + 1].every(y => !wallKeys.has(`${x},${y}`)));
     const internalPassages = (firstColumn, lastColumn) => {
       let edges = 0;
       for (let cy = 0; cy < rows; cy++) {
         for (let cx = firstColumn; cx <= lastColumn; cx++) {
-          const x = 2 + cx * 3, y = 2 + cy * 3;
+          const { x, y } = room(cx, cy);
           if (cx < lastColumn && !wallKeys.has(`${x + 2},${y}`) && !wallKeys.has(`${x + 2},${y + 1}`)) edges++;
           if (cy < rows - 1 && !wallKeys.has(`${x},${y + 2}`) && !wallKeys.has(`${x + 1},${y + 2}`)) edges++;
         }
@@ -435,7 +693,12 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
     });
     battleTap(wall.x, wall.y);
     const placementRejected = battle.lineup.length === 0;
+    battle.category = 'units';
+    const wallObjectsBeforePlacement = new Set(walls);
+    const buildingListBeforePlacement = game.buildings;
     battleTap(start.x, start.y);
+    const wallsReusedAfterPlacement = buildings.filter(building => building.battleMazeWall).every(building => wallObjectsBeforePlacement.has(building));
+    const buildingListReusedAfterPlacement = game.buildings === buildingListBeforePlacement;
     const guardedWall = buildings.find(building => building.battleMazeWall && !isBorderZone(getGridPos(building.x, building.y).gx, getGridPos(building.x, building.y).gy));
     const hpBeforeEnemy = guardedWall.hp;
     const enemy = createConfiguredEnemy({ x: guardedWall.x - 25, y: guardedWall.y }, 'raider');
@@ -459,8 +722,12 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
       savedChoice: loadData('battle-choices', null)?.field,
       walls: before,
       wallsAfterReset: buildings.filter(building => building.battleMazeWall).length,
+      wallMasksComplete,
+      wallsReusedAfterPlacement,
+      buildingListReusedAfterPlacement,
       placementRejected,
       crossings,
+      playableEdgeFilled,
       playerCanNavigate: playerPath.path.length > 0 && !playerPath.isBlockedPath,
       enemyCanNavigate: enemyPath.path.length > 0 && !enemyPath.isBlockedPath,
       wallUnaffectedByEnemy,
@@ -490,9 +757,13 @@ test('ten taps on the battlefield heading activate the connected Backrooms maze 
   expect(maze.savedChoice).toBe('desert');
   expect(maze.walls).toBeGreaterThan(100);
   expect(maze.wallsAfterReset).toBe(maze.walls);
+  expect(maze.wallMasksComplete).toBe(true);
+  expect(maze.wallsReusedAfterPlacement).toBe(true);
+  expect(maze.buildingListReusedAfterPlacement).toBe(true);
   expect(maze.placementRejected).toBe(true);
   expect(maze.crossings).toBeGreaterThanOrEqual(2);
   expect(maze.crossings).toBeLessThanOrEqual(4);
+  expect(maze.playableEdgeFilled).toBe(true);
   expect(maze.secondLayoutDiffers).toBe(true);
   expect(maze.playerCanNavigate).toBe(true);
   expect(maze.enemyCanNavigate).toBe(true);

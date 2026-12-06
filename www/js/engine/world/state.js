@@ -33,6 +33,7 @@ export const game = {
   waveInterval: 300,
   waveTimer: 90,
   waveNum: 1,
+  daytimeScale: 1,        // Endless day/night cycle length relative to GAME_CONFIG.daytime
   boarRespawnTimer: 25,
   territoryBoarRespawnsPending: 0,
   pathTick: 0,              // game ticks, for short-lived per-settler caches
@@ -46,11 +47,17 @@ export const game = {
   armory: {},           // tools, weapons and gear in store, by '<category>:<id>' (loot, #210)
   // the things on the map (WORLD_LISTS)
   settlers: [],
+  /** @type {import('./types.js').Trader | null} */
+  trader: null,
+  traderLastVisitNightId: 0,
   rareAppearances: { pinkHair: false, demonSingleHorn: false, undeadCrossEyes: false },
   enemyCamps: [],          // persistent enemy camps on the Endless map
   enemyCamp: null,          // the enemy's persistent camp on the Endless map
   enemyCampCount: 1,        // selected Endless camp count, 0..3
   editorOutposts: [],       // editor markers that become enemy camps when their map is played
+  ruinCount: 4,             // selected generated ruin count, 0..GAME_CONFIG.ruins.maxCount
+  editorRuins: [],          // editor markers that become ruins when their map is played
+  editorRuinCount: 0,       // editor menu count used while generating markers for a new map
   fogEnabled: true,
   raidCampId: null,
   enemyCampDestroyed: false,
@@ -61,6 +68,7 @@ export const game = {
   trees: [],
   cacti: [],
   boulders: [],
+  ruinWalls: [],
   grassList: [],
   berryBushes: [],
   farmPlots: [],
@@ -93,6 +101,7 @@ export const game = {
   boars: [],
   blueprints: [],
   buildings: [],
+  rafts: [],              // player-built rafts used for crossing water between islands
   craftOrders: [],      // { key, category, id, crafter, stage, progress, for, yields?, waitFor? } things being made (#211)
   armorOrder: null,
   enemies: [],

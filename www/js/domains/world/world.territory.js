@@ -1,7 +1,7 @@
 // (#299) The base's land, Endless only: settlers work and the player builds only on it. A square round the
-// town hall as big as a default map (GAME_CONFIG.territory.startTiles: the start as it was), and round each
-// building (but walls, doors, spikes, traps, torches and crops: `skip`) a circle of buildingTiles, so the base
-// spreads as it's built out. Elsewhere (Battles, the editor, the menu's world) all the map is the base's.
+// town hall as big as a default map (GAME_CONFIG.territory.startTiles: the start as it was), and round every
+// player building a circle of buildingTiles, so the base spreads as it's built out. Enemy camp tiles stay out
+// of the base until that camp is destroyed. Elsewhere (Battles, the editor, the menu's world) all the map is the base's.
 //
 // Kept as a tile mask, made again only when the buildings change, with the box round it (what's searched
 // for work: a big map's resources far off aren't even looked at).
@@ -12,6 +12,16 @@ import { ctx, getViewRect } from '../../engine/platform/index.js';
 import { setReachBounds } from '../../engine/movement/index.js';
 
 const config = () => GAME_CONFIG.territory;
+const enemyCamps = () => game.gameMode === 'endless'
+  ? (game.enemyCamps?.length ? game.enemyCamps : game.enemyCamp ? [game.enemyCamp] : [])
+  : [];
+
+function isEnemyCampTile(gx, gy, camps) {
+  return camps.some(camp => {
+    const centre = getGridPos(camp.x, camp.y), radius = camp.radius || 0;
+    return Math.abs(gx - centre.gx) <= radius && Math.abs(gy - centre.gy) <= radius;
+  });
+}
 
 /** @type {{ stamp: any[], mask: Uint8Array, box: { x0: number, y0: number, x1: number, y1: number } } | null} */
 let territory = null;
@@ -27,16 +37,20 @@ export function setTerritoryEnabled(on) { enabled = on; }
 export const hasTerritory = () => enabled && game.gameMode === 'endless';
 
 function counts(b) {
-  return b.side !== 'red' && !b.raidPortal && !config().skip.includes(b.type);
+  return b.side !== 'red';
 }
 
 export function getTerritory() {
-  const stamp = [game.COLS, game.ROWS, townHall.x, townHall.y, ...listStamp(game.buildings)];
+  const camps = enemyCamps();
+  const stamp = [
+    game.COLS, game.ROWS, townHall.x, townHall.y, ...listStamp(game.buildings),
+    ...camps.flatMap(camp => [camp.id, camp.x, camp.y, camp.radius || 0])
+  ];
   if (territory && territory.stamp.length === stamp.length && territory.stamp.every((v, i) => v === stamp[i])) return territory;
   const mask = new Uint8Array(game.COLS * game.ROWS);
   let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
   const mark = (gx, gy) => {
-    if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS) return;
+    if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS || isEnemyCampTile(gx, gy, camps)) return;
     mask[gy * game.COLS + gx] = 1;
     gx0 = Math.min(gx0, gx); gy0 = Math.min(gy0, gy); gx1 = Math.max(gx1, gx); gy1 = Math.max(gy1, gy);
   };
@@ -67,20 +81,17 @@ export function getTerritoryMask() {
 }
 
 export function inEnemyTerritory(x, y) {
-  const camps = game.gameMode === 'endless' ? (game.enemyCamps?.length ? game.enemyCamps : game.enemyCamp ? [game.enemyCamp] : []) : [];
+  const camps = enemyCamps();
   if (!camps.length) return false;
   const gx = Math.floor(x / TILE_SIZE), gy = Math.floor(y / TILE_SIZE);
-  return camps.some(camp => {
-    const centre = getGridPos(camp.x, camp.y), radius = camp.radius || 0;
-    return Math.abs(gx - centre.gx) <= radius && Math.abs(gy - centre.gy) <= radius;
-  });
+  return isEnemyCampTile(gx, gy, camps);
 }
 
 // The farthest point on this ray before it leaves the player's territory.
 export function territoryRadiusToward(angle, maxRadius) {
   if (!hasTerritory()) return maxRadius;
   const { mask } = getTerritory();
-  const camps = game.enemyCamps?.length ? game.enemyCamps : game.enemyCamp ? [game.enemyCamp] : [];
+  const camps = enemyCamps();
   const campStamp = camps.map(camp => `${camp.x},${camp.y},${camp.radius || 0}`).join(';');
   if (mask !== radialCacheMask || campStamp !== radialCacheCamps) {
     radialCacheMask = mask;
@@ -128,9 +139,10 @@ export function getTerritoryBox() {
 // What the map's edge was to waves, scouts, enemies running away, corpses carried out and raids: where they
 // come in from and go off to. A default-sized map's is the whole map, as before. In tiles, both ends in it
 /** @returns {{ gx0: number, gy0: number, gx1: number, gy1: number }} */
-export function getFrontierTiles() {
+/** @param {boolean} [includeEditorTerritory] */
+export function getFrontierTiles(includeEditorTerritory = false) {
   const all = { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
-  if (!hasTerritory()) return all;
+  if (!hasTerritory() && !(includeEditorTerritory && game.gameMode === 'editor')) return all;
   const box = getTerritory().box, d = config().waveTiles + BORDER_MARGIN;
   return {
     gx0: Math.max(0, box.x0 / TILE_SIZE - d), gy0: Math.max(0, box.y0 / TILE_SIZE - d),

@@ -57,7 +57,13 @@ Object.assign(window.sim, (() => {
     settlers = [makeSettler(1, townHall.x + 30, townHall.y + 40, { tool: 'rod' })];
     Object.assign(stock, { worms: 0, wheatSeeds: 0, wheat: 0 });
     let dug = false;
-    run(90, { each: () => { quiet(); if (settlers[0].activity === 'idleDigWorms') dug = true; } });
+    const chance = GAME_CONFIG.digWorms.chance;
+    try {
+      GAME_CONFIG.digWorms.chance = 1;
+      run(90, { each: () => { quiet(); if (settlers[0].activity === 'idleDigWorms') dug = true; } });
+    } finally {
+      GAME_CONFIG.digWorms.chance = chance;
+    }
     return { dug, worms: stock.worms > 0 };
   }
 

@@ -1,15 +1,20 @@
 // Day and night (#257): a day of GAME_CONFIG.daytime (morning, day, evening, night), Endless only, starting
 // in the morning. It darkens through the evening, is dark at night and lightens through the morning; at night
-// what gives light shows through the dark: the town hall, lit torches and campfires, a torch in someone's
-// hand, the demons' portals, a necromancer's staff
+// what gives light shows through the dark: the town hall, enemy outposts, lit torches and campfires, a torch in
+// someone's hand, the demons' portals, a necromancer's staff
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { TILE_SIZE, forEachInRect, game, townHall } from '../../engine/world/index.js';
 import { isVisible } from './world.fog.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
+import { animationTime, camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
 import { getBuildingColor, getEnemyColor, getSettlerColor } from '../factions/index.js';
 
-const config = () => GAME_CONFIG.daytime;
+const config = () => {
+  const c = GAME_CONFIG.daytime;
+  const scale = game.gameMode === 'endless' && !game.plagueMode ? game.daytimeScale : 1;
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1) return c;
+  return { ...c, morning: c.morning * scale, day: c.day * scale, evening: c.evening * scale, night: c.night * scale };
+};
 const dayLength = () => { const c = config(); return c.morning + c.day + c.evening + c.night; };
 let shadowsEnabled = loadSetting('shadows', 'on') !== 'off';
 
@@ -88,7 +93,10 @@ export function getLights() {
     else if (b.type === 'portal') lights.push({ x: b.x, y: b.y, r: c.portalLightTiles * TILE_SIZE, color: getBuildingColor(b) });
     else if ((b.type === 'tent' || b.type === 'demon_den') && getDarkness() > 0.01) lights.push({ x: b.x, y: b.y, r: c.shelterLightTiles * TILE_SIZE });
   }
-  for (const t of game.enemyTents) if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
+  for (const t of game.enemyTents) {
+    if (t.outpost && t.hp > 0 && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.outpostLightTiles * TILE_SIZE });
+    if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
+  }
   const staff = u => !!(getDefinition('tools', u.tool) || {}).necromancer;
   for (const s of game.settlers) {
     if (staff(s)) lights.push({ ...staffTip(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });
@@ -161,7 +169,7 @@ export function drawDarkness() {
   g.fillRect(0, 0, sheet.width, sheet.height);
   g.globalCompositeOperation = 'destination-out';
   const scale = getViewScale() * SHEET_SCALE, lights = getLights();
-  const flicker = 1 + Math.sin(performance.now() / 120) * 0.02;
+  const flicker = 1 + Math.sin(animationTime() * 1000 / 120) * 0.02;
   for (const light of lights) {
     if (light.color) continue;
     const x = (light.x - camera.x) * scale + sheet.width / 2, y = (light.y - camera.y) * scale + sheet.height / 2;
@@ -206,7 +214,7 @@ export function drawFireflies() {
   const scale = getViewScale();
   if ((phase !== 'evening' && phase !== 'night') || scale < 0.25) return;
   const view = getViewRect(TILE_SIZE);
-  const seconds = performance.now() / 1000;
+  const seconds = animationTime();
   const dusk = Math.min(1, getDarkness() / (config().darkness || 1));
   ctx.save();
   ctx.globalCompositeOperation = 'screen';

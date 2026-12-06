@@ -1,0 +1,254 @@
+Object.assign(window.sim, (() => {
+  const { start, run, helpers: { makeSettler, placeBuilding } } = window.sim;
+  const tileCenter = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+  const openCraftTab = () => {
+    document.querySelector('[data-action="switchTab"][data-arg="tab-craft"]')?.click();
+    updateUI();
+  };
+
+  function dockCardActions({ seed = 'dock-card-test' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles.push(tileCenter(13, 20));
+    const wall = placeBuilding('wall_wood', ...Object.values(tileCenter(10, 20)));
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(12, 20)));
+    stock.wood = 100;
+    stock.rope = 100;
+
+    buildMode = 'interact';
+    mouse.x = townHall.x;
+    mouse.y = townHall.y;
+    handleCanvasClick();
+    updateUI();
+    const hallMenu = document.getElementById('card-hall');
+    const hallMenuVisible = getComputedStyle(hallMenu).display !== 'none';
+    const hallShowsHire = hallMenuVisible && document.querySelectorAll('#hall-hire .tile').length > 0;
+    openBuildingCard(wall);
+    const wallHallMenuHidden = getComputedStyle(hallMenu).display === 'none';
+    openBuildingCard(dock);
+    const buttons = [...document.querySelectorAll('#card-actions button')];
+    const dockCraftHidden = !buttons.some(button => button.textContent.toLowerCase().includes('плот'));
+    const dockHallMenuHidden = getComputedStyle(hallMenu).display === 'none';
+    openCraftTab();
+    run(1);
+    const raftButton = document.getElementById('btn-raft');
+    const raftCraftEnabled = !!raftButton && !raftButton.classList.contains('cant-afford') &&
+      !raftButton.querySelector('.cost-part.short');
+    if (raftButton) raftButton.click();
+
+    setTerritoryEnabled(true);
+    return { hallMenuVisible, hallShowsHire, wallHallMenuHidden, dockHallMenuHidden, dockCraftHidden, raftButton: !!raftButton, raftCraftEnabled, raftOrderCount: getDockRaftOrderCount(dock) };
+  }
+
+  function raftCraftOrder({ seed = 'raft-craft-order' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    game.armory = {};
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles.push(tileCenter(11, 20));
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(10, 20)));
+    game.craftOrders = [];
+    resetTileIndex();
+    invalidateAllPaths();
+    stock.wood = 4;
+    stock.rope = 0;
+    stock.herbs = 2;
+    openCraftTab();
+    run(1);
+    const raftButton = document.getElementById('btn-raft');
+    const raftCraftEnabled = !!raftButton && !raftButton.classList.contains('cant-afford') &&
+      !raftButton.querySelector('.cost-part.short');
+    const dockHeading = document.querySelector('#craft-supplies .craft-place[data-place="dock"] .panel-heading span')?.textContent;
+    const dockHeadingLocalized = dockHeading === GAME_CONFIG.buildings.dock.label;
+    if (raftButton) {
+      raftButton.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      raftButton.click();
+    }
+    const raftButtonAccepted = !!raftButton && raftButton.classList.contains('btn-ok');
+    const toast = document.getElementById('toast-notification');
+    const raftNotificationShown = !!toast && toast.classList.contains('ok') && !!toast.textContent.trim();
+    const queued = game.craftOrders.map(order => `${order.category}:${order.id}`);
+    setTerritoryEnabled(true);
+    return { queued, raftCraftEnabled, dockHeadingLocalized, raftButtonAccepted, raftNotificationShown, raftOrderCount: getDockRaftOrderCount(dock) };
+  }
+
+  function dismantleRaftFromRemoteIsland({ seed = 'raft-dismantle-remote' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    game.waveTimer = 999999;
+    game.armory = {};
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(8, 20).x;
+    townHall.y = tileCenter(8, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    const raft = createDockRaft(dock) && rafts[0];
+    if (!raft) throw new Error('Failed to create a test raft');
+    raft.x = tileCenter(18, 20).x;
+    raft.y = tileCenter(18, 20).y;
+    buildings = buildings.filter(building => building !== dock);
+    const settler = makeSettler(801, ...Object.values(tileCenter(22, 20)), { tool: 'none' });
+    settlers.push(settler);
+    settler.targetEquipment = null;
+    settler.carrying = null;
+    game.armory = {};
+    game.craftOrders = [];
+    resetTileIndex();
+    invalidateAllPaths();
+    game.enemies.length = 0;
+    openCraftTab();
+    const dismantleButton = document.querySelector('[data-item="rafts:raft"] .row-apart');
+    const woodBefore = stock.wood, ropeBefore = stock.rope;
+    if (dismantleButton) dismantleButton.click();
+    const queued = game.craftOrders.some(order => order.id === 'dismantle' && order.raft === raft);
+    run(500);
+    setTerritoryEnabled(true);
+    return {
+      queued,
+      dockDestroyed: !buildings.includes(dock),
+      dismantled: !rafts.includes(raft),
+      broughtBack: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) <= 120,
+      woodRefunded: stock.wood === woodBefore + 2,
+      ropeRefunded: stock.rope === ropeBefore + 1
+    };
+  }
+
+  function possessedRaftCrossing({ seed = 'possessed-raft-crossing' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const home = tileCenter(8, 20);
+    const far = tileCenter(22, 20);
+    const settler = makeSettler(701, home.x, home.y, { isPossessed: true });
+    settlers.push(settler);
+
+    orderPossessed(settler, far.x, far.y);
+    let outboundOnRaft = false, outboundHeadingCorrect = false;
+    run(25, { each: () => {
+      if (settler.onRaft) {
+        outboundOnRaft = true;
+        const angleDelta = Math.atan2(Math.sin(settler.facing - rafts[0].angle), Math.cos(settler.facing - rafts[0].angle));
+        if (Math.abs(rafts[0].angle) < 0.35 && Math.abs(angleDelta) < 0.1) outboundHeadingCorrect = true;
+      }
+    } });
+    const outbound = {
+      reached: settler.x > tileCenter(20, 20).x,
+      settledAtFarShore: settler.x > tileCenter(20, 20).x,
+      tripCleared: !settler.raftTrip,
+      raftAtFarShore: raft => Math.abs(raft.x - tileCenter(18, 20).x) < 20
+    };
+    const raftAtFarShore = outbound.raftAtFarShore(rafts[0]);
+
+    orderPossessed(settler, home.x, home.y);
+    let returnOnRaft = false, returnHeadingCorrect = false;
+    run(25, { each: () => {
+      if (settler.onRaft) {
+        returnOnRaft = true;
+        const angleDelta = Math.atan2(Math.sin(settler.facing - rafts[0].angle), Math.cos(settler.facing - rafts[0].angle));
+        if (Math.abs(Math.abs(rafts[0].angle) - Math.PI) < 0.35 && Math.abs(angleDelta) < 0.1) returnHeadingCorrect = true;
+      }
+    } });
+    setTerritoryEnabled(true);
+    return {
+      outboundReached: outbound.reached,
+      noForcedReturn: outbound.tripCleared && raftAtFarShore && outbound.settledAtFarShore,
+      returnReached: settler.x < tileCenter(10, 20).x,
+      raftReturnedAcrossWater: Math.abs(rafts[0].x - tileCenter(15, 20).x) < 20,
+      outboundOnRaft,
+      outboundHeadingCorrect,
+      returnOnRaft,
+      returnHeadingCorrect
+    };
+  }
+
+  function autonomousRaftCrossing({ seed = 'raft-crossing' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    loot.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push({ ...tileCenter(gx, gy), isFishing: false });
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    stock.wood = 100;
+    stock.rope = 100;
+    createDockRaft(dock);
+    const raft = rafts[0];
+    const settler = makeSettler(501, ...Object.values(tileCenter(8, 20)), { tool: 'axe' });
+    settlers.push(settler);
+    const tree = { ...tileCenter(22, 20), hp: 3, maxHp: 3, isGrowing: false, priority: 0 };
+    trees.push(tree);
+    resetTileIndex();
+    invalidateAllPaths();
+    let crossed = false;
+    let protectedRaft = false, dismantleRejected = false, checkedProtection = false;
+    run(150, { each: () => {
+      if (settler.x > tileCenter(20, 20).x) crossed = true;
+      if (!checkedProtection && settler.raftTrip && settler.raftTrip.stage === 'working') {
+        checkedProtection = true;
+        protectedRaft = getDismantleableRaftCount() === 0;
+        dismantleRejected = !orderRaftDismantling();
+      }
+    } });
+    setTerritoryEnabled(true);
+    return {
+      crossed,
+      treeHarvested: !trees.includes(tree),
+      settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
+      raftReturned: !!raft && !raft.passenger && raft.dock === dock &&
+        Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) < TILE_SIZE,
+      protectedRaft,
+      dismantleRejected,
+      raftCount: rafts.length
+    };
+  }
+
+  return { autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, possessedRaftCrossing, raftCraftOrder };
+})());

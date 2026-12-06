@@ -1,8 +1,8 @@
 // The ground: grass, water, rock, desert and ore, each joining its own kind
 
 import { drawIcon } from '../../ui/index.js';
-import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, townHall, worldEpoch } from '../../engine/world/index.js';
-import { camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
+import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, registerWorldResetter, townHall, worldEpoch } from '../../engine/world/index.js';
+import { animationTimeMs, camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
 import { drawHarvestProgress } from '../economy/gathering/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { isContinentMap } from './world.continent.js';
@@ -102,6 +102,42 @@ export const chunkStats = () => ({ ...stats });
 const paintTotals = { count: 0, ms: 0 };
 export const chunkPaintTotals = () => ({ ...paintTotals });
 
+function releaseWorldDerivedIndexes() {
+  sandKeys = { n: -1, desert: null, beach: null, keys: new Set() };
+  terrainStamps = { lists: [], stamps: new Map(), empty: new Set(), sea: new Set(), bounds: new Map() };
+  terrainListsSeen = -1;
+  grassStamps = { lists: [], stamps: new Map() };
+  savannaWeightEpoch = -1;
+  savannaWeightSignature = '';
+  savannaWeightCache.clear();
+  rockMassPaletteCache = { signature: -1, palettes: new Map() };
+  rockCorners = { tiles: null, of: new Map() };
+  fishy = { lists: [], list: [] };
+  spots = { version: -1, epoch: -1, list: [], acc: [], at: 0 };
+  fishTiles = { from: null, every: 0, list: [], set: new Set() };
+}
+
+function releaseWorldChunks() {
+  if (glReady()) {
+    for (const layers of [chunkLayers, spareLayers]) for (const chunks of layers.values()) {
+      for (const chunk of chunks.values()) glForgetChunk(chunk);
+    }
+  }
+  chunkLayers.clear();
+  spareLayers.clear();
+  drawnChunks.clear();
+  waitingPieces.clear();
+  farCursor.clear();
+  paintJobs.clear();
+  cacheWorldEpoch = -1;
+  previousView = null;
+  previousScale = 0;
+  stats.holes = 0; stats.late = 0; stats.pending = 0; stats.warmReady = 0; stats.warmTotal = 0;
+  releaseWorldDerivedIndexes();
+}
+
+registerWorldResetter(releaseWorldChunks);
+
 // The layer's pictures on the screen at resolution res (canvas pixels per world unit), each painted by
 // paint(g, x0, y0, x1, y1) when it's new or its stamp(cx, cy) changed, laid down on target. keepOld: a piece
 // waiting its turn to be painted shows any picture of it there is meanwhile (out of date, or of another size)
@@ -121,11 +157,7 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
     previousView = null; previousScale = 0;
     stats.holes = 0; stats.late = 0; stats.pending = 0; stats.warmReady = 0; stats.warmTotal = 0;
     // These derived indexes are tied to world lists and may have identical lengths on a new map.
-    sandKeys = { n: -1, desert: null, beach: null, keys: new Set() };
-    terrainStamps = { lists: [], stamps: new Map(), empty: new Set(), sea: new Set(), bounds: new Map() }; terrainListsSeen = -1;
-    grassStamps = { lists: [], stamps: new Map() };
-    fishy = { lists: [], list: [] };
-    spots = { version: -1, list: [], acc: [], at: 0 };
+    releaseWorldDerivedIndexes();
   }
   let chunks = chunkLayers.get(layer);
   if (!chunks) chunkLayers.set(layer, (chunks = new Map()));
@@ -156,7 +188,7 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
   /** @param {Chunk} p */
   // (the ground's own pieces go to the graphics card's canvas when that's on, see engine/platform/gl.js)
   const onCard = target === ctx && (layer === 'grass' || layer === 'terrain') && glReady() && !prewarmingChunks;
-  const clock = performance.now();
+  const clock = animationTimeMs();
   /** @param {Chunk} p @param {boolean} [solid] */
   const blit = (p, solid = false) => {
     const dx0 = snapX(p.x0), dy0 = snapY(p.y0), dw = snapX(p.x1) - dx0, dh = snapY(p.y1) - dy0;
@@ -1203,15 +1235,16 @@ export function paintRockShadows(g, x0, y0, x1, y1, sun) {
 // move); the fishing spots (the player puts and takes them) are looked for among the water every few ticks, a flag read each, not worked out
 /** @type {{ lists: any[], list: any[] }} */
 let fishy = { lists: [], list: [] };
-/** @type {{ version: number, list: any[], acc: any[], at: number }} */
-let spots = { version: -1, list: [], acc: [], at: 0 };
+/** @type {{ version: number, epoch: number, list: any[], acc: any[], at: number }} */
+let spots = { version: -1, epoch: -1, list: [], acc: [], at: 0 };
 // a fishing spot marked or taken off (the player's tap): looked for at once; others set from elsewhere are found within a second
 let fishingVersion = 0;
 export function markFishingChanged() { fishingVersion++; }
 // a sine from a table (a fish's swimming: a thousand of them a frame, a hundred-odd times a second)
 const SINE = Array.from({ length: 256 }, (_, i) => Math.sin(i / 256 * Math.PI * 2));
 const sinOf = x => SINE[((x * (256 / (Math.PI * 2))) & 255)];
-const mayHaveFish = w => tileVariantHash(w.x, w.y) % 7 === 0;
+const mayHaveFish = w => tileVariantHash(w.x, w.y) % 7 === 0 &&
+  (!w.isOcean || tileVariantHash(w.x + 1, w.y + 1) % 4 === 0);
 function fishyWater() {
   const lists = listStamp(game.waterTiles);
   if (lists.length !== fishy.lists.length || lists.some((v, i) => v !== fishy.lists[i])) fishy = { lists, list: game.waterTiles.filter(mayHaveFish) };
@@ -1233,7 +1266,8 @@ function fishTilesOf(every) {
 const SPOTS_PER_FRAME = 1500;
 function fishingSpots() {
   const water = game.waterTiles;
-  if (spots.version !== fishingVersion) spots = { version: fishingVersion, list: water.filter(w => w.isFishing), acc: [], at: 0 }; // (a tap: at once)
+  const epoch = worldEpoch();
+  if (spots.version !== fishingVersion || spots.epoch !== epoch) spots = { version: fishingVersion, epoch, list: water.filter(w => w.isFishing), acc: [], at: 0 }; // (a tap: at once)
   // (a bit of the water a frame, round and round: a spot set from elsewhere shows within a second or two, and no frame goes through all of it)
   const end = Math.min(water.length, spots.at + SPOTS_PER_FRAME);
   for (let i = spots.at; i < end; i++) if (water[i].isFishing) spots.acc.push(water[i]);
@@ -1242,12 +1276,14 @@ function fishingSpots() {
   return spots.list;
 }
 
+export function getFishingSpots() { return fishingSpots(); }
+
 // Water, and the fishing spots marked on it
 export function drawWater(terrain) {
   // (#306) zoomed out a fish is under a pixel: the shoals are drawn only when there's room to see them
   const scale = getViewScale(), fishShown = scale >= 0.45;
   // (#322) fewer of them the farther out: every 14th water tile's, every 28th's... no more than the eye can tell apart; one clock read a frame, not one a fish
-  const fishEvery = scale >= 0.9 ? 7 : scale >= 0.6 ? 14 : 28, clock = performance.now() / 850;
+  const fishEvery = scale >= 0.9 ? 7 : scale >= 0.6 ? 14 : 28, clock = animationTimeMs() / 850;
   ctx.fillStyle = 'rgba(18, 67, 91, 0.82)';
   const each = cached
     ? (/** @type {(w: any) => void} */ fn) => {
@@ -1261,7 +1297,7 @@ export function drawWater(terrain) {
     const hash = tileVariantHash(w.x, w.y);
     // (#322) a shoal is one path and one fill, no save and restore (ten canvas calls each, a thousand of them on a big lake), and not
     // nor all of them when the view's wide: the fish that show are enough
-    if (fishShown && (hash % 7 === 0) && (hash % fishEvery === 0) && (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0) {
+    if (fishShown && mayHaveFish(w) && (hash % fishEvery === 0) && (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0) {
       const phase = clock + (hash % 100) / 13;
       const swim = sinOf(phase) * 6, f = sinOf(phase + 1.5708) < 0 ? -1 : 1;
       const fx = w.x + swim, fy = w.y + sinOf(phase * 0.7 + 1.5708) * 3;

@@ -1,12 +1,24 @@
 // Boars, and their carcasses
 
 import { game } from '../../../engine/world/index.js';
-import { ctx, drawProgressBar, getViewRect } from '../../../engine/platform/index.js';
+import { animationTick, ctx, drawProgressBar, getAnimationFps, getViewRect } from '../../../engine/platform/index.js';
 import { drawBodyBlood } from '../../conflict/combat/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { boarWallows } from './hunting.rules.js';
 import { castShadow, isVisible } from '../../world/index.js';
 import { drawSleepZs } from '../../colony/settlers/index.js';
+
+const boarStepSamples = new WeakMap();
+
+function animationStep(boar, tick) {
+  const rate = getAnimationFps();
+  let sample = boarStepSamples.get(boar);
+  if (!sample || sample.rate !== rate || sample.tick !== tick) {
+    sample = { rate, tick, step: boar.step || 0 };
+    boarStepSamples.set(boar, sample);
+  }
+  return sample.step;
+}
 
 // (#326) A boar's look, picked the first time it's drawn and kept (saved with it): its coat, spots or stripes
 // now and then, its size, a sow's short tusks (GAME_CONFIG.mapResources.boar.looks)
@@ -32,13 +44,14 @@ function drawBoarBody(b, dead) {
   ctx.scale(d * look.size, (dead ? -1 : 1) * look.size);
   if (!dead) { ctx.save(); ctx.scale(d, 1); castShadow(ctx, 0, lying ? 5 : 9, 12, 3.5, lying ? 6 : 12, true); ctx.restore(); } // (#307)
   // legs (folded under it lying)
-  const step = dead || lying ? 0 : Math.sin((b.step || 0) * 0.5) * 1.6;
+  const tick = animationTick(game.pathTick);
+  const step = dead || lying ? 0 : Math.sin(animationStep(b, tick) * 0.5) * 1.6;
   ctx.fillStyle = '#4e2f1f';
   if (!lying) for (const [lx, dy] of [[-8, step], [-4, -step], [4, step], [8, -step]]) ctx.fillRect(lx - 1.3, 3 + dy * 0.5, 2.6, 6);
-  const nod = digging ? Math.abs(Math.sin(game.pathTick * 0.25)) * 4 : 0;
-  if (digging && Math.sin(game.pathTick * 0.25) > 0.6) {
+  const nod = digging ? Math.abs(Math.sin(tick * 0.25)) * 4 : 0;
+  if (digging && Math.sin(tick * 0.25) > 0.6) {
     ctx.fillStyle = '#5d4037';
-    for (const [px, py] of [[18, 2], [20, -2], [16, -4]]) ctx.fillRect(px + (game.pathTick % 3), py - (game.pathTick % 5), 1.6, 1.6);
+    for (const [px, py] of [[18, 2], [20, -2], [16, -4]]) ctx.fillRect(px + (tick % 3), py - (tick % 5), 1.6, 1.6);
   }
   // the body, darker bristles along its back (#326: spots, or a young one's light stripes, on some)
   ctx.fillStyle = body; ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1.2;

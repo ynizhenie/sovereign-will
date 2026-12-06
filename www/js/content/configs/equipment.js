@@ -28,6 +28,7 @@ export const equipmentConfig = {
         raiseReach: 110, raiseSeconds: 1.5, healRange: 80, healPerSecond: 8, blightSeconds: 2, blightRot: 1 } }
   },
 
+  // `purchasedOnly` keeps an item out of crafting and lists it with other armory goods that cannot be made.
   // family: club / sword / spear / bow / crossbow / rifle — how it's drawn and used (bows and crossbows shoot
   //   arrows). combat: damage per hit, range of a hit, cooldown (s) between hits, approach: how close the
   //   settler walks to an enemy before striking (a ranged weapon: shooting distance), tentReach: same for
@@ -46,6 +47,8 @@ export const equipmentConfig = {
       combat: { damage: 25, range: 65, cooldown: 0.7, approach: 45, tentReach: 25 } },
     iron_sword: { id: 'iron_sword', icon: 'iron_sword', cost: { wood: 6, iron: 3 }, family: 'sword',
       combat: { damage: 30, range: 42, cooldown: 0.4, approach: 22, tentReach: 25 } },
+    katana: { id: 'katana', icon: 'katana', cost: { wood: 8, iron: 5 }, family: 'sword', purchasedOnly: true,
+      combat: { damage: 36, range: 44, cooldown: 0.38, approach: 22, tentReach: 25 } },
     iron_spear: { id: 'iron_spear', icon: 'iron_spear', cost: { wood: 10, iron: 5 }, family: 'spear',
       combat: { damage: 40, range: 65, cooldown: 0.7, approach: 45, tentReach: 25 } },
     bow: { id: 'bow', icon: 'bow', cost: { wood: 15, leather: 3, rope: 2 }, family: 'bow',

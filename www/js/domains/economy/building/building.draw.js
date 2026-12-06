@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { drawIcon, fillRichText, getResourceIconName } from '../../../ui/index.js';
-import { ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
 import { TILE_SIZE, forEachInRect, game, isBorderZone, townHall } from '../../../engine/world/index.js';
 import { formatCost } from '../../colony/storage/index.js';
 import { getHallRepairStep, getSmelterLimits, needsRepair } from './building.rules.js';
@@ -10,7 +10,7 @@ import { getBuildingColor, getEnemyColor, getPlayerFaction } from '../../faction
 import { LINK, drawBackroomsWall, drawCampfireArt, drawDenArt, drawDoorArt, drawDummyArt, drawEnemyCampOutpostArt, drawHallArt, drawSmelterArt, drawSmithyArt, drawSpikesArt, drawStoneWall, drawTentArt, drawTorchPostArt, drawWallShadows, drawWarehouseArt, drawWatchtowerArt, drawWoodWall, drawWorkshopArt, pickDummyVariant, shadow } from './building.art.js';
 import { drawPortal } from '../../factions/demons/index.js';
 import { drawShadowPath, getDarkness, getSun, tileVariantHash } from '../../world/index.js';
-import { drawThingPicture } from '../../colony/settlers/index.js';
+import { drawPaddle, drawThingPicture } from '../../colony/settlers/index.js';
 
 // (#425) Buildings kept as pictures, and what each one's look depends on besides where it is (anything not here, or
 // moving every frame: a campfire's flames, a lit torch, a portal, a smelter's counts, is drawn each frame as before)
@@ -28,6 +28,7 @@ const PICTURE_KEYS = {
   dung_heap: b => b.dung || 0,
   dummy: b => b.variant || '',
   cage: b => (b.captive ? 1 : 0),
+  dock: b => b.pierWater ? `${b.pierWater.x},${b.pierWater.y}` : '',
   corpse_pit: b => (b.corpses || []).length
 };
 
@@ -200,7 +201,7 @@ export function drawBlueprintTile(type, x, y) {
   else if (type === 'portal') ctx.fillStyle = '#8e44ad';
   else if (type === 'smelter') ctx.fillStyle = '#c0392b';
   else if (type === 'watchtower') ctx.fillStyle = '#607d8b';
-  else if (type === 'sapling') ctx.fillStyle = '#2ecc71';
+  else if (type === 'sapling' || type === 'apple_sapling' || type === 'palm_sapling') ctx.fillStyle = '#2ecc71';
   else if (type === 'warehouse') ctx.fillStyle = '#a47148';
   else if (type === 'demon_den') ctx.fillStyle = '#8e44ad';
   ctx.fillRect(x - 14, y - 14, 28, 28);
@@ -263,9 +264,9 @@ export function drawUpgrades() {
   }
 }
 
-// (#326) Walls and doors join: a piece's neighbours (the four tiles round it that hold a wall or a door)
+// (#326) Walls and doors join their neighbouring wall pieces.
 const isWallPiece = b => b.type === 'wall_wood' || b.type === 'wall_stone' || b.type === 'door' || b.type === 'iron_door';
-function wallLinks(buildings = game.buildings) {
+export function wallLinks(buildings = game.buildings) {
   const at = new Map();
   for (const b of buildings) if (isWallPiece(b)) at.set(`${Math.round(b.x / TILE_SIZE)},${Math.round(b.y / TILE_SIZE)}`, b);
   const links = new Map(), doorLinks = new Map();
@@ -290,7 +291,7 @@ function wallLinks(buildings = game.buildings) {
 }
 
 // A door opens as someone comes to it and shuts after (the animation is only drawn, nothing waits for it)
-let lastDraw = performance.now();
+let lastDraw;
 function doorOpening(b, dt) {
   const near = u => u.hp > 0 && Math.abs(u.x - b.x) < 26 && Math.abs(u.y - b.y) < 26;
   const wanted = game.settlers.some(near) || game.enemies.some(near) ? 1 : 0;
@@ -334,11 +335,31 @@ export function drawLitWindows() {
 
 // Buildings, each kind its own way, with their damage, health and repair, and demolition marks
 export function drawBuildings() {
-  const now = performance.now(), dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now;
+  const now = animationTimeMs(), dt = lastDraw === undefined ? 0 : Math.min(0.1, Math.max(0, (now - lastDraw) / 1000)); lastDraw = now;
   // Wall links and building art only need this view and its neighbours. Scanning all
   // buildings on every frame made camera movement scale with the whole map.
   const v = getViewRect(90), nearby = [];
-  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => nearby.push(b));
+  forEachInRect(game.buildings, v.x0, v.y0, v.x1, v.y1, b => { if (!b.battleMazeWall) nearby.push(b); });
+  forEachInRect(game.rafts, v.x0, v.y0, v.x1, v.y1, raft => {
+    ctx.save();
+    ctx.translate(raft.x, raft.y);
+    ctx.rotate(raft.angle || 0);
+    shadow(0, 3, 24, 11, 4);
+    ctx.fillStyle = '#6d4520'; ctx.fillRect(-13, -7, 26, 14);
+    ctx.fillStyle = '#a47148'; ctx.fillRect(-12, -6, 24, 11);
+    ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
+    for (const x of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 5); ctx.stroke(); }
+    if (raft.passenger) {
+      const carrying = raft.passenger.carrying;
+      if (carrying && carrying.type) drawIcon(ctx, getResourceIconName(carrying.type), 8, 2, 8);
+    } else {
+      ctx.save();
+      ctx.rotate(-Math.PI / 2);
+      drawPaddle(0.65);
+      ctx.restore();
+    }
+    ctx.restore();
+  });
   const { links, doorLinks } = wallLinks(nearby);
   const doorStates = new Map();
   const wallShadows = nearby.filter(b => isWallPiece(b)).map(b => {
@@ -408,6 +429,21 @@ export function drawBuildings() {
       drawIcon(ctx, 'fish_trap', b.x, b.y, 26);
       if (!((b.baitLeft || 0) > 0)) drawIcon(ctx, 'worms', b.x + 9, b.y + 9, 10); // (needs bait, #248)
       for (let k = 0; k < (b.fish || 0); k++) { ctx.fillStyle = '#bdc3c7'; ctx.beginPath(); ctx.ellipse(b.x - 9 + k * 6, b.y - 13, 2.5, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else if (b.type === 'dock') {
+      const water = b.pierWater;
+      if (water) {
+        const dx = water.x - b.x, dy = water.y - b.y;
+        ctx.save();
+        ctx.translate((b.x + water.x) / 2, (b.y + water.y) / 2);
+        ctx.rotate(Math.atan2(dy, dx));
+        shadow(0, 2, 38, 17, 3);
+        ctx.fillStyle = '#6d4520'; ctx.fillRect(-19, -7, 38, 14);
+        ctx.fillStyle = '#a47148'; ctx.fillRect(-18, -6, 36, 11);
+        ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
+        for (const x of [-12, -4, 4, 12]) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 5); ctx.stroke(); }
+        ctx.restore();
+      }
+      drawIcon(ctx, 'dock', b.x, b.y, 26);
     } else if (b.type === 'dung_heap') {
       // a compost heap (#232): bigger the more dung it holds
       const share = Math.min(1, (b.dung || 0) / (GAME_CONFIG.buildings.dung_heap.dungCapacity || 5));

@@ -1,11 +1,12 @@
 // How far a resource is worked through
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
-import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
-import { ctx, drawProgressBar, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
+import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
+import { ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
-import { CHUNK, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
+import { CHUNK, chunkPictures, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
+import { drawWallShadows, LINK } from '../building/index.js';
 
 export function getHarvestMaxHp(resource) {
   if (resource.maxHp) return resource.maxHp;
@@ -159,6 +160,7 @@ function stamper(listsOf, margin = MARGIN, sunOf = sunKey, ticks = STAMP_TICKS) 
         let h = 0, count = 0;
         forEachInRect(list, x0 - margin, y0 - margin, x0 + size + margin, y0 + size + margin, o => {
           h = (h * 31 + o.x * 7919 + o.y * 31 + n + (standing(o) ? 1 : 0) + (o.applesReady ? 2 : 0) + (o.apple ? 4 : 0) +
+            (o.coconutsReady ? 16 : 0) +
             (thingAt(game.savannaTiles, o.x, o.y) ? 8 : 0)) | 0;
           count++;
         });
@@ -321,11 +323,31 @@ export function stillShadowsVersion() {
   return shadowStamps.changes();
 }
 
-// The still things' shadows into the frame's shadows' picture g (with the world's transform)
+// The visible still things' shadows into the frame's shadows' picture g (with the world's transform).
+// Painted directly every frame: this avoids stale chunk pictures of object shadows while the camera pans.
 /** @param {CanvasRenderingContext2D} g */
 export function drawStillShadows(g) {
-  shadowStamps.newFrame();
-  drawChunks('shadows', shadowRes(), shadowStamps.stamp, paintStillShadows, undefined, g, true);
+  const sun = stillSun();
+  const view = getViewRect(SHADOW_MARGIN);
+  const shadow = new Path2D();
+  for (const [kind, listOf, keep] of STILL) {
+    const [dx, dy, defaultRx, defaultRy] = SHADOWS[kind];
+    forEachInRect(listOf(), view.x0 - SHADOW_MARGIN, view.y0 - SHADOW_MARGIN,
+      view.x1 + SHADOW_MARGIN, view.y1 + SHADOW_MARGIN, o => {
+        if (keep && !keep(o)) return;
+        const acacia = kind === 'tree' && thingAt(game.savannaTiles, o.x, o.y);
+        const rx = acacia ? 19 : defaultRx, ry = acacia ? 6 : defaultRy;
+        const height = rx * 0.9, ox = sun.dx * height, oy = sun.dy * height;
+        const ex = rx + Math.abs(ox) * 0.5, ey = ry + Math.abs(oy) * 0.25;
+        const sx = o.x + dx + ox * 0.5, sy = o.y + dy + 4 + oy * 0.5;
+        shadow.moveTo(sx + ex, sy);
+        shadow.ellipse(sx, sy, ex, ey, 0, 0, Math.PI * 2);
+      });
+  }
+  g.fillStyle = '#000';
+  g.fill(shadow);
+  paintRockShadows(g, view.x0 - SHADOW_MARGIN, view.y0 - SHADOW_MARGIN,
+    view.x1 + SHADOW_MARGIN, view.y1 + SHADOW_MARGIN, sun);
 }
 
 // Trees: saplings growing, grown trees, apple trees with their apples (and the stumps of those felled)
@@ -342,7 +364,7 @@ export function drawTrees() {
 function drawOverKeptNature() {
   updateOver();
   for (const [o, width] of over.others) drawHarvestProgress(o, width);
-  for (const t of over.trees) if (!t.isGrowing && !t.fallen) { drawHarvestProgress(t); if (t.apple && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare); }
+  for (const t of over.trees) if (!t.isGrowing && !t.fallen) { drawHarvestProgress(t); if ((t.apple || t.palm) && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare); }
   for (const g of over.grass) drawHarvestProgress(g, 20); // (the tufts themselves are kept on the card, swaying there)
 }
 
@@ -368,12 +390,69 @@ function drawTreeNear(t, overPicture = false) {
     if (!overPicture || t.fallen) drawTreeArt(t);
     drawHarvestProgress(t);
     // apples being picked: pickShare is kept up only while someone is at it
-    if (t.apple && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare);
+    if ((t.apple || t.palm) && t.pickShare > 0 && game.pathTick - t.pickTick < 3) drawProgressBar(t.x, t.y, t.pickShare);
   }
 }
 
 // Cacti, boulders, grass and berry bushes
 export function drawCactiBouldersGrassBushes() {
+  const wallAt = new Map(game.ruinWalls.map(wall =>
+    [`${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`, wall.ruinId]));
+  const linksOf = wall => {
+    const gx = Math.floor(wall.x / TILE_SIZE), gy = Math.floor(wall.y / TILE_SIZE), id = wall.ruinId;
+    return (wallAt.get(`${gx},${gy - 1}`) === id ? LINK.n : 0) |
+      (wallAt.get(`${gx + 1},${gy}`) === id ? LINK.e : 0) |
+      (wallAt.get(`${gx},${gy + 1}`) === id ? LINK.s : 0) |
+      (wallAt.get(`${gx - 1},${gy}`) === id ? LINK.w : 0);
+  };
+  const ruinWalls = seenOf(game.ruinWalls);
+  drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })));
+  const wallsByChunk = new Map();
+  for (const wall of game.ruinWalls) {
+    const links = linksOf(wall), item = { wall, links };
+    const cx0 = Math.floor((wall.x - 32) / (CHUNK * TILE_SIZE));
+    const cx1 = Math.floor((wall.x + 32) / (CHUNK * TILE_SIZE));
+    const cy0 = Math.floor((wall.y - 32) / (CHUNK * TILE_SIZE));
+    const cy1 = Math.floor((wall.y + 32) / (CHUNK * TILE_SIZE));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const key = `${cx},${cy}`;
+      if (!wallsByChunk.has(key)) wallsByChunk.set(key, []);
+      wallsByChunk.get(key).push(item);
+    }
+  }
+  const wallStamp = (cx, cy) => (wallsByChunk.get(`${cx},${cy}`) || [])
+    .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0},${wall.ruinDesertVariant ?? ''}`).join(';');
+  wallStamp.empty = (cx, cy) => !wallsByChunk.has(`${cx},${cy}`);
+  wallStamp.dirty = (cx, cy) => {
+    const now = `${game.COLS}x${game.ROWS}|${wallStamp(cx, cy)}`, suffix = `|${cx},${cy}`;
+    for (const [key, chunk] of chunkPictures('ruin-walls')) {
+      if (key.endsWith(suffix) && chunk.stamp !== now) return true;
+    }
+    return false;
+  };
+  const wallScale = Math.min(4, Math.max(0.25, 2 ** Math.ceil(Math.log2(Math.max(getViewScale(), 0.01)))));
+  drawChunks('ruin-walls', wallScale, wallStamp, (g, x0, y0, x1, y1) => {
+    const was = drawingOn(g);
+    paintOn(g);
+    try {
+      const size = CHUNK * TILE_SIZE, candidates = new Set();
+      const cx0 = Math.max(0, Math.floor(x0 / size)), cx1 = Math.floor(x1 / size);
+      const cy0 = Math.max(0, Math.floor(y0 / size)), cy1 = Math.floor(y1 / size);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        for (const item of wallsByChunk.get(`${cx},${cy}`) || []) candidates.add(item);
+      }
+      for (const { wall, links } of candidates) {
+        if (wall.x + 32 < x0 || wall.x - 32 > x1 || wall.y + 32 < y0 || wall.y - 32 > y1) continue;
+        drawRuinWallArt(wall, links);
+      }
+    } finally {
+      paintOn(null);
+      drawingOn(was);
+    }
+  });
+  for (const wall of ruinWalls) {
+    drawHarvestProgress(wall, 28);
+  }
   if (pictured()) {
     drawPicturedNature();
     if (tuftsPictured()) {
@@ -399,7 +478,7 @@ export function drawPriorityMarks() {
   if (marks.world !== worldEpoch()) { marks.world = worldEpoch(); marks.tick = -Infinity; marks.list = []; }
   if (game.pathTick - marks.tick >= 6 || game.pathTick < marks.tick) {
     marks.tick = game.pathTick;
-    const lists = [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.loot,
+    const lists = [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.loot,
       game.ironOres, game.coalOres, game.naturalRocks, game.farmPlots];
     marks.list = [];
     for (const list of lists) for (const r of list) if (r.priority > 0 && !r.isGrowing && (list !== game.farmPlots || r.growth >= 100)) marks.list.push(r);

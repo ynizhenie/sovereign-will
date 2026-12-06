@@ -6,7 +6,7 @@ import { getWeaponStats } from '../../colony/equipment/index.js';
 import { addResources, canAfford, fetchFromStorage, moveSettlerToTownHall, payCost, stock, takeStock } from '../../colony/storage/index.js';
 import { claimBuildingJob, getHallRepairStep, getMissingMaterial, getRepairStep, getSmelterLimits, isBuildingJobFree, needsRepair, removeBuilding } from './building.rules.js';
 import { finishHarvest, getMapResourceDef } from '../gathering/index.js';
-import { makeAppleTree } from '../farming/index.js';
+import { makeAppleTree, makePalmTree } from '../farming/index.js';
 import { ejectEntitiesFromTile, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, invalidateAllPaths, moveEntityTowards } from '../../../engine/movement/index.js';
 import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, noteDay, says } from '../../colony/settlers/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -174,42 +174,39 @@ export function build(s, tick) {
   // (#279) torch posts by night with no worker up to build them: a soldier awake does
   const torchesOnly = s.role !== 'worker' && isNight() && !s.towerAssignment && !game.settlers.some(o => o.role === 'worker' && !o.asleep);
   if (game.blueprints.length > 0 && !s.carrying && (s.role === 'worker' || torchesOnly)) {
-    let hasNearbyEnemy = game.enemies.some(en => Math.hypot(en.x - s.x, en.y - s.y) < 220);
-    if (!hasNearbyEnemy) {
-      let bestBp = /** @type {import('../../../engine/world/types.js').Blueprint | null} */ (null);
-      let minDist = Infinity;
-      game.blueprints.forEach(bp => {
-        if (torchesOnly && bp.type !== 'torch') return;
-        let assignedCount = tick.blueprintAssignments.get(bp) || 0;
-        if (assignedCount < 3) {
-          let d = Math.hypot(bp.x - s.x, bp.y - s.y);
-          if (d < minDist) { minDist = d; bestBp = bp; }
-        }
-      });
-
-      if (bestBp) {
-        tick.blueprintAssignments.set(bestBp, (tick.blueprintAssignments.get(bestBp) || 0) + 1);
-        // materials first, fetched from storage; none to be had: nothing to do on it for now
-        const missing = getMissingMaterial(bestBp);
-        if (missing) {
-          const [id, amount] = missing;
-          const fetching = fetchFromStorage(s, id, dt, () => {
-            const got = takeStock(id, Math.min(amount, GAME_CONFIG.storage.carryMaterials));
-            s.carrying = { type: id, amount: got, forBlueprint: bestBp };
-          });
-          s.patrolTarget = null;
-          return fetching;
-        }
-        if (Object.keys(bestBp.needs || {}).length > 0) return false; // the rest is on its way
-        let dist = Math.hypot(bestBp.x - s.x, bestBp.y - s.y);
-        if (dist > 30) {
-          moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
-        } else {
-          workBlueprint(s, bestBp, dt);
-        }
-        s.patrolTarget = null;
-        return true;
+    let bestBp = /** @type {import('../../../engine/world/types.js').Blueprint | null} */ (null);
+    let minDist = Infinity;
+    game.blueprints.forEach(bp => {
+      if (torchesOnly && bp.type !== 'torch') return;
+      let assignedCount = tick.blueprintAssignments.get(bp) || 0;
+      if (assignedCount < 3) {
+        let d = Math.hypot(bp.x - s.x, bp.y - s.y);
+        if (d < minDist) { minDist = d; bestBp = bp; }
       }
+    });
+
+    if (bestBp) {
+      tick.blueprintAssignments.set(bestBp, (tick.blueprintAssignments.get(bestBp) || 0) + 1);
+      // materials first, fetched from storage; none to be had: nothing to do on it for now
+      const missing = getMissingMaterial(bestBp);
+      if (missing) {
+        const [id, amount] = missing;
+        const fetching = fetchFromStorage(s, id, dt, () => {
+          const got = takeStock(id, Math.min(amount, GAME_CONFIG.storage.carryMaterials));
+          s.carrying = { type: id, amount: got, forBlueprint: bestBp };
+        });
+        s.patrolTarget = null;
+        return fetching;
+      }
+      if (Object.keys(bestBp.needs || {}).length > 0) return false; // the rest is on its way
+      let dist = Math.hypot(bestBp.x - s.x, bestBp.y - s.y);
+      if (dist > 30) {
+        moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
+      } else {
+        workBlueprint(s, bestBp, dt);
+      }
+      s.patrolTarget = null;
+      return true;
     }
   }
   return false;
@@ -235,9 +232,9 @@ export function workBlueprint(s, bp, dt) {
         x: bp.x, y: bp.y, growth: 0, priority: 0, harvestProgress: 0,
         crop: bp.type, yield: { ...GAME_CONFIG.farming.harvest[bp.type] }
       });
-    } else if (bp.type === 'sapling' || bp.type === 'apple_sapling') {
+    } else if (bp.type === 'sapling' || bp.type === 'apple_sapling' || bp.type === 'palm_sapling') {
       const tree = { x: bp.x, y: bp.y, hp: 1, maxHp: 3, isGrowing: true, growProgress: 0, priority: 0 };
-      game.trees.push(bp.type === 'apple_sapling' ? makeAppleTree(tree) : tree);
+      game.trees.push(bp.type === 'apple_sapling' ? makeAppleTree(tree) : bp.type === 'palm_sapling' ? makePalmTree(tree) : tree);
     } else {
       says(s, 'built'); // (#252)
       noteDay(s, 'built'); // (#279)

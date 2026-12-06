@@ -117,4 +117,5 @@ export function initAudio() {
     if (!audio.ctx) return;
     if (document.hidden) audio.ctx.suspend(); else audio.ctx.resume();
   });
+  startAudio(); // play at once where autoplay is allowed; otherwise the first gesture resumes the suspended context
 }

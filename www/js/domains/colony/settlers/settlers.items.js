@@ -20,7 +20,20 @@ export function drawHeldWeapon(weapon, k = 1, pull = 0) {
   ctx.save();
   ctx.scale(k, k);
   let drawn = true;
-  if (isSwordWeapon(weapon)) {
+  if (weapon === 'katana') {
+    rect(-2.5, -1.3, 6, 2.6, '#211b1b');
+    ctx.strokeStyle = 'rgba(230, 230, 230, 0.65)'; ctx.lineWidth = 0.65;
+    for (const gx of [-1.6, 0.1, 1.8]) {
+      ctx.beginPath(); ctx.moveTo(gx, -1.3); ctx.lineTo(gx + 0.8, 1.3); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(4.5, 0, 1.4, 3.8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#b08b45'; ctx.fill(); ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(6, -1.2); ctx.quadraticCurveTo(14, -0.5, 22, -1.8); ctx.lineTo(24, 0);
+    ctx.quadraticCurveTo(17, 1.5, 6, 1.1); ctx.closePath();
+    ctx.fillStyle = '#e5e8e8'; ctx.fill(); ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7, -0.5); ctx.quadraticCurveTo(15, 0.1, 21, -1); ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = 0.6; ctx.stroke();
+  } else if (isSwordWeapon(weapon)) {
     const iron = weapon === 'iron_sword', len = iron ? 23 : 20, steel = iron ? '#aab7c4' : '#e5e8e8';
     rect(-2, -1.5, 5, 3, '#6d4520'); // the grip, wrapped
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 0.6;
@@ -104,9 +117,6 @@ export function drawHeldWeapon(weapon, k = 1, pull = 0) {
     poly([[-1, 2], [3, 2], [2.4, 6], [-1, 7], [-3, 5]], '#393d38', 'rgba(0, 0, 0, 0.5)'); // pistol grip
     ctx.strokeStyle = '#252b29'; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(-1, 2.8); ctx.quadraticCurveTo(3.2, 3.2, 3, 5.2); ctx.lineTo(1, 5.2); ctx.stroke(); // trigger guard
-    ctx.strokeStyle = '#252b29'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(12, -3); ctx.lineTo(12, -5); ctx.lineTo(15, -5); ctx.stroke(); // rear sight
-    ctx.beginPath(); ctx.moveTo(25, -2.8); ctx.lineTo(25, -4.4); ctx.lineTo(27, -4.4); ctx.stroke(); // front sight
     rect(4, -4.1, 6, 1.1, '#252b29'); // top rail
     rect(5, -4.8, 4, 0.8, '#747a74');
     ctx.fillStyle = '#adb5a6'; ctx.beginPath(); ctx.arc(0.5, -1.4, 0.65, 0, Math.PI * 2); ctx.fill(); // bolt
@@ -181,5 +191,21 @@ export function drawWorkTool(kind, k = 1) {
     rect(9, -4.5, 4, 9, '#7f8c8d');
     rect(9, -4.5, 4, 2, '#95a5a6');
   }
+  ctx.restore();
+}
+
+export function drawPaddle(k = 1) {
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6d4520';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(-2, -9); ctx.lineTo(1, 17); ctx.stroke();
+  ctx.fillStyle = '#a47148';
+  ctx.strokeStyle = '#6d4520';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-2, 14); ctx.lineTo(4, 17); ctx.lineTo(8, 26); ctx.lineTo(1, 28); ctx.closePath();
+  ctx.fill(); ctx.stroke();
   ctx.restore();
 }

@@ -6,7 +6,7 @@ Object.assign(window.sim, (() => {
   // button and follows who gets it: not worn at once, worn once they've been to the town hall.
   function orderGearFor({ seed = 'gear-test', id, only }) {
     start(seed);
-    boars.length = 0; // a hunt would bring leather in and blur what was paid
+    clearResources();
     const hx = townHall.x, hy = townHall.y;
     const all = {
       archer: makeSettler(1, hx - 150, hy, { weapon: 'bow', role: 'archer', quiver: true, isPossessed: false }),
@@ -21,7 +21,7 @@ Object.assign(window.sim, (() => {
     else window.sim.helpers.placeWorkshop(); // (#248)
     document.getElementById(`btn-${id}`).click();
     const wornAtOnce = Object.values(all).some(s => hasGear(s, id));
-    const noBoars = { each: () => { boars.length = 0; } }; // (they come back over a minute)
+    const noBoars = { each: () => { boars.length = 0; settlers.forEach(s => { s.hunger = 999; }); } }; // (they come back over a minute)
     run(30, noBoars); // made (#211), into the store
     document.querySelector(`[data-item="gear:${id}"] .row-give`).click(); // handed out (#248)
     run(30, noBoars); // then put on at the town hall
@@ -103,6 +103,46 @@ Object.assign(window.sim, (() => {
     }
   }
 
+  async function markedAllyItemLoot({ seed = 'marked-ally-item-loot', unavailable = 'sleeping' } = {}) {
+    const [{ addCorpse }, { dropSettlerLoot }, { createSettlerTick }, { isFreeHands, pickResourceToHarvest }] = await Promise.all([
+      import('/js/domains/conflict/combat/combat.rules.js'),
+      import('/js/domains/colony/settlers/settlers.rules.js'),
+      import('/js/domains/colony/settlers/settlers.behaviours.js'),
+      import('/js/domains/economy/gathering/gathering.behaviours.js')
+    ]);
+    start(seed);
+    clearResources();
+    enemies = [];
+    const worker = makeSettler(1, townHall.x + 60, townHall.y + 60, { tool: 'axe' });
+    const unavailableWorker = makeSettler(2, townHall.x + 90, townHall.y + 60,
+      unavailable === 'sleeping' ? { asleep: true } : { carrying: { type: 'wood', amount: 1, loads: 1 } });
+    const fallen = makeSettler(3, townHall.x + 120, townHall.y + 60, { hp: 0, weapon: 'sword', tool: 'pickaxe' });
+    settlers = [worker, unavailableWorker, fallen];
+    game.loot = [];
+    const itemChance = GAME_CONFIG.loot.itemChance;
+    let corpse;
+    try {
+      GAME_CONFIG.loot.itemChance = 1;
+      corpse = addCorpse(fallen, 'settler', fallen.type);
+      dropSettlerLoot(fallen, corpse);
+    } finally {
+      GAME_CONFIG.loot.itemChance = itemChance;
+    }
+    const pile = game.loot.find(drop => drop.items?.includes('tools:pickaxe'));
+    if (!pile) throw new Error('The fallen ally did not drop its pickaxe');
+    pile.priority = 1;
+    const tick = createSettlerTick(1 / 60);
+    const picked = pickResourceToHarvest(worker, tick, true) === pile;
+    return {
+      marked: pile.priority > 0,
+      inGame: game.loot.includes(pile),
+      listed: tick.markedResources.includes(pile),
+      kind: tick.resourceKind.get(pile),
+      unavailableWorkerFree: isFreeHands(unavailableWorker),
+      picked
+    };
+  }
+
   // Making things (#211, #248): no workshop, no axe; with one, an axe ordered is paid for, made there by a
   // worker (it fetches the materials, works a few seconds) and goes into the store, handed out from there;
   // an iron sword can't be ordered without a smithy, and with one it's made there
@@ -117,8 +157,12 @@ Object.assign(window.sim, (() => {
     window.sim.helpers.placeWorkshop();
     makeToStore('tools', 'axe');
     const ordered = window.game.craftOrders.length === 1 && stock.wood === 45 && stock.stone === 45;
-    let crafting = false;
-    run(15, { each: () => { w.hunger = 999; if (w.activity === 'craftItem') crafting = true; } });
+    let crafting = false, carriedBeforeStored = false;
+    run(15, { each: () => {
+      w.hunger = 999;
+      if (w.activity === 'craftItem') crafting = true;
+      if (w.carrying?.type === 'armory:tools:axe' && !window.game.armory['tools:axe']) carriedBeforeStored = true;
+    } });
     const stored = window.game.armory['tools:axe'] === 1 && w.tool === 'none';
     giveStored('tools', 'axe');
     run(8, { each: () => { w.hunger = 999; } });
@@ -131,11 +175,11 @@ Object.assign(window.sim, (() => {
     settlers.push(w2);
     craftWeapon('iron_sword');
     let atSmithy = false;
-    run(25, { each: () => { settlers.forEach(s => { s.hunger = 999; }); const o = window.game.craftOrders[0]; if (o && o.stage === 'work' && o.crafter && Math.hypot(o.crafter.x - smithy.x, o.crafter.y - smithy.y) < 50) atSmithy = true; } });
+    run(40, { each: () => { settlers.forEach(s => { s.hunger = 999; }); const o = window.game.craftOrders[0]; if (o && o.stage === 'work' && o.crafter && Math.hypot(o.crafter.x - smithy.x, o.crafter.y - smithy.y) < 50) atSmithy = true; } });
     giveStored('weapons', 'iron_sword');
     run(10, { each: () => { settlers.forEach(s => { s.hunger = 999; }); } });
     const sword = settlers.some(s => s.weapon === 'iron_sword');
-    return { ordered, crafting, axe, noSmithy, atSmithy, sword };
+    return { ordered, crafting, carriedBeforeStored, axe, noSmithy, atSmithy, sword };
   }
 
   // How long the making takes (#232, #248): an axe at a workshop half its time (2 s), an iron sword at the
@@ -192,5 +236,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, orderGearFor, armorOff };
+  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff };
 })());

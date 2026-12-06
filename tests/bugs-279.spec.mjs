@@ -46,6 +46,7 @@ test('what was picked in the editor isn\'t on the chip in the next game (#279, 3
   await page.evaluate(() => startEditor({ cols: 30, rows: 30, generate: false }));
   await page.click('[data-editor-category="nature"]');
   await page.click('#editor-tools [data-tool="boar"]');
+  await page.click('[data-editor-category="nature"]');
   await expect(page.locator('#placing-chip')).toBeVisible();
   await page.evaluate(() => { leaveEditor(); showMenuScreen('endless'); });
   await page.click('#play-button');

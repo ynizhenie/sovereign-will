@@ -1,10 +1,10 @@
 // The game starts: each file sets up what it needs (wires its buttons, fills its menus...), in the order
 // the files depend on each other
 
-import { initGlide, initIcons, initItemInfo, initMapInput, initPageActions, initSheets, initWidgets, initWorldMap } from '../ui/index.js';
+import { initGlide, initIcons, initItemInfo, initMapInput, initPageActions, initSheets, initTraderUI, initWidgets, initWorldMap } from '../ui/index.js';
 import { initAudio, initCanvas, initI18n, initInput } from '../engine/platform/index.js';
 import { initRng } from '../engine/world/index.js';
-import { initSession } from './session.js';
+import { initSession, setPaused } from './session.js';
 import { initEndlessCards, initEndlessGenerator, initEndlessRules, initEndlessSaves, initEndlessSetup, restoreEndlessChoices } from '../modes/endless/index.js';
 import { initMain } from './main.js';
 import { initPerfMonitor } from './perfmon.js';
@@ -20,6 +20,7 @@ initRng();
 initCanvas();
 initInput();
 initSession();
+initTraderUI(setPaused);
 initMapInput();
 initWidgets();
 initGlide();

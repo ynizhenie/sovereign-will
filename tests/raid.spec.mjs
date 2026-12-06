@@ -33,6 +33,23 @@ test('enemy camps have a central outpost, faction homes, and a fire keeper that 
   expect(errors).toEqual([]);
 });
 
+test('all player buildings expand territory without claiming live enemy camps, whose zone disappears on destruction', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'allPlayerBuildingsExpandZoneWithoutClaimingLiveEnemyCamp', {})).toEqual({
+    allClaim: true,
+    whileCampIsAlive: {
+      tileExcluded: true,
+      maskExcluded: true,
+      outsideEdgeStillClaimed: true
+    },
+    campDestroyed: true,
+    enemyZoneRemoved: true,
+    formerCampTileClaimed: true,
+    formerCampMaskClaimed: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('enemy camp guards patrol, pause to talk face-to-face, and show sleep marks at night', async ({ page }) => {
   const errors = await openGame(page);
   const routine = await sim(page, 'campRoutine', {});
@@ -107,7 +124,7 @@ test('passive enemy camp guards do not keep settlers in wave behavior', async ({
   expect(errors).toEqual([]);
 });
 
-test('enemy camp guards attack nearby player units and return to their posts when they leave', async ({ page }) => {
+test('enemy camp guards attack nearby player units and buildings even inside player territory', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'campIntruderDefense', {});
   expect(r).toEqual({
@@ -115,7 +132,11 @@ test('enemy camp guards attack nearby player units and return to their posts whe
     attackedNearbyPlayer: true,
     returnedToGuardDuty: true,
     stoppedBeyondEightTiles: true,
-    stoppedInPlayerTerritory: true
+    playerBuildingExpandedTerritory: true,
+    intruderInPlayerTerritory: true,
+    attackedInPlayerTerritory: true,
+    targetedBuildingWhileDefendingPlayer: true,
+    destroyedPlayerBuilding: true
   });
   expect(errors).toEqual([]);
 });

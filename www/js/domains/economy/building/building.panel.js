@@ -1,4 +1,4 @@
-// The Building tab: its buildings in sections (defence, homes, economy), and the Farming tab's crops
+// The Building tab: its buildings in sections (defence, homes and workshops, economy), and the Farming tab's crops
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { t } from '../../../engine/platform/index.js';
@@ -16,7 +16,7 @@ export function renderBuildTab() {
     return (buildSections[group] = section.lastChild);
   };
   // (the small ones last, so they sit side by side with the Actions: sheets.css)
-  for (const group of ['defense', 'economy', 'homes']) sectionFor(group);
+  for (const group of ['defense', 'homes', 'economy']) sectionFor(group);
   // (#279) crops aren't placed one by one any more: a farmer with a hoe plants them in the farm's zones
   const crops = Object.values(GAME_CONFIG.farming.crops);
   Object.values(GAME_CONFIG.buildings).filter(isForPlayerFaction).filter(item => !crops.includes(item.id)).forEach(item => {
@@ -25,8 +25,6 @@ export function renderBuildTab() {
   });
   for (const section of Object.values(buildSections)) {
     section.parentNode.hidden = section.children.length === 0;
-    // (how wide it asks to be: half its tiles across, so the sheet's groups sit in two rows, 2026-11-30)
-    const style = section.parentNode.style;
-    if (style && typeof style.setProperty === 'function') style.setProperty('--cols', String(Math.ceil(section.children.length / 2)));
+    section.parentNode.style.setProperty('--n', String(section.children.length)); // (how wide it asks to be)
   }
 }

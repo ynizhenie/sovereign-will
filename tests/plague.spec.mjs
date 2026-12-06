@@ -1,24 +1,430 @@
 import { test, expect } from './helpers.mjs';
 import { openGame } from './helpers.mjs';
+import { hasReachablePlagueEdge } from '../www/js/domains/world/world.plague-paths.js';
 
 // The Plague (#402), as #404 asked for it
 async function startPlague(page) {
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.evaluate(() => { isPaused = true; });
 }
 
+async function readPreviewMountains(page) {
+  return page.locator('[data-screen="generator"] [data-world-preview]').evaluate(canvas => {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const colors = [[83, 125, 68], [30, 67, 91], [174, 151, 92], [110, 135, 76], [54, 105, 61], [190, 166, 110], [115, 113, 109], [179, 141, 90]];
+    const mountains = [];
+    for (let gy = 0; gy < 40; gy++) for (let gx = 0; gx < 40; gx++) {
+      const x = Math.floor((gx + 0.5) * canvas.width / 40);
+      const y = Math.floor((gy + 0.5) * canvas.height / 40);
+      const pixel = (y * canvas.width + x) * 4;
+      let mountain = false, bestError = Infinity;
+      for (let index = 0; index < colors.length; index++) {
+        const color = colors[index];
+        const shade = (data[pixel] * color[0] + data[pixel + 1] * color[1] + data[pixel + 2] * color[2]) /
+          (color[0] ** 2 + color[1] ** 2 + color[2] ** 2);
+        const error = (data[pixel] - color[0] * shade) ** 2 +
+          (data[pixel + 1] - color[1] * shade) ** 2 + (data[pixel + 2] - color[2] * shade) ** 2;
+        if (error < bestError) { bestError = error; mountain = index >= 6; }
+      }
+      if (mountain) mountains.push(`${gx},${gy}`);
+    }
+    return mountains.sort();
+  });
+}
+
+test('one reachable Plague edge tile is enough to avoid carving extra routes', () => {
+  const reachable = new Uint8Array(40 * 40);
+  reachable[7] = 1;
+  expect(hasReachablePlagueEdge(reachable, 40, 40)).toBe(true);
+});
+
+test('Plague never generates ruins or ruin golems', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(() => ({
+    ruins: game.ruinWalls.length,
+    ruinCaches: game.loot.filter(item => item.ruinCache).length,
+    golems: game.enemies.filter(enemy => enemy.ancientStoneGolem).length
+  }));
+  expect(result).toEqual({ ruins: 0, ruinCaches: 0, golems: 0 });
+  expect(errors).toEqual([]);
+});
+
+test('Plague generates no water along the map edge', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const edgeWater = await page.evaluate(() => game.waterTiles.filter(tile => {
+    const gx = Math.floor(tile.x / TILE_SIZE), gy = Math.floor(tile.y / TILE_SIZE);
+    return gx === 0 || gy === 0 || gx === game.COLS - 1 || gy === game.ROWS - 1;
+  }).length);
+  expect(edgeWater).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Plague has its own seeded map preview and generator settings', async ({ page }) => {
+  const errors = await openGame(page);
+  await expect(page.locator('.menu-gear')).toHaveCount(0);
+  await page.evaluate(() => showMenuScreen('editor'));
+  await expect(page.locator('.menu-gear')).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.removeItem('sovereign-will-plague-map-generator');
+    showMenuScreen('modes');
+  });
+  await page.click('#mode-plague');
+  const preview = page.locator('[data-screen="plague"] [data-world-preview]');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('role', 'button');
+  const pointers = await page.evaluate(() => ({
+    preview: getComputedStyle(document.querySelector('[data-screen="plague"] [data-world-preview]')).cursor,
+    rangeOption: getComputedStyle(document.querySelector('[data-plague-range-mode]')).cursor
+  }));
+  expect(pointers).toEqual({ preview: 'pointer', rangeOption: 'pointer' });
+  await expect(page.locator('[data-screen="plague"]')).not.toContainText('Карта:');
+  await expect(preview).toHaveAttribute('data-preview-kind', 'plague');
+  await page.locator('#seed-input').fill('plague-preview-seed');
+  await expect(preview).toHaveAttribute('data-seed', 'plague-preview-seed');
+
+  const endlessLakes = await page.evaluate(() => JSON.stringify(GAME_CONFIG.map.lakes));
+  await preview.click();
+  await expect(page.locator('[data-screen="generator"] h1')).toHaveText('Генератор карт');
+  await expect(page.locator('#generator-fields input[data-key="lakes"]')).toHaveCount(0);
+  await expect(page.locator('#generator-fields [data-card="plague-water"], #generator-fields [data-card="plague-desert"], #generator-fields [data-card="plague-savanna"]')).toHaveCount(0);
+  const lakeShare = page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(5);
+  await lakeShare.evaluate(input => {
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('[data-screen="generator"] [data-world-preview]')).toHaveAttribute('data-preview-kind', 'plague');
+  await page.click('[data-screen="generator"] [data-back-to]');
+  await expect(page.locator('[data-screen="plague"]')).toBeVisible();
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+
+  const result = await page.evaluate(() => ({
+    water: game.waterTiles.length,
+    plagueLakes: loadData('plague-map-generator', {}).lakes,
+    endlessLakes: JSON.stringify(GAME_CONFIG.map.lakes)
+  }));
+  expect(result).toEqual({
+    water: 0,
+    plagueLakes: { min: 1, max: 2 },
+    endlessLakes
+  });
+  expect(errors).toEqual([]);
+});
+
+test('Plague biomes have a separate percentage distribution that affects generation', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('modes'));
+  await page.click('#mode-plague');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+
+  const shares = page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]');
+  await expect(shares).toHaveCount(6);
+  const biomeOrder = await page.locator('#generator-fields [data-card="plague-biomes"] .generator-field > span:first-child')
+    .evaluateAll(labels => labels.map(label => label.textContent));
+  expect(biomeOrder).toEqual(['Луга', 'Лес', 'Саванна', 'Пустыня', 'Горы', 'Озёра']);
+  expect(await shares.evaluateAll(inputs => inputs.reduce((sum, input) => sum + Number(input.value), 0))).toBe(100);
+  const natureGroups = await page.locator('#generator-fields [data-card="plague-nature"] h3')
+    .evaluateAll(headings => headings.map(heading => heading.textContent));
+  expect(natureGroups).toEqual(['Луга', 'Лес', 'Саванна', 'Пустыня', 'Подножия гор', 'Пляж']);
+  await expect(page.locator('#generator-fields [data-card="plague-nature"] input[type="range"]')).toHaveCount(27);
+  const meadowTrees = page.locator('#generator-fields [data-card="plague-nature"] [data-biome="grassland"][data-resource="tree"] input[type="range"]');
+  await meadowTrees.evaluate(input => {
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(await page.evaluate(() => loadData('plague-map-generator', {}).nature.grassland.tree)).toBe(0);
+  for (let index = 1; index < 6; index++) {
+    const share = shares.nth(index);
+    await share.evaluate(input => {
+      input.value = '0';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  const savedShares = await page.evaluate(() => loadData('plague-map-generator', {}).biomes);
+  expect(savedShares).toEqual({ mountains: 0, lakes: 0, desert: 0, savanna: 0, forest: 0, grassland: 1 });
+  await page.locator('[data-screen="generator"] [data-back-to]').click();
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  const terrain = await page.evaluate(() => ({
+    water: game.waterTiles.length,
+    desert: game.desertTiles.length,
+    savanna: game.savannaTiles.length,
+    forests: game.forests.length,
+    mountains: game.naturalRocks.filter(rock => rock.plagueMountain).length,
+    trees: game.trees.length
+  }));
+  expect(terrain).toEqual({ water: 0, desert: 0, savanna: 0, forests: 0, mountains: 0, trees: 0 });
+});
+
+test('Plague preview fills the map when a biome is set to 100%', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => showMenuScreen('modes'));
+  await page.click('#mode-plague');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  await page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(3).evaluate(input => {
+    input.value = '100';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const nonDesertTiles = await page.locator('[data-screen="generator"] [data-world-preview]').evaluate(canvas => {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let gy = 0; gy < 40; gy++) for (let gx = 0; gx < 40; gx++) {
+      const x = Math.floor((gx + 0.5) * canvas.width / 40);
+      const y = Math.floor((gy + 0.5) * canvas.height / 40);
+      const pixel = (y * canvas.width + x) * 4;
+      const shade = data[pixel + 1] / 151;
+      if (Math.abs(data[pixel] - 174 * shade) > 3 || Math.abs(data[pixel + 2] - 92 * shade) > 3) count++;
+    }
+    return count;
+  });
+  expect(nonDesertTiles).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Plague can set meadows to zero when another biome is 100%', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => showMenuScreen('modes'));
+  await page.click('#mode-plague');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  await page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(3).evaluate(input => {
+    input.value = '100';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const shares = await page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]')
+    .evaluateAll(inputs => inputs.map(input => Number(input.value)));
+  expect(shares).toEqual([0, 0, 0, 100, 0, 0]);
+
+  await page.locator('[data-screen="generator"] [data-back-to]').click();
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  const terrain = await page.evaluate(() => ({
+    deserts: game.desertTiles.length,
+    tiles: game.COLS * game.ROWS,
+    shares: loadData('plague-map-generator', {}).biomes
+  }));
+  expect(terrain.shares.grassland).toBe(0);
+  expect(terrain.shares.desert).toBe(1);
+  expect(terrain.deserts).toBeGreaterThan(terrain.tiles - 32);
+  expect(errors).toEqual([]);
+});
+
+test('Plague preview and generation use the same mountain clusters with mixed biomes', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => {
+    localStorage.removeItem('sovereign-will-plague-map-generator');
+    showMenuScreen('modes');
+  });
+  await page.click('#mode-plague');
+  await page.locator('#seed-input').fill('plague-a');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  const previewMountains = await readPreviewMountains(page);
+  await page.locator('[data-screen="generator"] [data-back-to]').click();
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  const actualMountains = await page.evaluate(async () => {
+    const { game, TILE_SIZE } = await import('/js/engine/world/index.js');
+    const deserts = new Set(game.desertTiles.map(tile =>
+      `${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`));
+    const mountains = game.naturalRocks.filter(rock => rock.plagueMountain)
+      .map(rock => `${Math.floor(rock.x / TILE_SIZE)},${Math.floor(rock.y / TILE_SIZE)}`).sort();
+    return { mountains, desertMountains: mountains.filter(tile => deserts.has(tile)).length };
+  });
+  expect(actualMountains.mountains).toEqual(previewMountains);
+  expect(actualMountains.desertMountains).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('Plague opens broad AI routes from the map edge through fully mountainous terrain', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => showMenuScreen('modes'));
+  await page.click('#mode-plague');
+  await page.locator('#seed-input').fill('plague-mountain-path-test');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  await page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(4).evaluate(input => {
+    input.value = '100';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const previewMountains = await readPreviewMountains(page);
+  await page.locator('[data-screen="generator"] [data-back-to]').click();
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  const result = await page.evaluate(async () => {
+    const { game } = await import('/js/engine/world/index.js');
+    const { getEnemyReach, isTileBlockedForEnemyStrict } = await import('/js/engine/movement/index.js');
+    const reachable = getEnemyReach();
+    let edgeReach = 0;
+    for (let gx = 0; gx < game.COLS; gx++) {
+      for (const gy of [0, game.ROWS - 1]) {
+        if (reachable[gy * game.COLS + gx] && !isTileBlockedForEnemyStrict(gx, gy)) edgeReach++;
+      }
+    }
+    for (let gy = 1; gy < game.ROWS - 1; gy++) {
+      for (const gx of [0, game.COLS - 1]) {
+        if (reachable[gy * game.COLS + gx] && !isTileBlockedForEnemyStrict(gx, gy)) edgeReach++;
+      }
+    }
+    const perimeter = [];
+    for (let gx = 0; gx < game.COLS; gx++) perimeter.push([gx, 0]);
+    for (let gy = 1; gy < game.ROWS; gy++) perimeter.push([game.COLS - 1, gy]);
+    for (let gx = game.COLS - 2; gx >= 0; gx--) perimeter.push([gx, game.ROWS - 1]);
+    for (let gy = game.ROWS - 2; gy > 0; gy--) perimeter.push([0, gy]);
+    const openEdge = perimeter.map(([gx, gy]) =>
+      reachable[gy * game.COLS + gx] && !isTileBlockedForEnemyStrict(gx, gy));
+    const edgeSections = openEdge.reduce((count, open, index) =>
+      count + (open && !openEdge[(index + openEdge.length - 1) % openEdge.length] ? 1 : 0), 0);
+    const mountains = game.naturalRocks.filter(rock => rock.plagueMountain)
+      .map(rock => `${Math.floor(rock.x / TILE_SIZE)},${Math.floor(rock.y / TILE_SIZE)}`).sort();
+    return { edgeReach, edgeSections, mountains };
+  });
+  expect(result.mountains).toEqual(previewMountains.sort());
+  expect(result.edgeReach).toBeGreaterThanOrEqual(6);
+  expect(result.edgeSections).toBeGreaterThanOrEqual(2);
+  expect(result.edgeSections).toBeLessThanOrEqual(4);
+  expect(errors).toEqual([]);
+});
+
+test('Plague does not place ore sources or maintain boars in the starting zone', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(() => {
+    const hall = getGridPos(townHall.x, townHall.y);
+    const half = GAME_CONFIG.territory.startTiles / 2;
+    const inStart = resource => {
+      const { gx, gy } = getGridPos(resource.x, resource.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < hall.gx + half &&
+        gy >= Math.ceil(hall.gy - half) && gy < hall.gy + half;
+    };
+    return {
+      iron: game.ironOres.length,
+      coal: game.coalOres.length,
+      spawners: game.naturalRocks.filter(rock => rock.oreSpawner).length,
+      mountains: game.naturalRocks.filter(rock => rock.plagueMountain).length,
+      boarsInStart: game.boars.filter(boar => !boar.isCarcass && inStart(boar)).length
+    };
+  });
+  expect(result.iron).toBe(0);
+  expect(result.coal).toBe(0);
+  expect(result.spawners).toBe(0);
+  expect(result.mountains).toBeGreaterThan(0);
+  expect(result.boarsInStart).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Plague map presets can be saved and applied independently', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    localStorage.removeItem('sovereign-will-plague-map-generator');
+    localStorage.removeItem('sovereign-will-plague-map-presets');
+    localStorage.removeItem('sovereign-will-map-presets');
+    localStorage.setItem('sovereign-will-plague-map-generator', JSON.stringify({
+      biomes: { lakes: 0.03, desert: 0.15, savanna: 0.2, forest: 0.05, grassland: 0.57 },
+      desertRadiusX: { min: 5, max: 12 },
+      desertRadiusY: { min: 5, max: 12 },
+      savannaRadiusX: { min: 4, max: 14 },
+      savannaRadiusY: { min: 4, max: 14 },
+      savannaAroundDesert: true
+    }));
+    showMenuScreen('modes');
+  });
+  await page.click('#mode-plague');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  await expect(page.locator('.preset-bar')).toBeVisible();
+  await expect(page.locator('#generator-fields [data-card="plague-water"], #generator-fields [data-card="plague-desert"], #generator-fields [data-card="plague-savanna"]')).toHaveCount(0);
+  const desertShare = page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(3);
+  await desertShare.evaluate(input => {
+    input.value = '30';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.click('#preset-save');
+  await page.click('#preset-save');
+  await expect(page.locator('#preset-list [data-preset="Пресет 1"]')).toHaveCount(1);
+
+  await desertShare.evaluate(input => {
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.click('#preset-pick');
+  await page.click('#preset-list [data-preset="Пресет 1"]');
+  const persisted = await page.evaluate(() => ({
+    plague: loadData('plague-map-generator', {}),
+    plaguePresets: loadData('plague-map-presets', {}),
+    endlessPresets: loadData('map-presets', {})
+  }));
+  expect(persisted.plague.biomes.desert).toBeCloseTo(0.3);
+  expect(persisted.plaguePresets['Пресет 1'].biomes.desert).toBeCloseTo(0.3);
+  expect(persisted.endlessPresets).toEqual({});
+
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
+  const defaults = await page.evaluate(() => loadData('plague-map-generator', {}).biomes);
+  expect(defaults).toEqual({ mountains: 0.07, desert: 0.15, savanna: 0.2, forest: 0.05, lakes: 0.01, grassland: 0.52 });
+});
+
+test('Plague camera is not interpolated twice between frames', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const r = await page.evaluate(() => {
+    game.plagueMode = true;
+    game.gameMode = 'endless';
+    camera.prevX = 100;
+    camera.prevY = 80;
+    camera.x = 140;
+    camera.y = 120;
+    let seen = null;
+    drawBetweenSteps(0.5, () => { seen = { x: camera.x, y: camera.y }; });
+    return { seen, camera: { x: camera.x, y: camera.y } };
+  });
+  expect(r.seen).toEqual(r.camera);
+  expect(r.seen).toEqual({ x: 140, y: 120 });
+  expect(errors).toEqual([]);
+});
+
+test('Plague defeat camera flies to the fallen player, not the town hall', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(() => {
+    const hero = game.settlers.find(unit => unit.plagueHero);
+    hero.x = townHall.x + 150;
+    hero.y = townHall.y + 90;
+    hero.hp = 0;
+    const player = { x: hero.x, y: hero.y };
+    removeDeadSettlers();
+    updateDefeat(DEFEAT_FLY_SECONDS);
+    return {
+      corpseMarked: game.corpses.some(corpse => corpse.plagueHero),
+      camera: { x: camera.x, y: camera.y },
+      player,
+      hall: { x: townHall.x, y: townHall.y }
+    };
+  });
+  expect(result.corpseMarked).toBe(true);
+  expect(result.camera).toEqual(result.player);
+  expect(Math.hypot(result.camera.x - result.hall.x, result.camera.y - result.hall.y)).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+
 test('Plague defaults use a six-tile squad search, improved recovery and healing, with Play under the settings', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   const menuOrder = await page.locator('[data-screen="plague"]').evaluate(screen => {
     const children = [...screen.children];
-    // (#404 had it at the top; the playtest of 30.11 put it under the settings, last)
-    return children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
-      children.indexOf(screen.querySelector('#plague-play')) > children.indexOf(screen.querySelector('[data-seed-slot="plague"]'));
+    const seedRow = screen.querySelector('[data-seed-slot="plague"]').closest('.world-preview-row');
+    return children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(screen.querySelector('.plague-spawn-settings')) &&
+      children.indexOf(screen.querySelector('#plague-play')) < children.indexOf(seedRow);
   });
   expect(menuOrder).toBe(true);
   await page.click('#plague-play');
@@ -87,25 +493,25 @@ test('Plague groups can use crossbow presets', async ({ page }) => {
   expect([...new Set(weapons)]).toEqual(['crossbow']);
 });
 
-test('Plague maps keep deserts inside savanna and cap each biome at half the map', async ({ page }) => {
+test('Plague keeps deserts and savannas independent and caps each biome at half the map', async ({ page }) => {
   const errors = await openGame(page);
   await startPlague(page);
+  const generatedStructures = await page.evaluate(() => ({
+    ruinWalls: game.ruinWalls.length,
+    ruinCaches: game.loot.filter(item => item.ruinCache).length,
+    enemyCampStructures: game.enemyTents.filter(tent => tent.campStructure).length,
+    enemyCamps: game.enemyCamps.length
+  }));
+  expect(generatedStructures).toEqual({ ruinWalls: 0, ruinCaches: 0, enemyCampStructures: 0, enemyCamps: 0 });
   const terrain = await page.evaluate(() => ({
     total: game.COLS * game.ROWS,
     savanna: game.savannaTiles.length,
     desert: game.desertTiles.length,
+    cacti: game.cacti.length,
+    pebbles: game.pebbles.length,
+    desertPebbles: game.pebbles.filter(pebble => isDesertTile(pebble.x, pebble.y)).length,
+    palms: game.trees.filter(tree => tree.palm).length,
     naturalRocks: game.naturalRocks.filter(rock => !rock.oreSpawner).length,
-    unbufferedDesertEdges: game.desertTiles.reduce((total, desert) => {
-      let missing = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const x = desert.x + dx * TILE_SIZE, y = desert.y + dy * TILE_SIZE;
-        if (x < 15 || y < 15 || x >= game.WORLD_WIDTH - 15 || y >= game.WORLD_HEIGHT - 15 ||
-            thingAt(game.waterTiles, x, y) || thingAt(game.desertTiles, x, y)) continue;
-        if (!thingAt(game.savannaTiles, x, y)) missing++;
-      }
-      return total + missing;
-    }, 0),
     separateSavanna: game.savannaTiles.some(tile =>
       ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx =>
         (dx || dy) && thingAt(game.desertTiles, tile.x + dx * TILE_SIZE, tile.y + dy * TILE_SIZE))))
@@ -113,10 +519,13 @@ test('Plague maps keep deserts inside savanna and cap each biome at half the map
   expect(terrain.savanna).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.desert).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.savanna + terrain.desert).toBeLessThanOrEqual(terrain.total);
+  expect(terrain.cacti).toBeLessThanOrEqual(8);
+  expect(terrain.desertPebbles).toBeLessThanOrEqual(7);
+  expect(terrain.palms).toBeLessThanOrEqual(3);
   expect(terrain.naturalRocks).toBeGreaterThan(0);
   if (terrain.desert > 0) {
     expect(terrain.savanna).toBeGreaterThan(0);
-    expect(terrain.unbufferedDesertEdges, JSON.stringify(terrain)).toBe(0);
+    expect(terrain.separateSavanna).toBe(true);
   }
   expect(errors).toEqual([]);
 });
@@ -148,7 +557,6 @@ test('Plague can generate no biomes or savanna alone, but never desert alone', a
       GAME_CONFIG.map.savannaRadiusX = { min: 8, max: 8 };
       GAME_CONFIG.map.savannaRadiusY = { min: 8, max: 8 };
       GAME_CONFIG.map.desertMaxShare = GAME_CONFIG.map.savannaMaxShare = 0.5;
-      GAME_CONFIG.map.savannaAroundDesert = true;
       game.worldSeed = createWorldSeed(seed);
       generateMap();
       results.push({
@@ -177,7 +585,7 @@ test('Plague can generate no biomes or savanna alone, but never desert alone', a
   expect(errors).toEqual([]);
 });
 
-test('Plague terrain does not overwrite the hero starting tiles', async ({ page }) => {
+test('Plague terrain may cover the hero starting tiles', async ({ page }) => {
   await openGame(page);
   await startPlague(page);
   const overlaps = await page.evaluate(async () => {
@@ -185,24 +593,22 @@ test('Plague terrain does not overwrite the hero starting tiles', async ({ page 
     const { createWorldSeed } = await import('/js/engine/world/rng.js');
     const originalMap = { ...GAME_CONFIG.map }, originalSeed = game.worldSeed;
     const results = [];
-    Object.assign(GAME_CONFIG.map, {
-      deserts: { min: 2, max: 2 },
-      desertRadiusX: { min: 12, max: 12 },
-      desertRadiusY: { min: 12, max: 12 },
-      desertMaxShare: 0.5,
-      savannas: { min: 0, max: 0 },
-      savannaAroundDesert: true
-    });
+    const underHero = tile => Math.abs(tile.x - townHall.x) <= TILE_SIZE / 2 &&
+      Math.abs(tile.y - townHall.y) <= TILE_SIZE / 2;
+    // (each on its own: big deserts, then a savanna patch and no lakes, as a lake or a desert left a patch no room on this small map)
+    const kinds = [
+      ['desert', { deserts: { min: 2, max: 2 }, desertRadiusX: { min: 12, max: 12 }, desertRadiusY: { min: 12, max: 12 }, desertMaxShare: 0.5, savannas: { min: 0, max: 0 } }],
+      ['savanna', { deserts: { min: 0, max: 0 }, savannas: { min: 1, max: 1 }, savannaRadiusX: { min: 8, max: 8 }, savannaRadiusY: { min: 8, max: 8 }, savannaMaxShare: 0.5, lakes: { min: 0, max: 0 } }]
+    ];
     try {
-      for (let i = 0; i < 24; i++) {
-        game.worldSeed = createWorldSeed(`plague-start-biome-${i}`);
-        generateMap();
-        const underHero = tile => Math.abs(tile.x - townHall.x) <= TILE_SIZE / 2 &&
-          Math.abs(tile.y - townHall.y) <= TILE_SIZE / 2;
-        results.push({
-          desert: game.desertTiles.some(underHero),
-          savanna: game.savannaTiles.some(underHero)
-        });
+      for (const [kind, settings] of kinds) {
+        for (const key of Object.keys(GAME_CONFIG.map)) if (!(key in originalMap)) delete GAME_CONFIG.map[key];
+        Object.assign(GAME_CONFIG.map, originalMap, settings);
+        for (let i = 0; i < 24; i++) {
+          game.worldSeed = createWorldSeed(`plague-start-biome-${i}`);
+          generateMap();
+          results.push({ [kind]: (kind === 'desert' ? game.desertTiles : game.savannaTiles).some(underHero) });
+        }
       }
       return results;
     } finally {
@@ -211,8 +617,8 @@ test('Plague terrain does not overwrite the hero starting tiles', async ({ page 
       game.worldSeed = originalSeed;
     }
   });
-  expect(overlaps.some(result => result.desert)).toBe(false);
-  expect(overlaps.some(result => result.savanna)).toBe(false);
+  expect(overlaps.some(result => result.desert)).toBe(true);
+  expect(overlaps.some(result => result.savanna)).toBe(true);
 });
 
 test('Plague does not accumulate resources for packs at the hidden town hall', async ({ page }) => {
@@ -339,9 +745,10 @@ test('Plague healers carry one medbag, fight unarmed, and leave unarmed corpses'
 test('Plague groups in the same batch spawn within a five-second jitter window', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   for (const [kind, value] of [['interval', 10], ['groups', 3]]) {
     const box = page.locator(`[data-plague-range="${kind}"]`);
+    await box.locator('[data-plague-range-mode="custom"]').click(); // (the numbers show once Custom is picked)
     await box.locator('input').nth(0).fill(String(value));
     await box.locator('input').nth(1).fill(String(value));
     await box.locator('input').nth(1).dispatchEvent('change');
@@ -664,7 +1071,7 @@ test('Endless reapplies its selected wave and card settings after Plague', async
   await page.locator('#wave-custom').dispatchEvent('change');
   await startPlague(page);
   await page.evaluate(() => exitToMainMenu());
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await page.click('#play-button');
   await page.waitForFunction(() => gameStarted && !loading && !plagueMode, null, { timeout: 60000 });
   const settings = await page.evaluate(() => ({ waveInterval, waveTimer, cardMode }));
@@ -717,20 +1124,82 @@ test('Plague keeps its own sides, midday and clear weather; Endless\'s come back
 test('Plague menu: the ranges are two numbers, the standard ones to begin with, put the right way round (#404, 13)', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague'); await page.click('#start-new');
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
   const box = page.locator('[data-plague-range="interval"]');
+  await expect(box.locator('.plague-range-fields')).toBeHidden();
+  await box.locator('[data-plague-range-mode="custom"]').click();
   await expect(box.locator('.plague-range-fields')).toBeVisible();
+  const fieldsAlign = await box.locator('.plague-range-fields').evaluate(el => getComputedStyle(el).justifyContent);
+  expect(fieldsAlign).toBe('center');
   expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['10', '30']);
   await box.locator('input').nth(0).fill('20');
   await box.locator('input').nth(1).fill('5'); // (the wrong way round: put right)
   await box.locator('input').nth(1).dispatchEvent('change');
   expect(await page.evaluate(() => ({ ...plagueSettings.interval }))).toEqual({ custom: true, from: 5, to: 20 });
   expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['5', '20']);
-  // the standard numbers typed back: the standard range again
-  await box.locator('input').nth(0).fill('10');
-  await box.locator('input').nth(1).fill('30');
-  await box.locator('input').nth(1).dispatchEvent('change');
+  // the standard mode sets the standard range again
+  await box.locator('[data-plague-range-mode="standard"]').click();
   expect(await page.evaluate(() => plagueSettings.interval.custom)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('the save list mode wins when loading an incorrectly labelled Plague save', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => startPlagueGame());
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    isPaused = true;
+    return saveCurrentGame();
+  });
+  const r = await page.evaluate(async () => {
+    const { loadGame, loadSaves, saveDataOf } = await import('/js/modes/endless/endless.saves.js');
+    const [key, record] = Object.entries(loadSaves('plague'))[0];
+    const data = await saveDataOf(record);
+    data.mode = 'endless';
+    loadGame(data, key, 'plague');
+    // (the first band comes 10-30 s in, give or take its jitter)
+    for (let i = 0; i < 60 * 40 && !game.plague?.groups?.length; i++) stepGame(1 / 60);
+    return {
+      plague: game.plagueMode,
+      hud: document.body.dataset.hud,
+      waveNum: game.waveNum,
+      rafts: game.enemyRafts.length,
+      camps: game.enemyCamps.length,
+      groups: game.plague?.groups?.length || 0
+    };
+  });
+  expect(r).toMatchObject({ plague: true, hud: 'plague', waveNum: 1, rafts: 0, camps: 0 });
+  expect(r.groups).toBeGreaterThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+test('loaded Plague saves never restore Endless wave or raft state', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => startPlagueGame());
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    isPaused = true;
+    saveCurrentGame();
+  });
+  const r = await page.evaluate(async () => {
+    const { loadGame, loadSaves, saveDataOf } = await import('/js/modes/endless/endless.saves.js');
+    const [key, record] = Object.entries(loadSaves('plague'))[0];
+    const data = await saveDataOf(record);
+    data.clocks.waveNum = 137;
+    data.clocks.waveTimer = 1;
+    data.world.enemyCampCount = 3;
+    data.world.raidCampId = 'wrong-camp';
+    loadGame(data, key, 'plague');
+    for (let i = 0; i < 60 * 10; i++) stepGame(1 / 60);
+    return {
+      waveNum: game.waveNum,
+      waveInterval: game.waveInterval,
+      enemyRafts: game.enemyRafts.length,
+      enemyCamps: game.enemyCamps.length,
+      plague: game.plagueMode
+    };
+  });
+  expect(r).toEqual({ waveNum: 1, waveInterval: Infinity, enemyRafts: 0, enemyCamps: 0, plague: true });
   expect(errors).toEqual([]);
 });
 
@@ -742,14 +1211,11 @@ test('Plague saves are separate and available from its setup and pause menus', a
     showMenuScreen('home');
   });
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await expect(page.locator('#start-load')).toBeVisible();
-  await page.click('#start-load');
+  await expect(page.locator('#plague-load')).toBeVisible();
+  await page.click('#plague-load');
   await expect(page.locator('#saves-title')).toHaveText('Загрузить игру');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(0);
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
-
-  await page.click('#start-new');
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.click('#btn-pause-toggle');
@@ -761,8 +1227,16 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
   expect(await page.evaluate(() => ({
     endless: localStorage.getItem('sovereign-will-saves'),
-    plague: Object.keys(JSON.parse(localStorage.getItem('sovereign-will-plagueSaves'))).length
-  }))).toEqual({ endless: null, plague: 1 });
+    plagueSaves: JSON.parse(localStorage.getItem('sovereign-will-plagueSaves')),
+  }))).toMatchObject({
+    endless: null,
+    plagueSaves: expect.any(Object)
+  });
+  const saveMode = await page.evaluate(() => {
+    const saves = JSON.parse(localStorage.getItem('sovereign-will-plagueSaves'));
+    return Object.values(saves)[0].mode;
+  });
+  expect(saveMode).toBe('plague');
 
   await page.click('[data-screen="saves"] [data-back]');
   await page.evaluate(() => { game.plague.energy = 2; });
@@ -774,11 +1248,11 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await page.click('#btn-pause-toggle');
   await page.click('#exit-to-menu-button');
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  await page.click('#start-load');
+  await page.click('#plague-load');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
-  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'start');
+  await expect(page.locator('[data-screen="saves"] [data-back]')).toHaveAttribute('data-back-to', 'plague');
   await page.click('[data-screen="saves"] [data-back]');
-  await expect(page.locator('[data-screen="start"]')).toBeVisible();
+  await expect(page.locator('[data-screen="plague"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -1,17 +1,51 @@
 // Resources on the map: which can be gathered, adding one, what a finished one gives, and growing back
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, forEachInRect, game, rand, worldEpoch } from '../../../engine/world/index.js';
+import { TILE_SIZE, forEachInRect, game, rand, registerWorldResetter, worldEpoch } from '../../../engine/world/index.js';
 import { addCarryLoad, addResources, giveResourceToSettler } from '../../colony/storage/index.js';
 import { ORE_KINDS, getFrontier, getMapCount, getOreSpawnerRadius, getOreSpawners, getOreSpotsAround, getTerritoryBox, inEnemyTerritory, inTerritory, placeOre, pointIn, spawnForestAware, spawnResource } from '../../world/index.js';
 import { invalidateAllPaths } from '../../../engine/movement/index.js';
-import { addUnitExperience, noteDay } from '../../colony/settlers/index.js';
+import { addUnitExperience, noteDay, speakGolemActivation } from '../../colony/settlers/index.js';
 import { playSound } from '../../../app/index.js';
+
+const manuallyMarkedResources = new Map();
+let markedResourcesInitialized = false;
+
+function resourceListsForMarks() {
+  return [...new Set([
+    ...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]),
+    game.farmPlots,
+    game.boars
+  ].filter(Array.isArray))];
+}
+
+function initializeMarkedResources() {
+  if (markedResourcesInitialized) return;
+  for (const list of resourceListsForMarks()) {
+    for (const resource of list) if (resource.priority > 0) manuallyMarkedResources.set(resource, list);
+  }
+  markedResourcesInitialized = true;
+}
+
+registerWorldResetter(() => {
+  manuallyMarkedResources.clear();
+  markedResourcesInitialized = false;
+});
+
+export function setResourcePriority(resource, priority) {
+  resource.priority = priority;
+  if (priority <= 0) {
+    manuallyMarkedResources.delete(resource);
+    return;
+  }
+  const list = resourceListsForMarks().find(resources => resources.includes(resource));
+  if (list) manuallyMarkedResources.set(resource, list);
+}
 
 export function getPlacedResources(includeGrowingTrees = true) {
   return [
     ...(includeGrowingTrees ? game.trees : game.trees.filter(tree => !tree.isGrowing)),
-    ...game.cacti, ...game.boulders, ...game.grassList, ...game.berryBushes,
+    ...game.cacti, ...game.boulders, ...game.ruinWalls, ...game.grassList, ...game.berryBushes,
     ...game.sticks, ...game.pebbles, ...game.logs, ...game.loot, ...game.ironOres, ...game.coalOres, ...game.naturalRocks
   ];
 }
@@ -28,17 +62,22 @@ export function getHarvestableResources() {
 
 const BOAR_STRAY = 12;
 
-// (#299) The same, only those on the base's land (inTerritory), found within the box round it: settlers
-// work only there, and a big map's thousands far off aren't gone through every tick. found(o, list): told
-// the list each one's from
+// Automatic work is found only on the base's land; explicit player marks outside it are tracked separately.
+// The box keeps big maps' distant resources out of every tick. found(o, list): told the list each one's from
 /** @param {(o: any, list: any[]) => void} [found] */
 export function getWorkableResources(found = () => {}) {
   const box = getTerritoryBox(), all = [];
   const take = list => o => { if (inTerritory(o.x, o.y)) { all.push(o); found(o, list); } };
-  for (const list of [game.trees, game.cacti, game.boulders, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs,
-    game.loot, game.ironOres, game.coalOres, game.naturalRocks]) {
+  for (const list of [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs,
+    game.ironOres, game.coalOres, game.naturalRocks]) {
     const add = take(list);
     forEachInRect(list, box.x0, box.y0, box.x1, box.y1, o => { if (list !== game.trees || !o.isGrowing) add(o); });
+  }
+  for (const pile of game.loot) {
+    if (inTerritory(pile.x, pile.y) || pile.corpseDropAge !== undefined) {
+      all.push(pile);
+      found(pile, game.loot);
+    }
   }
   const plot = take(game.farmPlots);
   for (const p of game.farmPlots) if (p.growth >= 100) plot(p);
@@ -51,6 +90,19 @@ export function getWorkableResources(found = () => {}) {
     if (inTerritory(b.x, b.y)) b.homeZone = true;
     else if (!b.homeZone || b.x < box.x0 - stray || b.x > box.x1 + stray || b.y < box.y0 - stray || b.y > box.y1 + stray) continue;
     all.push(b); found(b, game.boars);
+  }
+  initializeMarkedResources();
+  const included = new Set(all);
+  for (const [resource, list] of manuallyMarkedResources) {
+    if (!resource.priority || !list.includes(resource)) {
+      manuallyMarkedResources.delete(resource);
+      continue;
+    }
+    if (!inTerritory(resource.x, resource.y) && !inEnemyTerritory(resource.x, resource.y) && !included.has(resource)) {
+      all.push(resource);
+      found(resource, list);
+      included.add(resource);
+    }
   }
   return all;
 }
@@ -78,38 +130,59 @@ export function addMapResource(kind, x, y) {
 }
 
 function giveChoiceBonus(settler, choice) {
-  if (!choice || !choice.items.length || !(choice.chance > 0)) return;
+  if (!choice || !choice.items.length || !(choice.chance > 0)) return null;
   const roll = rand();
-  if (roll >= choice.chance) return;
+  if (roll >= choice.chance) return null;
   const index = Math.min(choice.items.length - 1, Math.floor((roll / choice.chance) * choice.items.length));
-  giveResourceToSettler(settler, choice.items[index], 1);
+  const item = choice.items[index];
+  giveResourceToSettler(settler, item, 1);
   if (settler.carrying && settler.carrying.loads === undefined) settler.carrying.loads = 0;
+  return item;
 }
 
 // A resource is done: the settler gets what it yields (more off a fertilised plot, #201), it's removed,
 // and queued to grow back if it does
 export function finishHarvest(settler, resource, kind) {
+  if (resource.ruinCache) {
+    for (const enemy of game.enemies) {
+      if (enemy.ancientStoneGolem && enemy.ruinId === resource.ruinId) {
+        if (!enemy.golemActive) {
+          enemy.golemActivationWave = game.waveNum;
+          speakGolemActivation(enemy);
+        }
+        enemy.golemActive = true;
+        enemy.asleep = false;
+      }
+    }
+  }
   const def = GAME_CONFIG.mapResources[kind];
   const factor = resource.fertilized ? GAME_CONFIG.fertilizer.yieldFactor : 1;
+  const lootMultiplier = resource.ruinCache && resource.ruinLootMultiplier === 2 ? 2 : 1;
+  const carriedTypes = new Set();
   // (#279) a tree felled falls first, away from its cutter, and leaves its stump where it stood, till a tree
   // grows again (anywhere); (#298) nothing in hand yet: the log is cut up next
   const two = def.fellInTwo;
   if (two && !resource.fallen) {
-    Object.assign(resource, { fallen: true, fallAt: game.pathTick, fallAngle: Math.atan2(resource.y - settler.y, resource.x - settler.x), applesReady: false });
+    Object.assign(resource, { fallen: true, fallAt: game.pathTick, fallAngle: Math.atan2(resource.y - settler.y, resource.x - settler.x), applesReady: false, coconutsReady: false });
     markTreesChanged();
     resource.hp = def.hp * two.logHp;
     resource.maxHp = def.hp * two.logHp; // (the lying log has its own bar, from empty: a little of it to cut up)
     resource.harvestProgress = 0;
     resource.stump = { x: resource.x, y: resource.y + 10 };
     game.stumps.push(resource.stump);
-    const fellBonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance : def.bonusChance;
+    const fellBonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance :
+      resource.palm ? GAME_CONFIG.coconutTrees.fellBonusChance : def.bonusChance;
+    const fellBonusTypes = new Set();
     for (const [item, chance] of Object.entries(fellBonus || {})) {
       if (rand() < chance) {
         giveResourceToSettler(settler, item, 1);
+        fellBonusTypes.add(item);
         if (settler.carrying && settler.carrying.loads === undefined) settler.carrying.loads = 0;
       }
     }
-    giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
+    const choiceBonus = giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
+    if (choiceBonus) fellBonusTypes.add(choiceBonus);
+    if (fellBonusTypes.size) addCarryLoad(settler, fellBonusTypes.size);
     playSound('collapse', resource);
     return;
   }
@@ -117,24 +190,36 @@ export function finishHarvest(settler, resource, kind) {
   if (two) cutIntoLogs(resource, def, two, factor);
   else {
     const cropYield = kind === 'farm' && resource.crop && GAME_CONFIG.farming.harvest[resource.crop];
-    for (const [item, amount] of Object.entries(resource.yield || cropYield || def.yield || {})) giveResourceToSettler(settler, item, amount * factor);
+    for (const [item, amount] of Object.entries(resource.yield || cropYield || def.yield || {})) {
+      const quantity = amount * factor * lootMultiplier;
+      giveResourceToSettler(settler, item, quantity);
+      if (quantity > 0) carriedTypes.add(item);
+    }
   }
   // loot's things are carried to a storage whole, into the armory there (#210; #261: not at once)
-  for (const key of resource.items || []) giveResourceToSettler(settler, `armory:${key}`, 1);
+  for (const key of resource.items || []) {
+    for (let count = 0; count < lootMultiplier; count++) {
+      giveResourceToSettler(settler, `armory:${key}`, 1);
+      carriedTypes.add(`armory:${key}`);
+    }
+  }
   if (!two) {
-    addCarryLoad(settler);
     const activity = kind === 'farm' ? resource.crop === 'rice' ? 'farmedRice' : 'farmed' : 'gathered';
     noteDay(settler, activity, 'gathered', 0.1); // (its day, and now and then a word, #279; the harvest its own, #306)
   }
-  const bonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance : def.bonusChance;
+  const bonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance :
+    resource.palm ? GAME_CONFIG.coconutTrees.fellBonusChance : def.bonusChance;
   if (!two) {
     for (const [item, chance] of Object.entries(bonus || {})) {
       if (rand() < chance) {
         giveResourceToSettler(settler, item, 1);
+        carriedTypes.add(item);
         if (settler.carrying && settler.carrying.loads === undefined) settler.carrying.loads = 0;
       }
     }
-    giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
+    const choiceBonus = giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
+    if (choiceBonus) carriedTypes.add(choiceBonus);
+    addCarryLoad(settler, Math.max(1, carriedTypes.size));
   }
   const list = game[def.list];
   const index = list.indexOf(resource);
@@ -270,24 +355,29 @@ export function respawnOre(kind, sourceX = undefined, sourceY = undefined) {
   return true;
 }
 
-// (#322) The trees that have something going on, on a big map: those growing (a sapling, an apple tree's apples) and the apple
-// trees. Every tree of the map was gone through each tick to grow the few that grow, and twice more to find the apple trees to
+// (#322) The trees that have something going on, on a big map: those growing (a sapling or fruit) and the fruit
+// trees. Every tree of the map was gone through each tick to grow the few that grow, and twice more to find the fruit trees to
 // pick: tens of thousands on a big continent. The two lists are made again when a tree comes or goes, when one's state is
-// changed (markTreesChanged: apples picked, a tree felled, one made an apple tree), and every couple of seconds anyway, for
+// changed (markTreesChanged: fruit picked, a tree felled, one made an apple tree), and every couple of seconds anyway, for
 // anything that changed a tree by itself. A map with few trees is gone through as ever
 const FEW_TREES = 2000, LOOK_AGAIN_TICKS = 120;
-/** @type {{ list: any[], length: number, first: any, last: any, world: number, tick: number, growing: any[], apples: any[] } | null} */
+/** @type {{ list: any[], length: number, first: any, last: any, world: number, tick: number, growing: any[], apples: any[], fruits: any[] } | null} */
 let keptTrees = null;
 export function markTreesChanged() { keptTrees = null; }
+export const getTreeFruitConfig = tree => tree.apple ? GAME_CONFIG.appleTrees : tree.palm ? GAME_CONFIG.coconutTrees : null;
+export const isTreeFruitReady = tree => tree.apple ? !!tree.applesReady : !!(tree.palm && tree.coconutsReady);
+
 function treeLists() {
   const trees = game.trees, k = keptTrees;
   if (k && k.list === trees && k.length === trees.length && k.first === trees[0] && k.last === trees[trees.length - 1] && k.world === worldEpoch() &&
     game.pathTick >= k.tick && game.pathTick - k.tick < LOOK_AGAIN_TICKS) return k;
   keptTrees = { list: trees, length: trees.length, first: trees[0], last: trees[trees.length - 1], world: worldEpoch(), tick: game.pathTick,
-    growing: trees.filter(t => t.isGrowing || (t.apple && !t.applesReady)), apples: trees.filter(t => t.apple) };
+    growing: trees.filter(t => t.isGrowing || (t.apple && !t.applesReady) || (t.palm && !t.coconutsReady)),
+    apples: trees.filter(t => t.apple), fruits: trees.filter(t => t.apple || t.palm) };
   return keptTrees;
 }
 // the trees that may be growing now (all of them on a map with few)
 export const growingTrees = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().growing);
 // the apple trees (among all the trees, on a map with few: check `apple` yourself)
 export const appleTreesAmong = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().apples);
+export const fruitTreesAmong = () => (game.trees.length < FEW_TREES ? game.trees : treeLists().fruits);

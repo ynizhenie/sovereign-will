@@ -44,6 +44,20 @@ export const icSword = (c, blade, edge) => {
   icLine(c, '#8e5a2b', 3, [[10, 20], [5, 25]]);
   icCircle(c, '#f39c12', 4.5, 25.5, 2);
 };
+export const icKatana = c => {
+  icLine(c, '#211b1b', 4, [[5, 27], [11, 21]]);
+  icLine(c, '#b8a47a', 0.8, [[6.5, 25.5], [8, 26.5]]);
+  icLine(c, '#b8a47a', 0.8, [[8, 24], [9.5, 25]]);
+  icLine(c, '#b8a47a', 0.8, [[9.5, 22.5], [11, 23.5]]);
+  c.fillStyle = '#b08b45'; c.beginPath(); c.ellipse(13, 19, 2.4, 1.5, -Math.PI / 4, 0, Math.PI * 2); c.fill();
+  c.beginPath();
+  c.moveTo(14.5, 17.5); c.quadraticCurveTo(21, 8, 27, 4);
+  c.lineTo(29, 6); c.quadraticCurveTo(23, 16, 15.5, 20.5);
+  c.closePath(); c.fillStyle = '#e5e8e8'; c.fill();
+  c.strokeStyle = 'rgba(0, 0, 0, 0.4)'; c.lineWidth = 0.8; c.stroke();
+  c.beginPath(); c.moveTo(16, 18); c.quadraticCurveTo(22, 9.5, 27.5, 5);
+  c.strokeStyle = '#fff'; c.lineWidth = 1; c.lineCap = 'round'; c.stroke();
+};
 export const icSpear = (c, shaft) => {
   icLine(c, shaft, 2.6, [[5, 27], [22, 10]]);
   icFill(c, '#dfe6e9', [[28, 4], [25, 13], [19, 7]]);
@@ -233,6 +247,14 @@ export const ICONS = {
     icRing(c, '#5dade2', 3, 16, 16, 10, Math.PI * 0.1, Math.PI * 0.9);
     icFill(c, '#5dade2', [[10, 28], [5, 21], [13, 21]]);
   },
+  copy: c => {
+    icRound(c, '#95a5a6', 4, 6, 18, 22, 2);
+    icRound(c, '#ecf0f1', 10, 5, 18, 23, 2);
+    icRound(c, '#5d6d7e', 14, 3, 9, 5, 2);
+    icLine(c, '#5d6d7e', 1.5, [[14, 14], [24, 14]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 19], [24, 19]]);
+    icLine(c, '#5d6d7e', 1.5, [[14, 24], [21, 24]]);
+  },
   // (#326) a path: worn earth with a few pebbles
   path: c => {
     icFill(c, '#8a6f45', [[2, 22], [10, 8], [20, 6], [30, 10], [22, 26], [8, 28]]);
@@ -312,6 +334,7 @@ export const ICONS = {
   zone_rice: c => icZone(c, 'rgba(255, 255, 255, 0.45)', '#ffffff'),
   zone_sapling: c => icZone(c, 'rgba(46, 204, 113, 0.45)', '#2ecc71'),
   zone_apple: c => icZone(c, 'rgba(231, 76, 60, 0.45)', '#e74c3c'),
+  zone_palm: c => icZone(c, 'rgba(39, 174, 96, 0.45)', '#27ae60'),
 
   // ---- The map
   hall: c => {
@@ -490,6 +513,18 @@ export const ICONS = {
     icRound(c, '#c19a6b', 7, 8, 18, 16, 6);
     for (const x of [11, 16, 21]) icLine(c, '#8e6b3d', 1.5, [[x, 9], [x, 23]]);
   },
+  dock: c => {
+    icRound(c, '#6d4520', 2, 9, 28, 14, 2);
+    icRound(c, '#a47148', 4, 10, 24, 11, 1);
+    for (const x of [9, 16, 23]) icLine(c, '#6d4520', 1.5, [[x, 10], [x, 21]]);
+    icRect(c, '#8e5a2b', 14, 2, 4, 7);
+    icRect(c, '#8e5a2b', 14, 23, 4, 7);
+  },
+  raft: c => {
+    for (const x of [4, 10, 16, 22]) icRound(c, '#a47148', x, 11, 6, 12, 2);
+    icLine(c, '#6d4520', 2, [[3, 10], [27, 10]]);
+    icLine(c, '#6d4520', 2, [[3, 24], [27, 24]]);
+  },
 
   worms: c => {
     c.strokeStyle = '#e8a0a0'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();
@@ -497,6 +532,11 @@ export const ICONS = {
     icCircle(c, '#1e272e', 26.5, 17, 0.9);
   },
   appleSaplings: c => { icSprout(c); icCircle(c, '#e74c3c', 23, 21, 3.5); },
+  coconutSaplings: c => {
+    icLine(c, '#795332', 2, [[16, 28], [16, 13]]);
+    icFill(c, '#27ae60', [[16, 14], [6, 8], [12, 8], [16, 13], [20, 6], [20, 12], [16, 15], [27, 11], [22, 16], [16, 16]]);
+    icCircle(c, '#795332', 21, 24, 3);
+  },
 
   // ---- Food kinds
   berries: c => {
@@ -507,6 +547,11 @@ export const ICONS = {
     icCircle(c, '#e74c3c', 12, 18, 8); icCircle(c, '#e74c3c', 20, 18, 8);
     icLine(c, '#6d4c2f', 2, [[16, 11], [17, 5]]); icEllipse(c, '#27ae60', 21, 7, 4, 2, -0.4);
     icCircle(c, '#f5b7b1', 10, 15, 2);
+  },
+  coconuts: c => {
+    icEllipse(c, '#795332', 16, 17, 10, 12, -0.2);
+    icEllipse(c, '#b88750', 13, 13, 5, 6, -0.4);
+    icCircle(c, '#3e2723', 22, 12, 1.1); icCircle(c, '#3e2723', 24, 15, 1.1); icCircle(c, '#3e2723', 21, 16, 1.1);
   },
   bread: c => {
     c.save(); c.translate(16, 16); c.rotate(-0.5);
@@ -528,6 +573,14 @@ export const ICONS = {
   // ---- Settlers and gear
   worker: c => drawHumanUnit(c, '#2ecc71', 0.75),
   giant: c => drawHumanUnit(c, '#27ae60', 1.05),
+  ancient_stone_golem: c => {
+    icFill(c, '#606966', [[7, 8], [11, 3], [21, 4], [27, 11], [25, 18], [21, 20], [23, 28], [9, 28], [11, 20], [6, 16]]);
+    icFill(c, '#858d88', [[8, 8], [12, 4], [20, 5], [25, 11], [23, 17], [19, 20], [21, 27], [11, 27], [13, 19], [8, 15]]);
+    icLine(c, '#d6b95d', 2, [[11, 11], [14, 11]]);
+    icLine(c, '#d6b95d', 2, [[19, 11], [22, 11]]);
+    icLine(c, '#555c59', 1.5, [[16, 15], [13, 18], [16, 21], [14, 24]]);
+    icLine(c, '#555c59', 1.5, [[18, 19], [16, 22]]);
+  },
   backpack: c => {
     icRound(c, '#a0522d', 6, 6, 20, 23, 5); icRound(c, '#8e5a2b', 9, 15, 14, 10, 3);
     icRing(c, '#6d4520', 2.5, 16, 7, 5, Math.PI, 0); icRect(c, '#f39c12', 15, 18, 2.5, 3);
@@ -734,6 +787,13 @@ export const ICONS = {
   },
   sword: c => icSword(c, '#e0e0e0', '#fff'),
   iron_sword: c => icSword(c, '#b0bec5', '#eceff1'),
+  katana: icKatana,
+  trade: c => {
+    icLine(c, '#f1c40f', 2.6, [[6, 10], [24, 10]]);
+    icFill(c, '#f1c40f', [[22, 6], [28, 10], [22, 14]]);
+    icLine(c, '#f1c40f', 2.6, [[26, 22], [8, 22]]);
+    icFill(c, '#f1c40f', [[10, 18], [4, 22], [10, 26]]);
+  },
   spear: c => icSpear(c, '#8e5a2b'),
   iron_spear: c => icSpear(c, '#7f8c8d'),
   bow: c => {
@@ -777,6 +837,24 @@ export const ICONS = {
     icLine(c, 'rgba(255, 255, 255, 0.35)', 1, [[13, 9], [18, 9]]);
     icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
     icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
+  },
+  ruin_wall: c => {
+    icRect(c, '#35434b', 3, 11, 26, 12);
+    icRect(c, '#71818a', 4, 12, 24, 10);
+    for (const x of [5, 11, 17, 23]) icRect(c, '#4b5961', x, 12, 1, 10);
+    icRect(c, '#52616a', 12, 7, 8, 18);
+    icRect(c, '#71818a', 13, 8, 6, 16);
+    icLine(c, 'rgba(255, 255, 255, 0.35)', 1, [[13, 9], [18, 9]]);
+    icLine(c, '#4b5961', 1, [[13, 16], [19, 16]]);
+    icLine(c, '#4b5961', 1, [[13, 21], [19, 21]]);
+  },
+  ruin_chest: c => {
+    icRect(c, '#4e342e', 3, 11, 26, 17);
+    icRect(c, '#8e5a2b', 4, 8, 24, 8);
+    icLine(c, '#c49a58', 1.3, [[5, 10], [27, 10], [27, 15]]);
+    icLine(c, '#5c3a17', 1.2, [[4, 17], [28, 17]]);
+    icRect(c, '#d4ac0d', 14, 15, 4, 8);
+    icRect(c, '#f4d03f', 15, 16, 2, 4);
   },
   // (#306) as in the world: a wooden base, iron points on it
   spikes: c => {

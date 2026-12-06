@@ -9,9 +9,9 @@ import { game } from '../../../engine/world/index.js';
 import { armorOf, isCrossbowWeapon, isRangedWeapon, isSpearWeapon, isSwordWeapon, usesDagger } from '../equipment/index.js';
 import { drawHeadTexture, lookOf } from './settlers.looks.js';
 import { castShadow, drawShadowPath, getDarkness, getSun, MIN_SHADOW_ALPHA } from '../../world/index.js';
-import { drawHeldTool, drawHeldWeapon, drawWorkTool } from './settlers.items.js';
+import { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
-import { ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
+import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
 import { getEnemyColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
 import { drawStaff, getNecromancy } from '../../factions/undead/index.js';
 import { drawBodyBlood, drawBurning, drawWeaponBlood } from '../../conflict/combat/index.js';
@@ -54,6 +54,12 @@ export function drawLevelIndicator(x, y, level) {
   ctx.drawImage(badge, x - BADGE_W + 1, y - BADGE_H / 2, BADGE_W, BADGE_H);
 }
 
+export function drawUnitHealthBar(unit, color) {
+  const radius = unit.visualRadius || unit.radius || 11, top = unit.y - radius * 1.45 - 6;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(unit.x - 15, top, 30, 4);
+  ctx.fillStyle = color; ctx.fillRect(unit.x - 15, top, (Math.max(0, unit.hp) / unit.maxHp) * 30, 4);
+}
+
 // A strike: the held weapon or tool swings through once over `seconds`
 export function startSwing(unit, seconds) {
   unit.swingT = seconds;
@@ -71,7 +77,7 @@ export function tickAnimation(unit, dt) {
         : null;
       unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
     }
-    unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
+    if (!unit.onRaft) unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
   }
   unit.lastX = unit.x; unit.lastY = unit.y;
   if (unit.swingT > 0) unit.swingT = Math.max(0, unit.swingT - dt);
@@ -207,7 +213,7 @@ export function zombieReach(unit) {
 export function humanPunch(unit) {
   const def = unit.enemyKey ? getDefinition('enemies', unit.enemyKey) || {} : null;
   const tool = unit.tool || def && def.tool;
-  if (unitKin(unit) !== 'humans' || (unit.weapon && unit.weapon !== 'fist') || getDefinition('tools', tool || 'none') || unit.asleep || unit.shield) return null;
+  if (unit.ancientStoneGolem || unitKin(unit) !== 'humans' || (unit.weapon && unit.weapon !== 'fist') || getDefinition('tools', tool || 'none') || unit.asleep || unit.shield) return null;
   const since = t => game.pathTick - (t ?? -1e9);
   // in a fight: striking now, or having struck or been struck not long ago
   if (!(unit.swingT > 0) && since(unit.struckAt) > 150 && since(unit.lastAttackedTick) > 150) return null;
@@ -220,6 +226,21 @@ export function humanPunch(unit) {
     guard: { x: Math.cos(f) * r * 0.3, y: -r * 0.42 + Math.sin(f) * r * 0.15 + bob },
     lean: sw * 2.2, sw
   };
+}
+
+// A golem raises both stone arms, then drives them forward in a single crushing blow.
+export function ancientStoneGolemStrikePose(unit) {
+  if (!unit.ancientStoneGolem || !(unit.swingT > 0)) return null;
+  const progress = 1 - unit.swingT / (unit.swingLen || 0.3);
+  const lift = progress < 0.45 ? progress / 0.45 : Math.max(0, 1 - (progress - 0.45) / 0.55);
+  const slam = Math.max(0, (progress - 0.45) / 0.55);
+  const r = unit.visualRadius || unit.radius || 11, facing = unit.facing || 0;
+  const forward = r * (0.2 + slam * 0.55), height = r * (0.25 + lift * 0.95);
+  const hand = side => ({
+    x: Math.cos(facing) * forward - Math.sin(facing) * side * r * (0.3 + slam * 0.1),
+    y: Math.sin(facing) * forward * 0.7 - height + Math.cos(facing) * side * r * (0.3 + slam * 0.1)
+  });
+  return { hand: hand(1), guard: hand(-1), lean: -lift * 1.5 + slam * 4 };
 }
 
 // Whose kind of body: an enemy's by its kind, a settler's by its type's faction (#306: in Battles the undead's
@@ -348,7 +369,7 @@ export function drawHandTorch(facing, r) {
   const tx = hx + Math.cos(f) * 3, ty = hy - 9;
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(hx, hy + 2); ctx.lineTo(tx, ty); ctx.stroke();
-  const fx = tx, fy = ty - 3, k = 1 + Math.sin(performance.now() / 90 + r) * 0.15;
+  const fx = tx, fy = ty - 3, k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
   ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(fx, fy - 2, 3 * k, 4.5 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(fx, fy - 1.5, 1.5 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
 }
@@ -358,7 +379,7 @@ export function drawSideTorch(facing, r) {
   const f = (facing || 0) + 1.9, x = Math.cos(f) * (r - 2), y = Math.sin(f) * (r - 2);
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.2;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 7); ctx.stroke();
-  const k = 1 + Math.sin(performance.now() / 90 + r) * 0.15;
+  const k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
   ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 2, 2.2 * k, 3.4 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 1.6, 1.1 * k, 1.8 * k, 0, 0, Math.PI * 2); ctx.fill();
 }
@@ -369,7 +390,7 @@ export function torchAtSide(unit, hasTorch = !!unit.torchInHand, hasHeldItem = u
 
 // Asleep (#257): a few z's drifting up off it
 export function drawSleepZs(x, y) {
-  const t = performance.now() / 1000;
+  const t = animationTime();
   ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif'); ctx.textAlign = 'center';
   for (let k = 0; k < 3; k++) {
     const p = (t * 0.5 + k / 3) % 1;
@@ -440,15 +461,25 @@ function restingHand(unit, r) {
   return { x: (handAt(unit, r).x >= 0 ? 1 : -1) * gripAt(r).x, y: r * 0.2 };
 }
 
+export function ancientStoneGolemColor(unit) {
+  if (unit.golemDesertVariant === 0) return '#d0ad73';
+  if (unit.golemDesertVariant === 1) return '#bd8753';
+  return unit.golemVariant === 1 ? '#707875' : '#858b87';
+}
+
 /**
  * The figure round (x, y), r its old circle's radius.
  * @param {any} unit
- * @param {{ x: number, y: number, r: number, body: string, skin: string, camoColor?: string, camouflage?: boolean, horns?: boolean, lying?: boolean, dead?: boolean, hand?: boolean, shield?: boolean, handPoint?: { x: number, y: number }, carryPoint?: { x: number, y: number }, armor?: string | null, otherPoint?: { x: number, y: number } | null, simple?: boolean, shadow?: boolean }} o
+ * @param {{ x: number, y: number, r: number, body: string, skin: string, camoColor?: string, camouflage?: boolean, horns?: boolean, lying?: boolean, dead?: boolean, hand?: boolean, shield?: boolean, handPoint?: { x: number, y: number }, carryPoint?: { x: number, y: number }, armor?: string | null, otherPoint?: { x: number, y: number } | null, rowing?: boolean, simple?: boolean, shadow?: boolean }} o
  * (carryPoint: a load in both hands, both arms out to it, #298)
  * (handPoint: what its hand's at — the food it eats, a zombie's reaching hands, #298)
  * (#298) facing away from us, its arms (and what's in its hands, drawn by the caller) are behind its body
  */
 export function drawFigure(unit, o) {
+  if (unit.ancientStoneGolem) {
+    const stone = ancientStoneGolemColor(unit);
+    o = { ...o, body: stone, camoColor: stone, skin: stone, camouflage: false, horns: false, armor: null };
+  }
   const { x, y, r } = o;
   const camoColor = o.camoColor || o.body;
   const shadeUniform = amount => shade(o.camouflage ? camoColor : o.body, amount);
@@ -476,9 +507,11 @@ export function drawFigure(unit, o) {
   // (#326) each reaching hand on its own shoulder's side: the one more to the right on the right, or a diagonal
   // facing crossed its arms over
   if (z) o = { ...o, handPoint: z.hand.x >= z.other.x ? z.hand : z.other, otherPoint: z.hand.x >= z.other.x ? z.other : z.hand };
-  // a human fighting bare-handed: a boxer's guard, stepping into its punch
-  const box = !z && !o.lying && !o.dead && !o.carryPoint && !o.handPoint ? humanPunch(unit) : null;
-  if (box && box.lean) ctx.translate(Math.cos(unit.facing || 0) * box.lean, Math.sin(unit.facing || 0) * box.lean * 0.7);
+  // a boxer guards, or the golem raises both arms for a crushing blow
+  const strikePose = !z && !o.lying && !o.dead && !o.carryPoint && !o.handPoint
+    ? unit.ancientStoneGolem ? ancientStoneGolemStrikePose(unit) : humanPunch(unit)
+    : null;
+  if (strikePose && strikePose.lean) ctx.translate(Math.cos(unit.facing || 0) * strikePose.lean, Math.sin(unit.facing || 0) * strikePose.lean * 0.7);
   if (o.lying) ctx.rotate(-Math.PI / 2 + 0.15);
   const outline = 'rgba(0, 0, 0, 0.45)';
   // its shadow on the ground
@@ -486,7 +519,7 @@ export function drawFigure(unit, o) {
   // legs, stepping while it walks (#306: a woman a little shorter)
   const look = lookOf(unit);
   const big = isBigBody(unit); // (#326: drawn a strongman)
-  const step = o.lying || o.dead ? 0 : Math.sin((unit.walk || 0) * 0.35) * r * (look.female ? 0.12 : 0.16);
+  const step = o.lying || o.dead || unit.onRaft ? 0 : Math.sin((unit.walk || 0) * 0.35) * r * (look.female ? 0.12 : 0.16);
   ctx.fillStyle = shadeUniform(o.camouflage ? -0.7 : -0.4);
   for (const [lx, dy] of [[-0.3, step], [0.3, -step]]) { ctx.beginPath(); ctx.roundRect(r * lx - r * 0.17, r * 0.25 + dy, r * 0.34, r * 0.72, r * 0.12); ctx.fill(); }
   if (o.camouflage) {
@@ -503,16 +536,17 @@ export function drawFigure(unit, o) {
   // (a load: a hand on each side of it, across the way it faces)
   const f0 = unit.facing || 0, across = { x: -Math.sin(f0) * r * 0.42, y: Math.cos(f0) * r * 0.42 };
   // its hand: on a load, at its punch, at the food it eats, at what it holds — or, holding nothing, at its side
-  const hand = carry ? { x: carry.x + across.x, y: carry.y + across.y } : box ? box.hand
+  const hand = carry ? { x: carry.x + across.x, y: carry.y + across.y } : strikePose ? strikePose.hand
     : o.handPoint || (o.hand && !o.lying && !o.dead ? (handHolds(unit) ? handAt(unit, r) : restingHand(unit, r)) : { x: r * 0.72, y: r * 0.2 });
   // a spear it holds (in hand, as its first hand is): its other hand further back along the shaft, on it — unless
   // that arm's taken by a shield or by the caller's own second hand (an archer's, at the string)
-  const shaft = !o.otherPoint && !o.shield && !carry && !box && !o.handPoint && o.hand && !o.lying && !o.dead
+  const shaft = !o.otherPoint && !o.shield && !carry && !strikePose && !o.handPoint && o.hand && !o.lying && !o.dead
     && isSpearWeapon(unit.weapon) && handHolds(unit) ? handAt(unit, r, spearGripBack) : null;
   const right = z ? 1 : hand.x >= 0 ? 1 : -1;
-  const other = carry ? { x: carry.x - across.x, y: carry.y - across.y } : box ? box.guard : o.otherPoint && !o.lying && !o.dead ? o.otherPoint : o.shield ? { x: -right * (r - 1), y: 3 } : shaft ? shaft : { x: -right * r * 0.72, y: r * 0.25 };
+  const other = carry ? { x: carry.x - across.x, y: carry.y - across.y } : strikePose ? strikePose.guard : o.otherPoint && !o.lying && !o.dead ? o.otherPoint : o.shield ? { x: -right * (r - 1), y: 3 } : shaft ? shaft : { x: -right * r * 0.72, y: r * 0.25 };
   // (both hands out: a load, a boxer, a zombie reaching, a spearman — its other arm's drawn even when behind)
-  const both = !!(carry || box || z || shaft || unit.weapon === 'rifle');
+  const both = !!(carry || strikePose || z || shaft || unit.weapon === 'rifle' || o.rowing);
+  const golemStrike = !!(strikePose && unit.ancientStoneGolem);
   const drawHand = point => {
     ctx.fillStyle = o.skin; ctx.beginPath(); ctx.arc(point.x, point.y, r * 0.15, 0, Math.PI * 2); ctx.fill();
   };
@@ -539,11 +573,13 @@ export function drawFigure(unit, o) {
   // (#298) its hand's arm behind its body when the hand is up behind it (heldBehind); the other in front
   // (a boxer's fists are in front of it, up behind its back when it faces away from us)
   const behind = unit.weapon === 'rifle' ? false
-    : box ? Math.sin(f0) < -0.1 : !o.lying && !o.dead && (carry ? carry.y < -r * 0.1 : o.handPoint ? facesAway(unit) : hand.y < -r * 0.1);
+    : strikePose ? !golemStrike && Math.sin(f0) < -0.1 : !o.lying && !o.dead && (carry ? carry.y < -r * 0.1 : o.handPoint ? facesAway(unit) : hand.y < -r * 0.1);
   const largeWoman = look.female && big && !o.lying;
   const shoulder = r * (largeWoman ? 0.4 : big && !o.lying ? 0.66 : 0.5); // (#326: a strongman's wide)
-  if (largeWoman) { arm(right * shoulder, hand, false); arm(-right * shoulder, other, false); }
-  else if (behind) { arm(right * shoulder, hand); if (both) arm(-right * shoulder, other); }
+  if (!golemStrike) {
+    if (largeWoman) { arm(right * shoulder, hand, false); arm(-right * shoulder, other, false); }
+    else if (behind) { arm(right * shoulder, hand); if (both) arm(-right * shoulder, other); }
+  }
   // the body (#306: a woman's narrower at the shoulders, a skirt's hem flaring over its legs)
   ctx.fillStyle = uniformColor; ctx.strokeStyle = outline; ctx.lineWidth = 1;
   if (look.female) {
@@ -602,16 +638,47 @@ export function drawFigure(unit, o) {
   }
   // its armour over it, under its arms (#298: it was over everything, arms too, and didn't fit the body)
   if (o.armor) drawArmor(r, o.armor, facesAway(unit) && !o.lying);
-  if (largeWoman) { drawHand(hand); drawHand(other); }
-  else {
-    if (!behind) arm(right * shoulder, hand);
-    if (!(both && behind)) arm(-right * shoulder, other);
+  if (!golemStrike) {
+    if (largeWoman) { drawHand(hand); drawHand(other); }
+    else {
+      if (!behind) arm(right * shoulder, hand);
+      if (!(both && behind)) arm(-right * shoulder, other);
+    }
   }
   // (#326: no strokes off the hands as they strike any more: the lunge and the arms' reach show the blow)
   // the head, looking the way it faces (its eyes on the side it turns to); a dead one's eyes are crosses
   const hy = -r * 0.9, hr = r * 0.5;
   const f = unit.facing || 0, ex = Math.cos(f) * hr * 0.35, ey = Math.max(-0.1, Math.sin(f)) * hr * 0.3;
-  drawHeadTexture(ctx, look, unitKin(unit), o.skin, 0, hy, hr, f, !o.lying && !o.dead && Math.sin(f) < -0.5, o.lying || o.dead ? 0 : unit.walk || 0);
+  if (unit.ancientStoneGolem) {
+    ctx.fillStyle = ancientStoneGolemColor(unit);
+    ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath(); ctx.moveTo(-hr * 0.76, hy - hr * 0.58); ctx.lineTo(-hr * 0.36, hy - hr);
+    if (unit.golemVariant === 1) {
+      ctx.lineTo(hr * 0.4, hy - hr * 1.08); ctx.lineTo(hr * 0.78, hy - hr * 0.24);
+      ctx.lineTo(hr * 0.35, hy + hr * 0.5); ctx.lineTo(-hr * 0.63, hy + hr * 0.28);
+    } else {
+      ctx.lineTo(hr * 0.54, hy - hr * 0.9); ctx.lineTo(hr * 0.78, hy - hr * 0.2);
+      ctx.lineTo(hr * 0.45, hy + hr * 0.45); ctx.lineTo(-hr * 0.54, hy + hr * 0.4);
+    }
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = unit.golemDesertVariant === 0 ? '#846743'
+      : unit.golemDesertVariant === 1 ? '#784d32' : '#555c59';
+    ctx.lineWidth = Math.max(0.8, r * 0.045);
+    ctx.beginPath();
+    if (unit.golemVariant === 1) {
+      ctx.moveTo(-hr * 0.35, hy - hr * 0.72); ctx.lineTo(-hr * 0.1, hy - hr * 0.18);
+      ctx.lineTo(-hr * 0.3, hy + hr * 0.3); ctx.moveTo(hr * 0.36, hy - hr * 0.7);
+      ctx.lineTo(hr * 0.05, hy - hr * 0.1);
+    } else {
+      ctx.moveTo(-hr * 0.35, hy - hr * 0.72); ctx.lineTo(-hr * 0.08, hy - hr * 0.25);
+      ctx.lineTo(-hr * 0.27, hy + hr * 0.1); ctx.moveTo(hr * 0.34, hy - hr * 0.78);
+      ctx.lineTo(hr * 0.16, hy - hr * 0.28);
+    }
+    ctx.stroke();
+  } else {
+    drawHeadTexture(ctx, look, unitKin(unit), o.skin, 0, hy, hr, f, !o.lying && !o.dead && Math.sin(f) < -0.5, o.lying || o.dead ? 0 : unit.walk || 0);
+  }
   // (#326, 27.10, 27) a helmet: an iron cap over the top of the head, a rim round it
   const hornedHelmet = unit.helmet && (unit.helmetGear === 'horned_helmet' || unit.helmet === 'horned_helmet');
   if (unit.helmet) {
@@ -635,9 +702,14 @@ export function drawFigure(unit, o) {
   if (o.dead || look.crossEyes) {
     ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 1.2;
     for (const sx of [-1, 1]) { const cx = sx * hr * 0.38, cy = hy; ctx.beginPath(); ctx.moveTo(cx - 1.6, cy - 1.6); ctx.lineTo(cx + 1.6, cy + 1.6); ctx.moveTo(cx + 1.6, cy - 1.6); ctx.lineTo(cx - 1.6, cy + 1.6); ctx.stroke(); }
-  } else if (Math.sin(f) > -0.5 && !o.lying) {
+  } else if (Math.sin(f) > -0.5 && !o.lying && !unit.ancientStoneGolem) {
     ctx.fillStyle = '#1b1b1f';
     for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + sx * hr * 0.3, hy + ey, Math.max(0.8, r * 0.07), 0, Math.PI * 2); ctx.fill(); }
+  }
+  // The raised blow overlaps the head, so draw its arms last to keep the hands visible.
+  if (golemStrike) {
+    arm(right * shoulder, hand);
+    arm(-right * shoulder, other);
   }
   ctx.restore();
 }
@@ -863,7 +935,7 @@ export function drawDung() {
 // Settlers: body, what they hold and carry, armour, shield, quiver, rings, health
 // Eating (#248; #279): its food in its hand, brought up to its mouth and down again a bite at a time
 function eatingAt(s) {
-  const f = s.facing || 0, r = s.visualRadius, bite = Math.abs(Math.sin(performance.now() / 380 + s.id));
+  const f = s.facing || 0, r = s.visualRadius, bite = Math.abs(Math.sin(animationTimeMs() / 380 + s.id));
   const rest = { x: Math.cos(f) * r * 0.6, y: Math.sin(f) * r * 0.5 + r * 0.25 }, mouth = { x: Math.cos(f) * r * 0.3, y: -r * 0.72 };
   return { x: rest.x + (mouth.x - rest.x) * bite, y: rest.y + (mouth.y - rest.y) * bite, bite };
 }
@@ -871,12 +943,13 @@ function eatingAt(s) {
 // What a settler has in its hands, and whether what it holds is on its back instead
 /** @param {import('../../../engine/world/types.js').Settler} s */
 function settlerHands(s) {
-  const inHands = isCarryingInHands(s);
+  const rowing = !!s.onRaft;
+  const inHands = !rowing && isCarryingInHands(s);
   const crafting = isCrafting(s);
   // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
   // (#326) at work too (gathering, building, cooking...): the hands are on the job, the torch at its side
   const torchAside = (s.weapon === 'rifle' && s.torchInHand) || torchAtSide(s);
-  const torchHeld = s.torchInHand && !torchAside;
+  const torchHeld = !rowing && s.torchInHand && !torchAside;
   // (#279) at work with a hammer (building, making) or a knife (butchering, with no blade of its own), or
   // reaching into a bush: what it holds goes on its back, the hand's for the work
   const blade = isSwordWeapon(s.weapon) || isSpearWeapon(s.weapon);
@@ -887,8 +960,8 @@ function settlerHands(s) {
   const workTool = s.asleep ? null : crafting || ((s.working || 0) > 0 && s.workKind === 'build') ? 'hammer' : (s.working || 0) > 0 && s.workKind === 'butcher' && !blade ? 'knife'
     : isHealing(s) ? 'herbs' : null;
   const picking = (s.working || 0) > 0 && s.workKind === 'pick';
-  const onBack = s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
-  return { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack };
+  const onBack = rowing || s.weapon !== 'rifle' && (isResting(s) || inHands || s.eating || torchHeld || s.asleep || workTool || picking || daggerOut);
+  return { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack, rowing };
 }
 
 // (Lima, 30.11) Where a necromancer's staff's stone is (drawStaff's (21, 0)), in the world: through the very moves its
@@ -903,7 +976,7 @@ export function staffTipAt(unit) {
     const torchAside = (unit.weapon === 'rifle' && unit.torch) || torchAtSide(unit, !!unit.torch, true);
     if (unit.torch && !torchAside) applyBackPose(unit, m); else applyHeldItemPose(unit, m); // (as drawEnemy)
   } else {
-    if (unit.swaying) m.translate(Math.sin(performance.now() / 450 + unit.id) * 2.5, 0);
+    if (unit.swaying) m.translate(Math.sin(animationTimeMs() / 450 + unit.id) * 2.5, 0);
     if (settlerHands(unit).onBack) applyBackPose(unit, m); else applyHeldItemPose(unit, m);
   }
   return m.point(21, 0);
@@ -916,10 +989,11 @@ export function drawFigureShadows(units, view, radiusOf = unit => unit.visualRad
   /** @type {Map<number, Path2D>} */
   const shapes = new Map();
   for (const unit of units) {
-    if (isPet(unit) || unit.asleep || unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
+    if (isPet(unit) || (unit.asleep && !unit.ancientStoneGolem) ||
+        unit.x < view.x0 || unit.x > view.x1 || unit.y < view.y0 || unit.y > view.y1) continue;
     const r = radiusOf(unit);
     const height = r * 1.6, ox = sun.dx * height, oy = sun.dy * height;
-    const sway = unit.swaying ? Math.sin(performance.now() / 450 + (unit.id ?? 0)) * 2.5 : 0;
+    const sway = unit.swaying ? Math.sin(animationTimeMs() / 450 + (unit.id ?? 0)) * 2.5 : 0;
     const cx = unit.x + sway + ox * 0.5, cy = unit.y + r * 1.02 + oy * 0.5;
     const rx = r * 0.7 + Math.abs(ox) * 0.5, ry = r * 0.22 + Math.abs(oy) * 0.25;
     const opacity = unit.temporary !== undefined ? 0.7 : 1;
@@ -938,7 +1012,7 @@ export function drawSelectedPaths() {
   if (!picked.length) return;
   ctx.save();
   ctx.setLineDash([6, 5]);
-  ctx.lineDashOffset = -(performance.now() / 40) % 11;
+  ctx.lineDashOffset = -(animationTimeMs() / 40) % 11;
   ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const s of picked) {
     const way = s.path && s.path.length ? s.path : s.orderSpot && Math.hypot(s.orderSpot.x - s.x, s.orderSpot.y - s.y) > 8 ? [s.orderSpot] : null;
@@ -974,20 +1048,20 @@ export function drawSettlers(only = null, bare = false) {
     } // (#314)
     // (#306) one or two pixels on the screen: a dab of its colour, and the ring of the one picked
     if (tiny) {
-      ctx.fillStyle = getSettlerColor(s);
+      ctx.fillStyle = s.ancientStoneGolem ? ancientStoneGolemColor(s) : getSettlerColor(s);
       ctx.fillRect(s.x - dab / 2, s.y - dab, dab, dab * 2);
       if (s === game.selectedSettler) { ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = dab; ctx.beginPath(); ctx.ellipse(s.x, s.y + dab, dab * 1.4, dab * 0.8, 0, 0, Math.PI * 2); ctx.stroke(); }
       return;
     }
     // an idle undead sways where it stands (#199): drawn a little to and fro
-    const sway = s.swaying ? Math.sin(performance.now() / 450 + s.id) * 2.5 : 0;
+    const sway = s.swaying ? Math.sin(animationTimeMs() / 450 + s.id) * 2.5 : 0;
     if (sway) { ctx.save(); ctx.translate(sway, 0); }
     const r = s.visualRadius, top = s.y - r * 1.45; // (the top of its head)
     // the possessed one: a white ring on the ground round its feet
     if (s.isPossessed) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(s.x, s.y + r * 0.95, r * 0.95, r * 0.4, 0, 0, Math.PI * 2); ctx.stroke(); }
     // what it carries is in its hands, what it held goes on its back (in a backpack it stays out of sight,
     // the bar above says how full); making a thing, a hammer in its hands (#232)
-    const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack } = settlerHands(s);
+    const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack, rowing } = settlerHands(s);
     const k = itemScale(s);
     const food = s.eating && !s.asleep ? eatingAt(s) : null;
 
@@ -996,12 +1070,12 @@ export function drawSettlers(only = null, bare = false) {
     // back behind it when it faces us or a side, in front when it faces away. Its side slot as that side is
     // near or far
     const away = facesAway(s) && !s.asleep, side = handSide(s);
-    const rifleInHand = s.weapon === 'rifle' && !s.asleep;
+    const rifleInHand = s.weapon === 'rifle' && !s.asleep && !rowing;
     const handBack = !rifleInHand && heldBehind(s) && !s.asleep, backBack = backBehind(s);
     // its weapon or tool, in its hand or across its back
     /** @param {boolean} [back] @param {string | null} [weapon] @param {boolean} [showBlood] */
     const heldItem = (back = onBack, weapon = null, showBlood = true) => {
-      if (isHealing(s)) return; // (#326: its bag's at its hip)
+      if (s.ancientStoneGolem || isHealing(s)) return;
       ctx.save();
       if (back) applyBackPose(s); else applyHeldItemPose(s);
       if (getNecromancy(s) && s.weapon === 'fist') {
@@ -1049,7 +1123,16 @@ export function drawSettlers(only = null, bare = false) {
     const faction = unitKin(s);
     if (s.temporary !== undefined) ctx.globalAlpha = 0.7; // a raised zombie, for a while
     if (s.asleep) ctx.globalAlpha = 0.85;
-    drawFigure(s, { x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s), camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans, horns: faction === 'demons', lying: !!s.asleep, hand: true, shield: !!s.shield, handPoint: food || undefined, carryPoint: inHands && !s.asleep ? carryAt(s) : undefined, otherPoint: onBack ? null : (bowDraw(s) || {}).other || null, armor: !s.asleep && armorOf(s) ? String(s.armor) : null, simple, shadow: false });
+    const stroke = Math.sin(animationTimeMs() / 260 + (s.id || 0)) * r * 0.12;
+    const rowHand = rowing ? { x: r * 0.72 + stroke, y: r * 0.38 + Math.abs(stroke) } : food || undefined;
+    const rowOther = rowing ? { x: r * 0.42 - stroke, y: r * 0.16 - Math.abs(stroke) } : onBack ? null : (bowDraw(s) || {}).other || null;
+    drawFigure(s, { x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s), camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans, horns: faction === 'demons', lying: !!s.asleep, hand: true, shield: !!s.shield, handPoint: rowHand, carryPoint: inHands && !s.asleep ? carryAt(s) : undefined, otherPoint: rowOther, rowing, armor: !s.asleep && armorOf(s) ? String(s.armor) : null, simple, shadow: false });
+    if (rowing && !simple) at(() => {
+      const facing = s.facing || 0;
+      ctx.translate(Math.cos(facing + Math.PI / 2) * r * 0.72, Math.sin(facing + Math.PI / 2) * r * 0.72);
+      ctx.rotate(facing + Math.sin(animationTimeMs() / 260 + (s.id || 0)) * 0.12);
+      drawPaddle(k * 0.85);
+    });
     ctx.globalAlpha = 1;
     drawBodyBlood(s, r);
     if (!simple) at(() => {
@@ -1066,8 +1149,8 @@ export function drawSettlers(only = null, bare = false) {
     if (crafting) drawWorkpiece(s);
     if (!simple && isCensored(s)) drawCensor(s, r, SKIN[faction] || SKIN.humans); // (#298)
     };
-    const key = `${simple ? 1 : 0}|${s.type}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying ? s.carrying.type : ''}|`
-      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${s.temporary !== undefined ? 1 : 0}`;
+    const key = `${simple ? 1 : 0}|${s.type}|${s.ancientStoneGolem ? 1 : 0}|${s.golemVariant || 0}|${s.golemDesertVariant ?? ''}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying && !rowing ? s.carrying.type : ''}|${rowing ? 1 : 0}|`
+      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${facingStep(s.facing)}|${s.temporary !== undefined ? 1 : 0}`;
     drawUnitPicture(s, key, figure);
     if ((s.burning || 0) > 0) drawBurning(s.x, s.y, r);
     drawHealSparks(s); // (#326)
@@ -1091,9 +1174,8 @@ export function drawSettlers(only = null, bare = false) {
     if (s.orderBubble && s.orderBubble.until > game.pathTick) drawOrderBubble(s.x + r, top - 14, s.orderBubble.icon);
     // (talking in a knot: what they say, not dots, #279: settlers.voices.js talkInKnots)
 
-    if (!bare) {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 15, top - 6, 30, 4);
-      ctx.fillStyle = '#2ecc71'; ctx.fillRect(s.x - 15, top - 6, (Math.max(0, s.hp) / s.maxHp) * 30, 4);
+    if (!bare && (!s.ancientStoneGolem || s.golemActive)) {
+      drawUnitHealthBar(s, '#2ecc71');
     }
     if (sway) ctx.restore();
   });

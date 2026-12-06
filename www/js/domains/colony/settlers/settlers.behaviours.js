@@ -15,12 +15,12 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getGridPos, listStamp, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { deliverCarrying, deliverWhenNothingToDo, hasRoomToCarry, haulPiles, haulPilesFirst, moveSettlerToTownHall } from '../storage/index.js';
 import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deliverToSmelter, findDoorBlockers, isBaseSealed, isTileOccupied, repairBuilding, repairTownHall, supplySmelter } from '../../economy/building/index.js';
-import { getTerritoryBox, hasFog, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
+import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
 import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
-import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, rescueSettlerFromResource } from '../../../engine/movement/index.js';
+import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
 import { clearEnemyTents, engageEnemy, escortGatherers, fightEnemies, followCommand, holdPost, restockQuiver, isDefenseAlert, isInSafeArea, shelterFromEnemy, strikeBack } from '../../conflict/combat/index.js';
-import { isGhostStunned, panic, playerMedicKeepsBack } from '../../conflict/morale/index.js';
+import { isStunned, panic, playerMedicKeepsBack } from '../../conflict/morale/index.js';
 import { collectWorms, emptyFishTrap, fish } from '../../economy/fishing/index.js';
 import { assignTowerArchers, guardTower } from '../../conflict/towers/index.js';
 import { farmerGathersGrass, fertilize, findZoneBlockers, pickApples, tendFarmZones, waterCrops } from '../../economy/farming/index.js';
@@ -75,7 +75,15 @@ export function createSettlerTick(dt) {
   const { allResources, resourceSet, resourceKind, doorBlockers, markedResources, activeWaterSpots } = resourceState();
 
   const defendersCount = game.settlers.filter(s => s.weapon !== 'fist').length;
-  const activeEnemies = game.enemies.filter(en => !en.campGuard || (game.raidActive && en.campId === game.raidCampId));
+  const activeEnemies = game.enemies.filter(en => !(en.ancientStoneGolem && !en.golemActive) &&
+    (!en.campGuard || (game.raidActive && en.campId === game.raidCampId)));
+  const grassByPosition = new Map(game.grassList.map(grass => [`${grass.x},${grass.y}`, grass]));
+  const reliefGrassReservations = new Set();
+  for (const settler of game.settlers) {
+    if (!settler.reliefGrass || (settler.reliefGrassUntilTick || 0) <= game.pathTick) continue;
+    const grass = grassByPosition.get(`${settler.reliefGrass.x},${settler.reliefGrass.y}`);
+    if (grass) reliefGrassReservations.add(grass);
+  }
   const activeEnemyTents = game.enemyTents.filter(tent => tent.waveActive &&
     (!tent.campStructure || (game.raidActive && tent.campId === game.raidCampId)));
   const waveEnemies = activeEnemies.filter(en => en.fromWave || en.waveSummoned);
@@ -92,6 +100,7 @@ export function createSettlerTick(dt) {
     resourceKind,
     markedResources,
     doorBlockers,
+    reliefGrassReservations,
     // every way out of the base through its doors is blocked: soldiers break the blockers
     baseSealed: doorBlockers.size > 0 && isBaseSealed(),
     workerAssignments: new Map(),    // marked resource -> settlers on it this tick
@@ -99,7 +108,7 @@ export function createSettlerTick(dt) {
     repairAssignments: new Map(),    // building -> repairers on it this tick (max 2)
     plantAssignments: new Set(),     // farm zone tiles a farmer is planting this tick
     patients: new Set(),             // settlers a medic is treating this tick
-    appleAssignments: new Set(),     // apple trees someone is picking this tick
+    fruitAssignments: new Set(),     // fruit trees someone is picking this tick
     wormAssignments: new Set(),      // corpses a fisher is taking worms off this tick
     wateringAssignments: new Set(),  // crops a farmer is watering this tick
     fertilizeAssignments: new Set(), // wheat plots a farmer is bringing dung to this tick
@@ -125,13 +134,10 @@ export function createSettlerTick(dt) {
   };
 }
 
-// The fishing spots marked on the base's land (not one with a fish trap on it, #248)
+// Only player-marked fishing spots are worked; they may be anywhere outside an enemy camp.
 function fishingSpots() {
-  const box = getTerritoryBox(), spots = [];
-  forEachInRect(game.waterTiles, box.x0, box.y0, box.x1, box.y1, w => {
-    if (w.isFishing && isWaterReachable(w) && !game.buildings.some(b => b.x === w.x && b.y === w.y)) spots.push(w);
-  });
-  return spots;
+  return getFishingSpots().filter(w => !inEnemyTerritory(w.x, w.y) && isWaterReachable(w) &&
+    !game.buildings.some(b => b.x === w.x && b.y === w.y));
 }
 
 // Housekeeping every settler gets each tick, before any behaviour
@@ -165,6 +171,17 @@ export function playerControlled(s, tick) {
   return true;
 }
 
+const SELECTED_RESOURCE_ORDERS = new Set(['harvest', 'apples', 'coconuts']);
+
+function followSelectedResource(s, tick) {
+  if (s.isPossessed || !SELECTED_RESOURCE_ORDERS.has(s.order?.kind)) return false;
+  if (s.targetEquipment) return equip(s, tick);
+  if (s.asleep) s.asleep = false;
+  if (!followOrder(s, tick)) { s.order = null; return false; }
+  s.patrolTarget = null;
+  return true;
+}
+
 // ---- Relief
 
 // A settler that needs to go (see the meals in update) walks off to a quiet spot away from the buildings,
@@ -172,8 +189,24 @@ export function playerControlled(s, tick) {
 export function relieve(s, tick) {
   if (!s.needsRelief || s.isPossessed || isDefenseAlert() || tick.isWaveActive || s.towerAssignment) return false;
   const relief = GAME_CONFIG.relief;
-  if (!s.reliefSpot) s.reliefSpot = reliefZoneSpot(s, z => canReach(s, z)) || findReliefSpot(s); // (a relief zone with room first, #279)
+  if (!s.reliefSpot) {
+    const zoneSpot = reliefZoneSpot(s, z => canReach(s, z));
+    if (zoneSpot) {
+      s.reliefSpot = zoneSpot;
+      s.reliefGrass = null;
+      s.reliefGrassUntilTick = 0;
+    } else {
+      s.reliefSpot = findReliefSpot(s, tick); // (a relief zone with room first, #279)
+    }
+  }
   const spot = s.reliefSpot;
+  if (s.reliefGrass) {
+    const grass = game.grassList.find(g => g.x === s.reliefGrass.x && g.y === s.reliefGrass.y);
+    if (grass) {
+      s.reliefGrassUntilTick = game.pathTick + Math.ceil(relief.giveUpSeconds * 60);
+      tick.reliefGrassReservations.add(grass);
+    }
+  }
   s.patrolTarget = null;
   if (Math.hypot(spot.x - s.x, spot.y - s.y) > 12) {
     s.reliefWalk = (s.reliefWalk || 0) + tick.dt;
@@ -181,7 +214,13 @@ export function relieve(s, tick) {
     if (s.reliefWalk > relief.giveUpSeconds || (game.pathTick % 30 === 0 && !canReach(s, spot))) {
       s.reliefTries = (s.reliefTries || 0) + 1;
       (s.reliefAvoid = s.reliefAvoid || []).push(spot);
-      s.reliefSpot = s.reliefTries >= relief.maxTries ? { x: s.x, y: s.y } : findReliefSpot(s);
+      if (s.reliefTries >= relief.maxTries) {
+        s.reliefSpot = { x: s.x, y: s.y };
+        s.reliefGrass = null;
+        s.reliefGrassUntilTick = 0;
+      } else {
+        s.reliefSpot = findReliefSpot(s, tick);
+      }
       s.reliefWalk = 0;
       return true;
     }
@@ -207,7 +246,7 @@ function canReach(s, p) {
 
 // The nearest spot the settler can walk to that's far enough from every building (and the town hall):
 // grass first, then any free tile; where it stands if there's none. Spots it gave up on are left out
-export function findReliefSpot(s) {
+export function findReliefSpot(s, tick) {
   const minDist = GAME_CONFIG.relief.awayFromBuildings * TILE_SIZE;
   const away = p => Math.hypot(p.x - townHall.x, p.y - townHall.y) >= minDist + townHall.radius &&
     game.buildings.every(b => Math.hypot(p.x - b.x, p.y - b.y) >= minDist);
@@ -218,8 +257,16 @@ export function findReliefSpot(s) {
   const nearest = list => list.filter(p => away(p) && reachable(p) && !tried(p))
     .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
   // beside a grass tuft, not on it
-  const byGrass = nearest(game.grassList.map(g => ({ x: g.x + TILE_SIZE, y: g.y })).filter(p => !isTileOccupied(p.x, p.y)));
-  if (byGrass) return byGrass;
+  const byGrass = nearest(game.grassList.map(grass => ({ x: grass.x + TILE_SIZE, y: grass.y, grass }))
+    .filter(p => !isTileOccupied(p.x, p.y)));
+  if (byGrass) {
+    s.reliefGrass = { x: byGrass.grass.x, y: byGrass.grass.y };
+    s.reliefGrassUntilTick = game.pathTick + Math.ceil(GAME_CONFIG.relief.giveUpSeconds * 60);
+    tick?.reliefGrassReservations?.add(byGrass.grass);
+    return { x: byGrass.x, y: byGrass.y };
+  }
+  s.reliefGrass = null;
+  s.reliefGrassUntilTick = 0;
   const tiles = [];
   for (let gy = BORDER_MARGIN; gy < game.ROWS - BORDER_MARGIN; gy += 2) {
     for (let gx = BORDER_MARGIN; gx < game.COLS - BORDER_MARGIN; gx += 2) {
@@ -246,18 +293,26 @@ export function patrol(s, tick) {
   if (game.gameMode === 'endless' && !tick.isWaveActive && !isDefenseAlert() && !s.isPossessed && idlePastime(s, tick)) return true;
   if (s.idle && s.idle.act !== 'wander') s.idle = null;
   s.swaying = false;
-  if (!s.patrolTarget || Math.hypot(s.x - s.patrolTarget.x, s.y - s.patrolTarget.y) < 15) {
-    // a spot round the hall it can stand on (not on spikes, a wall, a tree...)
+  const reach = getSettlerReach(s);
+  const targetGrid = s.patrolTarget && getGridPos(s.patrolTarget.x, s.patrolTarget.y);
+  if (!targetGrid || Math.hypot(s.x - s.patrolTarget.x, s.y - s.patrolTarget.y) < 15 ||
+      isTownHallFootprintTile(targetGrid.gx, targetGrid.gy) ||
+      isTileBlockedForSettler(targetGrid.gx, targetGrid.gy) || getReachSteps(reach, targetGrid.gx, targetGrid.gy) === -1) {
+    s.patrolTarget = null;
+    // a reachable spot round the hall it can stand on (not on spikes, a wall, a tree...)
     for (let tries = 0; tries < 8; tries++) {
       let ang = rand() * Math.PI * 2;
       let dist = 30 + rand() * 120;
       let px = townHall.x + Math.cos(ang) * dist;
       let py = townHall.y + Math.sin(ang) * dist;
-      s.patrolTarget = { x: px, y: py };
       const g = getGridPos(px, py);
-      if (!isTileBlockedForSettler(g.gx, g.gy)) break;
+      if (isTownHallFootprintTile(g.gx, g.gy) || isTileBlockedForSettler(g.gx, g.gy) ||
+          getReachSteps(reach, g.gx, g.gy) === -1) continue;
+      s.patrolTarget = { x: g.gx * TILE_SIZE + 15, y: g.gy * TILE_SIZE + 15 };
+      break;
     }
   }
+  if (!s.patrolTarget) return true;
   moveEntityTowards(s, s.patrolTarget.x, s.patrolTarget.y, s.speed * 0.5, false, tick.dt);
   return true;
 }
@@ -279,6 +334,7 @@ export const SETTLER_BEHAVIOURS = [
   restWhileRaid, // (...and the base resting)
   panic,
   followCommand, // (#326: the player's orders by tap, in Endless)
+  followSelectedResource,
   shelterFromEnemy,
   strikeBack,
   followMaster, // (#326: a necromancer's zombie keeps by it)
@@ -344,7 +400,7 @@ export const SETTLER_BEHAVIOURS = [
 
 // (#298) one got up at night for the player's order does that and nothing else: what was marked, the build,
 // bringing it what it needs; the rest (cooking, firewood, gathering what wasn't marked...) waits for the day
-const NIGHT_ORDER_ONLY = new Set([playerControlled, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
+const NIGHT_ORDER_ONLY = new Set([playerControlled, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
   fetchNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
 
 // (#322) A settler at its everyday work (gathering, hauling, building, strolling) in a calm colony goes on with it
@@ -370,11 +426,17 @@ function medicKeepsBack(s, tick) {
 }
 
 function took(s, behaviour) {
+  if (s.raftTrip && s.raftTrip.stage === 'working') {
+    if (!s.raftTrip.behaviour) s.raftTrip.behaviour = behaviour;
+    else if (s.raftTrip.behaviour !== behaviour && !s.isPossessed) returnRaftToDock(s);
+  }
   s.lastBehaviour = behaviour;
   s.isIdle = behaviour === patrol;
   if (!s.isIdle) { s.idle = null; s.swaying = false; }
   // what it's doing, for the selected settler's info (a pastime: its own text)
-  s.activity = s.isIdle && s.idle && IDLE_ACTIVITIES[s.idle.act] ? IDLE_ACTIVITIES[s.idle.act] : behaviour.name;
+  s.activity = s.isIdle && s.idle && IDLE_ACTIVITIES[s.idle.act]
+    ? IDLE_ACTIVITIES[s.idle.act]
+    : behaviour === followSelectedResource ? 'followCommand' : behaviour.name;
 }
 
 function tauntVisibleEnemy(s) {
@@ -405,7 +467,12 @@ export function tickSettlers(dt) {
   function tickSettler(s) {
     prepareSettler(s, dt);
     if (!s.leaving && s.hp > 0) tauntVisibleEnemy(s);
-    if (isGhostStunned(s)) { s.isIdle = false; s.swaying = false; s.activity = 'ghostStunned'; return; }
+    if (isStunned(s)) { s.isIdle = false; s.swaying = false; s.activity = 'stunned'; return; }
+    if (s.raftTrip && tickRaftTrip(s, dt, moveEntityTowardsFoot)) {
+      s.isIdle = false;
+      s.activity = 'raft';
+      return;
+    }
     const tick = s.drowsy ? (drowsyTick = drowsyTick || { ...settlerTick, dt: dt * GAME_CONFIG.daytime.drowsyPace }) : settlerTick;
     if (game.plagueMode && s.plagueHero) { tickPlagueHero(s, tick); return; }
     s.wasIdle = s.isIdle; // (cleanDung: only one that had nothing to do)
@@ -422,6 +489,7 @@ export function tickSettlers(dt) {
     if (last && calmColony && !s.drowsy && !s.isPossessed && !s.targetEquipment && !s.order && s.orderIn === undefined && s.armIn === undefined &&
       CALM_WORK.has(last) && !handsFull(s) && !isRecheckTurn(s)) {
       s.isIdle = false;
+      if (last !== harvestMarked && harvestMarked(s, tick)) { took(s, harvestMarked); return; }
       if (last(s, tick)) { took(s, last); return; }
     }
     s.isIdle = false;
@@ -429,6 +497,7 @@ export function tickSettlers(dt) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }
+    if (s.raftTrip && s.raftTrip.stage === 'working' && !s.isPossessed) returnRaftToDock(s);
     s.lastBehaviour = null;
   }
   if (game.settlers.some(s => s.leftColony)) game.settlers = game.settlers.filter(s => !s.leftColony); // (#314: let go, gone)

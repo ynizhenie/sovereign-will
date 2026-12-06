@@ -3,7 +3,7 @@
 import { isTabShown } from '../../../ui/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game } from '../../../engine/world/index.js';
-import { ctx } from '../../../engine/platform/index.js';
+import { animationDuration, animationTick, ctx } from '../../../engine/platform/index.js';
 import { updateBlightCache } from './undead.rules.js';
 
 // A necromancer's staff, a pale purple orb at its top
@@ -21,7 +21,7 @@ export function drawStaff(color = '#bb8fce', dark = 0) {
   if (dark > 0) {
     const glow = ctx.createRadialGradient(21, 0, 1, 21, 0, 14);
     glow.addColorStop(0, color); glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.save(); ctx.globalAlpha = Math.min(1, dark * 1.2) * (0.55 + 0.15 * Math.sin(game.pathTick * 0.08)); ctx.fillStyle = glow;
+    ctx.save(); ctx.globalAlpha = Math.min(1, dark * 1.2) * (0.55 + 0.15 * Math.sin(animationTick(game.pathTick) * 0.08)); ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(21, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(21, 0, 3.2, 0, Math.PI * 2); ctx.fill();
@@ -31,13 +31,14 @@ export function drawStaff(color = '#bb8fce', dark = 0) {
 
 // A necromancer raising a corpse from afar: a wavering dark purple thread from it to the corpse (#203)
 export function drawRaising() {
+  const tick = animationTick(game.pathTick);
   for (const unit of [...game.settlers, ...game.enemies]) {
     const r = unit.raising;
     if (!r || r.until < game.pathTick) continue;
-    const wave = Math.sin(game.pathTick * 0.3) * 4;
+    const wave = Math.sin(tick * 0.3) * 4;
     ctx.save();
     ctx.strokeStyle = 'rgba(142, 68, 173, 0.7)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-    ctx.lineDashOffset = -game.pathTick;
+    ctx.lineDashOffset = -tick;
     ctx.beginPath(); ctx.moveTo(unit.x, unit.y);
     ctx.quadraticCurveTo((unit.x + r.x) / 2 + wave, (unit.y + r.y) / 2 - wave, r.x, r.y); ctx.stroke();
     ctx.restore();
@@ -48,7 +49,7 @@ export function drawRaising() {
 // side, or from the lantern into a grave or the hall (only drawn; the count is kept at once, see tickLanterns)
 export function drawSouls() {
   for (const fx of game.soulFx) {
-    const k = Math.min(1, fx.t / fx.dur), e = k * k * (3 - 2 * k);
+    const k = Math.min(1, animationDuration(fx.t) / fx.dur), e = k * k * (3 - 2 * k);
     const to = fx.kind === 'in' ? { x: fx.who.x, y: fx.who.y - 2 } : fx.to;
     const back = Math.max(0, e - 0.12);
     const x = fx.x + (to.x - fx.x) * e, y = fx.y + (to.y - fx.y) * e - Math.sin(e * Math.PI) * 14;
@@ -67,7 +68,7 @@ export function drawSouls() {
 export function drawPlagueReviveEffects() {
   if (!game.plagueMode || !game.plague?.reviveFx?.length) return;
   for (const fx of game.plague.reviveFx) {
-    const progress = Math.min(1, fx.t / fx.dur), alpha = 1 - progress;
+    const progress = Math.min(1, animationDuration(fx.t) / fx.dur), alpha = 1 - progress;
     const radius = 7 + progress * 18;
     ctx.save();
     ctx.globalAlpha = alpha;

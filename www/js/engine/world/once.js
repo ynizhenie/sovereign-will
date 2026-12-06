@@ -7,8 +7,16 @@ import { game } from './state.js';
 // tick: a save loaded straight after it was made has the very tick it was made in, and the lists kept from the
 // world before held things no longer in the world (a frame failed on them and the game stopped)
 let epoch = 0;
-export function newWorldEpoch() { epoch++; }
+/** @type {Set<() => void>} */
+const worldResetters = new Set();
+export function newWorldEpoch() {
+  epoch++;
+  for (const reset of worldResetters) reset();
+}
 export const worldEpoch = () => epoch; // (#322: what's kept longer than a tick is kept for one world)
+
+/** @param {() => void} reset */
+export function registerWorldResetter(reset) { worldResetters.add(reset); }
 
 // A place to keep one such thing; call it with how to work it out, get it (worked out the first time in a tick)
 /** @returns {<T>(make: () => T) => T} */

@@ -4,11 +4,12 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { t } from '../../../engine/platform/index.js';
 import { TILE_SIZE, anyWithin, game, getTileIndex, isDoor, isWithinTownHallBuffer, townHall } from '../../../engine/world/index.js';
-import { dropStoreContents, formatCost, getFreeStock } from '../../colony/storage/index.js';
+import { addResources, dropStoreContents, formatCost, getFreeStock, payCost, showCostError } from '../../colony/storage/index.js';
+import { getCraftOrderPlanForCost } from '../../colony/equipment/index.js';
 import { showNotification } from '../../../ui/index.js';
 import { getMapResourceDef } from '../gathering/index.js';
 import { isShelter } from '../../conflict/healing/index.js';
-import { getSettlerReach, invalidateAllPaths } from '../../../engine/movement/index.js';
+import { getSettlerReach, invalidateAllPaths, isRaftNeededForSettlerReturn } from '../../../engine/movement/index.js';
 import { playSound } from '../../../app/index.js';
 
 export function isBuildingSingle(building) {
@@ -30,7 +31,8 @@ export function isTileOccupied(x, y) {
   // (#299: by the tiles round it, anyWithin, not through every list: a big map has thousands)
   // (#322) the likeliest first: a world's being made, a spot beside rock or water is turned down by the first it asks, not after twelve lists
   return anyWithin(game.naturalRocks, x, y, 24) || anyWithin(game.waterTiles, x, y, 20) || anyWithin(game.trees, x, y, 20) || anyWithin(game.cacti, x, y, 20) ||
-         anyWithin(game.boulders, x, y, 20) || anyWithin(game.ironOres, x, y, 22) || anyWithin(game.coalOres, x, y, 22) ||
+         anyWithin(game.boulders, x, y, 20) || anyWithin(game.ruinWalls, x, y, 20) ||
+         anyWithin(game.ironOres, x, y, 22) || anyWithin(game.coalOres, x, y, 22) ||
          anyWithin(game.grassList, x, y, 20) || anyWithin(game.sticks, x, y, 20) || anyWithin(game.pebbles, x, y, 20) || anyWithin(game.buildings, x, y, 20) ||
          anyWithin(game.blueprints, x, y, 20) || anyWithin(game.farmPlots, x, y, 20) || anyWithin(game.berryBushes, x, y, 20) ||
          game.boars.some(b => Math.hypot(b.x - x, b.y - y) < 20);
@@ -54,6 +56,10 @@ export function removeBuilding(building) {
   const index = game.buildings.indexOf(building);
   if (index === -1) return;
   dropStoreContents(building); // (a warehouse: what it held onto the ground, #248)
+  if (building.type === 'dock') {
+    for (const raft of game.rafts) if (raft.dock === building) raft.dock = null;
+    for (const settler of game.settlers) if (settler.raftTrip && settler.raftTrip.dock === building) settler.raftTrip.dock = null;
+  }
   game.buildings.splice(index, 1);
   playSound('collapse', building);
   invalidateAllPaths();
@@ -71,6 +77,110 @@ export function getReservedForBlueprints(id) {
 export function canBuild(buildingType) {
   const item = getDefinition('buildings', buildingType);
   return item ? Object.entries(item.cost || {}).every(([id, amount]) => getFreeStock(id) >= amount) : false;
+}
+
+export function getDockRaftCount(dock) {
+  return game.rafts.filter(raft => raft.dock === dock).length;
+}
+
+export function getDockRaftOrderCount(dock) {
+  return game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'raft' && order.dock === dock).length;
+}
+
+export function craftDockRaft(dock) {
+  const definition = getDefinition('buildings', 'dock');
+  const raft = definition && definition.raft;
+  if (!game.buildings.includes(dock) || dock.type !== 'dock' || !raft) return false;
+  const water = dock.pierWater && game.waterTiles.find(tile => tile.x === dock.pierWater.x && tile.y === dock.pierWater.y);
+  if (!water) {
+    showNotification(t('dock.noWater'), true);
+    return false;
+  }
+  if (getDockRaftCount(dock) + getDockRaftOrderCount(dock) >= raft.max) {
+    showNotification(t('dock.full'), true);
+    return false;
+  }
+  const { totalCost, recipeOrders, waitFor } = getCraftOrderPlanForCost(raft.cost);
+  if (!Object.entries(totalCost).every(([resource, amount]) => getFreeStock(resource) >= amount)) {
+    showCostError(totalCost, definition.label, getFreeStock);
+    return false;
+  }
+  payCost(totalCost);
+  const key = `rafts:${dock.x},${dock.y}`;
+  game.craftOrders.push(...recipeOrders, {
+    key,
+    category: 'rafts',
+    id: 'raft',
+    dock,
+    cost: { ...raft.cost },
+    crafter: null,
+    stage: Object.keys(waitFor).length ? 'waitResources' : 'fetch',
+    progress: 0,
+    waitFor
+  });
+  showNotification(t('dock.raftOrdered'), false);
+  return true;
+}
+
+export function orderDockRaft() {
+  const raft = GAME_CONFIG.buildings.dock.raft;
+  const docks = game.buildings.filter(building => building.type === 'dock' && building.side !== 'red')
+    .sort((a, b) => Math.hypot(a.x - townHall.x, a.y - townHall.y) - Math.hypot(b.x - townHall.x, b.y - townHall.y));
+  const withWater = docks.filter(building => {
+    const water = building.pierWater;
+    return !!water && game.waterTiles.some(tile => tile.x === water.x && tile.y === water.y);
+  });
+  const dock = withWater.find(building => getDockRaftCount(building) + getDockRaftOrderCount(building) < raft.max);
+  if (!dock) {
+    showNotification(t(!docks.length ? 'dock.noDock' : withWater.length ? 'dock.full' : 'dock.noWater'), true);
+    return false;
+  }
+  return craftDockRaft(dock);
+}
+
+export function getRaftDismantleOrderCount() {
+  return game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'dismantle').length;
+}
+
+export function getDismantleableRaftCount() {
+  const ordered = new Set(game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'dismantle').map(order => order.raft));
+  return game.rafts.filter(raft => !raft.passenger && !ordered.has(raft) && !isRaftNeededForSettlerReturn(raft)).length;
+}
+
+export function orderRaftDismantling() {
+  const ordered = new Set(game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'dismantle').map(order => order.raft));
+  const raft = game.rafts.find(candidate => !candidate.passenger && !ordered.has(candidate) && !isRaftNeededForSettlerReturn(candidate));
+  if (!raft) return false;
+  game.craftOrders.push({
+    key: `rafts:dismantle:${game.craftOrders.length}`,
+    category: 'rafts',
+    id: 'dismantle',
+    raft,
+    crafter: null,
+    stage: 'fetchRaft',
+    progress: 0
+  });
+  showNotification(t('craft.raftDismantleQueued'), false);
+  return true;
+}
+
+function dockRaftToDismantle(dock) {
+  if (!game.buildings.includes(dock) || dock.type !== 'dock') return -1;
+  const water = dock.pierWater;
+  return game.rafts.findIndex(raft => raft.dock === dock && !raft.passenger && !isRaftNeededForSettlerReturn(raft) && water &&
+    Math.hypot(raft.x - water.x, raft.y - water.y) <= TILE_SIZE / 2);
+}
+
+export function canDismantleDockRaft(dock) {
+  return dockRaftToDismantle(dock) >= 0;
+}
+
+export function dismantleDockRaft(dock) {
+  const index = dockRaftToDismantle(dock);
+  if (index < 0) return false;
+  game.rafts.splice(index, 1);
+  addResources(GAME_CONFIG.buildings.dock.raft.demolishRefund);
+  return true;
 }
 
 // Damaged and ordered by the player; tents mend themselves
@@ -130,6 +240,10 @@ export function createBuildingBlueprint(type, x, y) {
   const item = getDefinition('buildings', type);
   const build = item && item.build ? item.build : {};
   const blueprint = { type, x, y, progress: 0, maxProgress: build.maxProgress || 40 };
+  if (type === 'dock') {
+    const water = game.waterTiles.find(tile => Math.abs(tile.x - x) + Math.abs(tile.y - y) === TILE_SIZE);
+    if (water) blueprint.pierWater = { x: water.x, y: water.y };
+  }
   if (build.hp) blueprint.hp = build.hp, blueprint.maxHp = build.hp;
   if (build.smelter) blueprint.smeltProgress = 0;
   // a trap's uses are its health: worn down step by step, repaired like any building (#232)

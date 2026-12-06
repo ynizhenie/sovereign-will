@@ -24,7 +24,16 @@ export function updateUI() {
   const autoBlight = document.getElementById('btn-auto-blight');
   if (autoBlight) { autoBlight.classList.toggle('on', !!game.autoBlight); autoBlight.disabled = !!game.autoBlightDone; }
   const baseZone = document.getElementById('btn-base-zone');
-  if (baseZone) baseZone.classList.toggle('on', !!game.showBaseZone);
+  if (baseZone) {
+    const hall = getPlayerFaction().hall || 'hall';
+    const label = t('btn.baseBorder');
+    const iconKey = `${hall}:${label}`;
+    if (baseZone.dataset.iconKey !== iconKey) {
+      baseZone.dataset.iconKey = iconKey;
+      setRichText(baseZone, `[[${hall}]] ${label}`);
+    }
+    baseZone.classList.toggle('on', !!game.showBaseZone);
+  }
   updateResourceStrip();
   updateSheetStock();
   Object.keys(GAME_CONFIG.resources).forEach(resourceKey => {
@@ -89,6 +98,7 @@ export function updateUI() {
     game.selectedSettler = null;
     game.selectedGroup = []; game.addingToGroup = false;
     giveOpen = false;
+    gearOffId = null;
     document.getElementById('btn-dismiss').style.display = 'none';
     setRichText(document.getElementById('selected-type-icon'), '');
     setText(document.getElementById('selected-settler-txt'), t('hud.nobody'));
@@ -98,6 +108,8 @@ export function updateUI() {
     document.getElementById('selected-bar').classList.remove('has-settler');
     document.getElementById('selected-bar').classList.remove('editing-name');
     document.getElementById('btn-deselect').style.display = 'none';
+    shownGive = '';
+    shownGearOff = '';
     if (btnUpgrade) {
       btnUpgrade.style.display = 'none';
     }
@@ -111,32 +123,57 @@ export function updateUI() {
   }
 }
 
-// (#326) The card's buttons as they apply now, the group's size, the Give list, and a hint for the taps
-let giveOpen = false, shownGive = '';
-export function toggleGiveList() { giveOpen = !giveOpen; shownGive = ''; updateUI(); }
+// (#326) The card's buttons as they apply now, the group's size, and the Give list
+let giveOpen = false, shownGive = '', gearOffId = null, shownGearOff = '';
+export function toggleGiveList() {
+  giveOpen = !giveOpen;
+  if (giveOpen) gearOffId = null;
+  shownGive = '';
+  shownGearOff = '';
+  updateUI();
+}
+export function toggleGearOffList() {
+  const selected = getSelectedSettler();
+  if (!selected) return;
+  gearOffId = gearOffId === selected.id ? null : selected.id;
+  if (gearOffId !== null) giveOpen = false;
+  shownGive = '';
+  shownGearOff = '';
+  updateUI();
+}
 function renderSelectedActions(s) {
   const endless = game.gameMode === 'endless' && !game.plagueMode, fight = game.gameMode === 'battle' ? document.body.dataset.battlePhase === 'fight' : endless || game.plagueMode;
   const picked = getSelection(), pet = s.role === 'pet';
   const show = (id, on) => { const b = document.getElementById(id); if (b) b.style.display = on ? '' : 'none'; };
-  show('btn-give', endless && !pet && !s.temporary);
+  const canGive = endless && !pet && !s.temporary;
+  if (!canGive) giveOpen = false;
+  const give = document.getElementById('btn-give');
+  give.style.display = '';
+  give.disabled = !canGive;
+  give.title = t('units.give');
+  give.textContent = t('units.giveButton');
+  const remove = document.getElementById('btn-remove-equipment');
+  remove.style.display = '';
+  remove.disabled = !!s.targetEquipment;
+  remove.title = t('units.removeEquipment');
+  remove.textContent = t('units.removeButton');
   show('btn-possess', fight);
-  show('btn-free', endless && picked.some(o => o.orderTarget || o.orderSpot));
-  show('btn-hold', endless && picked.some(o => !o.holdOrder)); // (#326)
+  const hasMoveOrder = picked.some(o => o.orderTarget || o.orderSpot);
+  show('btn-free', endless && hasMoveOrder);
+  show('btn-hold', endless && !hasMoveOrder && picked.some(o => !o.holdOrder)); // (#326)
   const possess = document.getElementById('btn-possess');
   const possessKey = s.isPossessed ? 'sel.unpossess' : 'sel.possess';
   if (possess.dataset.key !== possessKey) { possess.dataset.key = possessKey; setRichText(possess, t(possessKey)); }
-  document.getElementById('btn-give').classList.toggle('on', giveOpen);
+  give.classList.toggle('on', giveOpen && canGive);
+  remove.classList.toggle('on', gearOffId === s.id && !s.targetEquipment);
   document.getElementById('selected-group-txt').textContent = picked.length > 1 ? t('sel.group', { n: picked.length }) : '';
-  const hint = document.getElementById('sel-hint');
-  const hintKey = getPossessed() === s ? 'sel.hintPossessed' : game.addingToGroup ? 'sel.hintAdding' : fight ? 'sel.hintOrders' : '';
-  if (hint.dataset.key !== hintKey) { hint.dataset.key = hintKey; hint.textContent = hintKey ? t(hintKey) : ''; }
   // the Give list: what in the armory it can take
   const list = document.getElementById('give-list');
-  const items = giveOpen && endless ? givableTo(s) : [];
-  const key = `${giveOpen}|${s.id}|${items.map(i => i.join(':')).join(',')}`;
+  const items = giveOpen && canGive ? givableTo(s) : [];
+  const key = `${giveOpen}|${canGive}|${s.id}|${items.map(i => i.join(':')).join(',')}`;
   if (key === shownGive) return;
   shownGive = key;
-  list.hidden = !giveOpen || !endless;
+  list.hidden = !giveOpen || !canGive;
   fillGiveList(list, s, items, () => { giveOpen = false; shownGive = ''; updateUI(); });
 }
 
@@ -200,16 +237,22 @@ function updateWave() {
   }
 }
 
-// The strip under the top bar: the base, the settlers and the pinned resources (GAME_CONFIG.resourceGroups
-// pinned) of the player's faction. A tap drops down all of the stock (toggleResources)
+// The strip under the top bar: the base, the settlers and pinned resources. A tap drops down all of the stock
+// (toggleResources)
+function pinnedResourceIds(group) {
+  return group.pinnedMembers || (group.pinned ? group.members.slice(0, 1) : []);
+}
+
 export function renderResourceStrip() {
   const strip = document.getElementById('resource-strip');
   if (!strip) return;
   const chip = (icon, id) => `<span class="strip-chip">${iconHtml(icon)} <b id="${id}">0</b></span>`;
   let html = chip('hall', 'strip-base') + `<span class="strip-chip"><span id="strip-pop-icon"></span> <b id="strip-pop">0</b></span>`;
-  for (const group of GAME_CONFIG.resourceGroups.filter(g => g.pinned && isForPlayerFaction(g))) {
-    const resource = GAME_CONFIG.resources[group.members[0]];
-    if (resource) html += chip(resource.icon || group.icon, `strip-${resource.id}`);
+  for (const group of GAME_CONFIG.resourceGroups.filter(g => pinnedResourceIds(g).length && isForPlayerFaction(g))) {
+    for (const id of pinnedResourceIds(group)) {
+      const resource = GAME_CONFIG.resources[id];
+      if (resource) html += chip(resource.icon || group.icon, `strip-${resource.id}`);
+    }
   }
   strip.innerHTML = `${html}<span class="strip-more">${iconHtml('more')}</span>`;
 }
@@ -219,8 +262,8 @@ function updateResourceStrip() {
   set('strip-base', String(Math.max(0, Math.ceil(townHall.hp))));
   set('strip-pop', `${getCurrentPop()}/${getMaxPop()}`);
   updatePopulationIcon('strip-pop-icon');
-  for (const group of GAME_CONFIG.resourceGroups.filter(g => g.pinned)) {
-    set(`strip-${group.members[0]}`, String(Math.floor(getResourceAmount(group.members[0]))));
+  for (const group of GAME_CONFIG.resourceGroups) {
+    for (const id of pinnedResourceIds(group)) set(`strip-${id}`, String(Math.floor(getResourceAmount(id))));
   }
 }
 
@@ -291,6 +334,8 @@ function updateResourcePanel() {
       /** @type {HTMLElement} */ (c).hidden = zero;
       if (!zero) any = true;
     }
+    const total = line.querySelector('.res-line-total b');
+    if (total && total.textContent !== '0') any = true;
     /** @type {HTMLElement} */ (line).hidden = !any;
   }
 }
@@ -302,11 +347,35 @@ export function renderResourceTiles() {
   const resourcesHud = document.getElementById('resources-hud');
   if (!resourcesHud) return;
   resourcesHud.classList.add('res-lines');
-  const line = (name, id = '') => {
+  const line = (name, id = '', totalId = '', icon = '', rateId = '', hiddenResourceId = '') => {
     const el = document.createElement('div');
     el.className = 'res-line';
+    if (name) el.classList.add('res-line-group');
     if (id) el.id = `group-${id}`;
-    if (name) { const n = document.createElement('span'); n.className = 'res-line-name'; n.textContent = name; el.appendChild(n); }
+    if (name) {
+      const n = document.createElement('span');
+      n.className = 'res-line-name';
+      if (icon) { const i = document.createElement('span'); i.innerHTML = iconHtml(icon); n.appendChild(i); }
+      const label = document.createElement('span');
+      label.className = 'res-line-label';
+      label.textContent = name;
+      n.appendChild(label);
+      if (rateId) { const rate = document.createElement('em'); rate.className = 'res-rate'; rate.dataset.rate = rateId; n.appendChild(rate); }
+      el.appendChild(n);
+      if (totalId) {
+        const total = document.createElement('small');
+        total.className = 'res-line-total';
+        const count = document.createElement('b');
+        count.id = `group-${totalId}-txt`;
+        count.textContent = '0';
+        total.appendChild(count);
+        el.appendChild(total);
+      }
+    }
+    if (hiddenResourceId) { const count = document.createElement('b'); count.id = resourceHudId(hiddenResourceId); count.hidden = true; el.appendChild(count); }
+    const items = document.createElement('div');
+    items.className = 'res-line-items';
+    el.appendChild(items);
     resourcesHud.appendChild(el);
     return el;
   };
@@ -315,10 +384,10 @@ export function renderResourceTiles() {
     const c = document.createElement('span');
     c.className = 'res-chip';
     c.innerHTML = `${icon ? iconHtml(icon) : ''} <b id="${id}">0</b> <small class="res-name">${escapeHtml(label)}</small>` + (res ? ` <em class="res-rate" data-rate="${res}"></em>` : '');
-    parent.appendChild(c);
+    parent.querySelector('.res-line-items').appendChild(c);
   };
   const top = line('');
-  top.innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
+  /** @type {HTMLElement} */ (top.querySelector('.res-line-items')).innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
     `<span class="res-chip population-tile"><span id="population-icon"></span> <b id="pop-txt" style="color: #2ecc71;">2/5</b></span>`;
   const grouped = new Set();
   const singles = [];
@@ -329,22 +398,18 @@ export function renderResourceTiles() {
     if (group.kinds) {
       // food, and what it's made of
       const resource = GAME_CONFIG.resources[members[0]];
-      const row = line(resource.label, group.id);
-      chip(row, resource.icon, resource.label, resourceHudId(resource.id), resource.id);
+      const row = line(resource.label, group.id, group.id, '', resource.id, resource.id);
       for (const kind of Object.values(GAME_CONFIG[group.kinds])) chip(row, kind.icon, kind.label, `food-kind-${kind.id}-txt`);
       continue;
     }
     if (group.held) {
-      const row = line(group.label, group.id);
-      chip(row, group.icon, group.label, `group-${group.id}-txt`);
+      const row = line(group.label, group.id, group.id);
       for (const [category, id] of getHeldItems(group)) chip(row, GAME_CONFIG[category][id].icon, GAME_CONFIG[category][id].label, `held-${category}-${id}-txt`);
       continue;
     }
     if (members.length === 1) { singles.push(GAME_CONFIG.resources[members[0]]); continue; }
-    const row = line(group.label, group.id);
+    const row = line(group.label, group.id, group.id);
     members.filter(id => isForPlayerFaction(GAME_CONFIG.resources[id])).forEach(id => chip(row, GAME_CONFIG.resources[id].icon, GAME_CONFIG.resources[id].label, resourceHudId(id), id));
-    // (its total, as before, for whoever reads it)
-    const total = document.createElement('b'); total.id = `group-${group.id}-txt`; total.hidden = true; row.appendChild(total);
   }
   singles.push(...Object.values(GAME_CONFIG.resources).filter(r => !grouped.has(r.id) && isForPlayerFaction(r)));
   if (singles.length) {
@@ -357,7 +422,6 @@ export function renderResourceTiles() {
 // ---- What the selected settler holds, a "take off" on each: its tool, its weapon, its gear (the buttons
 // for that used to sit in the sheets and took it off whoever, #232)
 
-let shownGear = '';
 // What a settler holds, as [action, its arg, the item's id]: its tool, its weapon, its gear
 /** @returns {[string, string, string][]} */
 export function heldGear(s) {
@@ -375,21 +439,56 @@ export function renderSelectedGear(s) {
   const box = document.getElementById('selected-gear');
   if (!box) return;
   const items = heldGear(s);
-  const key = `${s ? s.id : ''}|${items.map(i => i[2]).join(',')}|${s && s.targetEquipment ? 1 : 0}`;
-  if (key === shownGear) return;
-  shownGear = key;
-  box.hidden = !items.length;
-  fillGearChips(box, s, items, () => { shownGear = ''; });
+  if (!s || (gearOffId !== null && gearOffId !== s.id)) gearOffId = null;
+  const open = !!s && gearOffId === s.id && !s.targetEquipment;
+  const key = `${open}|${s ? s.id : ''}|${items.map(i => i[2]).join(',')}|${s && s.targetEquipment ? 1 : 0}`;
+  if (key === shownGearOff) return;
+  shownGearOff = key;
+  box.hidden = !open;
+  box.innerHTML = '';
+  if (!open) return;
+  if (items.length) fillGearChips(box, s, items, () => {
+    gearOffId = null;
+    shownGearOff = '';
+    updateUI();
+  }, { singleTap: true });
+  else {
+    const none = document.createElement('div');
+    none.className = 'give-empty';
+    none.textContent = t('units.noGear');
+    box.appendChild(none);
+  }
 }
 
 // (#326) Each thing it holds: its name, then into the store whole, or taken apart (#248). Its card's, and its row's
 // in the Units tab (done: after a tap)
-/** @param {HTMLElement} box @param {any} s @param {[string, string, string][]} items @param {() => void} [done] */
-export function fillGearChips(box, s, items, done = () => {}) {
+/** @param {HTMLElement} box @param {any} s @param {[string, string, string][]} items @param {() => void} [done] @param {{ singleTap?: boolean }} [options] */
+export function fillGearChips(box, s, items, done = () => {}, options = {}) {
   box.innerHTML = '';
   // each: its name, then into the store whole, or taken apart (#248)
   for (const [action, arg, id] of items) {
     const def = getDefinition('tools', id) || getDefinition('weapons', id) || GAME_CONFIG.gear[id] || {};
+    if (options.singleTap) {
+      const button = document.createElement('button');
+      button.className = 'btn gear-chip unit-gear-off-item';
+      button.type = 'button';
+      setRichText(button, `[[${def.icon || 'tools'}]] ${def.label || id}`);
+      button.setAttribute('aria-label', t('gearOff.store', { name: def.label || id }));
+      button.addEventListener('click', () => {
+        const selected = game.selectedSettler;
+        game.selectedSettler = s;
+        try {
+          if (action === 'disarmSettler') disarmSettler(arg, true);
+          else orderGearOff(arg, true);
+        } finally {
+          game.selectedSettler = selected;
+        }
+        updateUI();
+        done();
+      });
+      box.appendChild(button);
+      continue;
+    }
     const chip = document.createElement('span');
     chip.className = 'gear-chip';
     setRichText(chip, `[[${def.icon || 'tools'}]] ${def.label || id}`);

@@ -108,21 +108,17 @@ export function drawBetweenSteps(alpha, draw) {
       }
     }
   }
-  // Interpolate the camera following a possessed settler or Plague hero between simulation steps.
+  // Interpolate the camera following a possessed settler between simulation steps.
+  // (Plague already smooths camera in tickPlague: interpolating it here a second time made the
+  // hero, his units and shadows alternate between two camera positions while he moved.)
   const followed = game.settlers.find(s => s.isPossessed) || getCameraFollowed();
-  const smoothPlagueCamera = game.plagueMode && !followed && camera.prevX !== undefined;
   const smoothPossessionCamera = followed && isPossessionCameraFollowing() && camera.prevX !== undefined;
-  const cam = (followed || smoothPlagueCamera) ? { x: camera.x, y: camera.y } : null;
+  const cam = followed ? { x: camera.x, y: camera.y } : null;
   if (smoothPossessionCamera) {
     camera.x = camera.prevX + (camera.x - camera.prevX) * alpha;
     camera.y = camera.prevY + (camera.y - camera.prevY) * alpha;
     clampCamera();
   } else if (followed) { camera.x = followed.x; camera.y = followed.y; clampCamera(); }
-  else if (smoothPlagueCamera) {
-    camera.x = camera.prevX + (camera.x - camera.prevX) * alpha;
-    camera.y = camera.prevY + (camera.y - camera.prevY) * alpha;
-    clampCamera();
-  }
   try { draw(); } finally {
     for (const [o, x, y] of moved) { o.x = x; o.y = y; }
     if (cam) { camera.x = cam.x; camera.y = cam.y; }

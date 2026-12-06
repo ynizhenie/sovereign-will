@@ -1,4 +1,4 @@
-// Farmers plant and water the zones, gather grass; workers with free hands pick apples
+// Farmers plant and water the zones, gather grass; workers with free hands pick tree fruit
 
 // ---- Apple trees
 
@@ -9,19 +9,18 @@ import { canAfford, hasRoomToCarry, payCost } from '../../colony/storage/index.j
 import { isTileOccupied } from '../building/index.js';
 import { isWaterReachable } from '../../world/index.js';
 import { addUnitExperience, getUnitWorkSpeedMultiplier } from '../../colony/settlers/index.js';
-import { getMapResourceDef, harvest, isFreeHands, pickApplesFrom, appleTreesAmong } from '../gathering/index.js';
-import { makeAppleTree } from './farming.rules.js';
+import { getMapResourceDef, harvest, isFreeHands, pickFruitFrom, fruitTreesAmong, getTreeFruitConfig, isTreeFruitReady } from '../gathering/index.js';
+import { canBeFarmZone, makeAppleTree, makePalmTree } from './farming.rules.js';
 import { ejectEntitiesFromTile, getReachDistanceToResource, getReachSteps, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { faceTowards } from '../../colony/settlers/index.js';
 import { playSound } from '../../../app/index.js';
 
-// The player's marks for apples: a worker picks the nearest apple tree marked for its apples (one worker per
-// tree); a pick is a load to carry home (GAME_CONFIG.appleTrees). Ripe apples nobody marked are no priority:
-// they are worked like any other resource, the nearest one first (see pickResourceToHarvest).
-const appleCandidatesOnce = onceThisTick();
-export function pickApples(s, tick) {
+// The player's marks for fruit: one worker picks each marked ripe tree; unmarked fruit is gathered
+// like any other resource, the nearest one first (see pickResourceToHarvest).
+const fruitCandidatesOnce = onceThisTick();
+export function pickTreeFruit(s, tick) {
   if (s.role !== 'worker' || s.isPossessed || tick.isWaveActive) return false;
-  // one with a tool or weapon picks only a tree the player marked for its apples, and only while no
+  // one with a tool or weapon picks only a tree the player marked for its fruit, and only while no
   // worker with free hands is free for it (#232: they were left on the tree)
   const handsOnly = s.tool !== 'none' || s.weapon !== 'fist';
   // (#306) whether anyone has free hands: the same for all who don't, once a tick
@@ -29,19 +28,27 @@ export function pickApples(s, tick) {
   if (handsOnly && freeHandsOnce(() => game.settlers.some(isFreeHands))) return false;
   if (s.carrying && !hasRoomToCarry(s)) return false;
   // (#322) the marked trees, worked out once for all the workers
-  const candidates = appleCandidatesOnce(() => appleTreesAmong().filter(t => t.apple && t.applesReady && t.markIntent === 'apples' && t.priority > 0));
+  const candidates = fruitCandidatesOnce(() => fruitTreesAmong().filter(t =>
+    isTreeFruitReady(t) && t.priority > 0 && t.markIntent === (t.apple ? 'apples' : 'coconuts') && getTreeFruitConfig(t)));
   if (!candidates.length) return false; // (no walking distances to work out then either)
+  const skipped = t => s.skippedResource === t && game.pathTick < s.skippedUntilTick;
   const reach = getSettlerReach(s);
   let target = null, best = Infinity;
   for (const t of candidates) {
-    if (tick.appleAssignments.has(t)) continue;
+    if (tick.fruitAssignments.has(t) || skipped(t)) continue;
     const d = getReachDistanceToResource(reach, t) - 1000;
     if (d < best) { best = d; target = t; }
   }
   if (!target || best === Infinity) return false;
-  tick.appleAssignments.add(target);
-  return pickApplesFrom(s, target, tick.dt);
+  tick.fruitAssignments.add(target);
+  if (!pickFruitFrom(s, target, tick.dt)) {
+    s.skippedResource = target;
+    s.skippedUntilTick = game.pathTick + 5 * 60;
+    return false;
+  }
+  return true;
 }
+export const pickApples = pickTreeFruit;
 
 // ---- Watering
 
@@ -153,6 +160,7 @@ export function tendFarmZones(s, tick) {
   const reach = getSettlerReach(s);
   let target = null, best = Infinity;
   for (const zone of game.farmZones) {
+    if (zone.crop === 'palm' && !canBeFarmZone(zone.x, zone.y, 'palm')) continue;
     if (tick.plantAssignments.has(zone) || isTileOccupied(zone.x, zone.y)) continue;
     const crop = getDefinition('buildings', farming.crops[zone.crop]);
     if (!crop || !canAfford(crop.cost || {})) continue;
@@ -182,7 +190,7 @@ export function tendFarmZones(s, tick) {
       }
       else {
         const tree = { x: target.x, y: target.y, hp: 1, maxHp: 3, isGrowing: true, growProgress: 0, priority: 0 };
-        game.trees.push(cropId === 'apple_sapling' ? makeAppleTree(tree) : tree);
+        game.trees.push(cropId === 'apple_sapling' ? makeAppleTree(tree) : cropId === 'palm_sapling' ? makePalmTree(tree) : tree);
       }
       addUnitExperience(s, 1, 'farming');
       ejectEntitiesFromTile(target.x, target.y);

@@ -10,14 +10,14 @@ import { craftArrows, disarmSettler, orderGear, orderGearOff, showCraftKind } fr
 import { repairAllBuildings } from '../domains/economy/building/index.js';
 import { deselectSettler, dismissSettler, ensureUnitName, generateUnitName, getSelectedSettler, getSelection, switchPossession, unpossess, upgradeToBig } from '../domains/colony/settlers/index.js';
 import { clearOrders, holdPosition } from '../domains/conflict/combat/index.js';
-import { toggleGiveList, updateUI } from './hud.js';
+import { toggleGiveList, toggleGearOffList, updateUI } from './hud.js';
 import { t } from '../engine/platform/index.js';
 import { setRichText } from './icons.js';
 import { togglePause } from '../app/index.js';
 import { setMode } from './map-input.js';
 import { closeOverlays, reopenSheet, stopPlacing, toggleResources, toggleSheet } from './sheets.js';
 import { openWorldMap } from './world-map.js';
-import { closeSelectedCard, openSelectedNameEditor } from './selected-card-state.js';
+import { closeSelectedCard, closeSelectedNameEditor, openSelectedNameEditor } from './selected-card-state.js';
 
 export const PAGE_ACTIONS = {
   togglePause: () => togglePause(),
@@ -54,6 +54,7 @@ export const PAGE_ACTIONS = {
   dismissSelected: (arg, button) => dismissSelected(button), // (#314)
   // (#326) the selected settler's card
   toggleGiveList: () => toggleGiveList(),
+  toggleGearOffList: () => toggleGearOffList(),
   openSelectedNameEditor: () => openSelectedNameEditor(getSelectedSettler()),
   generateSelectedName: () => {
     const selected = getSelectedSettler();
@@ -87,11 +88,21 @@ export function initPageActions() {
     button.addEventListener('click', () => PAGE_ACTIONS[button.dataset.action](button.dataset.arg, button));
   });
   const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('selected-name'));
-  nameInput.addEventListener('change', () => {
-    const selected = getSelectedSettler();
+  const saveSelectedName = selected => {
     if (!selected) return;
     const name = nameInput.value.trim().slice(0, nameInput.maxLength);
     if (name) { selected.name = name; selected.nameGenerated = false; }
     nameInput.value = ensureUnitName(selected, getPlayerFaction().id, game.settlers);
-  });
+  };
+  nameInput.addEventListener('change', () => saveSelectedName(getSelectedSettler()));
+  document.getElementById('selected-bar').addEventListener('pointerdown', event => {
+    const card = document.getElementById('selected-bar');
+    if (!card.classList.contains('editing-name')) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('.sel-name-editor, #selected-settler-txt')) return;
+    const selected = getSelectedSettler();
+    if (!selected) return;
+    saveSelectedName(selected);
+    closeSelectedNameEditor(selected);
+  }, true);
 }

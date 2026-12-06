@@ -44,7 +44,7 @@ async function busyBase(page, measure) {
 
 test('a frame of a busy base stays within its drawing budget (#425)', async ({ page }) => {
   const r = await busyBase(page, 'draw');
-  expect(r.units).toBe(24);
+  expect(r.units).toBe(28);
   // ~485 canvas calls a frame when this was written; every unit and building drawn from scratch each frame was ~1030.
   // Over the budget: draw what's new through a kept picture, or (if it's worth it) raise this with the reason
   expect(r.median).toBeLessThan(650);

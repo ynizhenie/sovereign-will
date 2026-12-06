@@ -41,6 +41,13 @@ Object.assign(window.sim, (() => {
     tap(tree.x, tree.y);
     const ordered = !!s.order;
     run(15);
+    const saplings0 = stock.saplings;
+    if (s.carrying) {
+      tap(townHall.x, townHall.y);
+      run(10);
+      tap(tree.x, tree.y);
+      run(15);
+    }
     // (#298) felled and cut into pieces: the bigger one tapped, picked up
     const piece = logs.slice().sort((a, b) => b.yield.wood - a.yield.wood)[0];
     if (piece) { tap(piece.x, piece.y); run(6); }
@@ -48,7 +55,6 @@ Object.assign(window.sim, (() => {
       ? Object.fromEntries((s.carrying.items || [s.carrying]).map(item => [item.type, item.amount]))
       : null;
     const wood0 = stock.wood;
-    const saplings0 = stock.saplings;
     tap(townHall.x, townHall.y);
     run(10);
     return { ordered, treeGone: !trees.includes(tree), carried, handedIn: stock.wood - wood0, saplingsHandedIn: stock.saplings - saplings0, notes };

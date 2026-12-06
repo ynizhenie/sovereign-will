@@ -57,7 +57,7 @@ export const mechanicsConfig = {
   // (#306) growSeconds: from planted to ripe (was 20 s), watered faster (wateringCan.growthFactor)
   farming: {
     plantSeconds: 1.5, growSeconds: 45,
-    crops: { wheat: 'wheat', rice: 'rice', sapling: 'sapling', apple: 'apple_sapling' },
+    crops: { wheat: 'wheat', rice: 'rice', sapling: 'sapling', apple: 'apple_sapling', palm: 'palm_sapling' },
     harvest: { wheat: { wheat: 4, wheatSeeds: 1 }, rice: { rice: 4, riceSeeds: 1 } }
   },
 
@@ -97,10 +97,9 @@ export const mechanicsConfig = {
   // weighted choice, coming on and going off over `fade`; the wind's strength range for each; a storm's
   // lightning every boltSeconds; rain makes the fires burn rainFireBurn times faster
   // (#299) the base's land (Endless): a square of startTiles round the town hall (as big as a default map),
-  // and a circle of buildingTiles round each building but those in skip; settlers work and the player builds
-  // only on it. waveTiles: how far past it the frontier is (getFrontier: waves come in there, as from the
-  // map's edge before)
-  territory: { startTiles: 40, buildingTiles: 6, waveTiles: 14, skip: ['wall_wood', 'wall_stone', 'door', 'iron_door', 'spikes', 'iron_trap', 'torch', 'wheat', 'sapling', 'apple_sapling'] },
+  // and a circle of buildingTiles round every player building; settlers work and the player builds only on it.
+  // waveTiles: how far past it the frontier is (getFrontier: waves come in there, as from the map's edge before)
+  territory: { startTiles: 40, buildingTiles: 6, waveTiles: 14 },
   // (#299) fog of war (Endless): how far round them the town hall, a building, a watchtower and a settler see
   // (tiles); worked out every everySeconds; dim: how dark what's been seen but isn't now (0..1)
   // (#326) at night they see `nightShare` of that, but what's lit (a torch in hand, a torch post, a campfire) sees as by day;
@@ -111,12 +110,13 @@ export const mechanicsConfig = {
     nightShare: 0.6, petShare: 1.6, enemySightTiles: 8, enemyRememberSeconds: 4 },
   weather: { clearSeconds: [300, 600], seconds: [180, 360], fade: 12, weights: { clear: 55, rain: 19, fog: 15, storm: 11 },
     wind: { clear: [0.12, 0.45], rain: [0.4, 0.75], fog: [0.02, 0.1], storm: [0.8, 1.2] }, boltSeconds: [6, 14], rainFireBurn: 1.5 },
-  daytime: { morning: 30, day: 180, evening: 30, night: 120, darkness: 0.72, hallLightTiles: 1.5, torchLightTiles: 2.5, campfireLightTiles: 2.5,
+  daytime: { morning: 30, day: 180, evening: 30, night: 120, darkness: 0.72, hallLightTiles: 1.5, outpostLightTiles: 2, torchLightTiles: 2.5, campfireLightTiles: 2.5,
     handTorchTiles: 1.8, portalLightTiles: 1.2, staffLightTiles: 1, shelterLightTiles: 1.5, wakeSeconds: 30, postFirewood: 1, enemyTorchShare: 0.3,
     sleepHealPerSecond: 8, sleepCorpseTiles: 3, drowsyPace: 0.5 },
   // paths (#248): every everyTicks a settler walking (minStep px since) on a tile in the base wears it by
   // `wear`, up to 1; every fadeTicks each worn tile loses `fade`; one past `shows` is drawn as a path
   paths: { everyTicks: 20, minStep: 4, wear: 0.012, fadeTicks: 600, fade: 0.02, shows: 0.35 },
+  trader: { visitSeconds: 120, phraseSeconds: 8, phraseCount: 6, boatSpeed: 82, walkSpeed: 0.85 },
 
   // every mealsBefore meals a settler goes off to relieve itself: at least awayFromBuildings tiles
   // from any building, near grass if it can; it takes `seconds`, and the dung stays dungSeconds. A spot it

@@ -11,7 +11,6 @@ test('the editor\'s new maps are of Endless\'s sizes, one from the generator is 
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-maps'); showMenuScreen('home'); });
   expect(await page.locator('[data-editor-size]').evaluateAll(b => b.map(x => x.dataset.editorSize))).toEqual(['128', '192', '256', 'custom']);
   await page.locator('#mode-editor').click();
-  await page.locator('#editor-open-new').click();
   await page.locator('[data-editor-size="128"]').click();
   await page.evaluate(() => {
     const fill = document.getElementById('loading-fill');
@@ -31,7 +30,8 @@ test('the editor\'s new maps are of Endless\'s sizes, one from the generator is 
   expect(progress.every((value, index) => index === 0 || value >= progress[index - 1])).toBe(true);
   const r = await page.evaluate(() => ({
     size: [COLS, ROWS], gameMode, water: waterTiles.length, savanna: savannaTiles.length, rocks: naturalRocks.length, trees: trees.length,
-    play: !!document.getElementById('editor-play'), customMax: Number(document.getElementById('editor-map-cols').max), chunks: chunkStats()
+    play: !!document.getElementById('editor-play'), customMin: Number(document.getElementById('editor-map-cols').min),
+    customMax: Number(document.getElementById('editor-map-cols').max), chunks: chunkStats()
   }));
   expect(r.size).toEqual([128, 128]);
   expect(r.gameMode).toBe('editor');
@@ -39,6 +39,7 @@ test('the editor\'s new maps are of Endless\'s sizes, one from the generator is 
   expect(r.savanna).toBeGreaterThan(0);
   expect(r.rocks).toBeGreaterThan(50);
   expect(r.play).toBe(false);
+  expect(r.customMin).toBe(96);
   expect(r.customMax).toBe(512);
   expect(r.chunks.pending).toBe(0);
   expect(r.chunks.holes).toBe(0);
@@ -49,7 +50,6 @@ test('a big map is saved as runs, not tile by tile, and opens as it was; a map s
   const errors = await openGame(page);
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-maps'); showMenuScreen('home'); });
   await page.locator('#mode-editor').click();
-  await page.locator('#editor-open-new').click();
   await page.locator('[data-editor-size="128"]').click();
   await page.evaluate(() => newEditorMap(true));
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
@@ -69,7 +69,7 @@ test('a big map is saved as runs, not tile by tile, and opens as it was; a map s
   });
   expect(r.after).toEqual(r.before);
   expect(r.smaller).toBe(true);
-  expect(r.old).toEqual([3, 1]);
+  expect(r.old).toEqual([3 + 2 * 128 + 2 * 128 - 4, 1]);
   expect(errors).toEqual([]);
 });
 
@@ -77,7 +77,6 @@ test('map dimensions cannot be changed after opening it in the editor', async ({
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.locator('#mode-editor').click();
-  await page.locator('#editor-open-new').click();
   await page.locator('[data-editor-size="128"]').click();
   await page.evaluate(() => newEditorMap(false));
   expect(await page.locator('[data-resize]').count()).toBe(0);
