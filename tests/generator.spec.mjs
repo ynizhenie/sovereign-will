@@ -16,11 +16,15 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
     const fields = [...document.querySelectorAll('#generator-fields .generator-field')].filter(f => f.querySelector('input[data-key]'));
     const labelled = fields.every(f => f.querySelector('span').textContent && !f.querySelector('span').textContent.startsWith('gen.'));
     const covered = keys.every(k => document.querySelector(`#generator-fields input[data-key="${k}"]`));
+    const densities = ['ironSpawners', 'coalSpawners'].map(key => {
+      const slider = document.querySelector(`#generator-fields input[type="range"][data-key="${key}"]`);
+      return { key, value: GAME_CONFIG.map[key], max: slider?.max };
+    });
     // (not offered: the config keeps them at none, for the Plague to set, see map.js)
     const smallBiomes = ['savannas', 'savannaRadiusX', 'savannaRadiusY'].some(k =>
       !!document.querySelector(`#generator-fields input[data-key="${k}"]`));
     return { fields: fields.length, keys, labelled, covered, lakes: !!document.querySelector('#generator-fields input[data-key="lakes"]'),
-      sections: document.querySelectorAll('#generator-fields h2').length, smallBiomes };
+      sections: document.querySelectorAll('#generator-fields h2').length, smallBiomes, densities };
   });
   expect(r.keys).toEqual(['ironSpawners', 'coalSpawners', 'orePerSpawner', 'oreSpawnerRadius', 'respawnDelay', 'oreRespawnDelay']);
   expect(r.fields).toBe(r.keys.length);
@@ -29,6 +33,10 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
   expect(r.lakes).toBe(false);
   expect(r.sections).toBe(0);
   expect(r.smallBiomes).toBe(false);
+  expect(r.densities).toEqual([
+    { key: 'ironSpawners', value: 30, max: '100' },
+    { key: 'coalSpawners', value: 30, max: '100' }
+  ]);
 });
 
 test('biome sliders redistribute to 100%; nature sliders remain independent chances', async ({ page }) => {
@@ -269,6 +277,28 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   });
   expect(new Set(outlines.map(map => map.outline)).size).toBe(8);
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+});
+
+test('the great lake preview grows its seeded island with the island setting', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    showMenuScreen('endless');
+    const { centralLakeIslandThresholdForSeed } = await import('/js/engine/world/continent-shape.js');
+    const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+    const seed = 'great-lake-preview-island';
+    const threshold = centralLakeIslandThresholdForSeed(seed);
+    const center = islands => {
+      GAME_CONFIG.continent.shape = 'lake';
+      GAME_CONFIG.continent.islands = islands;
+      renderWorldPreviews(seed, 'lake', GAME_CONFIG.continent);
+      const canvas = document.querySelector('[data-screen="endless"] [data-world-preview]');
+      const [red, green, blue] = canvas.getContext('2d').getImageData(96, 96, 1, 1).data;
+      return blue > red && blue > green ? 'water' : 'land';
+    };
+    return { belowThreshold: center(threshold), full: center(1) };
+  });
+  expect(result.belowThreshold).toBe('water');
+  expect(result.full).toBe('land');
 });
 
 test('a generated non-continent map has a one-tile water border', async ({ page }) => {
@@ -636,7 +666,7 @@ test('the archipelago island setting allows detached land', async ({ page }) => 
   expect(result.connected).toBeLessThan(result.land);
 });
 
-test('a setting changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
+test('ore density changed in the generator shapes the next map; Standard puts it back (#20)', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
   const spawners = () => page.evaluate(() => {
@@ -646,13 +676,59 @@ test('a setting changed in the generator shapes the next map; Standard puts it b
   });
   const before = await spawners();
   await page.evaluate(() => { document.getElementById('main-menu').style.display = ''; showMenuScreen('endless'); document.getElementById('endless-world-preview').click(); }); // (the menu is hidden while a game runs)
-  // a minimum above the maximum lifts the maximum
-  const iron = page.locator('#generator-fields input[data-key="ironSpawners"]');
-  await iron.nth(0).fill('20'); await iron.nth(0).dispatchEvent('change');
-  expect(await page.evaluate(() => ({ ...GAME_CONFIG.map.ironSpawners }))).toEqual({ min: 20, max: 20 });
-  expect(await spawners()).toBeGreaterThan(before);
+  const iron = page.locator('#generator-fields input[data-key="ironSpawners"].gen-value');
+  await iron.fill('0'); await iron.dispatchEvent('change');
+  expect(await page.evaluate(() => GAME_CONFIG.map.ironSpawners)).toBe(0);
+  expect(before).toBeGreaterThan(0);
+  expect(await spawners()).toBe(0);
   await page.evaluate(() => document.getElementById('preset-standard').click());
-  expect(await page.evaluate(() => GAME_CONFIG.map.ironSpawners)).toEqual({ min: 1, max: 2 });
+  expect(await page.evaluate(() => ({
+    iron: GAME_CONFIG.map.ironSpawners,
+    coal: GAME_CONFIG.map.coalSpawners
+  }))).toEqual({ iron: 30, coal: 30 });
+});
+
+test('old saved ore settings migrate to the current percentage scale', async ({ page }) => {
+  await openGame(page);
+  await page.click('#endless-world-preview');
+  const densities = await page.evaluate(async () => {
+    const { applyMapSettings, STANDARD_CONTINENT_SETTINGS } = await import('/js/modes/endless/endless.generator.js');
+    applyMapSettings({
+      ironSpawners: { min: 1, max: 2 },
+      coalSpawners: { min: 3, max: 5 }
+    });
+    const oldRanges = { iron: GAME_CONFIG.map.ironSpawners, coal: GAME_CONFIG.map.coalSpawners };
+    applyMapSettings({
+      oreDensityVersion: 1,
+      map: { ironSpawners: 100, coalSpawners: 50 },
+      continent: STANDARD_CONTINENT_SETTINGS
+    });
+    const oldPercentages = { iron: GAME_CONFIG.map.ironSpawners, coal: GAME_CONFIG.map.coalSpawners };
+    applyMapSettings({
+      oreDensityVersion: 2,
+      map: { ironSpawners: 100, coalSpawners: 50 },
+      continent: STANDARD_CONTINENT_SETTINGS
+    });
+    const previousPercentages = { iron: GAME_CONFIG.map.ironSpawners, coal: GAME_CONFIG.map.coalSpawners };
+    applyMapSettings({
+      oreDensityVersion: 3,
+      map: { ironSpawners: 100, coalSpawners: 50 },
+      continent: STANDARD_CONTINENT_SETTINGS
+    });
+    return {
+      oldRanges,
+      oldPercentages,
+      previousPercentages,
+      currentPercentages: { iron: GAME_CONFIG.map.ironSpawners, coal: GAME_CONFIG.map.coalSpawners }
+    };
+  });
+  expect(densities).toEqual({
+    oldRanges: { iron: 12, coal: 32 },
+    oldPercentages: { iron: 14, coal: 7 },
+    previousPercentages: { iron: 44, coal: 22 },
+    currentPercentages: { iron: 100, coal: 50 }
+  });
+  await page.evaluate(() => document.getElementById('preset-standard').click());
 });
 
 test('own presets are saved on the device, loaded and deleted (#20)', async ({ page }) => {

@@ -66,6 +66,159 @@ test('iron and coal each have 1–3 ore sources in the player start zone (#299)'
   expect(errors).toEqual([]);
 });
 
+test('ore tiles and sources do not contain grass or sticks (#326)', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const overlap = await page.evaluate(() => {
+    let bad = 0;
+    for (const size of [40, 128, 256]) {
+      mapSettings = { cols: size, rows: size };
+      for (let i = 0; i < 3; i++) {
+        window.sim.start(`ore-source-clean-${size}-${i}`);
+        const oreTiles = new Set([
+          ...naturalRocks.filter(rock => rock.oreSpawner).map(rock => `${rock.x},${rock.y}`),
+          ...ironOres.map(ore => `${ore.x},${ore.y}`),
+          ...coalOres.map(ore => `${ore.x},${ore.y}`)
+        ]);
+        for (const resource of [...grassList, ...sticks]) {
+          if (oreTiles.has(`${resource.x},${resource.y}`)) bad++;
+        }
+      }
+    }
+    mapSettings = { cols: 40, rows: 40 };
+    return bad;
+  });
+  expect(overlap).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('ore source density scales with the map, guarantees one near the player, and is deterministic', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    const sizes = [40, 128, 192, 256];
+    const runs = [];
+    for (const size of sizes) {
+      mapSettings = { cols: size, rows: size };
+      window.sim.start('exact-ore-count');
+      const first = {
+        signature: window.sim.mapSignature(),
+        iron: getOreSpawners('iron').length,
+        coal: getOreSpawners('coal').length,
+        ironInZone: getOreSpawners('iron').filter(source => inTerritory(source.x, source.y)).length,
+        coalInZone: getOreSpawners('coal').filter(source => inTerritory(source.x, source.y)).length
+      };
+      window.sim.start('exact-ore-count');
+      const second = {
+        signature: window.sim.mapSignature(),
+        iron: getOreSpawners('iron').length,
+        coal: getOreSpawners('coal').length,
+        ironInZone: getOreSpawners('iron').filter(source => inTerritory(source.x, source.y)).length,
+        coalInZone: getOreSpawners('coal').filter(source => inTerritory(source.x, source.y)).length
+      };
+      runs.push({ size, first, second });
+    }
+    const density = {};
+    mapSettings = { cols: 128, rows: 128 };
+    GAME_CONFIG.map.ironSpawners = 30;
+    GAME_CONFIG.map.coalSpawners = 30;
+    window.sim.start('ore-density-default-128');
+    const defaultDensity128 = {
+      iron: getOreSpawners('iron').length,
+      coal: getOreSpawners('coal').length
+    };
+    mapSettings = { cols: 192, rows: 192 };
+    window.sim.start('ore-density-default-192');
+    const defaultDensity192 = {
+      iron: getOreSpawners('iron').length,
+      coal: getOreSpawners('coal').length
+    };
+    mapSettings = { cols: 128, rows: 128 };
+    for (const kind of ['iron', 'coal']) {
+      GAME_CONFIG.map.ironSpawners = kind === 'iron' ? 100 : 0;
+      GAME_CONFIG.map.coalSpawners = kind === 'coal' ? 100 : 0;
+      window.sim.start(`ore-density-${kind}`);
+      density[kind] = { full: getOreSpawners(kind).length };
+      GAME_CONFIG.map[`${kind}Spawners`] = 50;
+      window.sim.start(`ore-density-${kind}`);
+      density[kind].half = getOreSpawners(kind).length;
+    }
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    mapSettings = { cols: 40, rows: 40 };
+    return { runs, density, defaultDensity128, defaultDensity192 };
+  });
+  for (const run of result.runs) {
+    for (const count of [run.first, run.second]) {
+      const bounds = run.size === 40 ? [1, 1] : run.size === 128 ? [10, 15]
+        : run.size === 192 ? [23, 34] : [40, 60];
+      expect(count.iron, `iron sources on ${run.size}-tile map`).toBeGreaterThanOrEqual(bounds[0]);
+      expect(count.iron, `iron sources on ${run.size}-tile map`).toBeLessThanOrEqual(bounds[1]);
+      expect(count.coal, `coal sources on ${run.size}-tile map`).toBeGreaterThanOrEqual(bounds[0]);
+      expect(count.coal, `coal sources on ${run.size}-tile map`).toBeLessThanOrEqual(bounds[1]);
+      expect(count.ironInZone).toBeGreaterThanOrEqual(1);
+      expect(count.coalInZone).toBeGreaterThanOrEqual(1);
+    }
+    expect(run.first.signature).toBe(run.second.signature);
+  }
+  for (const { full, half } of Object.values(result.density)) {
+    expect(full).toBeGreaterThanOrEqual(10);
+    expect(full).toBeLessThanOrEqual(15);
+    expect(half).toBeGreaterThanOrEqual(5);
+    expect(half).toBeLessThanOrEqual(8);
+    expect(half).toBe(Math.round(full / 2));
+  }
+  for (const count of Object.values(result.defaultDensity128)) {
+    expect(count).toBeGreaterThanOrEqual(3);
+    expect(count).toBeLessThanOrEqual(5);
+  }
+  for (const count of Object.values(result.defaultDensity192)) {
+    expect(count).toBeGreaterThanOrEqual(7);
+    expect(count).toBeLessThanOrEqual(10);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('zero ore settings generate neither ore sources nor ore blocks', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const sizes = [40, 128];
+    const counts = [];
+    for (const size of sizes) {
+      mapSettings = { cols: size, rows: size };
+      GAME_CONFIG.map.ironSpawners = 0;
+      GAME_CONFIG.map.coalSpawners = 0;
+      GAME_CONFIG.map.orePerSpawner = 0;
+      GAME_CONFIG.map.oreSpawnerRadius = 0;
+      window.sim.start(`zero-ore-${size}`);
+      counts.push({
+        ironSources: getOreSpawners('iron').length,
+        coalSources: getOreSpawners('coal').length,
+        ironOres: ironOres.length,
+        coalOres: coalOres.length
+      });
+    }
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    mapSettings = { cols: 40, rows: 40 };
+    return counts;
+  });
+  expect(result).toEqual([
+    { ironSources: 0, coalSources: 0, ironOres: 0, coalOres: 0 },
+    { ironSources: 0, coalSources: 0, ironOres: 0, coalOres: 0 }
+  ]);
+  expect(errors).toEqual([]);
+});
+
 test('the base\'s land: a default map\'s square round the hall, a circle round each building, walls too (Lima, 12.2026); settlers work and the player builds only on it (#299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {

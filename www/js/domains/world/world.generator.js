@@ -15,7 +15,7 @@ import { inEnemyTerritory } from './world.territory.js';
 
 // counts that grow with the map's area (see getMapAreaScale); the rest are sizes or per-cluster counts
 export const AREA_SCALED_COUNTS = new Set(['trees', 'boulders', 'grass', 'berryBushes', 'sticks', 'pebbles', 'boars',
-  'forests', 'boulderPiles', 'ironSpawners', 'coalSpawners', 'palms']);
+  'forests', 'boulderPiles', 'palms']);
 
 export function getMapCount(key, fallback) {
   const count = getUnscaledMapCount(key, fallback);
@@ -79,6 +79,21 @@ export const ORE_KINDS = {
   iron: { resource: 'iron_ore', spawnerKey: 'ironSpawners' },
   coal: { resource: 'coal_ore', spawnerKey: 'coalSpawners' }
 };
+
+const ORE_DENSITY_BASE_TILES = 128;
+
+export function getOreSpawnerCount(kind) {
+  const key = ORE_KINDS[kind]?.spawnerKey;
+  if (!key) throw new RangeError(`Unknown ore kind: ${kind}`);
+  const setting = Number(GAME_CONFIG.map?.[key]);
+  if (!Number.isFinite(setting)) throw new TypeError(`Invalid ore density for ${kind}: ${GAME_CONFIG.map?.[key]}`);
+  if (setting <= 0) return 0;
+  const density = Math.min(100, setting) / 100;
+  const baseCount = 10 + Math.floor(rand() * 6);
+  const mapArea = game.COLS * game.ROWS;
+  const scaledCount = Math.round(baseCount * density * mapArea / (ORE_DENSITY_BASE_TILES ** 2));
+  return Math.max(1, scaledCount);
+}
 
 export function getOreSpawnerRadius() {
   return getMapCount('oreSpawnerRadius', 3);
@@ -145,9 +160,25 @@ function relinkOres(kind) {
 export function placeOre(kind, spot, spawner = null) {
   const source = spawner || getOreSpawners(kind)
     .reduce((nearest, rock) => !nearest || Math.hypot(rock.x - spot.x, rock.y - spot.y) < Math.hypot(nearest.x - spot.x, nearest.y - spot.y) ? rock : nearest, null);
+  clearResourcesAtOreSource(spot);
   const ore = addMapResource(ORE_KINDS[kind].resource, spot.x, spot.y);
   if (source) Object.assign(ore, { oreSpawnerX: source.x, oreSpawnerY: source.y });
   return ore;
+}
+
+// A rock source is a terrain tile of its own. If a fallback creates it on a tile that was already
+// used by a small nature resource (or a continent placed one near the base), no other map object
+// may remain at that exact tile.
+function clearResourcesAtOreSource(source) {
+  for (const listName of ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'logs', 'loot',
+    'ironOres', 'coalOres', 'farmPlots']) {
+    const list = game[listName];
+    if (!list) continue;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].x === source.x && list[i].y === source.y) list.splice(i, 1);
+    }
+  }
+  resetTileIndex();
 }
 
 // A spot is exposed when a settler starting at the town hall can stand next to it
@@ -195,6 +226,7 @@ function inStartTerritory(x, y, hall, half) {
 // nearStart (#299): the first one there ({ x, y, r }), if any rock there will do
 /** @param {string} kind @param {number} count @param {{ x: number, y: number, r: number } | null} [nearStart] */
 export function placeOreSpawners(kind, count, nearStart = null) {
+  if (count <= 0 || getOreSpawnerRadius() <= 0 || getMapCount('orePerSpawner', 5) <= 0) return;
   const radius = getOreSpawnerRadius();
   const hall = getGridPos(townHall.x, townHall.y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
@@ -230,16 +262,27 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     };
     // a reachable rock source in the start zone first; further sources stay at least six tiles apart
     const startingCount = getOreSpawners(kind).filter(startsAtBase).length;
+    const forceStart = n === 0;
+    const forceOutside = n > 0;
     const candidates = game.naturalRocks.filter(r => !r.oreSpawner &&
       !isWithinTownHallResourceBuffer(r.x, r.y) &&
-      (startingCount === 0 ? startsAtBase(r) : startingCount >= 3 ? !startsAtBase(r) : true) &&
+      (!forceStart || startsAtBase(r)) &&
+      (!forceOutside || !startsAtBase(r)) &&
       !near[Math.floor(r.y / TILE_SIZE) * game.COLS + Math.floor(r.x / TILE_SIZE)] && hasRoom(r));
-    const close = n === 0 && nearStart ? candidates.filter(r => Math.hypot(r.x - nearStart.x, r.y - nearStart.y) <= nearStart.r) : [];
+    const close = forceStart && nearStart ? candidates.filter(r => Math.hypot(r.x - nearStart.x, r.y - nearStart.y) <= nearStart.r) : [];
     const from = close.length ? close : candidates;
     let spawner = from.length ? from[Math.floor(rand() * from.length)] : null;
     if (!spawner) {
-      if (startingCount > 0 || !placeRockOutcrop(true)) continue;
-      spawner = game.naturalRocks[game.naturalRocks.length - 1];
+      if (forceStart) {
+        if (!placeRockOutcrop(true)) continue;
+        spawner = game.naturalRocks[game.naturalRocks.length - 1];
+      } else {
+        if (!placeRockOutcrop(false)) continue;
+        spawner = game.naturalRocks.filter(r => !r.oreSpawner && !startsAtBase(r) &&
+          !near[Math.floor(r.y / TILE_SIZE) * game.COLS + Math.floor(r.x / TILE_SIZE)])
+          .slice(-1)[0] || null;
+        if (!spawner) continue;
+      }
     }
     const spots = getOreSpotsAround(spawner, radius);
     let reachable = spots.filter(s => isOreSpotExposed(s, reach));
@@ -301,8 +344,10 @@ export function placeOreSpawners(kind, count, nearStart = null) {
       if (!reachable.length) continue;
     }
     spawner.oreSpawner = kind;
+    clearResourcesAtOreSource(spawner);
     keepAway(spawner);
     const ores = getMapCount('orePerSpawner', 5);
+    if (ores <= 0 || radius <= 0) continue;
     // one ore is always reachable from the start; the rest land anywhere around the spawner
     const first = reachable[Math.floor(rand() * reachable.length)] || (big && n > 0 ? spots[Math.floor(rand() * spots.length)] : undefined);
     if (first) placeOre(kind, first, spawner);
@@ -1578,14 +1623,14 @@ export function* generateMapSteps() {
   yield 0.7;
 
   if (!game.plagueMode) {
-    // at least one spawner of each kind, even if the config says 0
     for (const kind of Object.keys(ORE_KINDS)) {
-      placeOreSpawners(kind, Math.max(1, getMapCount(ORE_KINDS[kind].spawnerKey, 1)));
+      placeOreSpawners(kind, getOreSpawnerCount(kind));
     }
     resetTileIndex();
     let finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
     for (const kind of Object.keys(ORE_KINDS)) {
       const ores = kind === 'iron' ? game.ironOres : game.coalOres;
+      if (ores.length === 0) continue;
       if (ores.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity)) continue;
       for (let gy = 0; gy < game.ROWS; gy++) {
         let placed = false;
@@ -1951,8 +1996,8 @@ function placePlagueMountains() {
 // Only drawn: for everything else (building, regrowth, cacti) a beach is ordinary ground; rocks can sit on top of it.
 export const BEACH_SPREAD = Math.PI * 0.4; // how far around the lake from the chosen side the sand reaches
 
-/** @param {{ x: number, y: number, isOcean?: boolean }[]} waters @param {((gx: number, gy: number) => boolean) | null} [secondShoreRing] @param {{ x: number, y: number, isOcean?: boolean }[]} [connectedWater] */
-function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game.waterTiles) {
+/** @param {{ x: number, y: number, isOcean?: boolean }[]} waters @param {((gx: number, gy: number) => boolean) | null} [secondShoreRing] @param {{ x: number, y: number, isOcean?: boolean }[]} [connectedWater] @param {boolean} [allowDesert] */
+function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game.waterTiles, allowDesert = false) {
   const key = (x, y) => `${x},${y}`;
   const watersByKey = new Map(connectedWater.map(w => [key(w.x, w.y), w]));
   const water = new Set(watersByKey.keys());
@@ -1989,7 +2034,7 @@ function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game
             (grid.gx === 0 && dx === 1) || (grid.gx === game.COLS - 1 && dx === -1) ||
             (grid.gy === 0 && dy === 1) || (grid.gy === game.ROWS - 1 && dy === -1)
           );
-          if (water.has(key(x, y)) || thingAt(game.desertTiles, x, y) || (isBorderZone(gx, gy) && !outerShore) ||
+          if (water.has(key(x, y)) || (thingAt(game.desertTiles, x, y) && !allowDesert) || (isBorderZone(gx, gy) && !outerShore) ||
               (ring === 2 && !secondShoreRing?.(gx, gy))) continue;
           const tileKey = key(x, y);
           if (beach.has(tileKey)) continue;
@@ -2011,7 +2056,7 @@ function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game
           const x = w.x + dx * TILE_SIZE, y = w.y + dy * TILE_SIZE;
           const g = getGridPos(x, y);
           if (water.has(key(x, y)) || beach.has(key(x, y)) ||
-              thingAt(game.desertTiles, x, y) || isBorderZone(g.gx, g.gy)) continue;
+              (thingAt(game.desertTiles, x, y) && !allowDesert) || isBorderZone(g.gx, g.gy)) continue;
           let off = Math.abs(Math.atan2(y - cy, x - cx) - side) % (Math.PI * 2);
           if (off > Math.PI) off = Math.PI * 2 - off;
           if (off <= BEACH_SPREAD) {
@@ -2032,7 +2077,7 @@ export function placeBeaches(waters = game.waterTiles) {
   placeBeachesAlong(waters, null, waters);
 }
 
-/** @param {{ x: number, y: number, isOcean?: boolean }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] */
-export function placeLakeBeaches(lakeTiles, secondShoreRing) {
-  return placeBeachesAlong(lakeTiles, secondShoreRing);
+/** @param {{ x: number, y: number, isOcean?: boolean }[]} lakeTiles @param {(gx: number, gy: number) => boolean} [secondShoreRing] @param {boolean} [allowDesert] */
+export function placeLakeBeaches(lakeTiles, secondShoreRing, allowDesert = false) {
+  return placeBeachesAlong(lakeTiles, secondShoreRing, game.waterTiles, allowDesert);
 }

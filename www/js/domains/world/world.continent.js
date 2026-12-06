@@ -6,12 +6,12 @@
 // with rock and ore near by. A smaller map is made as before (world.generator.js).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, resetTileIndex, townHall } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentIsland, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera } from '../../engine/platform/index.js';
 import { addMapResource } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
 import { isSpawnSpotFree } from '../economy/building/index.js';
-import { clearTownHallWater, ORE_KINDS, getUnscaledMapCount, makeForestLobes, markDesertUnderRocks, placeLakeBeaches, placeOreSpawners, startingBoarCount, touchesWaterCorner } from './world.generator.js';
+import { clearTownHallWater, ORE_KINDS, getOreSpawnerCount, makeForestLobes, markDesertUnderRocks, placeLakeBeaches, placeOreSpawners, startingBoarCount, touchesWaterCorner } from './world.generator.js';
 
 const config = () => GAME_CONFIG.continent;
 
@@ -79,11 +79,11 @@ function blobsOf(mask, cols, rows) {
   return blobs;
 }
 
-function fillTinyLandIslands(lake, land, cols, rows) {
+function fillTinyLandIslands(lake, land, cols, rows, preserve = () => false) {
   const nonLakeLand = new Uint8Array(land.length);
   for (let i = 0; i < land.length; i++) if (land[i] && !lake[i]) nonLakeLand[i] = 1;
   for (const blob of blobsOf(nonLakeLand, cols, rows)) {
-    if (blob.length > 3) continue;
+    if (blob.length > 3 || blob.some(preserve)) continue;
     let enclosed = true;
     for (const i of blob) {
       const gx = i % cols, gy = Math.floor(i / cols);
@@ -111,6 +111,7 @@ export function* generateContinent() {
   const islandAmount = ['endless', 'editor'].includes(game.gameMode) && Number.isFinite(islandSetting)
     ? Math.max(0, Math.min(1, islandSetting))
     : 0;
+  const islandThreshold = centralLakeIslandThresholdForSeed(game.worldSeed.value);
   const shapeCount = continentShapeCountForSeed(shape, game.worldSeed.value);
   const bayAngles = shape === 'bays' ? continentBayAnglesForSeed(game.worldSeed.value) : null;
   const cols = game.COLS, rows = game.ROWS, n = cols * rows, side = Math.min(cols, rows);
@@ -123,22 +124,34 @@ export function* generateContinent() {
   const cx = cols * (0.5 + (rand() - 0.5) * 0.08), cy = rows * (0.5 + (rand() - 0.5) * 0.08);
   const turn = rand() * Math.PI, rx = cols * (0.41 + rand() * 0.05), ry = rows * (0.35 + rand() * 0.07);
   const margin = Math.max(5, Math.round(side * C.margin));
-  const elevation = new Float32Array(n), land = new Uint8Array(n);
+  const elevation = new Float32Array(n), land = new Uint8Array(n), islandMask = new Uint8Array(n);
+  const islandX = new Float32Array(n), islandY = new Float32Array(n);
+  const cos = Math.cos(turn), sin = Math.sin(turn);
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
       const wx = gx + (warpNoise(gx * scale * 1.5, gy * scale * 1.5) - 0.5) * cols * 0.14;
       const wy = gy + (warpNoise(gx * scale * 1.5 + 50, gy * scale * 1.5 + 50) - 0.5) * rows * 0.14;
       const dx = wx - cx, dy = wy - cy;
-      const u = dx * Math.cos(turn) + dy * Math.sin(turn), v = -dx * Math.sin(turn) + dy * Math.cos(turn);
+      const u = dx * cos + dy * sin, v = -dx * sin + dy * cos;
       let e = continentShapeElevation(shape, u / rx, v / ry, shapeNoise(gx * scale, gy * scale), shapeCount ?? undefined, bayAngles, islandAmount);
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < margin) e = -1;
       else e -= Math.max(0, (margin * 2 - fromEdge) / (margin * 2)) * 0.7; // (thinning out towards the edge)
-      elevation[at(gx, gy)] = e;
-      land[at(gx, gy)] = e > 0.08 ? 1 : 0;
+      const i = at(gx, gy);
+      islandX[i] = shape === 'crescent' ? u / rx : (gx - cx) / rx;
+      islandY[i] = shape === 'crescent' ? v / ry : (gy - cy) / ry;
+      const islandNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+      if (fromEdge >= margin &&
+          isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount, islandNoise, islandThreshold)) {
+        e = Math.max(e, 0.09);
+        islandMask[i] = 1;
+      }
+      elevation[i] = e;
+      land[i] = e > 0.08 ? 1 : 0;
     }
   }
   smoothMask(land, cols, rows, i => elevation[i] > -1); // (not into the sea round the edge)
+  for (let i = 0; i < n; i++) if (islandMask[i]) land[i] = 1;
   // Keep the main land mass for the starting area; the setting controls which detached islands survive.
   const mass = new Int32Array(n).fill(-1), sizes = [];
   for (let i = 0; i < n; i++) {
@@ -157,9 +170,12 @@ export function* generateContinent() {
   }
   const main = sizes.indexOf(Math.max(...sizes));
   const minimumIslandSize = islandAmount > 0 ? Math.max(30, Math.round(110 - islandAmount * 80)) : 30;
+  const seededIslandMasses = new Uint8Array(sizes.length);
+  for (let i = 0; i < n; i++) if (islandMask[i] && mass[i] !== -1) seededIslandMasses[mass[i]] = 1;
   for (let i = 0; i < n; i++) {
     if (land[i] && mass[i] !== main &&
-        ((shape === 'archipelago' && islandAmount === 0) || sizes[mass[i]] < minimumIslandSize)) land[i] = 0;
+        ((shape === 'archipelago' && islandAmount === 0) ||
+          (sizes[mass[i]] < minimumIslandSize && !seededIslandMasses[mass[i]]))) land[i] = 0;
   }
   const mainland = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (land[i] && mass[i] === main) mainland[i] = 1;
@@ -217,7 +233,8 @@ export function* generateContinent() {
   if (shape === 'lake') {
     for (const i of landTiles) {
       const gx = i % cols, gy = Math.floor(i / cols);
-      if (isCentralContinentLake(shape, (gx - cx) / rx, (gy - cy) / ry, shapeNoise(gx * scale * 3, gy * scale * 3))) {
+      const lakeNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+      if (isCentralContinentLake(shape, islandX[i], islandY[i], lakeNoise, islandAmount, islandThreshold)) {
         biome[i] = LAKE;
         centralLake[i] = 1;
       }
@@ -230,7 +247,10 @@ export function* generateContinent() {
     }
     const reachable = reachableLandFromMainland(landInside, mainland, lakeInterior, cols, rows);
     for (const i of landTiles) {
-      if (!lakeInterior[i] || !landInside[i] || reachable[i]) continue;
+      const gx = i % cols, gy = Math.floor(i / cols);
+      if (!lakeInterior[i] || !landInside[i] || reachable[i] ||
+          isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount,
+            shapeNoise(gx * scale * 3, gy * scale * 3), islandThreshold)) continue;
       biome[i] = LAKE;
       centralLake[i] = 1;
     }
@@ -251,7 +271,11 @@ export function* generateContinent() {
   for (let i = 0; i < n; i++) {
     if (lakeInSea[i]) { lake[i] = 1; biome[i] = LAKE; }
   }
-  fillTinyLandIslands(lake, land, cols, rows);
+  fillTinyLandIslands(lake, land, cols, rows, i => {
+    const gx = i % cols, gy = Math.floor(i / cols);
+    return isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount,
+      shapeNoise(gx * scale * 3, gy * scale * 3), islandThreshold);
+  });
   for (const i of landTiles) if (lake[i]) biome[i] = LAKE;
 
   // ---- The start: grassland or savanna far from the sea, with land, rock and trees round it, lakes and deserts few
@@ -361,7 +385,7 @@ export function* generateContinent() {
           const x = gx + dx, y = gy + dy;
           if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
           const i = at(x, y), b = biome[i];
-          if (b === SEA || b === LAKE || b === DESERT ||
+          if (b === SEA || b === LAKE ||
               (ring === 2 && shapeNoise(x * 0.3, y * 0.3) <= 0.55)) continue;
           const { x: px, y: py } = tile(x, y), key = `${px},${py}`;
           if (!beach.has(key)) {
@@ -374,7 +398,7 @@ export function* generateContinent() {
     }
   }
   game.desertRegion = null;
-  for (const beach of placeLakeBeaches(lakeTiles, (gx, gy) => shapeNoise(gx * 0.3, gy * 0.3) > 0.55)) {
+  for (const beach of placeLakeBeaches(lakeTiles, (gx, gy) => shapeNoise(gx * 0.3, gy * 0.3) > 0.55, true)) {
     const grid = getGridPos(beach.x, beach.y);
     sand[at(grid.gx, grid.gy)] = 1;
   }
@@ -447,13 +471,13 @@ export function* generateContinent() {
   // ---- (#326) round the base, the small things to pick up by hand as many as a default map has: grass, berry
   yield 0.64;
   // bushes, sticks and pebbles near at hand from the start
-  const taken = new Set([...game.trees, ...game.boulders, ...game.grassList, ...game.berryBushes, ...game.sticks, ...game.pebbles, ...game.cacti].map(o => `${o.x},${o.y}`));
+  const taken = new Set([...game.trees, ...game.boulders, ...game.naturalRocks, ...game.grassList, ...game.berryBushes, ...game.sticks, ...game.pebbles, ...game.cacti].map(o => `${o.x},${o.y}`));
   for (const [kind, count] of Object.entries(C.nearBase)) {
     for (let k = 0, tries = 0; k < count && tries < count * 20; tries++) {
       const gx = hall.gx + Math.round((rand() - 0.5) * 2 * C.nearBaseTiles), gy = hall.gy + Math.round((rand() - 0.5) * 2 * C.nearBaseTiles);
       if (gx < 0 || gy < 0 || gx >= cols || gy >= rows || Math.hypot(gx + 0.5 - hall.gx, gy + 0.5 - hall.gy) < 5) continue;
       const b = biome[at(gx, gy)], { x, y } = tile(gx, gy);
-      if ((b !== GRASS && b !== FOREST && b !== SAVANNA && !(b === DESERT && kind === 'pebble')) || sand[at(gx, gy)] && kind !== 'pebble' || taken.has(`${x},${y}`)) continue;
+      if ((b !== GRASS && b !== FOREST && b !== SAVANNA && !(b === DESERT && kind === 'pebble')) || sand[at(gx, gy)] && kind !== 'pebble' || taken.has(`${x},${y}`) || !isSpawnSpotFree(x, y)) continue;
       taken.add(`${x},${y}`); addMapResource(kind, x, y); k++;
     }
   }
@@ -475,10 +499,9 @@ export function* generateContinent() {
   // ---- Ore in the mountains: the first of each kind near the start
   yield 0.82;
   clearTownHallWater();
-  // (as many to the land as a default map has to its whole: the sea's not counted)
-  const perLand = landTiles.length / (DEFAULT_MAP_TILES * DEFAULT_MAP_TILES);
   for (const kind of Object.keys(ORE_KINDS)) {
-    placeOreSpawners(kind, Math.max(1, Math.round(getUnscaledMapCount(ORE_KINDS[kind].spawnerKey, 1) * perLand)), { x: townHall.x, y: townHall.y, r: C.startNear * TILE_SIZE });
+    const spawnerCount = getOreSpawnerCount(kind);
+    if (spawnerCount > 0) placeOreSpawners(kind, spawnerCount, { x: townHall.x, y: townHall.y, r: C.startNear * TILE_SIZE });
     yield 0.85;
   }
   game.naturalRocks = game.naturalRocks.filter(rock => {

@@ -31,7 +31,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await page.locator('#map-rows').dispatchEvent('change');
   await page.locator('#seed-input').fill('remember-this-seed');
   await page.locator('#endless-world-preview').click();
-  const ironSpawners = page.locator('#generator-fields input[data-key="ironSpawners"]').first();
+  const ironSpawners = page.locator('#generator-fields input[data-key="ironSpawners"].gen-value');
   await ironSpawners.fill('12');
   await ironSpawners.dispatchEvent('change');
 
@@ -47,7 +47,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('#seed-input')).toHaveValue('remember-this-seed');
 
   await page.locator('#endless-world-preview').click();
-  await expect(page.locator('#generator-fields input[data-key="ironSpawners"]').first()).toHaveValue('12');
+  await expect(page.locator('#generator-fields input[data-key="ironSpawners"].gen-value')).toHaveValue('12');
 });
 
 test('Endless day/night cycle duration is adjustable and survives reload', async ({ page }) => {

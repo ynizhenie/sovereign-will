@@ -31,16 +31,22 @@ export function pickTreeFruit(s, tick) {
   const candidates = fruitCandidatesOnce(() => fruitTreesAmong().filter(t =>
     isTreeFruitReady(t) && t.priority > 0 && t.markIntent === (t.apple ? 'apples' : 'coconuts') && getTreeFruitConfig(t)));
   if (!candidates.length) return false; // (no walking distances to work out then either)
+  const skipped = t => s.skippedResource === t && game.pathTick < s.skippedUntilTick;
   const reach = getSettlerReach(s);
   let target = null, best = Infinity;
   for (const t of candidates) {
-    if (tick.fruitAssignments.has(t)) continue;
+    if (tick.fruitAssignments.has(t) || skipped(t)) continue;
     const d = getReachDistanceToResource(reach, t) - 1000;
     if (d < best) { best = d; target = t; }
   }
   if (!target || best === Infinity) return false;
   tick.fruitAssignments.add(target);
-  return pickFruitFrom(s, target, tick.dt);
+  if (!pickFruitFrom(s, target, tick.dt)) {
+    s.skippedResource = target;
+    s.skippedUntilTick = game.pathTick + 5 * 60;
+    return false;
+  }
+  return true;
 }
 export const pickApples = pickTreeFruit;
 

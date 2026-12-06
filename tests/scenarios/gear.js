@@ -157,8 +157,12 @@ Object.assign(window.sim, (() => {
     window.sim.helpers.placeWorkshop();
     makeToStore('tools', 'axe');
     const ordered = window.game.craftOrders.length === 1 && stock.wood === 45 && stock.stone === 45;
-    let crafting = false;
-    run(15, { each: () => { w.hunger = 999; if (w.activity === 'craftItem') crafting = true; } });
+    let crafting = false, carriedBeforeStored = false;
+    run(15, { each: () => {
+      w.hunger = 999;
+      if (w.activity === 'craftItem') crafting = true;
+      if (w.carrying?.type === 'armory:tools:axe' && !window.game.armory['tools:axe']) carriedBeforeStored = true;
+    } });
     const stored = window.game.armory['tools:axe'] === 1 && w.tool === 'none';
     giveStored('tools', 'axe');
     run(8, { each: () => { w.hunger = 999; } });
@@ -175,7 +179,7 @@ Object.assign(window.sim, (() => {
     giveStored('weapons', 'iron_sword');
     run(10, { each: () => { settlers.forEach(s => { s.hunger = 999; }); } });
     const sword = settlers.some(s => s.weapon === 'iron_sword');
-    return { ordered, crafting, axe, noSmithy, atSmithy, sword };
+    return { ordered, crafting, carriedBeforeStored, axe, noSmithy, atSmithy, sword };
   }
 
   // How long the making takes (#232, #248): an axe at a workshop half its time (2 s), an iron sword at the

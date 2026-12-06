@@ -44,6 +44,116 @@ Object.assign(window.sim, (() => {
     }
   }
 
+  function markedPalmPriority({ seed = 'marked-palm-priority' } = {}) {
+    start(seed);
+    clearResources();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const palm = {
+      ...tileCenter(hall.gx + 4, hall.gy + 2),
+      hp: 3, maxHp: 3, isGrowing: false, palm: true, priority: 1,
+      coconutsReady: true, coconutGrowth: 1, markIntent: 'coconuts'
+    };
+    trees.push(palm);
+    const stick = tileCenter(hall.gx + 1, hall.gy);
+    const ordinary = addMapResource('stick', stick.x, stick.y);
+    resetTileIndex();
+    settlers = [
+      makeSettler(1, townHall.x, townHall.y),
+      makeSettler(2, townHall.x + 2, townHall.y)
+    ];
+    const [first, second] = settlers;
+    const tick = createSettlerTick(1 / 60);
+    const firstAssigned = harvestMarked(first, tick);
+    const secondAssigned = harvestMarked(second, tick);
+    return {
+      firstAssignedPalm: firstAssigned && first.markTarget === palm,
+      secondAssigned: secondAssigned || second.markTarget === palm,
+      ordinaryNotAssigned: !tick.workerAssignments.has(ordinary),
+      oneFruitAssignment: tick.fruitAssignments.has(palm) && tick.workerAssignments.get(palm) === 1
+    };
+  }
+
+  function freeHandsKeepMarkedPalm({ seed = 'free-hands-keep-marked-palm' } = {}) {
+    start(seed);
+    clearResources();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const palm = {
+      ...tileCenter(hall.gx + 4, hall.gy + 2),
+      hp: 3, maxHp: 3, isGrowing: false, palm: true, priority: 1,
+      coconutsReady: true, coconutGrowth: 1, markIntent: 'coconuts'
+    };
+    trees.push(palm);
+    resetTileIndex();
+    const toolWorker = makeSettler(1, townHall.x, townHall.y, { tool: 'pickaxe' });
+    const handWorker = makeSettler(2, townHall.x + 2, townHall.y);
+    settlers = [toolWorker, handWorker];
+    const firstTick = createSettlerTick(1 / 60);
+    const toolFirst = harvestMarked(toolWorker, firstTick);
+    const handFirst = harvestMarked(handWorker, firstTick);
+    handWorker.activity = 'harvestMarked';
+    game.pathTick++;
+    const nextTick = createSettlerTick(1 / 60);
+    const toolNext = harvestMarked(toolWorker, nextTick);
+    const handNext = harvestMarked(handWorker, nextTick);
+    return {
+      handTakesFirst: !toolFirst && handFirst && handWorker.markTarget === palm,
+      toolDoesNotStealNextTick: !toolNext,
+      handKeepsPalmNextTick: handNext && handWorker.markTarget === palm
+    };
+  }
+
+  function markedPalmInterruptsAutoWork({ seed = 'marked-palm-interrupts-auto-work' } = {}) {
+    start(seed);
+    clearResources();
+    game.gameMode = 'endless';
+    const hall = getGridPos(townHall.x, townHall.y);
+    const palm = {
+      ...tileCenter(hall.gx + 4, hall.gy + 2),
+      hp: 3, maxHp: 3, isGrowing: false, palm: true, priority: 1,
+      coconutsReady: true, coconutGrowth: 1, markIntent: 'coconuts'
+    };
+    trees.push(palm);
+    const stick = tileCenter(hall.gx + 1, hall.gy);
+    const ordinary = addMapResource('stick', stick.x, stick.y);
+    resetTileIndex();
+    settlers = [
+      makeSettler(1, townHall.x, townHall.y, { lastBehaviour: patrol, activity: 'patrol', isIdle: true }),
+      makeSettler(2, townHall.x + 2, townHall.y, { lastBehaviour: patrol, activity: 'patrol', isIdle: true })
+    ];
+    game.pathTick = 1000; // neither settler gets the normal whole-behaviour-list recheck this tick
+    tickSettlers(1 / 60);
+    return {
+      firstWentForPalm: settlers[0].markTarget === palm,
+      secondDidNotDuplicate: settlers[1].markTarget !== palm,
+      automaticResourceDidNotWin: settlers.every(settler => settler.markTarget !== ordinary)
+    };
+  }
+
+  function selectedCoconutOrder({ seed = 'selected-coconut-order' } = {}) {
+    start(seed);
+    clearResources();
+    game.gameMode = 'endless';
+    const hall = getGridPos(townHall.x, townHall.y);
+    const palm = {
+      ...tileCenter(hall.gx + 4, hall.gy + 2),
+      hp: 3, maxHp: 3, isGrowing: false, palm: true, priority: 0,
+      coconutsReady: true, coconutGrowth: 1
+    };
+    trees.push(palm);
+    const stick = tileCenter(hall.gx + 1, hall.gy);
+    addMapResource('stick', stick.x, stick.y);
+    resetTileIndex();
+    const settler = makeSettler(1, townHall.x, townHall.y);
+    settlers = [settler];
+    const accepted = orderSelectedResource(settler, palm);
+    tickSettlers(1 / 60);
+    return {
+      accepted,
+      orderKind: settler.order?.kind,
+      activity: settler.activity
+    };
+  }
+
   function palmSaplingDrops({ seed = 'palm-sapling-drops' } = {}) {
     start(seed);
     clearResources();
@@ -102,5 +212,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { coconutHarvest, palmSaplingDrops, palmZonePlanting };
+  return { coconutHarvest, markedPalmPriority, freeHandsKeepMarkedPalm, markedPalmInterruptsAutoWork, selectedCoconutOrder, palmSaplingDrops, palmZonePlanting };
 })());

@@ -72,6 +72,10 @@ export function continentBayAnglesForSeed(seed) {
   return angles.sort((a, b) => a - b);
 }
 
+export function centralLakeIslandThresholdForSeed(seed) {
+  return hashSeed(seed) / 4294967296;
+}
+
 function distanceToSegment(x, y, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
   const length = dx * dx + dy * dy;
@@ -150,9 +154,21 @@ export function continentShapeElevation(shape, x, y, noise, shapeCount = shape =
   return 1 - Math.hypot(x, y) + jitter * (0.9 + islands * 0.15);
 }
 
-export function isCentralContinentLake(shape, x, y, noise = 0.5) {
+export function isCentralContinentIsland(shape, x, y, islandAmount = 0, noise = 0.5, islandThreshold = 0) {
+  const islands = Number.isFinite(islandAmount) ? Math.max(0, Math.min(1, islandAmount)) : 0;
+  const threshold = Number.isFinite(islandThreshold) ? Math.max(0, Math.min(1, islandThreshold)) : 0;
+  if ((shape !== 'lake' && shape !== 'crescent') || islands <= threshold) return false;
+  const growth = (islands - threshold) / (1 - threshold);
+  const radius = growth * 0.17;
+  // The crescent hollow is centered at x=.44 after the shape contracts its coordinates.
+  const islandX = shape === 'crescent' ? x - 0.44 / (1 + islands * 0.4) : x;
+  return Math.hypot(islandX / radius, y / (radius * 1.1)) < 1 + (noise - 0.5) * 0.24;
+}
+
+export function isCentralContinentLake(shape, x, y, noise = 0.5, islandAmount = 0, islandThreshold = 0) {
   const radius = Math.hypot(x / 0.3, y / 0.34);
-  return shape === 'lake' && radius < 1 + (noise - 0.5) * 0.5;
+  return shape === 'lake' && radius < 1 + (noise - 0.5) * 0.5 &&
+    !isCentralContinentIsland(shape, x, y, islandAmount, noise, islandThreshold);
 }
 
 export function reachableLandFromMainland(land, mainland, lakeInterior, cols, rows) {

@@ -20,6 +20,8 @@ export function canGather(s, tick) {
 const isCorpseResourceLoot = resource => resource.corpseDropAge !== undefined &&
   Object.values(resource.yield || {}).some(amount => amount > 0);
 
+const freeHandsForFruitOnce = onceThisTick();
+
 // Can this settler work this resource with what it has in hand?
 export function canSettlerHarvest(s, r, tick) {
   const kind = tick.resourceKind.get(r);
@@ -54,7 +56,15 @@ export function canSettlerHarvest(s, r, tick) {
   if (!def) return false;
   // needs a tool: only settlers carrying one of that family (and trees must be grown)
   // apple trees are only felled when the player marked one that had no apples
-  if ((r.apple || r.palm) && !((r.priority || 0) > 0 && r.markIntent === 'chop')) return false;
+  if (r.apple || r.palm) {
+    const fruitIntent = r.apple ? 'apples' : 'coconuts';
+    const markedFruit = (r.priority || 0) > 0 && r.markIntent === fruitIntent && isTreeFruitReady(r);
+    if (markedFruit) {
+      const hasFreeHands = s.tool === 'none' && s.weapon === 'fist';
+      return hasFreeHands || !freeHandsForFruitOnce(() => game.settlers.some(isFreeHands));
+    }
+    if (!((r.priority || 0) > 0 && r.markIntent === 'chop')) return false;
+  }
   if (def.tool) return hasToolFamily(s.tool, def.tool) && !r.isGrowing;
 
   // gathered by hand: settlers without a tool, or anyone if the player marked it
@@ -70,7 +80,7 @@ export function canSettlerHarvest(s, r, tick) {
 export function isFreeHands(o) {
   return o.role === 'worker' && o.tool === 'none' && o.weapon === 'fist' && !o.isPossessed && !o.asleep &&
     (!o.carrying || hasRoomToCarry(o)) &&
-    (!o.activity || o.isIdle || o.activity === 'harvest' || o.activity === 'pickApples' || o.activity === 'deliverCarrying' || o.activity === 'deliverWhenNothingToDo');
+    (!o.activity || o.isIdle || o.activity === 'harvest' || o.activity === 'harvestMarked' || o.activity === 'pickApples' || o.activity === 'deliverCarrying' || o.activity === 'deliverWhenNothingToDo');
 }
 
 // (#306) What a settler with this gear can work, worked out once a tick for all who carry the same: the same
@@ -376,7 +386,9 @@ export function harvest(s, tick, markedOnly = false) {
       s.skippedResource = assignedRes;
       s.skippedUntilTick = game.pathTick + 5 * 60;
       s.patrolTarget = null;
+      return true;
     }
+    tick.fruitAssignments.add(assignedRes);
     return true;
   }
 
@@ -411,5 +423,7 @@ export function harvest(s, tick, markedOnly = false) {
 
 // How many workers a marked resource takes at once: markWorkers for the player's mark, 1 for a door blocker
 export function getWorkPriority(r) {
+  const markedFruit = (r.apple && r.markIntent === 'apples') || (r.palm && r.markIntent === 'coconuts');
+  if (markedFruit && isTreeFruitReady(r)) return 1;
   return r.priority > 0 ? GAME_CONFIG.markWorkers : 1;
 }

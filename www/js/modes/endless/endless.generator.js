@@ -29,7 +29,10 @@ export const GENERATOR_GROUPS = [
 ];
 
 // The most each count may be: a typed number past it is set to it (any number went in, 1400000000000 too)
-export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 30, coalSpawners: 30, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
+export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 100, coalSpawners: 100, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
+const ORE_DENSITY_SETTINGS_VERSION = 3;
+const INITIAL_ORE_DENSITY_SCALE = 4 / 12.5 * 4 / 9;
+const PREVIOUS_ORE_DENSITY_SCALE = 4 / 9;
 
 // A typed-in number, kept sensible: never negative, a whole number, no more than its key's top
 export function cleanValue(raw, key = '', maximum = GENERATOR_MAX[key]) {
@@ -316,12 +319,25 @@ function updateRangeDisplay(input, max) {
  * @param {number} [maximum]
  */
 export function generatorField(key, map = GAME_CONFIG.map, afterChange = null, maximum = GENERATOR_MAX[key]) {
+  const value = map[key];
+  if (key === 'ironSpawners' || key === 'coalSpawners') {
+    const field = labelledNumber(t(`gen.${key}`), Number(value), raw => {
+      const clean = cleanValue(raw, key, 100);
+      if (clean === null) return;
+      map[key] = clean;
+      if (afterChange === null) {
+        rememberSettings();
+        renderGeneratorFields();
+      } else afterChange();
+    }, 0, 100, 1, '%');
+    field.querySelectorAll('input').forEach(input => { input.dataset.key = key; });
+    return field;
+  }
   const row = document.createElement('label');
   row.className = 'generator-field';
   const name = document.createElement('span');
   name.textContent = t(`gen.${key}`);
   row.appendChild(name);
-  const value = map[key];
   const boxes = document.createElement('span');
   const box = (current, onChange) => {
     const input = document.createElement('input');
@@ -387,7 +403,11 @@ function activePresetSettings() {
 
 // A preset is { map, continent } (#326); one saved before is GAME_CONFIG.map's alone
 export function currentSettings() {
-  return JSON.parse(JSON.stringify({ map: GAME_CONFIG.map, continent: continentSettings() }));
+  return JSON.parse(JSON.stringify({
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: GAME_CONFIG.map,
+    continent: continentSettings()
+  }));
 }
 
 function rememberSettings() {
@@ -404,16 +424,57 @@ function settingsMatch(a, b) {
 
 function completePresetSettings(settings) {
   const value = settings && typeof settings === 'object' ? settings : {};
+  const densityScale = value.oreDensityVersion === ORE_DENSITY_SETTINGS_VERSION ? 1
+    : value.oreDensityVersion === 2 ? PREVIOUS_ORE_DENSITY_SCALE
+      : INITIAL_ORE_DENSITY_SCALE;
   if (value.map && value.continent) {
     return {
-      map: { ...STANDARD_MAP_SETTINGS, ...value.map },
+      oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+      map: completeMapSettings(value.map, densityScale),
       continent: { ...STANDARD_CONTINENT_SETTINGS, ...value.continent }
     };
   }
   return {
-    map: { ...STANDARD_MAP_SETTINGS, ...value },
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: completeMapSettings(value, densityScale),
     continent: STANDARD_CONTINENT_SETTINGS
   };
+}
+
+function completeMapSettings(map, densityScale) {
+  const supplied = map && typeof map === 'object' ? map : {};
+  return normalizeOreDensities(
+    { ...STANDARD_MAP_SETTINGS, ...supplied },
+    densityScale,
+    new Set(Object.keys(supplied))
+  );
+}
+
+function normalizeOreDensities(map, densityScale, suppliedKeys) {
+  const normalized = { ...map };
+  for (const key of ['ironSpawners', 'coalSpawners']) {
+    const value = normalized[key];
+    if (value && typeof value === 'object') {
+      if (Array.isArray(value)) throw new TypeError(`Invalid saved ore range: ${key}`);
+      const min = Number(value.min ?? 0), max = Number(value.max ?? min);
+      if (!Number.isFinite(min) || !Number.isFinite(max)) throw new TypeError(`Invalid saved ore range: ${key}`);
+      const low = Math.max(0, Math.min(min, max));
+      const high = Math.max(0, Math.max(min, max));
+      normalized[key] = Math.min(100, Math.max(0, Math.round((low + high) / 2 / 12.5 * 100)));
+      continue;
+    }
+    if (value === undefined || value === null) {
+      normalized[key] = STANDARD_MAP_SETTINGS[key];
+      continue;
+    }
+    const density = Number(value);
+    if (!Number.isFinite(density)) throw new TypeError(`Invalid saved ore density: ${key}`);
+    const migratedDensity = densityScale !== 1 && suppliedKeys.has(key) && density > 0
+      ? Math.max(1, Math.round(density * densityScale))
+      : density;
+    normalized[key] = Math.min(100, Math.max(0, migratedDensity));
+  }
+  return normalized;
 }
 
 function currentPreset() {
@@ -425,7 +486,11 @@ function currentPreset() {
     return name ? { kind: 'saved', name } : null;
   }
   const current = presetSettings(currentSettings());
-  if (settingsMatch(current, presetSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS }))) return { kind: 'standard' };
+  if (settingsMatch(current, presetSettings({
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: STANDARD_MAP_SETTINGS,
+    continent: STANDARD_CONTINENT_SETTINGS
+  }))) return { kind: 'standard' };
   const presets = loadPresets();
   const name = Object.keys(presets).find(key => settingsMatch(current, presetSettings(completePresetSettings(presets[key]))));
   return name ? { kind: 'saved', name } : null;
@@ -463,8 +528,14 @@ function setPresetMenu(open) {
 export function applyMapSettings(settings) {
   const isBoth = !!(settings && settings.map && settings.continent);
   const map = isBoth ? settings.map : settings, continent = isBoth ? settings.continent : null;
+  const densityScale = settings?.oreDensityVersion === ORE_DENSITY_SETTINGS_VERSION ? 1
+    : settings?.oreDensityVersion === 2 ? PREVIOUS_ORE_DENSITY_SCALE
+      : INITIAL_ORE_DENSITY_SCALE;
   for (const key of Object.keys(GAME_CONFIG.map)) delete GAME_CONFIG.map[key];
-  Object.assign(GAME_CONFIG.map, JSON.parse(JSON.stringify(STANDARD_MAP_SETTINGS)), JSON.parse(JSON.stringify(map)));
+  Object.assign(GAME_CONFIG.map, completeMapSettings(
+    JSON.parse(JSON.stringify(map)),
+    densityScale
+  ));
   // the continent's: the Standard first, then the preset's (a preset from before keeps the continent as it is: Standard)
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
@@ -551,7 +622,11 @@ export function initEndlessGenerator() {
       renderGeneratorFields();
       renderPresetList();
     } else {
-      applyMapSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS });
+      applyMapSettings({
+        oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+        map: STANDARD_MAP_SETTINGS,
+        continent: STANDARD_CONTINENT_SETTINGS
+      });
       rememberSettings();
     }
     setPresetMenu(false);

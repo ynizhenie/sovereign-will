@@ -136,6 +136,53 @@ test('beach sand still draws over a savanna tile', async ({ page }) => {
   expect(result).toBe(true);
 });
 
+test('lake beaches can cross into the desert and palms extend a little beyond them', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const old = {
+      water: game.waterTiles, beach: game.beachTiles, desert: game.desertTiles
+    };
+    try {
+      const water = { x: 450, y: 300 };
+      const side = (tileVariantHash(water.x + 1, water.y) % 360) * Math.PI / 180;
+      const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const target = directions.map(([dx, dy]) => ({ x: water.x + dx * TILE_SIZE, y: water.y + dy * TILE_SIZE }))
+        .find(tile => {
+          let off = Math.abs(Math.atan2(tile.y - water.y, tile.x - water.x) - side) % (Math.PI * 2);
+          if (off > Math.PI) off = Math.PI * 2 - off;
+          return off <= Math.PI * 0.4;
+        });
+      if (!target) throw new Error('No beach-facing desert tile found');
+      const dx = target.x >= water.x ? 1 : target.x <= water.x ? -1 : 0;
+      const dy = target.y >= water.y ? 1 : target.y <= water.y ? -1 : 0;
+      const innerDesert = { x: target.x + dx * TILE_SIZE, y: target.y + dy * TILE_SIZE };
+      game.waterTiles = [water];
+      game.beachTiles = [];
+      game.desertTiles = [target, innerDesert];
+      const beaches = placeLakeBeaches([water], null, true);
+      game.beachTiles = [...game.beachTiles];
+      const beachPresent = beaches.some(tile => tile.x === target.x && tile.y === target.y);
+      game.beachTiles = [target];
+      resetTileIndex();
+      const palmAtBeach = spawnResource('palm', target.x, target.y, 0);
+      game.trees = game.trees.filter(tree => tree !== palmAtBeach);
+      game.beachTiles = [target];
+      game.desertTiles = [innerDesert];
+      resetTileIndex();
+      const palmInDesert = spawnResource('palm', innerDesert.x, innerDesert.y, 0);
+      return { beachPresent, palmAtBeach: !!palmAtBeach?.palm, palmInDesert: !!palmInDesert?.palm };
+    } finally {
+      game.waterTiles = old.water;
+      game.beachTiles = old.beach;
+      game.desertTiles = old.desert;
+      resetTileIndex();
+    }
+  });
+  expect(result.beachPresent).toBe(true);
+  expect(result.palmAtBeach).toBe(true);
+  expect(result.palmInDesert).toBe(true);
+});
+
 test('beach sand is kept under a shoreline rock', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {

@@ -14,7 +14,7 @@ test('a fallen enemy drops loot; a worker picks it up and carries it to the stor
 });
 
 test('things are made: an axe at a workshop (none without one) by a worker, into the store, then handed out; iron only with a smithy, and made there (#211, #248)', async () => {
-  expect(await sim.crafting()).toEqual({ ordered: true, crafting: true, axe: true, noSmithy: true, atSmithy: true, sword: true });
+  expect(await sim.crafting()).toEqual({ ordered: true, crafting: true, carriedBeforeStored: true, axe: true, noSmithy: true, atSmithy: true, sword: true });
 });
 
 test('things without iron are made quicker at a workshop (2 s for an axe) than iron ones at the smithy (6 s); the materials are carried in hands (#232)', async () => {

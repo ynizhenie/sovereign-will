@@ -115,9 +115,9 @@ export const mapConfig = {
     sticks: { min: 12, max: 18 },
     pebbles: { min: 10, max: 18 },
 
-    // ore spawners sit inside natural rock; ores grow within oreSpawnerRadius tiles of them
-    ironSpawners: { min: 1, max: 2 },
-    coalSpawners: { min: 1, max: 2 },
+    // ore density: 30% is 3–5, 100% is 10–15 sources on the 128×128 reference map; counts scale with map area
+    ironSpawners: 30,
+    coalSpawners: 30,
     orePerSpawner: { min: 4, max: 6 },
     oreSpawnerRadius: 3,
 
@@ -143,6 +143,6 @@ export const mapConfig = {
       savanna: { tree: 0.06, grass: 0.025, berry_bush: 0.008, stick: 0.01, pebble: 0.004, boar: 0.002 },
       desert: { cactus: 0.025, pebble: 0.02, boulder: 0.004 },
       foothills: { boulder: 0.05, pebble: 0.02 },
-      beach: { palm: 0.04, pebble: 0.025, boulder: 0.01 },
-      desertBeach: { palm: 0.025 } } }
+      beach: { palm: 0.10, pebble: 0.025, boulder: 0.01 },
+      desertBeach: { palm: 0.10 } } }
 };

@@ -174,8 +174,10 @@ export function playerControlled(s, tick) {
   return true;
 }
 
+const SELECTED_RESOURCE_ORDERS = new Set(['harvest', 'apples', 'coconuts']);
+
 function followSelectedResource(s, tick) {
-  if (s.isPossessed || s.order?.kind !== 'harvest') return false;
+  if (s.isPossessed || !SELECTED_RESOURCE_ORDERS.has(s.order?.kind)) return false;
   if (s.targetEquipment) return equip(s, tick);
   if (s.asleep) s.asleep = false;
   if (!followOrder(s, tick)) { s.order = null; return false; }
@@ -490,6 +492,7 @@ export function tickSettlers(dt) {
     if (last && calmColony && !s.drowsy && !s.isPossessed && !s.targetEquipment && !s.order && s.orderIn === undefined && s.armIn === undefined &&
       CALM_WORK.has(last) && !handsFull(s) && !isRecheckTurn(s)) {
       s.isIdle = false;
+      if (last !== harvestMarked && harvestMarked(s, tick)) { took(s, harvestMarked); return; }
       if (last(s, tick)) { took(s, last); return; }
     }
     s.isIdle = false;

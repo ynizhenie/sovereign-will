@@ -268,6 +268,43 @@ test('the central lake has a varied shore and a two-tile rock-free margin', asyn
   expect(errors).toEqual([]);
 });
 
+test('the seed and island setting determine a growing island in the great lake', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { centralLakeIslandThresholdForSeed } = await import('/js/engine/world/continent-shape.js');
+    const seed = 'great-lake-center-island';
+    const threshold = centralLakeIslandThresholdForSeed(seed);
+    const centerLand = islands => {
+      GAME_CONFIG.continent.shape = 'lake';
+      GAME_CONFIG.continent.islands = islands;
+      GAME_CONFIG.continent.lakes = 0;
+      mapSettings = { cols: 128, rows: 128 };
+      window.sim.start(seed);
+      const water = new Set(waterTiles.map(tile => {
+        const { gx, gy } = getGridPos(tile.x, tile.y);
+        return `${gx},${gy}`;
+      }));
+      const cells = [];
+      for (let gy = 60; gy <= 68; gy++) {
+        for (let gx = 60; gx <= 68; gx++) {
+          if (!water.has(`${gx},${gy}`)) cells.push(`${gx},${gy}`);
+        }
+      }
+      return cells.sort();
+    };
+    const none = centerLand(threshold);
+    const partial = centerLand((threshold + 1) / 2);
+    const full = centerLand(1);
+    const repeated = centerLand(1);
+    return { threshold, none, partial, full, repeated };
+  });
+  expect(result.none).toHaveLength(0);
+  expect(result.partial.length).toBeGreaterThan(0);
+  expect(result.full.length).toBeGreaterThan(result.partial.length);
+  expect(result.repeated).toEqual(result.full);
+  expect(errors).toEqual([]);
+});
+
 test('the start: on grassland far from the sea, room round the hall, rock, ore, trees and food near; settlers walk up to the hall; waves come on land joined to it (#299)', async ({ page }) => {
   test.setTimeout(60000);
   const errors = await openGame(page);

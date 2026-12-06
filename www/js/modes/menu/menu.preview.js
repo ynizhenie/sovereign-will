@@ -1,4 +1,4 @@
-import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
 import { getPlagueMapSettings } from '../plague/index.js';
 import { createMountainMask } from '../../domains/world/world.mountains.js';
 import { createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/world.plague-paths.js';
@@ -228,7 +228,7 @@ function smoothLand(land, elevation) {
   }
 }
 
-function removeSmallBlobs(land, cols, rows, shape, islandAmount) {
+function removeSmallBlobs(land, cols, rows, shape, islandAmount, islandMask) {
   const visited = new Uint8Array(land.length), queue = new Int32Array(land.length), blobs = [];
   for (let start = 0; start < land.length; start++) {
     if (!land[start] || visited[start]) continue;
@@ -253,7 +253,8 @@ function removeSmallBlobs(land, cols, rows, shape, islandAmount) {
   const minimumTiles = islandAmount > 0 ? Math.max(30, Math.round(110 - islandAmount * 80)) : 30;
   const minimum = Math.max(1, Math.round(minimumTiles * SIZE * SIZE / (cols * rows)));
   for (const blob of blobs) {
-    if (blob !== mainBlob && ((shape === 'archipelago' && islandAmount === 0) || blob.length < minimum)) {
+    if (blob !== mainBlob && !blob.some(i => islandMask[i]) &&
+        ((shape === 'archipelago' && islandAmount === 0) || blob.length < minimum)) {
       for (const i of blob) land[i] = 0;
     }
   }
@@ -292,7 +293,7 @@ function removeTinyLakeBlobs(lake, minSize) {
   }
 }
 
-function fillTinyLandIslands(lake, land) {
+function fillTinyLandIslands(lake, land, preserve = () => false) {
   const nonLakeLand = new Uint8Array(land.length);
   for (let i = 0; i < land.length; i++) if (land[i] && !lake[i]) nonLakeLand[i] = 1;
   const seen = new Uint8Array(land.length), queue = new Int32Array(land.length);
@@ -312,7 +313,9 @@ function fillTinyLandIslands(lake, land) {
         } else if (!lake[next]) enclosed = false;
       }
     }
-    if (enclosed && tail <= 3) for (let i = 0; i < tail; i++) lake[queue[i]] = 1;
+    if (enclosed && tail <= 3 && !queue.subarray(0, tail).some(preserve)) {
+      for (let i = 0; i < tail; i++) lake[queue[i]] = 1;
+    }
   }
 }
 
@@ -521,9 +524,11 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const marginShare = Number.isFinite(marginValue) ? Math.max(0, Math.min(0.3, marginValue)) : 0.07;
   const islandValue = Number(continent.islands);
   const islandAmount = Number.isFinite(islandValue) ? Math.max(0, Math.min(1, islandValue)) : 0;
+  const islandThreshold = centralLakeIslandThresholdForSeed(seedTextValue);
   const marginTiles = Math.max(5, Math.round(side * marginShare));
   const cos = Math.cos(turn), sin = Math.sin(turn);
   const land = new Uint8Array(SIZE * SIZE), lake = new Uint8Array(SIZE * SIZE), elevation = new Float32Array(SIZE * SIZE);
+  const islandMask = new Uint8Array(SIZE * SIZE), islandX = new Float32Array(SIZE * SIZE), islandY = new Float32Array(SIZE * SIZE);
   const height = new Float32Array(SIZE * SIZE), wetness = new Float32Array(SIZE * SIZE), hollow = new Float32Array(SIZE * SIZE);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -541,20 +546,36 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
       const fromEdge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
       if (fromEdge < marginTiles) value = -1;
       else value -= Math.max(0, (marginTiles * 2 - fromEdge) / (marginTiles * 2)) * 0.7;
+      islandX[i] = shape === 'crescent' ? u : (gx - cx) / rx;
+      islandY[i] = shape === 'crescent' ? v : (gy - cy) / ry;
+      const islandNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+      if (fromEdge >= marginTiles &&
+          isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount, islandNoise, islandThreshold)) {
+        value = Math.max(value, 0.09);
+        islandMask[i] = 1;
+      }
       elevation[i] = value;
       height[i] = value * 0.25 + heightNoise(gx * scale * 2.6, gy * scale * 2.6) +
         (heightNoise(gx * scale * 9, gy * scale * 9) - 0.5) * 0.15;
       wetness[i] = wetNoise(gx * scale * 1.3, gy * scale * 1.3);
       hollow[i] = hollowNoise(gx * scale * 3, gy * scale * 3) * (1 - Math.min(1, height[i]));
-      if (value > 0.08) {
-        land[i] = 1;
-        if (isCentralContinentLake(shape, u, v, shapeNoise(gx * scale * 3, gy * scale * 3))) lake[i] = 1;
-      }
+      if (value > 0.08) land[i] = 1;
     }
   }
   smoothLand(land, elevation);
-  const mainland = removeSmallBlobs(land, cols, rows, shape, islandAmount);
-  for (let i = 0; i < land.length; i++) if (!land[i]) lake[i] = 0;
+  for (let i = 0; i < land.length; i++) if (islandMask[i]) land[i] = 1;
+  const mainland = removeSmallBlobs(land, cols, rows, shape, islandAmount, islandMask);
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const i = y * SIZE + x;
+      const px = x + 0.5, py = y + 0.5;
+      if (!land[i] || px < viewport.left || py < viewport.top ||
+          px > viewport.left + viewport.mapWidth || py > viewport.top + viewport.mapHeight) continue;
+      const gx = (px - viewport.left) / viewport.scale, gy = (py - viewport.top) / viewport.scale;
+      const lakeNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+      lake[i] = isCentralContinentLake(shape, islandX[i], islandY[i], lakeNoise, islandAmount, islandThreshold) ? 1 : 0;
+    }
+  }
   const oceanCoast = distanceFromSea(land);
   const continentLand = land.slice();
   if (shape === 'lake') {
@@ -569,7 +590,11 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     }
     const reachable = reachableLandFromMainland(walkable, mainland, lakeInterior, SIZE, SIZE);
     for (let i = 0; i < land.length; i++) {
-      if (!lakeInterior[i] || !walkable[i] || reachable[i]) continue;
+      const x = i % SIZE, y = Math.floor(i / SIZE), px = x + 0.5, py = y + 0.5;
+      const gx = (px - viewport.left) / viewport.scale, gy = (py - viewport.top) / viewport.scale;
+      const lakeNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+      if (!lakeInterior[i] || !walkable[i] || reachable[i] ||
+          isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount, lakeNoise, islandThreshold)) continue;
       land[i] = 0;
       lake[i] = 1;
     }
@@ -613,7 +638,12 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     }
   }
   for (let i = 0; i < lake.length; i++) if (lakeInSea[i]) lake[i] = 1;
-  fillTinyLandIslands(lake, continentLand);
+  fillTinyLandIslands(lake, continentLand, i => {
+    const x = i % SIZE, y = Math.floor(i / SIZE), px = x + 0.5, py = y + 0.5;
+    const gx = (px - viewport.left) / viewport.scale, gy = (py - viewport.top) / viewport.scale;
+    const lakeNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
+    return isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount, lakeNoise, islandThreshold);
+  });
   const biomes = new Array(SIZE * SIZE);
   for (let i = 0; i < land.length; i++) {
     if (!land[i]) continue;

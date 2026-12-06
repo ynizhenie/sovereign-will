@@ -1,12 +1,12 @@
 // Making things (#211, #248): a tool, a weapon or a piece of gear is made by a worker. It's paid for when
 // it's ordered; the worker fetches what it costs from a storage, carries it to where it's made (the town
 // hall for what's made by hand, a workshop, or a smithy for anything with iron in it) and works on it there
-// (GAME_CONFIG.crafting). Made, it goes into the armory, to be handed out from there.
+// (GAME_CONFIG.crafting). Made, the crafter carries it to storage before it goes into the armory.
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { t } from '../../../engine/platform/index.js';
 import { game, getGridPos, onceThisTick, TILE_SIZE, townHall } from '../../../engine/world/index.js';
-import { addResources, findNearestStorage, getFreeStock, isAtStorage, payCost, stock, walkToStorage } from '../storage/index.js';
+import { addResources, findNearestStorage, getFreeStock, goDeliver, isAtStorage, payCost, stock, walkToStorage } from '../storage/index.js';
 import { faceTowards, noteDay } from '../settlers/index.js';
 import { createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, isTileBlockedForSettler, moveEntityTowards, moveEntityTowardsFoot, moveEntityWithRaft } from '../../../engine/movement/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -132,8 +132,8 @@ export function getCraftOrderCost(category, id) {
   return getCraftOrderPlan(category, id).totalCost;
 }
 
-// Order one made: 'ordered', or why not ('noSmithy', 'noWorkshop', 'cantAfford'). Made, it waits in the
-// armory to be handed out (#248)
+// Order one made: 'ordered', or why not ('noSmithy', 'noWorkshop', 'cantAfford'). Made, it is carried to
+// storage before waiting in the armory to be handed out (#248)
 export function orderCraft(category, id) {
   if (isLocked(category, id)) return 'locked'; // (a card opens it, #255)
   const place = craftPlace(category, id);
@@ -156,6 +156,7 @@ const archersOnce = onceThisTick();
 export function craftItem(s, tick) {
   // a worker; a soldier or archer too between waves (a colony of soldiers still makes its things)
   if (s.isPossessed || s.towerAssignment || (s.role !== 'worker' && (tick.isWaveActive || isDefenseAlert()))) return false;
+  if (s.carrying?.forCraftDelivery) { goDeliver(s, tick); return true; }
   let order = game.craftOrders.find(o => o.crafter === s);
   if (order && order.category === 'rafts' && order.id === 'dismantle') return dismantleRaftForOrder(s, tick, order);
   if (!order) {
@@ -300,9 +301,11 @@ export function craftItem(s, tick) {
       playSound('craftDone', order.dock);
       return true;
     }
-    // arrows (#249) go into the stock; a thing into the armory, and on to whoever it's for
-    if (order.yields) { for (const [id, n] of Object.entries(order.yields)) stock[id] = (stock[id] || 0) + n; return true; }
-    game.armory[order.key] = (game.armory[order.key] || 0) + 1;
+    if (order.yields) {
+      s.carrying = { type: 'bundle', items: Object.entries(order.yields).map(([type, amount]) => ({ type, amount })), forCraftDelivery: true };
+      return true;
+    }
+    s.carrying = { type: `armory:${order.key}`, amount: 1, forCraftDelivery: true };
     playSound('craftDone', s); // (#252)
   }
   return true;
