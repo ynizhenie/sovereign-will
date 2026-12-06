@@ -113,7 +113,7 @@ function releaseWorldDerivedIndexes() {
   rockMassPaletteCache = { signature: -1, palettes: new Map() };
   rockCorners = { tiles: null, of: new Map() };
   fishy = { lists: [], list: [] };
-  spots = { version: -1, list: [], acc: [], at: 0 };
+  spots = { version: -1, epoch: -1, list: [], acc: [], at: 0 };
   fishTiles = { from: null, every: 0, list: [], set: new Set() };
 }
 

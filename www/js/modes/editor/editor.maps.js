@@ -171,7 +171,9 @@ export function* loadCustomMapSteps(map) {
   completed += outposts.length + ruins.length;
   if (outposts.length || ruins.length) yield 0.1 + 0.75 * completed / total;
   camera.x = townHall.x; camera.y = townHall.y;
-  if (hasBeachRuns) {
+  if (map.menuScene) {
+    placeBeaches();
+  } else if (hasBeachRuns) {
     ensureWaterBorder(true);
     yield* loadEntries(beaches, t => game.beachTiles.push(at(t)));
   } else {

@@ -63,6 +63,7 @@ test('Wood and stone are the first resources in the Materials category after raw
 });
 
 test('resource panel scrolls only above the bottom tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 380 });
   await openGame(page);
   await page.click('#play-button');
   await page.click('#resource-strip');

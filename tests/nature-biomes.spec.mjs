@@ -61,25 +61,29 @@ test('natural resources stay two tiles away from the town hall', async ({ page }
   expect(nearby).toEqual({ rocks: 0, water: 0, iron: 0, coal: 0 });
 });
 
-test('natural rocks, ores, and water do not touch tile corners', async ({ page }) => {
-  await openGame(page);
-  const touches = await page.evaluate(() => {
-    setWorldSize(128, 128);
-    game.gameMode = 'endless';
-    for (const _ of generateMapSteps());
-    const contacts = [];
-    const water = game.waterTiles.map(tile => `${(tile.x - 15) / TILE_SIZE},${(tile.y - 15) / TILE_SIZE}`);
-    const waterSet = new Set(water);
-    for (const resource of [...game.naturalRocks, ...game.ironOres, ...game.coalOres]) {
-      const gx = (resource.x - 15) / TILE_SIZE, gy = (resource.y - 15) / TILE_SIZE;
-      for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        if (waterSet.has(`${gx + dx},${gy + dy}`)) contacts.push(`${resource.x},${resource.y}:${gx + dx},${gy + dy}`);
+for (const seed of ['water-corners', 'water']) {
+  test(`natural rocks and ores do not touch water at tile corners (seed ${seed})`, async ({ page }) => {
+    await openGame(page);
+    const touches = await page.evaluate(seed => {
+      setWorldSize(128, 128);
+      game.gameMode = 'endless';
+      document.getElementById('seed-input').value = seed;
+      applySeedFromUI();
+      for (const _ of generateMapSteps());
+      const contacts = [];
+      const water = game.waterTiles.map(tile => `${(tile.x - 15) / TILE_SIZE},${(tile.y - 15) / TILE_SIZE}`);
+      const waterSet = new Set(water);
+      for (const resource of [...game.naturalRocks, ...game.ironOres, ...game.coalOres]) {
+        const gx = (resource.x - 15) / TILE_SIZE, gy = (resource.y - 15) / TILE_SIZE;
+        for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          if (waterSet.has(`${gx + dx},${gy + dy}`)) contacts.push(`${resource.x},${resource.y}:${gx + dx},${gy + dy}`);
+        }
       }
-    }
-    return contacts;
+      return contacts;
+    }, seed);
+    expect(touches).toEqual([]);
   });
-  expect(touches).toEqual([]);
-});
+}
 
 test('naturally spawned apple trees stay out of the savanna', async ({ page }) => {
   await openGame(page);
@@ -139,11 +143,13 @@ test('beach sand still draws over a savanna tile', async ({ page }) => {
 test('lake beaches can cross into the desert and palms extend a little beyond them', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
+    setWorldSize(64, 64);
+    window.sim.helpers.clearResources();
     const old = {
       water: game.waterTiles, beach: game.beachTiles, desert: game.desertTiles
     };
     try {
-      const water = { x: 450, y: 300 };
+      const water = { x: 465, y: 315 };
       const side = (tileVariantHash(water.x + 1, water.y) % 360) * Math.PI / 180;
       const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
       const target = directions.map(([dx, dy]) => ({ x: water.x + dx * TILE_SIZE, y: water.y + dy * TILE_SIZE }))
@@ -153,8 +159,8 @@ test('lake beaches can cross into the desert and palms extend a little beyond th
           return off <= Math.PI * 0.4;
         });
       if (!target) throw new Error('No beach-facing desert tile found');
-      const dx = target.x >= water.x ? 1 : target.x <= water.x ? -1 : 0;
-      const dy = target.y >= water.y ? 1 : target.y <= water.y ? -1 : 0;
+      const dx = Math.sign(target.x - water.x);
+      const dy = Math.sign(target.y - water.y);
       const innerDesert = { x: target.x + dx * TILE_SIZE, y: target.y + dy * TILE_SIZE };
       game.waterTiles = [water];
       game.beachTiles = [];

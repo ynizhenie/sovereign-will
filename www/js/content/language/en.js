@@ -1265,6 +1265,7 @@ export const enLanguage = {
       'activity.collectWorms': 'Collecting worms',
       'activity.fish': 'Fishing',
       'activity.pickApples': 'Picking fruit',
+      'activity.pickTreeFruit': 'Picking fruit',
       'activity.harvest': 'Gathering',
       'activity.tendFarmZones': 'Planting',
       'activity.waterCrops': 'Watering',

@@ -16,8 +16,8 @@ test('pointing at a button in a sheet shows what it is: its name, a line about i
   await page.hover('#btn-raft');
   await expect(card).toContainText('Плот');
   await expect(card).toContainText('Небольшое судно для переправы жителей');
-  await expect(card).toContainText('Дерево');
-  await expect(card).toContainText('Верёвка');
+  await expect(card.locator('.info-costs .info-cost', { has: page.locator('.ic-wood') })).toHaveText(/\/4$/);
+  await expect(card.locator('.info-costs .info-cost', { has: page.locator('.ic-rope') })).toHaveText(/\/2$/);
   await page.hover('#btn-armor');
   await expect(card).toContainText('Здоровье: +50');
   await expect(card).toContainText('Урон по носящему: −35%');

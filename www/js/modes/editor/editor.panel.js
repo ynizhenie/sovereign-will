@@ -58,7 +58,7 @@ export function renderEditorPanel() {
       // Keep the category sheet open while choosing tools; the chip says what a map tap puts down.
       onTap(button, () => {
         editor.tool = tool.id;
-        editor.toolByCategory[tool.category] = tool.id;
+        if (tool.category) editor.toolByCategory[tool.category] = tool.id;
         renderEditorPanel();
       });
       grid.appendChild(button);
@@ -194,7 +194,7 @@ export function initEditorPanel() {
     if (EDITOR_TOOLS.some(tool => tool.category === category && tool.id === toolId)) editor.toolByCategory[category] = toolId;
   }
   const savedTool = EDITOR_TOOLS.find(tool => tool.id === editor.tool);
-  if (savedTool) editor.toolByCategory[savedTool.category] = savedTool.id;
+  if (savedTool?.category) editor.toolByCategory[savedTool.category] = savedTool.id;
   renderEditorHallFaction();
   editorCustomSize.hidden = !editorUsesCustomSize;
   document.querySelectorAll('[data-editor-size]').forEach(button => button.classList.toggle('active',

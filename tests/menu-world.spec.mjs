@@ -82,8 +82,8 @@ test('the Endless world preview shows desert mountains as sandstone', async ({ p
     renderWorldPreviews('DESERT-MOUNTAIN-PREVIEW', undefined, {
       desert: 1, mountains: 0.2, savanna: 0, forest: 0, lakes: 0
     });
-    const data = document.querySelector('#endless-world-preview').getContext('2d')
-      .getImageData(0, 0, 192, 192).data;
+    const canvas = document.querySelector('#endless-world-preview');
+    const data = canvas.getContext('2d').getImageData(0, 0, 192, 192).data;
     let count = 0;
     for (let pixel = 0; pixel < data.length; pixel += 4) {
       const shade = data[pixel] / 179;

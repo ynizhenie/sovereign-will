@@ -10,12 +10,12 @@ const ROCK_SEEDS = ['maze-283', 'maze-137', 'maze-69'];
 test('menu loads and a game runs without errors', async ({ page }) => {
   const errors = await openGame(page);
   await expect(page.locator('#play-button')).toBeVisible();
-  await expect(page.locator('#build-actions button')).toHaveCount(18); // with the smithy (#211), the dummy and the fish trap (#199), the workshop, the iron door and the iron trap (#248), the torch (#257), the mine (#326), the compost heap (#232)
+  await expect(page.locator('#build-actions button')).toHaveCount(19); // includes the dock
   await expect(page.locator('#farming-actions button')).toHaveCount(0); // crops are planted only in zones (#279)
   // what's made, a tile each (#261): tools, weapons (and arrows), gear; the weapons by hand, at a workshop,
   // at a smithy
   await expect(page.locator('#craft-tools .tile')).toHaveCount(7); // (#279: no rope)
-  await expect(page.locator('#craft-weapons .tile')).toHaveCount(7);
+  await expect(page.locator('#craft-weapons .tile')).toHaveCount(8);
   await expect(page.locator('#craft-purchased .tile')).toHaveCount(1);
   await expect(page.locator('#craft-purchased #btn-katana')).toBeDisabled();
   await expect(page.locator('#craft-purchased #btn-katana')).toHaveClass(/purchased-unavailable/);

@@ -8,5 +8,7 @@ export { drawWeatherScreen, drawWeatherWorld, getWeather, rainLevel, setStanding
 export { areShadowsEnabled, beginShadowFrame, castCaught, castShadow, catchShadows, caughtShadows, drawShadowLayer, drawShadowPath, drawDarkness, drawFireflies, getDarkness, getDayPhase, getLights, getSun, endShadowFrame, isNight, MIN_SHADOW_ALPHA, nightProgress, setShadowsEnabled, setStaffTip, tickDaytime, timeOfPhase } from './world.daytime.js';
 export { ORE_KINDS, generateMap, generateMapSteps, getMapCount, getOreSpawnerRadius, getOreSpawners, getOreSpotsAround, isDesertTile, isInsideRuin, isSavannaTile, isWaterReachable, markStartingZoneBoars, markStartingZoneResources, placeBeaches, placeEditorRuins, placeLakeBeaches, placeOre, placeRuinsAt, pointIn, spawnForestAware, spawnResource, startingBoarCount } from './world.generator.js';
 export { isContinentMap } from './world.continent.js';
+export { createMountainMask } from './world.mountains.js';
+export { createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from './world.plague-paths.js';
 export { drawTerritory, getFrontier, getFrontierTiles, getTerritoryBox, getTerritoryMask, hasTerritory, inEnemyTerritory, inTerritory, isOutskirts, setTerritoryEnabled, territoryRadiusToward } from './world.territory.js';
 export { drawFog, exportFog, fogAt, hasFog, importFog, isExplored, isVisible, resetFog, tickFog } from './world.fog.js';

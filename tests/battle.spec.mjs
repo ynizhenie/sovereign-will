@@ -287,7 +287,7 @@ test('one Units sheet for both sides; battle buildings use Endless Build categor
   await expect(golemCard.locator('.tile-name b')).toHaveText('Древний каменный голем');
   await expect(golemCard.locator('.tile-name i.ic-ancient_stone_golem')).toHaveCount(1);
   await expect(golemCard.locator('.tile-name i.ic-giant, .tile-name i.ic-fist')).toHaveCount(0);
-  await expect(golemCard.locator('.tile-cost')).toContainText('36');
+  await expect(golemCard.locator('.tile-cost')).toHaveText('400 40');
   expect(await page.locator('[data-battle-category="units"]').innerText()).toBe('Юниты');
   await expect(page.locator('#battle-factions')).toHaveCount(0); // (no sub-tabs)
   await expect(page.locator('[data-battle-gear="armor"]')).toBeVisible();

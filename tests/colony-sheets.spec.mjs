@@ -99,7 +99,13 @@ test('the zones sheet keeps Remove and the base border apart; hiring and upgradi
 test('the town hall card can hire a unit and upgrade one', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
-  await page.evaluate(() => { stock.food = 1000; stock.wood = 1000; updateUI(); });
+  await expect(page.locator('#loading-screen')).toBeHidden();
+  await page.evaluate(() => {
+    window.sim.helpers.clearResources();
+    addFood('berries', 1000);
+    stock.wood = 1000;
+    updateUI();
+  });
   await page.evaluate(() => openHallCard());
   const hire = await page.evaluate(() => {
     const type = getPlayerFaction().units[0];

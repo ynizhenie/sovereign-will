@@ -33,7 +33,7 @@ test('Craft: Tools, Weapons, Gear and Supplies one after the other, each by wher
   await page.evaluate(() => { isPaused = true; Object.assign(stock, { wood: 50, stone: 50 }); window.sim.helpers.placeWorkshop(); });
   await page.click('[data-arg="tab-craft"]');
   await expect(page.locator('#craft-tools')).toBeVisible();
-  expect(await page.locator('#tab-craft .craft-kind').allTextContents()).toEqual(['Инструменты', 'Оружие', 'Снаряжение', 'Снабжение']);
+  expect(await page.locator('#tab-craft .craft-kind').allTextContents()).toEqual(['Инструменты', 'Оружие', 'Снаряжение', 'Снабжение', 'Покупные предметы']);
   expect(await page.locator('#craft-tools .craft-place .panel-heading span').allTextContents()).toEqual(['Ратуша', 'Мастерская', 'Кузница']); // (each place headed by its building)
   await page.click('#btn-axe');
   expect(await page.evaluate(() => craftOrders.map(o => o.key))).toEqual(['tools:axe']);

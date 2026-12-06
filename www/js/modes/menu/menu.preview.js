@@ -1,7 +1,6 @@
 import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
 import { getPlagueMapSettings } from '../plague/index.js';
-import { createMountainMask } from '../../domains/world/world.mountains.js';
-import { createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/world.plague-paths.js';
+import { createMountainMask, createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/index.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];

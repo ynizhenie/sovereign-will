@@ -154,6 +154,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.mouse.click(spot.x, spot.y);
   expect(await page.evaluate(() => waterTiles.filter(tile => !tile.isOcean).length)).toBe(1);
 
+  await page.locator('[data-editor-category="terrain"]').click();
   await page.locator('#editor-tools [data-tool="savanna"]').click();
   await page.locator('[data-editor-category="buildings"]').click();
   await page.locator('[data-editor-category="terrain"]').click();
@@ -168,6 +169,9 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => savannaTiles.length)).toBe(1);
 
   await expect(page.locator('#editor-brush')).toBeVisible(); // (the brush: a slider at the side)
+  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('#editor-tools [data-tool="water"]').click();
+  await page.locator('[data-editor-category="terrain"]').click();
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '3'; b.dispatchEvent(new Event('input')); });
   const pond = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();

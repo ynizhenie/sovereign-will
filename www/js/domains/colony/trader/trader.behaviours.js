@@ -32,6 +32,7 @@ function makeLook() {
   return { female, style, shade: Math.floor(rand() * 1e6) };
 }
 
+/** @returns {import('../../../engine/world/types.js').Trader['offers']} */
 function makeOffers() {
   const foodKinds = Object.keys(GAME_CONFIG.foodKinds);
   const food = foodKinds[Math.floor(rand() * foodKinds.length)];
@@ -111,26 +112,26 @@ function findSeaPlan() {
   const start = nearbyEdges[Math.floor(rand() * nearbyEdges.length)].tile;
   const startGrid = getGridPos(start.x, start.y);
   const startKey = keyOf(startGrid.gx, startGrid.gy);
-  const previous = new Map([[startKey, null]]);
-  const distance = new Map([[startKey, 0]]);
-  const queue = [startKey];
+  /** @typedef {{ key: string, tile: import('../../../engine/world/types.js').Point, steps: number, previous: SeaStep | null }} SeaStep */
+  /** @type {SeaStep[]} */
+  const queue = [{ key: startKey, tile: start, steps: 0, previous: null }];
+  const seen = new Set([startKey]);
   for (let i = 0; i < queue.length; i++) {
-    const current = queue[i], [gx, gy] = current.split(',').map(Number);
+    const current = queue[i], [gx, gy] = current.key.split(',').map(Number);
     for (const [dx, dy] of directions) {
       const next = keyOf(gx + dx, gy + dy);
-      if (!waterByKey.has(next) || previous.has(next)) continue;
-      previous.set(next, current);
-      distance.set(next, distance.get(current) + 1);
-      queue.push(next);
+      const tile = waterByKey.get(next);
+      if (!tile || seen.has(next)) continue;
+      seen.add(next);
+      queue.push({ key: next, tile, steps: current.steps + 1, previous: current });
     }
   }
 
   const reach = getSettlerReach({ x: townHall.x, y: townHall.y }, true);
   const near = BORDER_MARGIN + 1;
   const candidates = [];
-  for (const waterKey of queue) {
-    const water = waterByKey.get(waterKey);
-    const [waterGx, waterGy] = waterKey.split(',').map(Number);
+  for (const water of queue) {
+    const [waterGx, waterGy] = water.key.split(',').map(Number);
     for (let dy = -near; dy <= near; dy++) {
       for (let dx = -near; dx <= near; dx++) {
         const gx = waterGx + dx, gy = waterGy + dy;
@@ -142,7 +143,7 @@ function findSeaPlan() {
         candidates.push({
           water,
           shore: { x: (gx + 0.5) * TILE_SIZE, y: (gy + 0.5) * TILE_SIZE },
-          score: steps + shoreDistance * 4 + distance.get(waterKey) * 0.05
+          score: steps + shoreDistance * 4 + water.steps * 0.05
         });
       }
     }
@@ -153,12 +154,11 @@ function findSeaPlan() {
   const nearBest = candidates.filter(candidate => candidate.score <= best + 2);
   const landing = nearBest[Math.floor(rand() * nearBest.length)];
   const seaPath = [];
-  const landingGrid = getGridPos(landing.water.x, landing.water.y);
-  let at = keyOf(landingGrid.gx, landingGrid.gy);
-  while (at !== null) {
-    const tile = waterByKey.get(at);
-    seaPath.push({ x: tile.x, y: tile.y });
-    at = previous.get(at);
+  /** @type {SeaStep | null} */
+  let step = landing.water;
+  while (step) {
+    seaPath.push({ x: step.tile.x, y: step.tile.y });
+    step = step.previous;
   }
   seaPath.reverse();
 
@@ -183,6 +183,7 @@ function createTrader() {
   const colors = GAME_CONFIG.factionColors.filter(color => color !== sides.player.color && color !== sides.enemy.color);
   if (!colors.length) throw new Error('No free faction color for the trader');
   const color = colors[Math.floor(rand() * colors.length)];
+  /** @type {import('../../../engine/world/types.js').Trader} */
   const trader = {
     x: plan.outside.x,
     y: plan.outside.y,
@@ -275,9 +276,9 @@ export function tickTrader(dt) {
     const nightId = Number.isFinite(game.nightId) ? game.nightId : 0;
     if (nightId < 1 || nightId <= (game.traderLastVisitNightId || 0) || !isMorning() ||
         waveWithin(60) || waveIsActive()) return;
+    // Inland halls can have no route from the sea and skip that morning's visit.
     game.trader = createTrader();
     game.traderLastVisitNightId = nightId;
-    if (!game.trader) console.error('Trader could not find a reachable boat route for the morning visit');
     return;
   }
 

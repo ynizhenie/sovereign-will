@@ -61,8 +61,8 @@ Object.assign(window.sim, (() => {
     invalidateAllPaths();
     const axe = makeSettler(1, townHall.x + 40, townHall.y + 40, { tool: 'axe' });
     settlers = [axe];
-    let picked = false;
-    run(12, { each: () => { quiet(); if (axe.activity === 'pickApples') picked = true; } });
+    run(12, { each: quiet });
+    const picked = !tree.applesReady && !tree.fallen;
     // pebbles: the worker with free hands is on a building
     start(seed + '-b'); clearResources();
     const p = nearHall(-3, 3);

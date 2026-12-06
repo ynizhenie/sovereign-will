@@ -45,6 +45,7 @@ Object.assign(window.sim, (() => {
     const far = makeSettler(3, townHall.x - 40 + 12 * TILE_SIZE, townHall.y + 40, { tool: 'axe', speed: 0 });
     settlers = [boss, near, far];
     Object.assign(stock, { wood: 200, stone: 0, food: 200 });
+    game.armory['tools:pickaxe'] = 2;
     const told = new Set();
     let maxAway = 0;
     run(30, { each: () => { calm(); settlers.forEach(o => { o.hunger = 999; }); stock.stone = 0; if (near.focus) told.add('near'); if (far.focus) told.add('far'); maxAway = Math.max(maxAway, Math.hypot(boss.x - (townHall.x - 40), boss.y - (townHall.y + 40))); } });

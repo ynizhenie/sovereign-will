@@ -61,6 +61,7 @@ Object.assign(window.sim, (() => {
     const pausedWithoutMenu = game.isPaused && document.getElementById('pause-menu').hidden;
     const katanaBought = tradeTraderOffer('katana');
     const duplicateRejected = !tradeTraderOffer('katana');
+    const berriesBefore = game.foodMix.berries || 0;
     const foodBought = tradeTraderOffer('food');
     updateCraftLists();
     const result = {
@@ -70,7 +71,7 @@ Object.assign(window.sim, (() => {
       duplicateRejected,
       foodBought,
       katanaStock: game.armory['weapons:katana'],
-      berries: game.foodMix.berries,
+      berries: game.foodMix.berries - berriesBefore,
       wood: stock.wood,
       stone: stock.stone
     };
@@ -201,12 +202,8 @@ Object.assign(window.sim, (() => {
     return { spawned, reachedHall, waiting: trader?.status === 'waiting', packPlaced: !!trader?.packSpot };
   }
 
-  function traderRefusesTrade({ seed = 'trader-refuses' } = {}) {
-    start(seed);
-    trader = {
-      x: townHall.x + 120, y: townHall.y, status: 'waiting', stayLeft: 120, boat: {},
-      packSpot: { x: townHall.x + 150, y: townHall.y }, offers: []
-    };
+  function traderRefusesTrade(options) {
+    if (!traderReachesTownHall(options).waiting) throw new Error('Expected the trader to reach the hall');
     const opened = traderTapped(trader.x, trader.y);
     return { opened, paused: game.isPaused };
   }
