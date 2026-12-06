@@ -773,6 +773,13 @@ export const ICONS = {
   },
   sword: c => icSword(c, '#e0e0e0', '#fff'),
   iron_sword: c => icSword(c, '#b0bec5', '#eceff1'),
+  katana: c => icSword(c, '#d4af37', '#fff3b0'),
+  trade: c => {
+    icLine(c, '#f1c40f', 2.6, [[6, 10], [24, 10]]);
+    icFill(c, '#f1c40f', [[22, 6], [28, 10], [22, 14]]);
+    icLine(c, '#f1c40f', 2.6, [[26, 22], [8, 22]]);
+    icFill(c, '#f1c40f', [[10, 18], [4, 22], [10, 26]]);
+  },
   spear: c => icSpear(c, '#8e5a2b'),
   iron_spear: c => icSpear(c, '#7f8c8d'),
   bow: c => {

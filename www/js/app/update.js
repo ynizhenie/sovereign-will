@@ -22,6 +22,7 @@ import { isRaidPicking, isRaiding, raid, tickCards, tickRaid, tickRaidCamp } fro
 import { boarsPanic, tickMorale } from '../domains/conflict/morale/index.js';
 import { plagueCardPending, tickPlague } from '../modes/plague/index.js';
 import { perfMark } from './perfmon.js';
+import { tickTrader } from '../domains/colony/trader/index.js';
 
 // hud: the panels brought up to date at the end of it (the loop does that itself, a few times a second: see gameLoop)
 export function update(dt, hud = true) {
@@ -48,6 +49,7 @@ export function update(dt, hud = true) {
   tickMorale(dt);
   boarsPanic();
   if (!game.plagueMode && (!isRaiding() || raid.scouting)) tickWaveTimer(dt); // (scouting doesn't pause the world)
+  tickTrader(dt);
   updatePendingRespawns(dt);
   makeBonesAndRot(dt);
   updateTemporaryZombies(dt);

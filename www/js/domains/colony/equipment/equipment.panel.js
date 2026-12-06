@@ -1,4 +1,5 @@
-// The Craft tab (#248, #261; #279: no sub-tabs): Tools, Weapons and Gear one after the other, each headed, in sections by where it's made (by
+// The Craft tab (#248, #261; #279: no sub-tabs): Tools, Weapons, Gear, Supplies and purchased-only armory items,
+// each headed; craftable things are sectioned by where they're made (by
 // hand at the town hall, at a workshop, at a smithy), a compact tile each: its icon, name and cost, how many
 // wait in the armory. Tapping the tile makes one (into the armory); under a tile with some stored, a button
 // to hand one out and one to take one apart. Recipes (into the stock) by their kind: arrows with the
@@ -14,21 +15,28 @@ import { craftRecipe, giveStored, makeToStore, takeApartRecipe, takeApartStored 
 import { craftPlace, findWorkplace, getCraftOrderCost } from './equipment.crafting.js';
 import { getDismantleableRaftCount, getRaftDismantleOrderCount, orderDockRaft, orderRaftDismantling } from '../../economy/building/index.js';
 
-export const CRAFT_KINDS = ['tools', 'weapons', 'gear', 'supplies'];
+export const CRAFT_KINDS = ['tools', 'weapons', 'gear', 'supplies', 'purchased'];
 const PLACES = ['hand', 'workshop', 'smithy', 'dock'];
 
 // What a sub-tab shows: [category, item] the player's faction makes
 /** @returns {[string, any][]} */
 function itemsOfKind(kind) {
+  if (kind === 'purchased') {
+    return ['tools', 'weapons', 'gear'].flatMap(category =>
+      Object.values(GAME_CONFIG[category])
+        .filter(item => item.purchasedOnly && isForPlayerFaction(item))
+        .map(item => /** @type {[string, any]} */ ([category, item]))
+    );
+  }
   /** @type {[string, any][]} */
   const recipes = Object.values(GAME_CONFIG.recipes).filter(r => r.kind === kind && isForPlayerFaction(r)).map(r => ['recipes', r]);
   const rafts = kind === 'supplies'
     ? /** @type {[string, any][]} */ ([['rafts', { ...GAME_CONFIG.buildings.dock.raft, id: 'raft', label: t('dock.raftName') }]])
     : [];
-  if (kind === 'tools') return [...Object.values(GAME_CONFIG.tools).filter(isForPlayerFaction).map(i => /** @type {[string, any]} */ (['tools', i])), ...recipes];
-  if (kind === 'gear') return [...Object.values(GAME_CONFIG.gear).filter(isForPlayerFaction).map(i => /** @type {[string, any]} */ (['gear', i])), ...recipes];
+  if (kind === 'tools') return [...Object.values(GAME_CONFIG.tools).filter(i => !i.purchasedOnly && isForPlayerFaction(i)).map(i => /** @type {[string, any]} */ (['tools', i])), ...recipes];
+  if (kind === 'gear') return [...Object.values(GAME_CONFIG.gear).filter(i => !i.purchasedOnly && isForPlayerFaction(i)).map(i => /** @type {[string, any]} */ (['gear', i])), ...recipes];
   if (kind === 'supplies') return [...recipes, ...rafts];
-  return [...Object.values(GAME_CONFIG.weapons).filter(w => w.id !== 'fist' && !w.hidden).map(i => /** @type {[string, any]} */ (['weapons', i])), ...recipes];
+  return [...Object.values(GAME_CONFIG.weapons).filter(w => w.id !== 'fist' && !w.hidden && !w.purchasedOnly).map(i => /** @type {[string, any]} */ (['weapons', i])), ...recipes];
 }
 
 // A small button under a tile, its word on it (Give, Take apart)
@@ -72,18 +80,22 @@ function renderKind(kind) {
   const groups = document.createElement('div');
   groups.className = 'sheet-groups';
   pane.appendChild(groups);
-  for (const place of PLACES) {
-    const here = items.filter(([category, item]) => craftPlace(category, item.id) === place);
+  const places = kind === 'purchased' ? [null] : PLACES;
+  for (const place of places) {
+    const here = place ? items.filter(([category, item]) => craftPlace(category, item.id) === place) : items;
     if (!here.length) continue;
     const group = document.createElement('div');
     group.className = 'sheet-group craft-place';
-    group.dataset.place = place;
-    if (typeof group.style?.setProperty === 'function') group.style.setProperty('--n', String(here.length)); // (the Node tests' page has no style)
-    const heading = document.createElement('div');
-    heading.className = 'panel-heading';
-    const where = placeHeading(place);
-    heading.innerHTML = `${iconHtml(where.icon)} <span>${escapeHtml(where.name)}</span> <small class="place-missing">${escapeHtml(t('craft.buildFirst'))}</small>`;
-    placeHeadings.push(group);
+    if (place) {
+      group.dataset.place = place;
+      if (typeof group.style?.setProperty === 'function') group.style.setProperty('--n', String(here.length)); // (the Node tests' page has no style)
+      const heading = document.createElement('div');
+      heading.className = 'panel-heading';
+      const where = placeHeading(place);
+      heading.innerHTML = `${iconHtml(where.icon)} <span>${escapeHtml(where.name)}</span> <small class="place-missing">${escapeHtml(t('craft.buildFirst'))}</small>`;
+      placeHeadings.push(group);
+      group.appendChild(heading);
+    }
     const grid = document.createElement('div');
     grid.className = 'tile-grid';
     for (const [category, item] of here) {
@@ -91,10 +103,10 @@ function renderKind(kind) {
       const wrap = document.createElement('div');
       wrap.className = 'tile-wrap';
       wrap.dataset.item = key;
-      const tile = makeTile(item, recipe ? ` [[to]] ${Object.values(item.produces)[0]}` : '');
+      const tile = makeTile(item.purchasedOnly ? { ...item, cost: {} } : item, recipe ? ` [[to]] ${Object.values(item.produces)[0]}` : '');
       tile.dataset.info = key;
       tile.id = category === 'recipes' && item.id !== 'arrows' ? `btn-recipe-${item.id}` : `btn-${item.id}`; // (as the old buttons were)
-      onTap(tile, () => (recipe ? craftRecipe(item.id) : category === 'rafts' ? orderDockRaft() : makeToStore(category, item.id)));
+      if (!item.purchasedOnly) onTap(tile, () => (recipe ? craftRecipe(item.id) : category === 'rafts' ? orderDockRaft() : makeToStore(category, item.id)));
       const count = document.createElement('span');
       count.className = 'tile-count';
       tile.appendChild(count);
@@ -123,7 +135,7 @@ function renderKind(kind) {
       grid.appendChild(wrap);
       tiles.push({ key, category, id: item.id, button: tile, count, acts, give, apart, recipe: recipe ? Object.keys(item.produces)[0] : null });
     }
-    group.append(heading, grid);
+    group.appendChild(grid);
     groups.appendChild(group);
   }
 }
@@ -153,15 +165,22 @@ export function updateCraftLists(force = false) {
   shown = key;
   // (by hand is at the town hall, always there: only a workshop or a smithy can be not built yet)
   for (const group of placeHeadings) group.classList.toggle('not-built', !!group.dataset.place && group.dataset.place !== 'hand' && !built[group.dataset.place]);
+  const purchasedPane = document.getElementById('craft-purchased');
+  if (purchasedPane) purchasedPane.hidden = !tiles.some(tile =>
+    !!GAME_CONFIG[tile.category]?.[tile.id]?.purchasedOnly && (game.armory[tile.key] || 0) > 0);
   for (const r of tiles) {
-    const noPlace = !built[craftPlace(r.category, r.id)];
+    const purchasedOnly = !!GAME_CONFIG[r.category]?.[r.id]?.purchasedOnly;
+    const noPlace = !purchasedOnly && !built[craftPlace(r.category, r.id)];
     r.button.classList.toggle('no-place', noPlace);
     tileMark(r.button, 'tile-lock', 'lock', noPlace);
-    const cost = getCraftOrderCost(r.category, r.id);
+    const cost = purchasedOnly ? {} : getCraftOrderCost(r.category, r.id);
     r.button.dataset.craftCost = JSON.stringify(cost);
     const stored = r.category === 'rafts' ? game.rafts.length
       : r.recipe ? Math.floor(stock[r.recipe] || 0) : game.armory[r.key] || 0; // (a recipe: what it makes, in the stock)
     r.count.textContent = stored > 0 ? `×${stored}` : '';
+    const unavailable = purchasedOnly && stored < 1;
+    r.button.disabled = unavailable;
+    r.button.classList.toggle('purchased-unavailable', unavailable);
     if (r.acts) {
       const recipe = r.recipe ? GAME_CONFIG.recipes[r.key.slice('recipes:'.length)] : null;
       const minToApart = recipe && recipe.disassemble ? Object.values(recipe.produces)[0] / (recipe.batches || 1) : 1;

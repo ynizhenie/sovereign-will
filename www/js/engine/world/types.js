@@ -7,6 +7,32 @@
  */
 
 /**
+ * A visiting merchant. Its boat path and offers are part of the saved world so a visit resumes consistently.
+ * @typedef {Object} Trader
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} visualRadius
+ * @property {number} speed
+ * @property {string} faction
+ * @property {string} type
+ * @property {string} color
+ * @property {Look} look
+ * @property {number} facing
+ * @property {number} walk
+ * @property {'arriving'|'walkingToHall'|'waiting'|'walkingToShore'|'departing'} status
+ * @property {Point[]} seaPath
+ * @property {Point} shore
+ * @property {Point} hallStop
+ * @property {number} stayLeft
+ * @property {number} phraseIndex
+ * @property {number} phraseLeft
+ * @property {Point | null} packSpot
+ * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number> }[]} offers
+ * @property {Object} boat
+ */
+
+/**
  * How a settler or an enemy looks (#306, settlers.looks.js): a man or a woman, one of the five looks of that
  * kind, and a shade (its hair's colour, of the colours its kind has)
  * @typedef {{ female: boolean, style: number, shade: number, pinkHair?: boolean, singleHorn?: boolean, crossEyes?: boolean }} Look
@@ -469,6 +495,8 @@
  * @property {boolean} addingToGroup
  * @property {Object | null} defensePlan
  * @property {Settler[]} settlers
+ * @property {Trader | null} trader
+ * @property {number} traderLastVisitNightId
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings

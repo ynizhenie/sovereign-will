@@ -549,6 +549,20 @@
       </div>
     </div>
     <div id="plague-card-offer" class="plague-modal plague-card-modal" hidden></div>
+    <div id="trader-modal" class="trader-modal" role="dialog" aria-modal="true" aria-labelledby="trader-title" hidden>
+      <section class="trader-panel">
+        <header class="trader-heading">
+          <div>
+            <h2 id="trader-title" data-i18n="trader.title">Travelling merchant</h2>
+            <p id="trader-description" data-i18n="trader.description">Choose an offer and pay the resources shown.</p>
+          </div>
+          <button class="btn trader-close" type="button" data-trader-close data-i18n-title="trader.close" aria-label="Close trade"><i class="ic ic-close"></i></button>
+        </header>
+        <h3 data-i18n="trader.inventory">Goods in the pack</h3>
+        <div id="trader-offers" class="trader-offers"></div>
+        <button class="btn trader-leave" type="button" data-trader-leave data-i18n="trader.leave">Decline trade and send the merchant away</button>
+      </section>
+    </div>
   </div>
 
   <!-- the top bar: pause on the left, what the mode is at in the middle, its actions on the right -->
@@ -764,13 +778,14 @@
             </div>
           </div>
 
-          <!-- making things (#248, #261): tools, weapons, gear, each by where it's made (equipment.panel.js) -->
+          <!-- making things (#248, #261): craftable items by where they're made, then purchased-only armory items -->
           <div id="tab-craft" class="tab-pane">
             <!-- (#279) no sub-tabs: tools, weapons and gear one after the other, each by where it's made -->
             <div id="craft-tools"></div>
             <div id="craft-weapons"></div>
             <div id="craft-gear"></div>
             <div id="craft-supplies"></div>
+            <div id="craft-purchased"></div>
           </div>
 
           <!-- Settlers and pets as grouped tiles; focus, give or remove equipment (ui/units-tab.js) -->

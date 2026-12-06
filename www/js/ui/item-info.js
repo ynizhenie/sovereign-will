@@ -53,7 +53,7 @@ export function itemInfoHtml(info) {
   const stats = getItemStats(category, item).map(([key, value]) => `<span class="info-stat">${escapeHtml(statLabel(key))}: <b>${escapeHtml(value)}</b></span>`).join('');
   return `<div class="info-title">${item.icon ? iconHtml(item.icon) : ''} ${escapeHtml(item.label || id)}</div>` +
     (item.desc ? `<div class="info-desc">${escapeHtml(item.desc)}</div>` : '') +
-    (stats ? `<div class="info-stats">${stats}</div>` : '') + costHtml(category, id, item);
+    (stats ? `<div class="info-stats">${stats}</div>` : '') + (item.purchasedOnly ? '' : costHtml(category, id, item));
 }
 
 // What it costs against what the stock has (#232): "wood 10/10 · stone 5/7", then what's left after, or

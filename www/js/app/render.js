@@ -16,6 +16,7 @@ import { isDefeated } from '../modes/endless/index.js';
 import { battle, drawBackroomsFloor, drawBattleOverlay, drawBattleResult } from '../modes/battle/index.js';
 import { drawMoraleMarks } from '../domains/conflict/morale/index.js';
 import { perfMark } from './perfmon.js';
+import { drawTrader } from '../domains/colony/trader/index.js';
 
 /** @type {{ depth: number, order: number, actor: any, draw: (actor: any) => void }[]} */
 const sceneItems = [];
@@ -224,6 +225,7 @@ function drawDepthSortedScene() {
   };
   addActors(game.boars, () => 9, 1, boar => drawBoars(boar));
   addActors(game.settlers, settler => (settler.visualRadius || settler.radius || 11) * 0.95, 2, settler => drawSettlers(settler));
+  if (game.trader) addActors([game.trader], trader => trader.visualRadius * 0.95, 2.5, drawTrader);
   addActors(game.enemies, enemy => (enemy.visualRadius || enemy.radius || 11) * 0.95, 3, enemy => drawEnemies(enemy));
   addActors(game.scouts, enemy => (enemy.visualRadius || enemy.radius || 11) * 0.95, 3, enemy => drawEnemies(enemy));
   if (near) {

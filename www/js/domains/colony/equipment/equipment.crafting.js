@@ -132,9 +132,10 @@ export function getCraftOrderCost(category, id) {
   return getCraftOrderPlan(category, id).totalCost;
 }
 
-// Order one made: 'ordered', or why not ('noSmithy', 'noWorkshop', 'cantAfford'). Made, it is carried to
+// Order one made: 'ordered', or why not ('noSmithy', 'noWorkshop', 'cantAfford', 'purchasedOnly'). Made, it is carried to
 // storage before waiting in the armory to be handed out (#248)
 export function orderCraft(category, id) {
+  if (GAME_CONFIG[category]?.[id]?.purchasedOnly) return 'purchasedOnly';
   if (isLocked(category, id)) return 'locked'; // (a card opens it, #255)
   const place = craftPlace(category, id);
   if (!findWorkplace(place)) return place === 'smithy' ? 'noSmithy' : 'noWorkshop'; // (by hand: always)

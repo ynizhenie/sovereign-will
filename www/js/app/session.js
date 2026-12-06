@@ -5,6 +5,7 @@ import { GAME_CONFIG } from '../content/configs/index.js';
 import { onTap, t } from '../engine/platform/index.js';
 import { game, resetTileIndex, setWorldSize, TOWN_HALL_HP, townHall } from '../engine/world/index.js';
 import { createSettler } from '../domains/colony/settlers/index.js';
+import { resetTrader } from '../domains/colony/trader/index.js';
 import { addResources, mixStartFood, stock } from '../domains/colony/storage/index.js';
 import { clearBoarWallows } from '../domains/economy/hunting/index.js';
 import { generateMapSteps, markStartingZoneBoars, markStartingZoneResources, prewarmVisibleWorldChunks, resetFog } from '../domains/world/index.js';
@@ -38,7 +39,7 @@ export function* resetGameSteps(map) {
   townHall.hp = townHall.maxHp = TOWN_HALL_HP; // battle mode makes it unbreakable
   townHall.repairRequested = false;
   resetRaid(); // (#255: a party out on a raid: the base back first, then all of it reset)
-  game.settlers = []; game.blueprints = []; game.buildings = []; game.rafts = []; game.editorOutposts = []; game.editorRuins = []; game.armorOrder = null; game.enemies = []; game.enemyTents = []; game.enemyTentBlueprints = []; game.enemyArrowStock = 0; game.enemyHerbStock = 0; game.playerGear = { armor: false, shield: false }; game.armory = {}; game.loot = []; game.logs = []; game.stumps = []; game.piles = []; game.paths = {}; game.portalQueue = []; game.portalTimer = 0; game.demonWaveTransit = null; game.autoBlight = false; game.autoBlightDone = false; game.showBaseZone = false; game.dayTime = GAME_CONFIG.daytime.morning * (game.gameMode === 'endless' && !game.plagueMode ? game.daytimeScale : 1) / 2; game.nightId = 0; // (dayTime: half way through the morning, it was dark as night as it began)
+  game.settlers = []; game.trader = null; game.traderLastVisitNightId = 0; game.blueprints = []; game.buildings = []; game.rafts = []; game.editorOutposts = []; game.editorRuins = []; game.armorOrder = null; game.enemies = []; game.enemyTents = []; game.enemyTentBlueprints = []; game.enemyArrowStock = 0; game.enemyHerbStock = 0; game.playerGear = { armor: false, shield: false }; game.armory = {}; game.loot = []; game.logs = []; game.stumps = []; game.piles = []; game.paths = {}; game.portalQueue = []; game.portalTimer = 0; game.demonWaveTransit = null; game.autoBlight = false; game.autoBlightDone = false; game.showBaseZone = false; game.dayTime = GAME_CONFIG.daytime.morning * (game.gameMode === 'endless' && !game.plagueMode ? game.daytimeScale : 1) / 2; game.nightId = 0; // (dayTime: half way through the morning, it was dark as night as it began)
   game.rareAppearances = { pinkHair: false, demonSingleHorn: false, undeadCrossEyes: false };
   townHall.store = {}; game.craftOrders = []; game.enemyCamp = null; game.enemyCamps = []; game.enemyCampDestroyed = false; game.raidCampId = null; game.enemyRafts = []; game.wavePreparation = null; game.scouts = []; game.scoutClock = 0; game.weather = null; game.reliefZones = []; game.postZones = []; game.pathZones = []; game.unlocked = {}; game.cardsDue = 0; game.cardsWave = 0; game.cardOffer = null;
   game.projectiles = []; game.stuckArrows = []; game.soulFx = []; game.foodMix = {}; game.corpses = []; game.bloodSplats = []; game.dung = []; game.farmPlots = []; game.farmZones = []; game.blightZones = []; game.boars = []; game.selectedSettler = null; game.selectedGroup = []; game.addingToGroup = false; game.pendingRespawns = [];
@@ -74,6 +75,7 @@ export function* resetGameSteps(map) {
   yield 0.89;
 
   syncCards(); // (#255: all locked again, or none out of Endless's cards)
+  resetTrader();
   yield 0.9;
 }
 
@@ -83,14 +85,14 @@ export function togglePause() {
 }
 
 // Pausing opens the pause menu (Continue / Main menu)
-export function setPaused(paused) {
+export function setPaused(paused, showMenu = true) {
   game.isPaused = paused;
   if (paused) closeSelectedCard();
   const btn = document.getElementById('btn-pause-toggle');
   btn.innerHTML = iconHtml(game.isPaused ? 'play' : 'pause');
   btn.setAttribute('aria-label', t(game.isPaused ? 'pause.resumeHint' : 'pause.pauseHint'));
   btn.classList.toggle('paused', game.isPaused);
-  document.getElementById('pause-menu').hidden = !game.isPaused;
+  document.getElementById('pause-menu').hidden = !game.isPaused || !showMenu;
   // Endless and Plague keep separate save lists; battles and the editor have none.
   const endless = game.gameMode === 'endless' && !game.plagueMode;
   const plague = game.gameMode === 'endless' && game.plagueMode;

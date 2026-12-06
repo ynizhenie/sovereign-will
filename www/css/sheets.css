@@ -36,6 +36,7 @@
 #sheet-frame #btn-base-zone.on { background: linear-gradient(rgba(41, 128, 185, 0.72), rgba(41, 128, 185, 0.72)), var(--plank) center / cover !important; }
 #tab-craft .row-give { background: var(--plank-green) center / cover !important; color: var(--text-bright) !important; }
 #tab-craft .row-apart { background: var(--plank-red) center / cover !important; color: var(--text-bright) !important; }
+#tab-craft .btn.tile.purchased-unavailable { opacity: 0.4; filter: grayscale(0.9); cursor: not-allowed; }
 
 /* ---- Craft: a kind's heading across the sheet, its places as groups under it; a place not built yet says so */
 #tab-craft .craft-kind { margin: 8px 0 4px; font-size: 13px; color: #f5f0e1; text-transform: none; letter-spacing: 0.3px; }

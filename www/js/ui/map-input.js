@@ -22,6 +22,7 @@ import { battle, battleTap } from '../modes/battle/index.js';
 import { editorTap } from '../modes/editor/index.js';
 import { canReachGolemOnFoot, commandTap } from '../domains/conflict/combat/index.js';
 import { scoutTapped } from '../domains/conflict/waves/index.js';
+import { traderTapped } from './trader-panel.js';
 
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
 const canTargetCamp = target => !isCampTarget(target) ||
@@ -37,6 +38,7 @@ export function handleCanvasClick() {
   }
   if (game.gameMode === 'editor') { editorTap(mouse.x, mouse.y); return; }
   if (isDefeated()) return; // the defeat screen's own buttons
+  if (!game.plagueMode && traderTapped(mouse.x, mouse.y)) return;
   if (game.plagueMode) {
     game.selectedSettler = null; game.selectedGroup = []; game.addingToGroup = false;
     closeSelectedCard();
