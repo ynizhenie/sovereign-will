@@ -269,19 +269,15 @@ test('Battles can zoom out enough to see the whole field', async ({ page }) => {
 test('one Units sheet for both sides; battle buildings use Endless Build categories (#142, #279, #326)', async ({ page }) => {
   await openBattle(page);
   await showCategory(page, 'units');
-  const sheet = await page.evaluate(() => {
-    const sections = [];
-    for (const el of document.getElementById('battle-presets').children) {
-      if (el.classList.contains('panel-heading')) sections.push({ name: el.textContent, tiles: [] });
-      else sections[sections.length - 1].tiles.push(...[...el.querySelectorAll('.tile')].map(b => b.dataset.preset));
-    }
-    return sections;
-  });
+  const sheet = await page.locator('#battle-presets > [data-battle-faction]').evaluateAll(groups => groups.map(group => ({
+    name: group.querySelector('.panel-heading').textContent,
+    tiles: [...group.querySelectorAll('[data-preset]')].map(button => button.dataset.preset)
+  })));
   expect(sheet.map(s => s.name)).toEqual(['Люди', 'Демоны', 'Нежить', 'Нейтральные существа']);
   const order = ids => ids.map(id => id.split(':')[1]);
-  expect(order(sheet[0].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'medic', 'pet']); // (the big ones are the Big switch's, #326)
+  expect(order(sheet[0].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'katana', 'iron_spear', 'bow', 'crossbow', 'medic', 'pet']); // (the big ones are the Big switch's, #326)
   expect(order(sheet[1].tiles)).toEqual(order(sheet[0].tiles)); // (a medic with a bag: the demons' too)
-  expect(order(sheet[2].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'iron_spear', 'bow', 'crossbow', 'necromancer', 'pet']);
+  expect(order(sheet[2].tiles)).toEqual(['fist', 'club', 'sword', 'spear', 'iron_sword', 'katana', 'iron_spear', 'bow', 'crossbow', 'necromancer', 'pet']);
   expect(sheet[3].tiles).toEqual(['neutral:ancient_stone_golem']);
   const golemCard = page.locator('[data-preset="neutral:ancient_stone_golem"]');
   await expect(golemCard.locator('.tile-name b')).toHaveText('Древний каменный голем');

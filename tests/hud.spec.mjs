@@ -28,7 +28,9 @@ test('Wood and stone are the first resources in the Materials category after raw
   await openGame(page);
   await page.click('#play-button');
   await page.evaluate(() => {
-    Object.assign(stock, { wood: 30, stone: 20, firewood: 10, coal: 0, ironOre: 0, iron: 0, leather: 0 });
+    isPaused = true;
+    addFood('berries', 5);
+    Object.assign(stock, { rawMeat: 6, saplings: 3, wood: 30, stone: 20, firewood: 10, coal: 0, ironOre: 0, iron: 0, leather: 0 });
     updateUI();
   });
   await page.click('#resource-strip');
@@ -67,10 +69,8 @@ test('resource panel scrolls only above the bottom tabs', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
   await page.click('#resource-strip');
-  await page.evaluate(() => {
-    document.querySelectorAll('#resources-hud .res-line, #resources-hud .res-chip').forEach(item => { item.hidden = false; });
-  });
   const layout = await page.evaluate(() => {
+    document.querySelectorAll('#resources-hud .res-line, #resources-hud .res-chip').forEach(item => { item.hidden = false; });
     const panel = document.getElementById('resources-panel');
     const dock = document.getElementById('dock');
     const p = panel.getBoundingClientRect(), d = dock.getBoundingClientRect();

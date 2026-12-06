@@ -1,6 +1,6 @@
 // Raids against the persistent enemy camp on the Endless map
 Object.assign(window.sim, (() => {
-  const { start, helpers: { makeSettler } } = window.sim;
+  const { start, helpers: { clearResources, makeSettler } } = window.sim;
   const step = (seconds, each) => {
     for (let frame = 0; frame < seconds * 60; frame++) {
       update(1 / 60);
@@ -358,6 +358,7 @@ Object.assign(window.sim, (() => {
     update(1 / 60); // (#418: on its first tick a camp may swap a guard for one matched to the army; the one kept is tested)
     const guard = enemies.find(enemy => enemy.campGuard && enemy.campId === camp.id && !enemy.campFireKeeper);
     if (!guard) throw new Error('Enemy camp has no guard to test');
+    clearResources();
     game.raidActive = false;
     game.settlers = [makeSettler(1, camp.x, camp.y, { hp: 10000, maxHp: 10000 })];
     const intruder = game.settlers[0];

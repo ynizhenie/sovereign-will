@@ -21,10 +21,14 @@ Object.assign(window.sim, (() => {
     else window.sim.helpers.placeWorkshop(); // (#248)
     document.getElementById(`btn-${id}`).click();
     const wornAtOnce = Object.values(all).some(s => hasGear(s, id));
-    const noBoars = { each: () => { boars.length = 0; settlers.forEach(s => { s.hunger = 999; }); } }; // (they come back over a minute)
-    run(30, noBoars); // made (#211), into the store
+    const quiet = { each: () => {
+      boars.length = 0;
+      game.dayTime = 0;
+      settlers.forEach(s => { s.hunger = 999; });
+    } };
+    run(45, quiet); // made (#211), into the store
     document.querySelector(`[data-item="gear:${id}"] .row-give`).click(); // handed out (#248)
-    run(30, noBoars); // then put on at the town hall
+    run(30, quiet); // then put on at the town hall
     const who = Object.keys(all).find(k => settlers.includes(all[k]) && hasGear(all[k], id)) || null;
     return { who, wornAtOnce, worn: !!who, maxHp: who ? all[who].maxHp : null,
       paid: { iron: before.iron - stock.iron, leather: before.leather - stock.leather }, stored: window.game.armory[`gear:${id}`] || 0 };
