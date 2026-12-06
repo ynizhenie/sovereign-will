@@ -1235,8 +1235,8 @@ export function paintRockShadows(g, x0, y0, x1, y1, sun) {
 // move); the fishing spots (the player puts and takes them) are looked for among the water every few ticks, a flag read each, not worked out
 /** @type {{ lists: any[], list: any[] }} */
 let fishy = { lists: [], list: [] };
-/** @type {{ version: number, list: any[], acc: any[], at: number }} */
-let spots = { version: -1, list: [], acc: [], at: 0 };
+/** @type {{ version: number, epoch: number, list: any[], acc: any[], at: number }} */
+let spots = { version: -1, epoch: -1, list: [], acc: [], at: 0 };
 // a fishing spot marked or taken off (the player's tap): looked for at once; others set from elsewhere are found within a second
 let fishingVersion = 0;
 export function markFishingChanged() { fishingVersion++; }
@@ -1266,7 +1266,8 @@ function fishTilesOf(every) {
 const SPOTS_PER_FRAME = 1500;
 function fishingSpots() {
   const water = game.waterTiles;
-  if (spots.version !== fishingVersion) spots = { version: fishingVersion, list: water.filter(w => w.isFishing), acc: [], at: 0 }; // (a tap: at once)
+  const epoch = worldEpoch();
+  if (spots.version !== fishingVersion || spots.epoch !== epoch) spots = { version: fishingVersion, epoch, list: water.filter(w => w.isFishing), acc: [], at: 0 }; // (a tap: at once)
   // (a bit of the water a frame, round and round: a spot set from elsewhere shows within a second or two, and no frame goes through all of it)
   const end = Math.min(water.length, spots.at + SPOTS_PER_FRAME);
   for (let i = spots.at; i < end; i++) if (water[i].isFishing) spots.acc.push(water[i]);
@@ -1274,6 +1275,8 @@ function fishingSpots() {
   if (spots.at >= water.length) { spots.list = spots.acc; spots.acc = []; spots.at = 0; }
   return spots.list;
 }
+
+export function getFishingSpots() { return fishingSpots(); }
 
 // Water, and the fishing spots marked on it
 export function drawWater(terrain) {

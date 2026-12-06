@@ -219,7 +219,7 @@ test('zero ore settings generate neither ore sources nor ore blocks', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('the base\'s land: a default map\'s square round the hall, a circle round each building, walls too (Lima, 12.2026); settlers work and the player builds only on it (#299)', async ({ page }) => {
+test('the base\'s land: automatic work stays local, while buildings expand it (Lima, 12.2026; #299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 256, rows: 256 }; window.sim.start('land');
@@ -242,35 +242,50 @@ test('the base\'s land: a default map\'s square round the hall, a circle round e
   expect(errors).toEqual([]);
 });
 
-test('a tap past the base\'s land neither builds nor marks there, with a word why (#299)', async ({ page }) => {
+test('player marks and buildings can be placed outside the base while automatic gathering stays local (#299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 128, rows: 128 }; window.sim.start('tap-land');
     isPaused = true;
     const tap = (x, y, mode) => { buildMode = mode; mouse.x = x; mouse.y = y; recentNotifications.length = 0; handleCanvasClick(); return recentNotifications.slice(); };
-    // a tree past the land, tapped with the Point tool; one on it
-    const far = { x: townHall.x + 25 * TILE_SIZE, y: townHall.y }, near = { x: townHall.x + 8 * TILE_SIZE, y: townHall.y + 8 * TILE_SIZE };
-    for (const p of [far, near]) trees = trees.filter(t => Math.hypot(t.x - p.x, t.y - p.y) > 40);
+    // Two clear tiles, one inside and one outside the territory.
+    const findFreeSpot = inside => {
+      for (let gy = 3; gy < ROWS - 3; gy++) for (let gx = 3; gx < COLS - 3; gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (inTerritory(x, y) === inside && !inEnemyTerritory(x, y) && !isBorderZone(gx, gy) && isBuildLocationAllowed(x, y)) return { x, y };
+      }
+      throw new Error(`Could not find a free tile ${inside ? 'inside' : 'outside'} the territory`);
+    };
+    const far = findFreeSpot(false), near = findFreeSpot(true);
+    // An unmarked tree past the land is not in the automatic work list.
     const farTree = addMapResource('tree', far.x, far.y), nearTree = addMapResource('tree', near.x, near.y);
+    const automaticBefore = getWorkableResources().includes(farTree);
     const saidMark = tap(far.x, far.y, 'interact');
+    const markedOutsideWork = getWorkableResources().includes(farTree);
+    const farMarked = farTree.priority || 0;
+    tap(far.x, far.y, 'interact');
+    const automaticAfterUnmark = getWorkableResources().includes(farTree);
     tap(near.x, near.y, 'interact');
-    // a warehouse past it, and on it
-    addResources({ wood: 50 });
-    const spot = { x: far.x, y: far.y + 2 * TILE_SIZE }, home = { x: townHall.x - 6 * TILE_SIZE + 0, y: townHall.y + 6 * TILE_SIZE };
+    // A free build spot outside the territory, and one inside it.
+    addResources(Object.fromEntries(Object.entries(GAME_CONFIG.buildings.warehouse.cost || {})
+      .map(([resource, amount]) => [resource, amount * 3])));
+    const spot = findFreeSpot(false), home = findFreeSpot(true);
     const saidBuild = tap(spot.x, spot.y, 'warehouse');
     const placedFar = blueprints.length;
-    // (the base's spot cleared: what stands there is the map's luck)
-    for (const list of ['trees', 'boulders', 'naturalRocks', 'waterTiles', 'cacti', 'berryBushes', 'grassList', 'sticks', 'pebbles']) {
-      window[list] = window[list].filter(o => Math.abs(o.x - home.x) > 2 * TILE_SIZE || Math.abs(o.y - home.y) > 2 * TILE_SIZE);
-    }
-    resetTileIndex();
     tap(home.x, home.y, 'warehouse');
-    // a farm zone past it
+    // Farm zones remain restricted to the base.
     const saidZone = tap(spot.x + TILE_SIZE, spot.y, 'zone_wheat');
-    return { farMarked: farTree.priority || 0, nearMarked: nearTree.priority || 0, placedFar, placedHome: blueprints.length, zones: farmZones.length, said: [...saidMark, ...saidBuild, ...saidZone] };
+    return {
+      automaticBefore, markedOutsideWork, automaticAfterUnmark, farMarked,
+      nearMarked: nearTree.priority || 0, placedFar, placedHome: blueprints.length,
+      zones: farmZones.length, said: [...saidMark, ...saidBuild, ...saidZone]
+    };
   });
-  expect(r).toMatchObject({ farMarked: 0, nearMarked: 1, placedFar: 0, placedHome: 1, zones: 0 });
-  expect(r.said.length).toBe(3);
+  expect(r).toMatchObject({
+    automaticBefore: false, markedOutsideWork: true, automaticAfterUnmark: false,
+    farMarked: 1, nearMarked: 1, placedFar: 1, placedHome: 2, zones: 0
+  });
+  expect(r.said.length).toBe(1);
   expect(r.said.join(' ')).toMatch(/базы/);
   expect(errors).toEqual([]);
 });

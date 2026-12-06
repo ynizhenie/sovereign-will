@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
 import { addUnitExperience, damageSettler, faceTowards, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
-import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged } from './gathering.rules.js';
+import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
 import { addCarryLoad, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isVisible, ORE_KINDS } from '../../world/index.js';
 import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
@@ -37,7 +37,7 @@ export function canSettlerHarvest(s, r, tick) {
     if (hasAxeTool(s.tool) || hasPickaxeTool(s.tool) || hasToolFamily(s.tool, 'hoe') || hasToolFamily(s.tool, 'medic')) return false;
     if (hasToolFamily(s.tool, 'necro') && !((r.priority || 0) > 0)) return false; // a necromancer only one pointed at (#253)
     if (r.hidden || r.hideTarget) return false;
-    if ((hasFog() && !isVisible(r.x, r.y)) || !inTerritory(r.x, r.y)) return false; // (a soldier goes looking for one in the dark, 27.10, 6)
+    if ((hasFog() && !isVisible(r.x, r.y)) || (!inTerritory(r.x, r.y) && !(r.priority > 0))) return false; // (a soldier goes looking for one in the dark, 27.10, 6)
     let hasNothing = (s.tool === 'none' && s.weapon === 'fist');
     let hasRod = (s.tool === 'rod');
     return !hasNothing && !hasRod;
@@ -354,7 +354,7 @@ export function pickFruitFrom(s, target, dt) {
       }
       markTreesChanged(); // the fruit grows again
       target.pickShare = 0;
-      if (target.markIntent === (target.apple ? 'apples' : 'coconuts')) { target.priority = 0; target.markIntent = null; }
+      if (target.markIntent === (target.apple ? 'apples' : 'coconuts')) { setResourcePriority(target, 0); target.markIntent = null; }
     }
   }
   s.patrolTarget = null;

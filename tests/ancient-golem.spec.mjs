@@ -894,7 +894,7 @@ test('workers can collect marked corpse loot in an active golem guard area', asy
   expect(errors).toEqual([]);
 });
 
-test('workers build near dormant golems, but keep clear of active ones', async ({ page }) => {
+test('workers build near enemies, including active golems', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
     window.sim.start('ancient-golem-building');
@@ -909,15 +909,19 @@ test('workers build near dormant golems, but keep clear of active ones', async (
     blueprint.needs = {};
     game.blueprints = [blueprint];
 
+    game.enemies = [{ x: worker.x + 100, y: worker.y, hp: 100 }];
+    game.pathTick++;
+    const buildsNearEnemy = build(worker, createSettlerTick(1 / 60));
+    game.enemies = [golem];
     golem.golemActive = false;
     game.pathTick++;
     const buildsNearDormant = build(worker, createSettlerTick(1 / 60));
     golem.golemActive = true;
     game.pathTick++;
-    const avoidsActive = !build(worker, createSettlerTick(1 / 60));
-    return { buildsNearDormant, avoidsActive };
+    const buildsNearActive = build(worker, createSettlerTick(1 / 60));
+    return { buildsNearEnemy, buildsNearDormant, buildsNearActive };
   });
-  expect(result).toEqual({ buildsNearDormant: true, avoidsActive: true });
+  expect(result).toEqual({ buildsNearEnemy: true, buildsNearDormant: true, buildsNearActive: true });
   expect(errors).toEqual([]);
 });
 

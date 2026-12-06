@@ -1,12 +1,46 @@
 // Resources on the map: which can be gathered, adding one, what a finished one gives, and growing back
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, forEachInRect, game, rand, worldEpoch } from '../../../engine/world/index.js';
+import { TILE_SIZE, forEachInRect, game, rand, registerWorldResetter, worldEpoch } from '../../../engine/world/index.js';
 import { addCarryLoad, addResources, giveResourceToSettler } from '../../colony/storage/index.js';
 import { ORE_KINDS, getFrontier, getMapCount, getOreSpawnerRadius, getOreSpawners, getOreSpotsAround, getTerritoryBox, inEnemyTerritory, inTerritory, placeOre, pointIn, spawnForestAware, spawnResource } from '../../world/index.js';
 import { invalidateAllPaths } from '../../../engine/movement/index.js';
 import { addUnitExperience, noteDay, speakGolemActivation } from '../../colony/settlers/index.js';
 import { playSound } from '../../../app/index.js';
+
+const manuallyMarkedResources = new Map();
+let markedResourcesInitialized = false;
+
+function resourceListsForMarks() {
+  return [...new Set([
+    ...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]),
+    game.farmPlots,
+    game.boars
+  ].filter(Array.isArray))];
+}
+
+function initializeMarkedResources() {
+  if (markedResourcesInitialized) return;
+  for (const list of resourceListsForMarks()) {
+    for (const resource of list) if (resource.priority > 0) manuallyMarkedResources.set(resource, list);
+  }
+  markedResourcesInitialized = true;
+}
+
+registerWorldResetter(() => {
+  manuallyMarkedResources.clear();
+  markedResourcesInitialized = false;
+});
+
+export function setResourcePriority(resource, priority) {
+  resource.priority = priority;
+  if (priority <= 0) {
+    manuallyMarkedResources.delete(resource);
+    return;
+  }
+  const list = resourceListsForMarks().find(resources => resources.includes(resource));
+  if (list) manuallyMarkedResources.set(resource, list);
+}
 
 export function getPlacedResources(includeGrowingTrees = true) {
   return [
@@ -28,9 +62,8 @@ export function getHarvestableResources() {
 
 const BOAR_STRAY = 12;
 
-// (#299) The same, only those on the base's land (inTerritory), found within the box round it: settlers
-// work only there, and a big map's thousands far off aren't gone through every tick. found(o, list): told
-// the list each one's from
+// Automatic work is found only on the base's land; explicit player marks outside it are tracked separately.
+// The box keeps big maps' distant resources out of every tick. found(o, list): told the list each one's from
 /** @param {(o: any, list: any[]) => void} [found] */
 export function getWorkableResources(found = () => {}) {
   const box = getTerritoryBox(), all = [];
@@ -57,6 +90,19 @@ export function getWorkableResources(found = () => {}) {
     if (inTerritory(b.x, b.y)) b.homeZone = true;
     else if (!b.homeZone || b.x < box.x0 - stray || b.x > box.x1 + stray || b.y < box.y0 - stray || b.y > box.y1 + stray) continue;
     all.push(b); found(b, game.boars);
+  }
+  initializeMarkedResources();
+  const included = new Set(all);
+  for (const [resource, list] of manuallyMarkedResources) {
+    if (!resource.priority || !list.includes(resource)) {
+      manuallyMarkedResources.delete(resource);
+      continue;
+    }
+    if (!inTerritory(resource.x, resource.y) && !inEnemyTerritory(resource.x, resource.y) && !included.has(resource)) {
+      all.push(resource);
+      found(resource, list);
+      included.add(resource);
+    }
   }
   return all;
 }

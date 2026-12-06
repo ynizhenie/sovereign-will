@@ -174,43 +174,39 @@ export function build(s, tick) {
   // (#279) torch posts by night with no worker up to build them: a soldier awake does
   const torchesOnly = s.role !== 'worker' && isNight() && !s.towerAssignment && !game.settlers.some(o => o.role === 'worker' && !o.asleep);
   if (game.blueprints.length > 0 && !s.carrying && (s.role === 'worker' || torchesOnly)) {
-    let hasNearbyEnemy = game.enemies.some(en => en.hp > 0 &&
-      !(en.ancientStoneGolem && !en.golemActive) && Math.hypot(en.x - s.x, en.y - s.y) < 220);
-    if (!hasNearbyEnemy) {
-      let bestBp = /** @type {import('../../../engine/world/types.js').Blueprint | null} */ (null);
-      let minDist = Infinity;
-      game.blueprints.forEach(bp => {
-        if (torchesOnly && bp.type !== 'torch') return;
-        let assignedCount = tick.blueprintAssignments.get(bp) || 0;
-        if (assignedCount < 3) {
-          let d = Math.hypot(bp.x - s.x, bp.y - s.y);
-          if (d < minDist) { minDist = d; bestBp = bp; }
-        }
-      });
-
-      if (bestBp) {
-        tick.blueprintAssignments.set(bestBp, (tick.blueprintAssignments.get(bestBp) || 0) + 1);
-        // materials first, fetched from storage; none to be had: nothing to do on it for now
-        const missing = getMissingMaterial(bestBp);
-        if (missing) {
-          const [id, amount] = missing;
-          const fetching = fetchFromStorage(s, id, dt, () => {
-            const got = takeStock(id, Math.min(amount, GAME_CONFIG.storage.carryMaterials));
-            s.carrying = { type: id, amount: got, forBlueprint: bestBp };
-          });
-          s.patrolTarget = null;
-          return fetching;
-        }
-        if (Object.keys(bestBp.needs || {}).length > 0) return false; // the rest is on its way
-        let dist = Math.hypot(bestBp.x - s.x, bestBp.y - s.y);
-        if (dist > 30) {
-          moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
-        } else {
-          workBlueprint(s, bestBp, dt);
-        }
-        s.patrolTarget = null;
-        return true;
+    let bestBp = /** @type {import('../../../engine/world/types.js').Blueprint | null} */ (null);
+    let minDist = Infinity;
+    game.blueprints.forEach(bp => {
+      if (torchesOnly && bp.type !== 'torch') return;
+      let assignedCount = tick.blueprintAssignments.get(bp) || 0;
+      if (assignedCount < 3) {
+        let d = Math.hypot(bp.x - s.x, bp.y - s.y);
+        if (d < minDist) { minDist = d; bestBp = bp; }
       }
+    });
+
+    if (bestBp) {
+      tick.blueprintAssignments.set(bestBp, (tick.blueprintAssignments.get(bestBp) || 0) + 1);
+      // materials first, fetched from storage; none to be had: nothing to do on it for now
+      const missing = getMissingMaterial(bestBp);
+      if (missing) {
+        const [id, amount] = missing;
+        const fetching = fetchFromStorage(s, id, dt, () => {
+          const got = takeStock(id, Math.min(amount, GAME_CONFIG.storage.carryMaterials));
+          s.carrying = { type: id, amount: got, forBlueprint: bestBp };
+        });
+        s.patrolTarget = null;
+        return fetching;
+      }
+      if (Object.keys(bestBp.needs || {}).length > 0) return false; // the rest is on its way
+      let dist = Math.hypot(bestBp.x - s.x, bestBp.y - s.y);
+      if (dist > 30) {
+        moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
+      } else {
+        workBlueprint(s, bestBp, dt);
+      }
+      s.patrolTarget = null;
+      return true;
     }
   }
   return false;

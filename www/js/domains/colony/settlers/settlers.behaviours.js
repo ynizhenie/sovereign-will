@@ -15,7 +15,7 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getGridPos, listStamp, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { deliverCarrying, deliverWhenNothingToDo, hasRoomToCarry, haulPiles, haulPilesFirst, moveSettlerToTownHall } from '../storage/index.js';
 import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deliverToSmelter, findDoorBlockers, isBaseSealed, isTileOccupied, repairBuilding, repairTownHall, supplySmelter } from '../../economy/building/index.js';
-import { getTerritoryBox, hasFog, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
+import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
 import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
 import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
@@ -134,13 +134,10 @@ export function createSettlerTick(dt) {
   };
 }
 
-// The fishing spots marked on the base's land (not one with a fish trap on it, #248)
+// Only player-marked fishing spots are worked; they may be anywhere outside an enemy camp.
 function fishingSpots() {
-  const box = getTerritoryBox(), spots = [];
-  forEachInRect(game.waterTiles, box.x0, box.y0, box.x1, box.y1, w => {
-    if (w.isFishing && isWaterReachable(w) && !game.buildings.some(b => b.x === w.x && b.y === w.y)) spots.push(w);
-  });
-  return spots;
+  return getFishingSpots().filter(w => !inEnemyTerritory(w.x, w.y) && isWaterReachable(w) &&
+    !game.buildings.some(b => b.x === w.x && b.y === w.y));
 }
 
 // Housekeeping every settler gets each tick, before any behaviour

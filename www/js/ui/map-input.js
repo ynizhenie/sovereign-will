@@ -6,14 +6,14 @@ import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHal
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
 import { craftRecipe } from '../domains/colony/equipment/index.js';
-import { inTerritory, isWaterReachable, markFishingChanged, toggleZone } from '../domains/world/index.js';
+import { inEnemyTerritory, inTerritory, isWaterReachable, markFishingChanged, toggleZone } from '../domains/world/index.js';
 import { showNotification } from './toasts.js';
 import { escapeHtml, iconHtml } from './icons.js';
 import { closeOverlays, closeSheet, hidePlacing, showPlacing } from './sheets.js';
 import { openBuildingCard } from './building-card.js';
 import { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
 import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, orderSelectedResource, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
-import { getHarvestableResources, getMapResourceKind, hasMine } from '../domains/economy/gathering/index.js';
+import { getHarvestableResources, getMapResourceKind, hasMine, setResourcePriority } from '../domains/economy/gathering/index.js';
 import { toggleFarmZone } from '../domains/economy/farming/index.js';
 import { toggleBlightZone } from '../domains/factions/undead/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
@@ -172,14 +172,14 @@ function buildingTapped({ gx, gy }) {
   return true;
 }
 
-// Can the build mode's thing go on this tile? (not the border, a farm zone, the hall or an occupied tile;
+// Can the build mode's thing go on this tile? (not the border, an enemy camp, a farm zone, the hall or an occupied tile;
 // says why not)
 function canPlaceHere({ gxIdx, gyIdx, gx, gy }) {
   if (isBorderZone(gxIdx, gyIdx)) {
     return false;
   }
-  if (game.buildMode !== 'demolish' && !inTerritory(gx, gy)) { // (#299: built only on the base's land)
-    showNotification(t('build.outside'), true);
+  if (game.buildMode !== 'demolish' && inEnemyTerritory(gx, gy)) {
+    showNotification(t('build.enemyTerritory'), true);
     return false;
   }
   if (game.farmZones.some(z => z.x === gx && z.y === gy)) {
@@ -265,9 +265,8 @@ function markTapped() {
     commandTap(picked, mouse.x, mouse.y);
     return;
   }
-  // (#299) settlers don't go beyond the base's land
-  if (!inTerritory(mouse.x, mouse.y)) {
-    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22) || thingAt(game.waterTiles, Math.floor(mouse.x / TILE_SIZE) * TILE_SIZE + 15, Math.floor(mouse.y / TILE_SIZE) * TILE_SIZE + 15)) showNotification(t('mark.outside'), true);
+  if (inEnemyTerritory(mouse.x, mouse.y)) {
+    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22) || thingAt(game.waterTiles, Math.floor(mouse.x / TILE_SIZE) * TILE_SIZE + 15, Math.floor(mouse.y / TILE_SIZE) * TILE_SIZE + 15)) showNotification(t('mark.enemyTerritory'), true);
     return;
   }
   let clickedWater = game.waterTiles.find(w => Math.hypot(mouse.x - w.x, mouse.y - w.y) < 18);
@@ -300,7 +299,7 @@ function thingsOnTile() {
 function markResource(r) {
   const selected = game.gameMode === 'endless' ? getSelectedSettler() : null;
   if (selected && orderSelectedResource(selected, r)) return;
-  r.priority = r.priority ? 0 : 1;
+  setResourcePriority(r, r.priority ? 0 : 1);
   // A ripe fruit tree is marked for its fruit, not for felling.
   if (r.apple || r.palm) {
     const ready = r.apple ? r.applesReady : r.coconutsReady;
