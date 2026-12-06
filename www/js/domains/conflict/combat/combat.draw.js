@@ -3,7 +3,7 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { drawIcon } from '../../../ui/index.js';
 import { forEachInRect, game } from '../../../engine/world/index.js';
-import { ctx, getViewRect, getViewScale } from '../../../engine/platform/index.js';
+import { animationTick, ctx, getViewRect, getViewScale } from '../../../engine/platform/index.js';
 import { bloodAlpha, bodyBloodAlpha } from './combat.rules.js';
 import { corpseHasWorms } from '../../economy/fishing/index.js';
 import { tileVariantHash } from '../../world/index.js';
@@ -63,7 +63,7 @@ export function drawBolt(proj) {
 
 // Flames licking up a burning unit
 export function drawBurning(x, y, r) {
-  const flicker = Math.sin(game.pathTick * 0.5) * 2;
+  const flicker = Math.sin(animationTick(game.pathTick) * 0.5) * 2;
   ctx.fillStyle = 'rgba(230, 126, 34, 0.85)';
   ctx.beginPath(); ctx.moveTo(x - r * 0.6, y); ctx.quadraticCurveTo(x, y - r * 1.6 - flicker, x + r * 0.6, y); ctx.fill();
   ctx.fillStyle = 'rgba(241, 196, 15, 0.9)';
@@ -125,7 +125,7 @@ export function drawBloodOnGround() {
 // comes of where the corpse lies, so no two of them wriggle in step
 const WORM_SPOTS = [[-5, 4, 1], [3, 6, -1], [5, -3, 1]]; // (where on the body, and which way it crawls)
 function drawWorms(c) {
-  const t = game.pathTick / 60, seed = c.x * 0.37 + c.y * 0.61;
+  const t = animationTick(game.pathTick) / 60, seed = c.x * 0.37 + c.y * 0.61;
   ctx.save();
   ctx.strokeStyle = '#e91e63'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   WORM_SPOTS.forEach(([wx, wy, way], i) => {
@@ -170,7 +170,7 @@ export function drawCorpses() {
 
 function drawPlagueCorpseHighlight(corpse) {
   const planned = corpse.plagueWillRaise;
-  const pulse = 0.78 + Math.sin(game.pathTick * 0.12) * 0.12;
+  const pulse = 0.78 + Math.sin(animationTick(game.pathTick) * 0.12) * 0.12;
   const color = planned ? [241, 196, 15] : [187, 143, 206];
   ctx.save();
   ctx.translate(corpse.x, corpse.y + Math.min(corpse.radius, 16) * 0.65);

@@ -47,7 +47,6 @@ test('the music player lists every track with its name and when it plays; a trac
   const errors = await openGame(page);
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-musicOff'); showMenuScreen('settings'); });
   await expect(page.locator('#music-player')).toBeHidden();
-  await page.click('[data-settings-group="sound"]');
   await page.click('#open-music-player'); // (Sound's Advanced: the player is a big screen of its own)
   await expect(page.locator('[data-screen="music"]')).toBeVisible();
   await expect(page.locator('#music-player')).toBeVisible();

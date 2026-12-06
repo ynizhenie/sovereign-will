@@ -3,7 +3,7 @@
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BOAR_LIMIT, BORDER_MARGIN, TILE_SIZE, game, rand, townHall } from '../../../engine/world/index.js';
 import { getViewRect } from '../../../engine/platform/index.js';
-import { getFrontier, getTerritoryBox, hasTerritory, inEnemyTerritory, inTerritory, spawnResource, startingBoarCount } from '../../world/index.js';
+import { getFrontier, getTerritoryBox, hasTerritory, inEnemyTerritory, inTerritory, isInsideRuin, spawnResource, startingBoarCount } from '../../world/index.js';
 import { collidesWithWall, collidesWithWater, invalidateAllPaths } from '../../../engine/movement/index.js';
 import { isSpawnSpotFree } from '../building/index.js';
 import { bleed } from '../../conflict/combat/index.js';
@@ -81,8 +81,9 @@ export function makeBoarFlee(boar, sourceX, sourceY, seekHide = true, wary = fal
   boar.sprinting = !wary;
   boar.hideTarget = null;
 
-  let nearbyGrass = seekHide ? game.grassList.filter(grass => Math.hypot(grass.x - boar.x, grass.y - boar.y) <= 360) : [];
-  let hideGrass = nearbyGrass.length > 0 ? nearbyGrass : (seekHide ? game.grassList : []);
+  let nearbyGrass = seekHide ? game.grassList.filter(grass => !isInsideRuin(grass.x, grass.y) &&
+    Math.hypot(grass.x - boar.x, grass.y - boar.y) <= 360) : [];
+  let hideGrass = nearbyGrass.length > 0 ? nearbyGrass : (seekHide ? game.grassList.filter(grass => !isInsideRuin(grass.x, grass.y)) : []);
   if (hideGrass.length > 0) {
     boar.hideTarget = hideGrass.reduce((nearest, grass) => {
       let nearestDistance = Math.hypot(nearest.x - boar.x, nearest.y - boar.y);
@@ -116,6 +117,7 @@ let baseBoars = { boars: null, length: -1, tick: 0, count: 0 };
 
 // A new boar every 25 s while there are fewer than BOAR_LIMIT; faster behind the menu's hunt scene.
 export function tickBoarRespawn(dt) {
+  if (game.plagueMode) return;
   const isMenuHunt = game.gameMode === 'menu' && game.menuScene === 'hunt';
   const respawnSeconds = isMenuHunt ? MENU_HUNT_BOAR_RESPAWN_SECONDS : BOAR_RESPAWN_SECONDS;
   if (isMenuHunt) game.boarRespawnTimer = Math.min(game.boarRespawnTimer, respawnSeconds);
@@ -169,7 +171,8 @@ function spawnTerritoryBoar() {
     const gx = gx0 + Math.floor(rand() * Math.max(1, gx1 - gx0));
     const gy = gy0 + Math.floor(rand() * Math.max(1, gy1 - gy0));
     const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
-    if (!inTerritory(x, y) || inEnemyTerritory(x, y) || Math.hypot(x - townHall.x, y - townHall.y) <= 140 || !isSpawnSpotFree(x, y)) continue;
+    if (!inTerritory(x, y) || inEnemyTerritory(x, y) || isInsideRuin(x, y) ||
+        Math.hypot(x - townHall.x, y - townHall.y) <= 140 || !isSpawnSpotFree(x, y)) continue;
     game.boars.push({ x, y, hp, maxHp: hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y, inBase: true });
     return true;
   }
@@ -225,6 +228,11 @@ export function tickBoars(tickDt) {
       } else {
         let hideDistance = Math.hypot(b.hideTarget.x - b.x, b.hideTarget.y - b.y);
         if (hideDistance <= 18) {
+          if (!isInsideRuin(b.x, b.y) && isInsideRuin(b.hideTarget.x, b.hideTarget.y)) {
+            b.hideTarget = null;
+            b.fleeTimer = 0;
+            return;
+          }
           b.x = b.hideTarget.x;
           b.y = b.hideTarget.y;
           b.hidden = true;
@@ -236,7 +244,8 @@ export function tickBoars(tickDt) {
         let hideDx = (b.hideTarget.x - b.x) / hideDistance;
         let hideDy = (b.hideTarget.y - b.y) / hideDistance;
         let hideSpeed = (b.fleeSpeed || 1.35) * GAME_CONFIG.movementScale * k;
-        if (!collidesWithWall(b.x + hideDx * hideSpeed, b.y + hideDy * hideSpeed, 12) &&
+        if ((isInsideRuin(b.x, b.y) || !isInsideRuin(b.x + hideDx * hideSpeed, b.y + hideDy * hideSpeed)) &&
+            !collidesWithWall(b.x + hideDx * hideSpeed, b.y + hideDy * hideSpeed, 12) &&
             !collidesWithWater(b.x + hideDx * hideSpeed, b.y + hideDy * hideSpeed, 12)) {
           moveBoar(b, b.x + hideDx * hideSpeed, b.y + hideDy * hideSpeed);
         } else {
@@ -278,7 +287,8 @@ export function tickBoars(tickDt) {
       let speed = (b.fleeTimer > 0 ? (b.fleeSpeed || 0.65) : 0.3) * GAME_CONFIG.movementScale * k;
       let vx = (dx / dist) * speed;
       let vy = (dy / dist) * speed;
-      if (!collidesWithWall(b.x + vx, b.y + vy, 12) && !collidesWithWater(b.x + vx, b.y + vy, 12)) {
+      if ((isInsideRuin(b.x, b.y) || !isInsideRuin(b.x + vx, b.y + vy)) &&
+          !collidesWithWall(b.x + vx, b.y + vy, 12) && !collidesWithWater(b.x + vx, b.y + vy, 12)) {
         moveBoar(b, b.x + vx, b.y + vy);
       } else {
         b.wanderTimer = b.wanderInterval || 4.0;

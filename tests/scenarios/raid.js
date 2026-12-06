@@ -1,6 +1,6 @@
 // Raids against the persistent enemy camp on the Endless map
 Object.assign(window.sim, (() => {
-  const { start, helpers: { makeSettler } } = window.sim;
+  const { start, helpers: { clearResources, makeSettler } } = window.sim;
   const step = (seconds, each) => {
     for (let frame = 0; frame < seconds * 60; frame++) {
       update(1 / 60);
@@ -233,6 +233,7 @@ Object.assign(window.sim, (() => {
     let guards = campGuards();
     const last = new Map(guards.map(guard => [guard, { x: guard.x, y: guard.y }]));
     const still = new Map(guards.map(guard => [guard, 0]));
+    const firstSeen = new Map();
     const guardCount = guards.length;
     let moved = false, paused = false, talkedFaceToFace = false, patrolRadius = 0;
     const talkers = new Set();
@@ -254,6 +255,9 @@ Object.assign(window.sim, (() => {
       guards = campGuards();
       for (const guard of guards) {
         if (!last.has(guard)) { last.set(guard, { x: guard.x, y: guard.y }); still.set(guard, 0); }
+        if (!firstSeen.has(guard)) firstSeen.set(guard, { x: guard.x, y: guard.y });
+        // (walking: more than a tile from where it was first seen; a patrol's step is about a pixel a frame)
+        if (Math.hypot(guard.x - firstSeen.get(guard).x, guard.y - firstSeen.get(guard).y) > TILE_SIZE) moved = true;
         maxDistanceFromPost = Math.max(maxDistanceFromPost,
           Math.hypot(guard.x - guard.guard.x, guard.y - guard.guard.y));
         const guardGrid = getGridPos(guard.x, guard.y);
@@ -264,7 +268,7 @@ Object.assign(window.sim, (() => {
         patrolRadius = Math.max(patrolRadius, Math.abs(grid.gx - centre.gx), Math.abs(grid.gy - centre.gy));
         const previous = last.get(guard);
         const distance = Math.hypot(guard.x - previous.x, guard.y - previous.y);
-        if (distance > 2) { moved = true; still.set(guard, 0); }
+        if (distance > 2) still.set(guard, 0);
         else {
           still.set(guard, still.get(guard) + 1);
           if (still.get(guard) >= 120) paused = true;
@@ -354,6 +358,7 @@ Object.assign(window.sim, (() => {
     update(1 / 60); // (#418: on its first tick a camp may swap a guard for one matched to the army; the one kept is tested)
     const guard = enemies.find(enemy => enemy.campGuard && enemy.campId === camp.id && !enemy.campFireKeeper);
     if (!guard) throw new Error('Enemy camp has no guard to test');
+    clearResources();
     game.raidActive = false;
     game.settlers = [makeSettler(1, camp.x, camp.y, { hp: 10000, maxHp: 10000 })];
     const intruder = game.settlers[0];
@@ -383,14 +388,46 @@ Object.assign(window.sim, (() => {
     update(1 / 60);
     const stoppedBeyondEightTiles = !guard.campIntruderTarget && !guard.guardOff;
 
-    intruder.x = guard.x + 8;
-    intruder.y = guard.y;
+    const reach = GAME_CONFIG.raid.guardTiles * TILE_SIZE - TILE_SIZE;
+    const candidates = [];
+    for (let gy = 0; gy < ROWS; gy++) for (let gx = 0; gx < COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (inTerritory(x, y) || inEnemyTerritory(x, y) || Math.hypot(x - camp.x, y - camp.y) > reach ||
+          Math.hypot(x - guard.x, y - guard.y) > reach ||
+          buildings.some(building => Math.hypot(x - building.x, y - building.y) < TILE_SIZE)) continue;
+      candidates.push({ x, y });
+    }
+    candidates.sort((a, b) => Math.hypot(a.x - guard.x, a.y - guard.y) - Math.hypot(b.x - guard.x, b.y - guard.y));
+    const spot = candidates[0];
+    if (!spot) throw new Error('No safe player building spot near the enemy camp');
+    const playerBuilding = { type: 'wall_wood', side: 'blue', x: spot.x, y: spot.y, hp: 200, maxHp: 200, radius: 15 };
+    buildings.push(playerBuilding);
+    const playerBuildingExpandedTerritory = inTerritory(spot.x, spot.y);
+
+    intruder.x = spot.x + 8;
+    intruder.y = spot.y;
+    const intruderInPlayerTerritory = inTerritory(intruder.x, intruder.y);
+    const hpBeforeTerritoryAttack = intruder.hp;
+    for (let frame = 0; frame < 5 * 60 && intruder.hp === hpBeforeTerritoryAttack; frame++) update(1 / 60);
+    const attackedInPlayerTerritory = intruderInPlayerTerritory && intruder.hp < hpBeforeTerritoryAttack &&
+      enemies.some(enemy => enemy.campGuard && enemy.campIntruderTarget === intruder);
+    const targetedBuildingWhileDefendingPlayer = enemies.some(enemy =>
+      enemy.campGuard && enemy.campIntruderTarget === playerBuilding);
+
+    intruder.x = farX;
+    intruder.y = camp.y;
     update(1 / 60);
-    intruder.x = townHall.x;
-    intruder.y = townHall.y;
-    update(1 / 60);
-    const stoppedInPlayerTerritory = !guard.campIntruderTarget && !guard.guardOff;
-    return { ignoredFarPlayer, attackedNearbyPlayer, returnedToGuardDuty, stoppedBeyondEightTiles, stoppedInPlayerTerritory };
+    let targetedPlayerBuilding = false;
+    for (let frame = 0; frame < 30 * 60 && buildings.includes(playerBuilding); frame++) {
+      update(1 / 60);
+      if (enemies.some(enemy => enemy.campGuard && enemy.campIntruderTarget === playerBuilding)) targetedPlayerBuilding = true;
+    }
+    const destroyedPlayerBuilding = targetedPlayerBuilding && !buildings.includes(playerBuilding);
+    return {
+      ignoredFarPlayer, attackedNearbyPlayer, returnedToGuardDuty, stoppedBeyondEightTiles,
+      playerBuildingExpandedTerritory, intruderInPlayerTerritory, attackedInPlayerTerritory,
+      targetedBuildingWhileDefendingPlayer, destroyedPlayerBuilding
+    };
   }
 
   function campBoars({ seed = 'camp-boars' } = {}) {

@@ -8,14 +8,22 @@ import { battle } from './battle.setup.js';
 // The panel's categories (#326: one for the units of both sides: the half of the field tapped says whose)
 export const BATTLE_CATEGORIES = ['units', 'buildings'];
 
+/** @typedef {{ id: string, preset: string, size: string, faction?: string, type?: string, weapon?: string, tool?: string | null, ancientStoneGolem?: boolean }} BattlePreset */
+
 // (#326) The units: every faction's, by GAME_CONFIG.unitPresets in that order, a faction after another; each
 // placed on the green half is one of yours, on the red half an enemy (the very same unit, see presetEnemyKey).
 // Its id: "faction:preset". Armour, a shield and a banner come from the panel's toggles
-export const BATTLE_PRESETS = Object.values(GAME_CONFIG.factions).filter(f => f.ready).flatMap(f => GAME_CONFIG.unitPresets
-  .map(p => ({ preset: p, unit: presetUnit(f.id, p) }))
-  .filter(({ unit }) => unit)
-  .map(({ preset, unit }) => ({ id: `${f.id}:${preset.id}`, preset: preset.id, size: preset.size, ...unit })));
+/** @type {BattlePreset[]} */
+export const BATTLE_PRESETS = [
+  ...Object.values(GAME_CONFIG.factions).filter(f => f.ready).flatMap(f => GAME_CONFIG.unitPresets
+    .map(p => ({ preset: p, unit: presetUnit(f.id, p) }))
+    .filter(({ unit }) => unit)
+    .map(({ preset, unit }) => ({ id: `${f.id}:${preset.id}`, preset: preset.id, size: preset.size, ...unit }))),
+  { id: 'neutral:ancient_stone_golem', preset: 'ancient_stone_golem', size: 'big',
+    faction: 'neutral', type: 'big', weapon: 'fist', tool: null, ancientStoneGolem: true }
+];
 
+/** @returns {BattlePreset[]} */
 export function getBattlePresets() {
   if (!battle.rifleUnlocked) return BATTLE_PRESETS;
   return [...BATTLE_PRESETS, ...Object.values(GAME_CONFIG.factions)
@@ -34,6 +42,7 @@ export function bigPresetOf(preset) {
   return preset.size === 'normal' ? BATTLE_PRESETS.find(p => p.id === `${preset.faction}:big_${preset.preset}`) : undefined;
 }
 
+/** @param {string} id @returns {BattlePreset | undefined} */
 export function getBattlePreset(id) {
   return getBattlePresets().find(p => p.id === id);
 }
@@ -41,6 +50,7 @@ export function getBattlePreset(id) {
 // What a preset is called: every faction's as the humans' (Unarmed, Club, Archer...; 27.10, 32: an archer, not
 // "Imp, bow"), a big one with its big kind first (Giant, club); a pet by its kind
 export function battlePresetLabel(preset) {
+  if (preset.ancientStoneGolem) return GAME_CONFIG.enemies.ancient_stone_golem.label;
   const kind = GAME_CONFIG.settlerTypes[preset.type];
   if (kind.pet) return kind.label; // (#314: a pet has no weapon to name it by)
   const name = t(`preset.${preset.preset.replace(/^big_/, '')}`);

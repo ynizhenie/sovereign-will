@@ -37,9 +37,10 @@ Object.assign(window.sim, (() => {
     // something of the warehouse's lying in the hall (or the other way round): 20 moved over by hand
     const id = ['stone', 'wood', 'food'].find(k => storeHome(k) === warehouse) || 'stone';
     const home = storeHome(id), other = home === townHall ? warehouse : townHall;
-    other.store[id] = (other.store[id] || 0) + 20;
-    home.store[id] = Math.max(0, (home.store[id] || 0) - 20);
-    const before = home.store[id] || 0;
+    home.store[id] = 20;
+    other.store[id] = 20;
+    stock[id] = 40;
+    const before = home.store[id];
     run(40, { each: quiet });
     return { moved: (home.store[id] || 0) - before };
   }

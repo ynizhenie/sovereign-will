@@ -66,6 +66,7 @@ Object.assign(window.sim, (() => {
   function portalBatches({ seed = 'demon-portal-batches' } = {}) {
     asFactions('humans', 'demons', seed);
     settlers = [];
+    enemies = enemies.filter(en => !en.ancientStoneGolem); // (the ruins' golems: no part of a wave)
     const c = GAME_CONFIG.portalWave;
     waveNum = 30; // (a big one)
     startNextWave();

@@ -66,13 +66,166 @@ test('iron and coal each have 1–3 ore sources in the player start zone (#299)'
   expect(errors).toEqual([]);
 });
 
-test('the base\'s land: a default map\'s square round the hall, a circle round each building but walls; settlers work and the player builds only on it (#299)', async ({ page }) => {
+test('ore tiles and sources do not contain grass or sticks (#326)', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const overlap = await page.evaluate(() => {
+    let bad = 0;
+    for (const size of [40, 128, 256]) {
+      mapSettings = { cols: size, rows: size };
+      for (let i = 0; i < 3; i++) {
+        window.sim.start(`ore-source-clean-${size}-${i}`);
+        const oreTiles = new Set([
+          ...naturalRocks.filter(rock => rock.oreSpawner).map(rock => `${rock.x},${rock.y}`),
+          ...ironOres.map(ore => `${ore.x},${ore.y}`),
+          ...coalOres.map(ore => `${ore.x},${ore.y}`)
+        ]);
+        for (const resource of [...grassList, ...sticks]) {
+          if (oreTiles.has(`${resource.x},${resource.y}`)) bad++;
+        }
+      }
+    }
+    mapSettings = { cols: 40, rows: 40 };
+    return bad;
+  });
+  expect(overlap).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('ore source density scales with the map, guarantees one near the player, and is deterministic', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    const sizes = [40, 128, 192, 256];
+    const runs = [];
+    for (const size of sizes) {
+      mapSettings = { cols: size, rows: size };
+      window.sim.start('exact-ore-count');
+      const first = {
+        signature: window.sim.mapSignature(),
+        iron: getOreSpawners('iron').length,
+        coal: getOreSpawners('coal').length,
+        ironInZone: getOreSpawners('iron').filter(source => inTerritory(source.x, source.y)).length,
+        coalInZone: getOreSpawners('coal').filter(source => inTerritory(source.x, source.y)).length
+      };
+      window.sim.start('exact-ore-count');
+      const second = {
+        signature: window.sim.mapSignature(),
+        iron: getOreSpawners('iron').length,
+        coal: getOreSpawners('coal').length,
+        ironInZone: getOreSpawners('iron').filter(source => inTerritory(source.x, source.y)).length,
+        coalInZone: getOreSpawners('coal').filter(source => inTerritory(source.x, source.y)).length
+      };
+      runs.push({ size, first, second });
+    }
+    const density = {};
+    mapSettings = { cols: 128, rows: 128 };
+    GAME_CONFIG.map.ironSpawners = 30;
+    GAME_CONFIG.map.coalSpawners = 30;
+    window.sim.start('ore-density-default-128');
+    const defaultDensity128 = {
+      iron: getOreSpawners('iron').length,
+      coal: getOreSpawners('coal').length
+    };
+    mapSettings = { cols: 192, rows: 192 };
+    window.sim.start('ore-density-default-192');
+    const defaultDensity192 = {
+      iron: getOreSpawners('iron').length,
+      coal: getOreSpawners('coal').length
+    };
+    mapSettings = { cols: 128, rows: 128 };
+    for (const kind of ['iron', 'coal']) {
+      GAME_CONFIG.map.ironSpawners = kind === 'iron' ? 100 : 0;
+      GAME_CONFIG.map.coalSpawners = kind === 'coal' ? 100 : 0;
+      window.sim.start(`ore-density-${kind}`);
+      density[kind] = { full: getOreSpawners(kind).length };
+      GAME_CONFIG.map[`${kind}Spawners`] = 50;
+      window.sim.start(`ore-density-${kind}`);
+      density[kind].half = getOreSpawners(kind).length;
+    }
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    mapSettings = { cols: 40, rows: 40 };
+    return { runs, density, defaultDensity128, defaultDensity192 };
+  });
+  for (const run of result.runs) {
+    for (const count of [run.first, run.second]) {
+      const bounds = run.size === 40 ? [1, 1] : run.size === 128 ? [7, 15]
+        : run.size === 192 ? [23, 34] : [40, 60];
+      expect(count.iron, `iron sources on ${run.size}-tile map`).toBeGreaterThanOrEqual(bounds[0]);
+      expect(count.iron, `iron sources on ${run.size}-tile map`).toBeLessThanOrEqual(bounds[1]);
+      expect(count.coal, `coal sources on ${run.size}-tile map`).toBeGreaterThanOrEqual(bounds[0]);
+      expect(count.coal, `coal sources on ${run.size}-tile map`).toBeLessThanOrEqual(bounds[1]);
+      expect(count.ironInZone).toBeGreaterThanOrEqual(1);
+      expect(count.coalInZone).toBeGreaterThanOrEqual(1);
+    }
+    expect(run.first.signature).toBe(run.second.signature);
+  }
+  for (const { full, half } of Object.values(result.density)) {
+    expect(full).toBeGreaterThanOrEqual(10);
+    expect(full).toBeLessThanOrEqual(15);
+    expect(half).toBeGreaterThanOrEqual(5);
+    expect(half).toBeLessThanOrEqual(8);
+    expect(half).toBe(Math.round(full / 2));
+  }
+  for (const count of Object.values(result.defaultDensity128)) {
+    expect(count).toBeGreaterThanOrEqual(3);
+    expect(count).toBeLessThanOrEqual(5);
+  }
+  for (const count of Object.values(result.defaultDensity192)) {
+    expect(count).toBeGreaterThanOrEqual(7);
+    expect(count).toBeLessThanOrEqual(10);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('zero ore settings generate neither ore sources nor ore blocks', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const sizes = [40, 128];
+    const counts = [];
+    for (const size of sizes) {
+      mapSettings = { cols: size, rows: size };
+      GAME_CONFIG.map.ironSpawners = 0;
+      GAME_CONFIG.map.coalSpawners = 0;
+      GAME_CONFIG.map.orePerSpawner = 0;
+      GAME_CONFIG.map.oreSpawnerRadius = 0;
+      window.sim.start(`zero-ore-${size}`);
+      counts.push({
+        ironSources: getOreSpawners('iron').length,
+        coalSources: getOreSpawners('coal').length,
+        ironOres: ironOres.length,
+        coalOres: coalOres.length
+      });
+    }
+    GAME_CONFIG.map.ironSpawners = 100;
+    GAME_CONFIG.map.coalSpawners = 100;
+    GAME_CONFIG.map.orePerSpawner = { min: 4, max: 6 };
+    GAME_CONFIG.map.oreSpawnerRadius = 3;
+    mapSettings = { cols: 40, rows: 40 };
+    return counts;
+  });
+  expect(result).toEqual([
+    { ironSources: 0, coalSources: 0, ironOres: 0, coalOres: 0 },
+    { ironSources: 0, coalSources: 0, ironOres: 0, coalOres: 0 }
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test('the base\'s land: automatic work stays local, while buildings expand it (Lima, 12.2026; #299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 256, rows: 256 }; window.sim.start('land');
     const hall = { x: townHall.x, y: townHall.y };
     const inside = inTerritory(hall.x + 19 * TILE_SIZE, hall.y), outside = inTerritory(hall.x + 22 * TILE_SIZE, hall.y);
-    // a building near the edge spreads it; a wall there doesn't
+    // a building near the edge spreads it, a wall too
     const edge = { x: hall.x + 19 * TILE_SIZE, y: hall.y };
     buildings.push({ type: 'wall_wood', x: edge.x, y: edge.y + 60, hp: 50, maxHp: 50 });
     const byWall = inTerritory(edge.x + 4 * TILE_SIZE, edge.y + 60);
@@ -84,40 +237,55 @@ test('the base\'s land: a default map\'s square round the hall, a circle round e
     const everything = getHarvestableResources().length;
     return { inside, outside, byWall, byStore, allOn, some: work.length, fewer: work.length < everything / 4 };
   });
-  expect(r).toMatchObject({ inside: true, outside: false, byWall: false, byStore: true, allOn: true, fewer: true });
+  expect(r).toMatchObject({ inside: true, outside: false, byWall: true, byStore: true, allOn: true, fewer: true });
   expect(r.some).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });
 
-test('a tap past the base\'s land neither builds nor marks there, with a word why (#299)', async ({ page }) => {
+test('player marks and buildings can be placed outside the base while automatic gathering stays local (#299)', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 128, rows: 128 }; window.sim.start('tap-land');
     isPaused = true;
     const tap = (x, y, mode) => { buildMode = mode; mouse.x = x; mouse.y = y; recentNotifications.length = 0; handleCanvasClick(); return recentNotifications.slice(); };
-    // a tree past the land, tapped with the Point tool; one on it
-    const far = { x: townHall.x + 25 * TILE_SIZE, y: townHall.y }, near = { x: townHall.x + 8 * TILE_SIZE, y: townHall.y + 8 * TILE_SIZE };
-    for (const p of [far, near]) trees = trees.filter(t => Math.hypot(t.x - p.x, t.y - p.y) > 40);
+    // Two clear tiles, one inside and one outside the territory.
+    const findFreeSpot = inside => {
+      for (let gy = 3; gy < ROWS - 3; gy++) for (let gx = 3; gx < COLS - 3; gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (inTerritory(x, y) === inside && !inEnemyTerritory(x, y) && !isBorderZone(gx, gy) && isBuildLocationAllowed(x, y)) return { x, y };
+      }
+      throw new Error(`Could not find a free tile ${inside ? 'inside' : 'outside'} the territory`);
+    };
+    const far = findFreeSpot(false), near = findFreeSpot(true);
+    // An unmarked tree past the land is not in the automatic work list.
     const farTree = addMapResource('tree', far.x, far.y), nearTree = addMapResource('tree', near.x, near.y);
+    const automaticBefore = getWorkableResources().includes(farTree);
     const saidMark = tap(far.x, far.y, 'interact');
+    const markedOutsideWork = getWorkableResources().includes(farTree);
+    const farMarked = farTree.priority || 0;
+    tap(far.x, far.y, 'interact');
+    const automaticAfterUnmark = getWorkableResources().includes(farTree);
     tap(near.x, near.y, 'interact');
-    // a warehouse past it, and on it
-    addResources({ wood: 50 });
-    const spot = { x: far.x, y: far.y + 2 * TILE_SIZE }, home = { x: townHall.x - 6 * TILE_SIZE + 0, y: townHall.y + 6 * TILE_SIZE };
+    // A free build spot outside the territory, and one inside it.
+    addResources(Object.fromEntries(Object.entries(GAME_CONFIG.buildings.warehouse.cost || {})
+      .map(([resource, amount]) => [resource, amount * 3])));
+    const spot = findFreeSpot(false), home = findFreeSpot(true);
     const saidBuild = tap(spot.x, spot.y, 'warehouse');
     const placedFar = blueprints.length;
-    // (the base's spot cleared: what stands there is the map's luck)
-    for (const list of ['trees', 'boulders', 'naturalRocks', 'waterTiles', 'cacti', 'berryBushes', 'grassList', 'sticks', 'pebbles']) {
-      window[list] = window[list].filter(o => Math.abs(o.x - home.x) > 2 * TILE_SIZE || Math.abs(o.y - home.y) > 2 * TILE_SIZE);
-    }
-    resetTileIndex();
     tap(home.x, home.y, 'warehouse');
-    // a farm zone past it
+    // Farm zones remain restricted to the base.
     const saidZone = tap(spot.x + TILE_SIZE, spot.y, 'zone_wheat');
-    return { farMarked: farTree.priority || 0, nearMarked: nearTree.priority || 0, placedFar, placedHome: blueprints.length, zones: farmZones.length, said: [...saidMark, ...saidBuild, ...saidZone] };
+    return {
+      automaticBefore, markedOutsideWork, automaticAfterUnmark, farMarked,
+      nearMarked: nearTree.priority || 0, placedFar, placedHome: blueprints.length,
+      zones: farmZones.length, said: [...saidMark, ...saidBuild, ...saidZone]
+    };
   });
-  expect(r).toMatchObject({ farMarked: 0, nearMarked: 1, placedFar: 0, placedHome: 1, zones: 0 });
-  expect(r.said.length).toBe(3);
+  expect(r).toMatchObject({
+    automaticBefore: false, markedOutsideWork: true, automaticAfterUnmark: false,
+    farMarked: 1, nearMarked: 1, placedFar: 1, placedHome: 2, zones: 0
+  });
+  expect(r.said.length).toBe(1);
   expect(r.said.join(' ')).toMatch(/базы/);
   expect(errors).toEqual([]);
 });
@@ -296,6 +464,8 @@ test('mined ore always grows back beside its original source', async ({ page }) 
     const ore = ironOres[0];
     const source = naturalRocks.find(rock => rock.oreSpawner === 'iron' &&
       rock.x === ore.oreSpawnerX && rock.y === ore.oreSpawnerY);
+    ironOres.splice(ironOres.indexOf(ore), 1);
+    invalidateAllPaths();
     const before = new Set(ironOres);
     scheduleRespawn('iron_ore', ore.x, ore.y, null, ore);
     pendingRespawns.at(-1).timer = 0;

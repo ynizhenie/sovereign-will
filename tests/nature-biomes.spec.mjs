@@ -61,25 +61,29 @@ test('natural resources stay two tiles away from the town hall', async ({ page }
   expect(nearby).toEqual({ rocks: 0, water: 0, iron: 0, coal: 0 });
 });
 
-test('natural rocks, ores, and water do not touch tile corners', async ({ page }) => {
-  await openGame(page);
-  const touches = await page.evaluate(() => {
-    setWorldSize(128, 128);
-    game.gameMode = 'endless';
-    for (const _ of generateMapSteps());
-    const contacts = [];
-    const water = game.waterTiles.map(tile => `${(tile.x - 15) / TILE_SIZE},${(tile.y - 15) / TILE_SIZE}`);
-    const waterSet = new Set(water);
-    for (const resource of [...game.naturalRocks, ...game.ironOres, ...game.coalOres]) {
-      const gx = (resource.x - 15) / TILE_SIZE, gy = (resource.y - 15) / TILE_SIZE;
-      for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        if (waterSet.has(`${gx + dx},${gy + dy}`)) contacts.push(`${resource.x},${resource.y}:${gx + dx},${gy + dy}`);
+for (const seed of ['water-corners', 'water']) {
+  test(`natural rocks and ores do not touch water at tile corners (seed ${seed})`, async ({ page }) => {
+    await openGame(page);
+    const touches = await page.evaluate(seed => {
+      setWorldSize(128, 128);
+      game.gameMode = 'endless';
+      document.getElementById('seed-input').value = seed;
+      applySeedFromUI();
+      for (const _ of generateMapSteps());
+      const contacts = [];
+      const water = game.waterTiles.map(tile => `${(tile.x - 15) / TILE_SIZE},${(tile.y - 15) / TILE_SIZE}`);
+      const waterSet = new Set(water);
+      for (const resource of [...game.naturalRocks, ...game.ironOres, ...game.coalOres]) {
+        const gx = (resource.x - 15) / TILE_SIZE, gy = (resource.y - 15) / TILE_SIZE;
+        for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          if (waterSet.has(`${gx + dx},${gy + dy}`)) contacts.push(`${resource.x},${resource.y}:${gx + dx},${gy + dy}`);
+        }
       }
-    }
-    return contacts;
+      return contacts;
+    }, seed);
+    expect(touches).toEqual([]);
   });
-  expect(touches).toEqual([]);
-});
+}
 
 test('naturally spawned apple trees stay out of the savanna', async ({ page }) => {
   await openGame(page);
@@ -122,6 +126,91 @@ test('beach sand still draws over a savanna tile', async ({ page }) => {
       game.beachTiles = [];
       game.savannaTiles = [target];
       game.naturalRocks = [];
+      game.desertTiles = [];
+      placeBeaches();
+      return game.beachTiles.some(tile => tile.x === target.x && tile.y === target.y);
+    } finally {
+      game.waterTiles = old.water;
+      game.beachTiles = old.beach;
+      game.savannaTiles = old.savanna;
+      game.naturalRocks = old.rocks;
+      game.desertTiles = old.desert;
+    }
+  });
+  expect(result).toBe(true);
+});
+
+test('lake beaches can cross into the desert and palms extend a little beyond them', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    setWorldSize(64, 64);
+    window.sim.helpers.clearResources();
+    const old = {
+      water: game.waterTiles, beach: game.beachTiles, desert: game.desertTiles
+    };
+    try {
+      const water = { x: 465, y: 315 };
+      const side = (tileVariantHash(water.x + 1, water.y) % 360) * Math.PI / 180;
+      const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const target = directions.map(([dx, dy]) => ({ x: water.x + dx * TILE_SIZE, y: water.y + dy * TILE_SIZE }))
+        .find(tile => {
+          let off = Math.abs(Math.atan2(tile.y - water.y, tile.x - water.x) - side) % (Math.PI * 2);
+          if (off > Math.PI) off = Math.PI * 2 - off;
+          return off <= Math.PI * 0.4;
+        });
+      if (!target) throw new Error('No beach-facing desert tile found');
+      const dx = Math.sign(target.x - water.x);
+      const dy = Math.sign(target.y - water.y);
+      const innerDesert = { x: target.x + dx * TILE_SIZE, y: target.y + dy * TILE_SIZE };
+      game.waterTiles = [water];
+      game.beachTiles = [];
+      game.desertTiles = [target, innerDesert];
+      const beaches = placeLakeBeaches([water], null, true);
+      game.beachTiles = [...game.beachTiles];
+      const beachPresent = beaches.some(tile => tile.x === target.x && tile.y === target.y);
+      game.beachTiles = [target];
+      resetTileIndex();
+      const palmAtBeach = spawnResource('palm', target.x, target.y, 0);
+      game.trees = game.trees.filter(tree => tree !== palmAtBeach);
+      game.beachTiles = [target];
+      game.desertTiles = [innerDesert];
+      resetTileIndex();
+      const palmInDesert = spawnResource('palm', innerDesert.x, innerDesert.y, 0);
+      return { beachPresent, palmAtBeach: !!palmAtBeach?.palm, palmInDesert: !!palmInDesert?.palm };
+    } finally {
+      game.waterTiles = old.water;
+      game.beachTiles = old.beach;
+      game.desertTiles = old.desert;
+      resetTileIndex();
+    }
+  });
+  expect(result.beachPresent).toBe(true);
+  expect(result.palmAtBeach).toBe(true);
+  expect(result.palmInDesert).toBe(true);
+});
+
+test('beach sand is kept under a shoreline rock', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const old = {
+      water: game.waterTiles, beach: game.beachTiles, savanna: game.savannaTiles,
+      rocks: game.naturalRocks, desert: game.desertTiles
+    };
+    try {
+      const water = { x: 450, y: 300 };
+      const side = (tileVariantHash(water.x + 1, water.y) % 360) * Math.PI / 180;
+      const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const target = directions.map(([dx, dy]) => ({ x: water.x + dx * TILE_SIZE, y: water.y + dy * TILE_SIZE }))
+        .find(tile => {
+          let off = Math.abs(Math.atan2(tile.y - water.y, tile.x - water.x) - side) % (Math.PI * 2);
+          if (off > Math.PI) off = Math.PI * 2 - off;
+          return off <= Math.PI * 0.4;
+        });
+      if (!target) throw new Error('No beach-facing adjacent tile found');
+      game.waterTiles = [water];
+      game.beachTiles = [];
+      game.savannaTiles = [];
+      game.naturalRocks = [{ ...target, hp: 100, maxHp: 100 }];
       game.desertTiles = [];
       placeBeaches();
       return game.beachTiles.some(tile => tile.x === target.x && tile.y === target.y);
@@ -193,7 +282,7 @@ test('berry bushes are drawn before trees at close zoom', async ({ page }) => {
   expect(result.actual).toEqual(result.expected);
 });
 
-test('ordinary, apple, and savanna trees each have two distinct visual variants', async ({ page }) => {
+test('ordinary, apple, savanna, and palm trees each have two distinct visual variants', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -205,7 +294,8 @@ test('ordinary, apple, and savanna trees each have two distinct visual variants'
       for (const tree of [
         { x: 40, y: 42 },
         { x: 40, y: 42, apple: true, applesReady: true },
-        { x: 40, y: 42, savanna: true }
+        { x: 40, y: 42, savanna: true },
+        { x: 40, y: 42, palm: true }
       ]) {
         const variants = [];
         for (const variant of [0, 1]) {
@@ -222,7 +312,102 @@ test('ordinary, apple, and savanna trees each have two distinct visual variants'
     }
     return samples;
   });
-  expect(result).toEqual([true, true, true]);
+  expect(result).toEqual([true, true, true, true]);
+});
+
+test('a fallen palm keeps its palm silhouette', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 140; canvas.height = 100;
+    const g = canvas.getContext('2d');
+    const images = [];
+    paintOn(g);
+    try {
+      for (const palm of [false, true]) {
+        g.clearRect(0, 0, canvas.width, canvas.height);
+        paintVariant(0, false);
+        drawTreeArt({ x: 60, y: 50, hp: 1.8, maxHp: 3, fallen: true, fallAt: -999, fallAngle: 0, palm });
+        images.push(Array.from(g.getImageData(0, 0, canvas.width, canvas.height).data));
+      }
+    } finally {
+      paintVariant(null);
+      paintOn(null);
+    }
+    return images[0].some((value, i) => value !== images[1][i]);
+  });
+  expect(result).toBe(true);
+});
+
+test('palms spawn on beaches and only on desert tiles near a beach', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('palm-beach-rules');
+    const { TILE_SIZE } = window;
+    let spot = null;
+    for (let gy = 0; gy < game.ROWS && !spot; gy++) {
+      for (let gx = 0; gx < game.COLS; gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (gx < BORDER_MARGIN || gy < BORDER_MARGIN || gx >= game.COLS - BORDER_MARGIN || gy >= game.ROWS - BORDER_MARGIN ||
+            Math.hypot(x - townHall.x, y - townHall.y) <= 140 || isDesertTile(x, y) || !isSpawnSpotFree(x, y)) continue;
+        spot = { x, y };
+        break;
+      }
+    }
+    if (!spot) throw new Error('No free non-desert tile available for palm spawn test');
+    const desertSpots = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      const distance = Math.hypot(x - spot.x, y - spot.y);
+      if (gx >= BORDER_MARGIN && gy >= BORDER_MARGIN && gx < game.COLS - BORDER_MARGIN && gy < game.ROWS - BORDER_MARGIN &&
+          distance > 0 && distance <= 2 * TILE_SIZE && Math.hypot(x - townHall.x, y - townHall.y) > 140 && isSpawnSpotFree(x, y)) {
+        desertSpots.push({ x, y, distance });
+      }
+    }
+    const nearDesert = desertSpots.sort((a, b) => b.distance - a.distance)[0];
+    const farDesert = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (gx >= BORDER_MARGIN && gy >= BORDER_MARGIN && gx < game.COLS - BORDER_MARGIN && gy < game.ROWS - BORDER_MARGIN &&
+          Math.hypot(x - spot.x, y - spot.y) > 2 * TILE_SIZE && Math.hypot(x - townHall.x, y - townHall.y) > 140 && isSpawnSpotFree(x, y)) {
+        farDesert.push({ x, y });
+      }
+    }
+    if (!nearDesert || !farDesert.length) throw new Error('No free near/far desert tiles available for palm spawn test');
+    const old = { trees: game.trees, beaches: game.beachTiles, deserts: game.desertTiles };
+    const trees = old.trees.slice();
+    try {
+      game.trees = trees.slice();
+      game.beachTiles = [];
+      game.desertTiles = [];
+      resetTileIndex();
+      const offBeach = spawnResource('palm', spot.x, spot.y, 0) === null;
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      resetTileIndex();
+      const onBeach = spawnResource('palm', spot.x, spot.y, 0);
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      game.desertTiles = [nearDesert];
+      resetTileIndex();
+      const nearDesertPalm = spawnResource('palm', nearDesert.x, nearDesert.y, 0);
+
+      game.trees = trees.slice();
+      game.beachTiles = [spot];
+      game.desertTiles = [farDesert[0]];
+      resetTileIndex();
+      const farDesertPalm = spawnResource('palm', farDesert[0].x, farDesert[0].y, 0) === null;
+      return { offBeach, onBeach: !!onBeach?.palm, nearDesert: !!nearDesertPalm?.palm, farDesert: farDesertPalm };
+    } finally {
+      game.trees = old.trees;
+      game.beachTiles = old.beaches;
+      game.desertTiles = old.deserts;
+      resetTileIndex();
+    }
+  });
+  expect(result).toEqual({ offBeach: true, onBeach: true, nearDesert: true, farDesert: true });
 });
 
 test('apple trees have a distinct crown from ordinary trees', async ({ page }) => {

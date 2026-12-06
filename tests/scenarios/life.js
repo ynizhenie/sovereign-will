@@ -63,7 +63,49 @@ Object.assign(window.sim, (() => {
     return { focus: w1.focus && w1.focus.resource, tool: w1.tool, axeStored: armory['tools:axe'] || 0, bubble };
   }
 
-  // Player marks, fishing spots and wheat plots take priority over the foreman's stock-based choice;
+  function foremanWithoutNeededTool({ seed = 'foreman-no-pickaxe' } = {}) {
+    start(seed); clearResources();
+    for (const [dx, dy] of [[5, 3], [-5, 3]]) boulders.push({ ...nearHall(dx, dy), hp: 4, maxHp: 4, priority: 0 });
+    invalidateAllPaths();
+    const boss = makeSettler(1, townHall.x - 40, townHall.y + 40);
+    putOnGear(boss, 'whistle');
+    const worker = makeSettler(2, townHall.x + 40, townHall.y + 40, { tool: 'axe' });
+    settlers = [boss, worker];
+    Object.assign(stock, { wood: 200, stone: 0, food: 200 });
+    armory = { 'tools:axe': 1 };
+    run(10, { each: () => { calm(); settlers.forEach(o => { o.hunger = 999; }); stock.stone = 0; } });
+    return {
+      focus: worker.focus?.resource || null,
+      bubble: !!(boss.orderBubble && worker.orderBubble && boss.orderBubble.until > pathTick),
+      tool: worker.tool
+    };
+  }
+
+  function foremanSkipsWorkerWithNeededTool({ seed = 'foreman-already-woodcutter' } = {}) {
+    start(seed); clearResources();
+    const boss = makeSettler(1, townHall.x - 10, townHall.y + 40);
+    putOnGear(boss, 'whistle');
+    const worker = makeSettler(2, townHall.x + 10, townHall.y + 40, { tool: 'axe' });
+    settlers = [boss, worker];
+    boss.squadIds = [worker.id];
+    boss.orderIn = 0;
+    Object.assign(stock, { wood: 0, stone: 200, food: 200 });
+    armory = {};
+    foremanOrders(boss, {
+      dt: 0.1,
+      isWaveActive: false,
+      markedResources: [],
+      resourceKind: new Map(),
+      activeWaterSpots: []
+    });
+    return {
+      focus: worker.focus?.resource || null,
+      bubble: !!(boss.orderBubble && worker.orderBubble && boss.orderBubble.until > pathTick),
+      tool: worker.tool
+    };
+  }
+
+  // Player marks, fishing spots and crop plots take priority over the foreman's stock-based choice;
   // the worker is sent to take the matching tool from the armory.
   function foremanFollowsPlayerMark({ kind = 'tree', tool = 'axe', output = 'wood', fishing = false, farming = false } = {}) {
     start(`foreman-mark-${kind}`); clearResources();
@@ -74,7 +116,7 @@ Object.assign(window.sim, (() => {
     boss.squadIds = [worker.id];
     boss.orderIn = 0;
     armory = { [`tools:${tool}`]: 1 };
-    if (farming) farmZones = [{ crop: 'wheat' }];
+    if (farming) farmZones = [{ crop: farming === true ? 'wheat' : farming }];
     const marked = { x: worker.x, y: worker.y, priority: 1, yield: { [output]: 1 } };
     const tick = {
       dt: 0.1,
@@ -105,5 +147,5 @@ Object.assign(window.sim, (() => {
     return { given: targets.every(i => i >= 0), different: new Set(targets).size === targets.length, nearest: targets.includes(0) };
   }
 
-  return { eatAtStorage, pathsWear, foreman, foremanFollowsPlayerMark, captain };
+  return { eatAtStorage, pathsWear, foreman, foremanWithoutNeededTool, foremanSkipsWorkerWithNeededTool, foremanFollowsPlayerMark, captain };
 })());

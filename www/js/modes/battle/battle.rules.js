@@ -13,7 +13,7 @@ export function cancelBattleFight() {
   battle.winner = null;
   battle.resultTimer = 0;
   game.settlers.forEach(s => { s.isPossessed = false; });
-  resetBattleUnits();
+  resetBattleUnits(true);
   renderBattlePanel();
 }
 
@@ -46,7 +46,7 @@ export function updateBattle(dt) {
     if (battle.resultTimer <= 0) {
       battle.phase = 'setup';
       battle.winner = null;
-      resetBattleUnits();
+      resetBattleUnits(true);
       renderBattlePanel();
     }
   }

@@ -69,3 +69,17 @@ test('club HUD icon runs diagonally like the other weapons', async ({ page }) =>
   expect(pixels.grip).toBeGreaterThan(0);
   expect(pixels.horizontal).toBe(0);
 });
+
+test('katana HUD icon has a distinct curved blade', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const render = name => {
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;
+      drawIcon(canvas.getContext('2d'), name, 16, 16, 32);
+      return [...canvas.getContext('2d').getImageData(0, 0, 32, 32).data];
+    };
+    const sword = render('sword'), katana = render('katana');
+    return { distinct: sword.some((value, index) => value !== katana[index]) };
+  });
+  expect(result).toEqual({ distinct: true });
+});

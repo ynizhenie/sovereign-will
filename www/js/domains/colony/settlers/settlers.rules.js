@@ -333,9 +333,8 @@ export function tickMeals(dt) {
   }
 }
 
-// What a fallen settler held (#279): each thing, with the same chance as an enemy's (GAME_CONFIG.loot), lies
-// where it fell for the others to pick up (into the armory); the rest is lost. Endless only (a battle's units
-// come back as they were placed)
+// A fallen settler's carried goods drop intact; equipped items use the same loot chance as enemies (#279).
+// Endless only (a battle's units come back as they were placed)
 /** @param {ReturnType<typeof addCorpse>|null} [corpse] */
 export function dropSettlerLoot(s, corpse = null) {
   const endlessLoot = game.gameMode === 'endless' && !game.plagueMode;
@@ -346,6 +345,24 @@ export function dropSettlerLoot(s, corpse = null) {
     s.bagHerbs = 0;
   }
   if (!endlessLoot) return; // (#404: the Plague's dead keep theirs, to rise with it)
+  if (s.carrying) {
+    const carriedLoot = { yield: /** @type {Record<string, number>} */ ({}), items: /** @type {string[]} */ ([]) };
+    const carriedItems = s.carrying.items || [s.carrying];
+    for (const item of carriedItems) {
+      const type = item.type === 'smelterDelivery' ? s.carrying.resource : item.type;
+      const amount = item.amount || 0;
+      if (typeof type !== 'string' || amount <= 0) continue;
+      if (type.startsWith('armory:')) {
+        for (let count = 0; count < amount; count++) carriedLoot.items.push(type.slice(7));
+      } else if ((GAME_CONFIG.resources[type] && !GAME_CONFIG.resources[type].intangible) || GAME_CONFIG.foodKinds[type]) {
+        carriedLoot.yield[type] = (carriedLoot.yield[type] || 0) + amount;
+      }
+    }
+    if (Object.keys(carriedLoot.yield).length || carriedLoot.items.length) {
+      if (corpse) addCorpseLoot(corpse, carriedLoot, lootIndex++);
+      else game.loot.push({ ...carriedLoot, x: s.x, y: s.y, hp: 1, maxHp: 1, priority: 0 });
+    }
+  }
   const held = [];
   if (s.weapon && s.weapon !== 'fist' && getDefinition('weapons', s.weapon)) held.push(`weapons:${s.weapon}`);
   if (s.tool && s.tool !== 'none' && getDefinition('tools', s.tool)) held.push(`tools:${s.tool}`);
@@ -370,8 +387,10 @@ export function removeDeadSettlers() {
         addUnitExperience(s.lastAttacker, 1, s.lastAttackerTrack);
         onUnitDeath(s, 'settler');
       }
-      const corpse = !s.crumbled ? addCorpse(s, 'settler', s.type) : null; // a crumbled zombie leaves only rot
-      if (!s.fled) dropSettlerLoot(s, corpse);
+      const battleGolem = game.gameMode === 'battle' && s.ancientStoneGolem;
+      if (battleGolem) playSound('death', s, true);
+      const corpse = !s.crumbled && !battleGolem ? addCorpse(s, 'settler', s.type) : null; // a crumbled zombie leaves only rot
+      if (!s.fled && !battleGolem) dropSettlerLoot(s, corpse);
       if (game.selectedSettler === s) game.selectedSettler = null;
     }
   });

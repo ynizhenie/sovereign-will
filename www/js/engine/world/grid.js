@@ -18,6 +18,47 @@ export function setWorldSize(cols, rows) {
   camera.zoom = Math.max(1, Math.min(cols, rows) / DEFAULT_MAP_TILES);
 }
 
+export function ensureWaterBorder(markExistingAsOcean = false) {
+  const waterByGrid = new Map(game.waterTiles.map(tile => [
+    `${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`,
+    tile
+  ]));
+  let changed = false;
+  const ensure = (gx, gy) => {
+    const key = `${gx},${gy}`;
+    const tile = waterByGrid.get(key);
+    if (tile) {
+      if (markExistingAsOcean && (!tile.isOcean || tile.isFishing)) {
+        tile.isOcean = true;
+        tile.isFishing = false;
+        changed = true;
+      }
+      return;
+    }
+    const water = {
+      x: gx * TILE_SIZE + TILE_SIZE / 2,
+      y: gy * TILE_SIZE + TILE_SIZE / 2,
+      isOcean: true,
+      isFishing: false,
+      fishTimer: 0,
+      fishCount: GAME_CONFIG.fishing.fishCapacity,
+      fishRegrowTimer: 0
+    };
+    game.waterTiles.push(water);
+    waterByGrid.set(key, water);
+    changed = true;
+  };
+  for (let gx = 0; gx < game.COLS; gx++) {
+    ensure(gx, 0);
+    if (game.ROWS > 1) ensure(gx, game.ROWS - 1);
+  }
+  for (let gy = 1; gy < game.ROWS - 1; gy++) {
+    ensure(0, gy);
+    if (game.COLS > 1) ensure(game.COLS - 1, gy);
+  }
+  if (changed) resetTileIndex();
+}
+
 // how many times the default map's area this one is: counts on the map (forests, lakes...) scale by it
 export function getMapAreaScale() {
   return (game.COLS * game.ROWS) / (DEFAULT_MAP_TILES * DEFAULT_MAP_TILES);
@@ -44,7 +85,7 @@ export function isWithinTownHallResourceBuffer(x, y) {
 /**
  * Tile keys ("x,y" of tile centres) of each kind of thing, and a signature that changes with them
  * @typedef {{ signature: number, rocks: Set<string>, water: Set<string>, trees: Set<string>, cacti: Set<string>,
- *   boulders: Set<string>, ores: Set<string>, rockAndOre: Set<string>, solids: Set<string>, buildings: Set<string>,
+ *   boulders: Set<string>, ruinWalls: Set<string>, ores: Set<string>, rockAndOre: Set<string>, solids: Set<string>, buildings: Set<string>,
  *   walls: Set<string>, spikes: Set<string>, traps: Set<string>, arrowBlockers: Set<string>, arrowBuildings: Set<string>,
  *   towerArrowBuildings: Set<string>, redBuildings: Set<string>, redDoors: Set<string>, battleMazeWalls: Set<string>, ownSpikes: Set<string>, ownTraps: Set<string>,
  *   redHazards: Set<string>, outposts: Set<string>, plagueCemeteries: Set<string>, stamps?: Record<string, string> }} TileIndex
@@ -78,7 +119,7 @@ export function getTileIndex() {
   // into a tree) says so with markTilesChanged()
   let signature = game.COLS * 1000 + game.ROWS; // a new map size invalidates everything cached by signature
   signature = (signature * 31 + tilesVersion) | 0;
-  for (const list of [game.naturalRocks, game.waterTiles, game.trees, game.cacti, game.boulders, game.ironOres, game.coalOres, game.buildings, game.enemyTents]) {
+  for (const list of [game.naturalRocks, game.waterTiles, game.trees, game.cacti, game.boulders, game.ruinWalls, game.ironOres, game.coalOres, game.buildings, game.enemyTents]) {
     signature = (signature * 31 + idOf(list)) | 0;
     signature = (signature * 31 + list.length) | 0;
     if (list.length) signature = ((signature * 31 + idOf(list[0])) * 31 + idOf(list[list.length - 1])) | 0;
@@ -94,10 +135,11 @@ export function getTileIndex() {
     water: [[game.waterTiles], () => keys(game.waterTiles)],
     trees: [[game.trees, tilesVersion], () => keys(game.trees.filter(t => !t.isGrowing))],
     cacti: [[game.cacti], () => keys(game.cacti)],
-    boulders: [[game.boulders], () => keys(game.boulders)],
+    boulders: [[game.boulders, game.ruinWalls], () => keys([...game.boulders, ...game.ruinWalls])],
+    ruinWalls: [[game.ruinWalls], () => keys(game.ruinWalls)],
     ores: [[game.ironOres, game.coalOres], () => keys([...game.ironOres, ...game.coalOres])],
     rockAndOre: [[game.naturalRocks, game.ironOres, game.coalOres], () => keys([...game.naturalRocks, ...game.ironOres, ...game.coalOres])], // rock tiles that draw joined up
-    solids: [[game.boulders, game.cacti, game.ironOres, game.coalOres], () => keys([...game.boulders, ...game.cacti, ...game.ironOres, ...game.coalOres])],
+    solids: [[game.boulders, game.ruinWalls, game.cacti, game.ironOres, game.coalOres], () => keys([...game.boulders, ...game.ruinWalls, ...game.cacti, ...game.ironOres, ...game.coalOres])],
     buildings: [[game.buildings], () => keys(game.buildings)],
     // (doors are walked through, spikes and traps walked over: none of them a wall)
     walls: [[game.buildings, game.enemyTents], () => keys([

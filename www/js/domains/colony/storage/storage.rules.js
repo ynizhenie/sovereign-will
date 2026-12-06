@@ -162,9 +162,9 @@ export function getCarryCapacity(s) {
   return (type.carryLoads || 1) + (s.backpack ? GAME_CONFIG.gear.backpack.extraLoads : 0);
 }
 
-// Count one more gathered load on what the settler carries
-export function addCarryLoad(s) {
-  if (s && s.carrying) s.carrying.loads = (s.carrying.loads || 0) + 1;
+// Count the item types in a gathered drop
+export function addCarryLoad(s, loads = 1) {
+  if (s && s.carrying) s.carrying.loads = (s.carrying.loads || 0) + loads;
 }
 
 // Carrying gathered loads but room for more (smelter runs etc. have no loads: always full)

@@ -19,30 +19,35 @@ import { deliverMaterials, getHallRepairStep, getMissingMaterial, getRepairStep,
 import { showNotification } from '../../../ui/index.js';
 import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
-import { getHarvestableResources, getMapResourceDef, getMapResourceKind, workResource } from '../../economy/gathering/index.js';
-import { getResourceApproachPoint, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getHarvestableResources, getMapResourceDef, getMapResourceKind, isTreeFruitReady, workResource } from '../../economy/gathering/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
 import { fetchBait, fishAt, getFishingBait } from '../../economy/fishing/index.js';
 import { huntBoar } from '../../economy/hunting/index.js';
-import { pickApplesFrom, tendFarmZones, waterCrops } from '../../economy/farming/index.js';
+import { pickApplesFrom, pickFruitFrom, tendFarmZones, waterCrops } from '../../economy/farming/index.js';
 import { cook } from '../../economy/cooking/index.js';
 import { craftItem } from '../equipment/index.js';
 import { getNecromancy, raiseTemporaryZombie, zombiesOf } from '../../factions/undead/index.js';
 import { getCorpseHeap } from './settlers.corpses.js';
 import { lightTorches } from './settlers.night.js';
 import { cleanDung } from './settlers.idle.js';
+import { returnRaftToDock } from '../../../engine/movement/index.js';
 
 export const handsFull = p => p.carrying && !hasRoomToCarry(p);
 export const walkTo = (s, x, y, tick) => moveEntityTowards(s, x, y, s.speed, false, tick.dt);
+const canReachGolemOnFoot = (settler, golem) =>
+  getReachDistanceToResource(getSettlerReach(settler), golem) !== Infinity;
 
 export const ORDERS = [
   {
     kind: 'attack',
-    find: (p, near) => game.enemies.find(en => !en.ghostly && near(en, en.radius + 15)) || game.enemyTents.find(et => near(et, 25)),
+    find: (p, near) => game.enemies.find(en => !en.ghostly && near(en, en.radius + 15) &&
+      (!en.ancientStoneGolem || canReachGolemOnFoot(p, en))) || game.enemyTents.find(et => near(et, 25)),
     step: (s, target, tick) => {
-      if ((!game.enemies.includes(target) || target.ghostly) && !game.enemyTents.includes(target)) return false;
+      if ((!game.enemies.includes(target) || target.ghostly ||
+          (target.ancientStoneGolem && !canReachGolemOnFoot(s, target))) && !game.enemyTents.includes(target)) return false;
       if (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0)) return false;
       const combat = getWeaponStats(s, 'combat');
       const reach = game.enemyTents.includes(target) ? combat.tentReach : combat.approach + target.radius;
@@ -59,9 +64,9 @@ export const ORDERS = [
   },
   {
     kind: 'dive',
-    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => near(en, en.radius + 15)) : null),
+    find: (p, near) => (petKindOf(p) === 'ghost' ? game.enemies.find(en => !en.ancientStoneGolem && near(en, en.radius + 15)) : null),
     step: (s, target) => {
-      if (!game.enemies.includes(target) || s.ghostGone > 0) return false;
+      if (!game.enemies.includes(target) || target.ancientStoneGolem || s.ghostGone > 0) return false;
       const d = Math.hypot(target.x - s.x, target.y - s.y), step = GAME_CONFIG.pets.ghost.diveSpeed * GAME_CONFIG.movementScale;
       if (d <= Math.max(14, step)) { haunt(s, target); return false; }
       s.x += (target.x - s.x) / d * step; s.y += (target.y - s.y) / d * step;
@@ -145,6 +150,15 @@ export const ORDERS = [
     }
   },
   {
+    kind: 'coconuts',
+    find: (p, near) => game.trees.find(tr => !inEnemyTerritory(tr.x, tr.y) && near(tr, 25) && tr.palm && tr.coconutsReady && !hasAxeTool(p.tool)),
+    check: p => (handsFull(p) ? 'possess.handsFull' : null),
+    step: (s, target, tick) => {
+      if (!game.trees.includes(target) || !isTreeFruitReady(target) || handsFull(s)) return false;
+      return pickFruitFrom(s, target, tick.dt);
+    }
+  },
+  {
     kind: 'harvest',
     find: (p, near) => getHarvestableResources().find(r => !inEnemyTerritory(r.x, r.y) && near(r, 25)),
     check: (p, target) => {
@@ -160,7 +174,11 @@ export const ORDERS = [
       const kind = tick.resourceKind.get(target);
       if (!kind || inEnemyTerritory(target.x, target.y) || !game[getMapResourceDef(kind).list].includes(target) || handsFull(s)) return false;
       const spot = getResourceApproachPoint(s, target);
-      if (!spot) return false;
+      if (!spot) {
+        if (!canReachByRaft(s, target)) return false;
+        walkTo(s, target.x, target.y, tick);
+        return true;
+      }
       if (Math.hypot(spot.x - s.x, spot.y - s.y) > 10) walkTo(s, spot.x, spot.y, tick);
       else workResource(s, target, tick);
       return true;
@@ -304,6 +322,26 @@ export function canTakeOrder(p, kind) {
   return !allowed || allowed.includes(kind);
 }
 
+// A selected settler's gather command: the same work order as possession, without taking over its AI.
+export function orderSelectedResource(p, target) {
+  const fruitOrder = target.palm && isTreeFruitReady(target) ? 'coconuts' : target.apple && isTreeFruitReady(target) ? 'apples' : null;
+  const kind = fruitOrder || 'harvest';
+  const order = ORDERS.find(item => item.kind === kind);
+  if (!order || !canTakeOrder(p, kind)) return false;
+  const refusal = order.check && order.check(p, target);
+  if (refusal) { showNotification(t(refusal), true); return true; }
+  delete p.orderTarget;
+  delete p.orderSpot;
+  delete p.holdOrder;
+  p.order = { kind, target };
+  p.path = null;
+  p.markTarget = null;
+  p.pickedRes = null;
+  delete p.pickedAt;
+  delete p.pickedGear;
+  return true;
+}
+
 // A tap while possessing: an order for the possessed settler. Returns false if the tap wasn't on
 // anything for it, so the tap goes on as usual.
 export function orderPossessed(p, x, y) {
@@ -318,6 +356,11 @@ export function orderPossessed(p, x, y) {
     p.path = null;
     return true;
   }
+  if (game.enemies.some(en => en.ancientStoneGolem && near(en, en.radius + 15) && !canReachGolemOnFoot(p, en))) {
+    p.order = null;
+    p.path = null;
+    return true;
+  }
   // (#326) on nothing for it: it walks there (the possessed move by taps, no joystick or keys)
   p.order = { kind: 'walk', target: { x, y } };
   p.path = null;
@@ -326,6 +369,18 @@ export function orderPossessed(p, x, y) {
 
 // One tick of the possessed settler's order; false once it's done or can't be carried on
 export function followOrder(s, tick) {
+  if (s.raftTrip && s.raftTrip.stage !== 'working') return true;
   const order = ORDERS.find(o => o.kind === s.order.kind);
-  return !!order && order.step(s, s.order.target, tick);
+  const target = s.order.target;
+  if (order && Number.isFinite(target?.x) && Number.isFinite(target?.y) &&
+      getReachDistanceToResource(getSettlerReach(s), target) === Infinity && !canReachByRaft(s, target)) {
+    showNotification(t('raft.noRoute'), true);
+    return false;
+  }
+  const ongoing = !!order && order.step(s, s.order.target, tick);
+  if (!ongoing && !s.isPossessed && s.raftTrip && s.raftTrip.stage === 'working') {
+    returnRaftToDock(s);
+    return true;
+  }
+  return ongoing;
 }

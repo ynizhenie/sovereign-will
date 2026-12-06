@@ -7,14 +7,17 @@ test('pointing at a button in a sheet shows what it is: its name, a line about i
   await openGame(page);
   await page.click('#play-button');
   await page.click('[data-arg="tab-craft"]');
-  await page.click('[data-craft-kind="weapons"]'); // (a tab for each kind, 2026-11-30)
   await page.hover('#btn-spear');
   const card = page.locator('#info-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Копье');
   await expect(card).toContainText('Бьёт сильнее');
   await expect(card).toContainText('Урон: 25');
-  await page.click('[data-craft-kind="gear"]');
+  await page.hover('#btn-raft');
+  await expect(card).toContainText('Плот');
+  await expect(card).toContainText('Небольшое судно для переправы жителей');
+  await expect(card.locator('.info-costs .info-cost', { has: page.locator('.ic-wood') })).toHaveText(/\/4$/);
+  await expect(card.locator('.info-costs .info-cost', { has: page.locator('.ic-rope') })).toHaveText(/\/2$/);
   await page.hover('#btn-armor');
   await expect(card).toContainText('Здоровье: +50');
   await expect(card).toContainText('Урон по носящему: −35%');
@@ -34,6 +37,7 @@ test('every button with a card has a line about it, in every language', async ({
       for (const category of ['settlerTypes', 'tools', 'weapons', 'gear', 'buildings', 'recipes']) {
         for (const item of Object.values(GAME_CONFIG[category])) if (!item.desc) out.push(`${language} ${category}:${item.id}`);
       }
+      if (!itemInfoHtml('rafts:raft').includes(t('dock.raftDesc'))) out.push(`${language} rafts:raft`);
     }
     setLanguage('ru');
     return out;
@@ -72,12 +76,12 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => { stock.food = 100; updateUI(); openHallCard(); }); // hiring is at the town hall (#211)
     const settlers0 = await page.evaluate(() => settlers.length);
     // a tile (#261): the first tap its card, the second hires
-    await page.tap('#btn-hire-normal');
+    await page.tap('#hall-hire #btn-hire-normal');
     await expect(page.locator('#info-card')).toContainText('Рабочий');
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0);
-    await page.tap('#btn-hire-normal');
+    await page.tap('#hall-hire #btn-hire-normal');
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0 + 1);
-    await page.tap('#btn-hire-normal'); // and again
+    await page.tap('#hall-hire #btn-hire-normal'); // and again
     expect(await page.evaluate(() => settlers.length)).toBe(settlers0 + 2);
     // another button: its card first
     await page.tap('[data-arg="tab-build"]');
@@ -86,5 +90,10 @@ test.describe('on a touch screen', () => {
     expect(await page.evaluate(() => buildMode)).toBe('interact');
     await page.tap('#btn-wall_wood');
     expect(await page.evaluate(() => buildMode)).toBe('wall_wood');
+    await page.tap('[data-arg="tab-craft"]');
+    const raftOrders = await page.evaluate(() => game.craftOrders.length);
+    await page.tap('#btn-raft');
+    await expect(page.locator('#info-card')).toContainText('Небольшое судно для переправы жителей');
+    expect(await page.evaluate(() => game.craftOrders.length)).toBe(raftOrders);
   });
 });

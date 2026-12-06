@@ -7,6 +7,34 @@
  */
 
 /**
+ * A visiting merchant. Its boat path and offers are part of the saved world so a visit resumes consistently.
+ * @typedef {Object} Trader
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} visualRadius
+ * @property {number} speed
+ * @property {string} faction
+ * @property {string} type
+ * @property {string} color
+ * @property {Look} look
+ * @property {number} facing
+ * @property {number} walk
+ * @property {'arriving'|'walkingToHall'|'waiting'|'walkingToShore'|'departing'} status
+ * @property {Point[]} seaPath
+ * @property {Point} shore
+ * @property {Point} hallStop
+ * @property {number} stayLeft
+ * @property {number} phraseIndex
+ * @property {number} phraseLeft
+ * @property {Point | null} packSpot
+ * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number> }[]} offers
+ * @property {Object} boat
+ * @property {Point[] | null} [path]
+ * @property {Point | null} [pathTarget]
+ */
+
+/**
  * How a settler or an enemy looks (#306, settlers.looks.js): a man or a woman, one of the five looks of that
  * kind, and a shade (its hair's colour, of the colours its kind has)
  * @typedef {{ female: boolean, style: number, shade: number, pinkHair?: boolean, singleHorn?: boolean, crossEyes?: boolean }} Look
@@ -23,6 +51,10 @@
  * @property {string} type           GAME_CONFIG.settlerTypes key ('normal', 'big', 'zombie'...)
  * @property {boolean} [plagueHero]
  * @property {boolean} [plagueUnit]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
  * @property {{x: number, y: number} | null} [plagueMoveTarget]
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
@@ -93,7 +125,9 @@
  * @property {string | null} [swingWeapon] temporary weapon shown during a structure strike
  * @property {Object | null} [daggerTarget] nearby target that keeps a ranged unit in melee mode
  * @property {number} [facing]       the angle its held item points at
- * @property {Object} [order]        a tap order while possessed (settlers.orders.js)
+ * @property {Object} [order]        a tap order while possessed or a selected settler's gather order (settlers.orders.js)
+ * @property {Object} [raftTrip]     the raft and route for an automatic crossing between islands
+ * @property {boolean} [onRaft]       riding a raft; hands are rowing and held items are stowed
  * @property {Object | null} targetEquipment what it goes to the town hall to swap to (equip): weapon, tool, gear...
  * @property {Watchtower | null} [towerAssignment] the watchtower it guards
  * @property {number} [towerIdle]   seconds up its platform with nothing in reach (#326: down after a while)
@@ -134,6 +168,8 @@
  * @property {{ left: number, icon: string } | null} [eating] eating its meal, what it eats (#248)
  * @property {Object | null} [pileTarget] the pile it's going to carry into a storage (#248)
  * @property {Point | null} [reliefSpot] where it's going to relieve itself
+ * @property {Point | null} [reliefGrass] grass it chose to relieve itself beside
+ * @property {number} [reliefGrassUntilTick] when the temporary gathering reservation expires
  * @property {boolean} [needsRelief] it has to go (#248)
  * @property {number} [reliefTimer] seconds it's been at it, at its spot
  * @property {number} [relievingAt] the tick it was last at it (the censor, #298)
@@ -173,6 +209,7 @@
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {boolean} [fled]        gone without a corpse or loot
  * @property {any} [feeding]         the pet a settler is feeding
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
@@ -204,6 +241,7 @@
  * @property {{ x: number, y: number, a: number, age: number, fromEnemy: boolean, bolt?: boolean }[]} [stuck]  (#326) arrows in it, where they struck (offsets from it)
  * @property {boolean} [ghostly]     a ghost (#314): nobody pushes it, it pushes nobody
  * @property {number} [ghostStunnedUntil] pathTick until the undead is stunned by a ghost
+ * @property {number} [stunnedUntil] pathTick until a golem-stunned unit can act again
  * @property {{ icon: string, until: number } | null} [orderBubble] an order showing over it (a commander's, #279)
  * @property {{ text: string, until: number }} [say] its current spoken phrase
  * @property {string} enemyKey       GAME_CONFIG.enemies key
@@ -221,7 +259,7 @@
  * @property {boolean} [scoutChasing] a camp guard sent after a scout (#279)
  * @property {boolean} [campGuard]  defender of the persistent Endless camp; passive outside a raid
  * @property {number} [campId] the persistent camp this enemy belongs to
- * @property {Settler} [campIntruderTarget] player unit a camp guard is currently defending its camp from
+ * @property {Settler | Building} [campIntruderTarget] player unit or structure a camp guard is attacking
  * @property {number} [campTalkTimer] seconds until its next camp conversation
  * @property {boolean} [campTalkReply] the guard has a reply queued for its next conversation
  * @property {string} [campTalkPartnerName] the guard it is currently speaking with
@@ -237,6 +275,7 @@
  * @property {number} [musterUntil]  the tick a wave's enemy stops gathering and attacks (#279)
  * @property {Point[]} [musterRoute] safe waypoints around the player's territory before a wave
  * @property {boolean} [waveTentBuilder] builder assigned to construct this wave's spawner
+ * @property {boolean} [releaseBuilderOnLanding] a timed raft wave builder not yet ashore
  * @property {boolean} [portalTransit] held at a demon wave portal
  * @property {Point} [muster]        where it gathers
  * @property {boolean} [captain]     a commander with a banner, telling its own whom to go for (#279)
@@ -252,11 +291,27 @@
  * @property {number} [trappedFor]   seconds till it's free
  * @property {string} type           'normal', 'big', 'archer'...
  * @property {boolean} [bigBody]
+ * @property {boolean} [ancientStoneGolem]
+ * @property {boolean} [golemActive]
+ * @property {boolean} [golemLevelApplied]
+ * @property {boolean} [golemActivationSpoken]
+ * @property {number | null} [golemActivationWave]
+ * @property {boolean} [asleep]
+ * @property {number} [golemVariant]
+ * @property {number} [golemDesertVariant]
+ * @property {string} [ruinId]
+ * @property {{ x0: number, y0: number, x1: number, y1: number }} [ruinBounds] the ruin it guards
+ * @property {Point} [golemHome]
+ * @property {Point} [golemSpawn]
+ * @property {Enemy | null} [golemTarget]
+ * @property {Enemy | Settler | null} [golemAggroTarget]
+ * @property {number} [golemAttackCooldown]
  * @property {number} x
  * @property {number} y
  * @property {number} hp
  * @property {number} maxHp
  * @property {number} radius
+ * @property {number} [visualRadius]
  * @property {number} speed
  * @property {number} damage      a second in melee, an arrow's for an archer
  * @property {number} [attackCooldown]
@@ -318,6 +373,7 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {number | null} [builderId] who of the party builds it
  * @property {number} x              its tile's centre
@@ -340,12 +396,14 @@
  * @property {boolean} [raidPortal] a temporary portal used by a demon raid
  * @property {boolean} [built] a completed structure
  * @property {boolean} [battleMazeWall] a non-breakable Backrooms arena wall
+ * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {boolean} [enemyCampOutpost] the camp warehouse that supplies its firekeeper
  * @property {number} [campId] the persistent camp this building belongs to
  * @property {number | null} [builderId] the settler assigned to build it
  * @property {number} x              its tile's centre
  * @property {number} y
+ * @property {{ x: number, y: number }} [pierWater] the dock's adjacent water tile
  * @property {number} [progress]
  * @property {number} [maxProgress]
  * @property {number} hp
@@ -420,6 +478,8 @@
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
+ * @property {{ x: number, y: number, ruinShape?: number }[]} editorRuins ruin markers in a custom map
+ * @property {number} editorRuinCount ruin markers to place when creating a map in the editor
  * @property {Object | null} worldSeed
  * @property {number} COLS
  * @property {number} ROWS
@@ -437,14 +497,18 @@
  * @property {boolean} addingToGroup
  * @property {Object | null} defensePlan
  * @property {Settler[]} settlers
+ * @property {Trader | null} trader
+ * @property {number} traderLastVisitNightId
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
+ * @property {Object[]} rafts
  * @property {Object[]} craftOrders   things being made: { key, category, id, crafter, stage, progress, for, yields?, waitFor? }
  * @property {Blueprint[]} blueprints
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)
  * @property {Object[]} cacti
  * @property {Object[]} boulders
+ * @property {Object[]} ruinWalls
  * @property {Object[]} grassList
  * @property {Object[]} berryBushes
  * @property {Object[]} farmPlots
@@ -465,6 +529,7 @@
  * @property {Point[]} stumps       where a felled tree stood: its stump, till a tree grows again (#306)
  * @property {Object[]} loot          piles fallen enemies dropped: { x, y, yield, items }
  * @property {number} dayTime      seconds into the day (#257)
+ * @property {number} daytimeScale Endless day/night cycle duration relative to the default
  * @property {boolean} editorHideTimeAndWeather
  * @property {number} nightId      which night it is
  * @property {boolean} wasNight
@@ -505,6 +570,7 @@
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number } | null} enemyCamp the enemy's persistent camp on the Endless map
  * @property {{ id: number, x: number, y: number, radius: number, seed: number, layout?: string, structureType?: string, structureCount?: number, campTalkUntil?: number }[]} enemyCamps persistent enemy camps
  * @property {number} enemyCampCount number of persistent camps selected in Endless
+ * @property {number} ruinCount number of generated ruins selected in Endless
  * @property {boolean} fogEnabled whether the Endless map's unexplored area is hidden
  * @property {number | null} raidCampId the camp currently selected for raid or scouting
  * @property {boolean} enemyCampDestroyed

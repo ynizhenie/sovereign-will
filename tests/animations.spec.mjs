@@ -91,6 +91,89 @@ test('a bare-handed human in a fight boxes: a guard up, a punch out, a step into
   expect(errors).toEqual([]);
 });
 
+test('a stone golem raises both arms for a crushing attack instead of punching', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const player = createSettler('big', 1, 300, 300, { ancientStoneGolem: true, facing: 0 });
+    const enemy = createConfiguredEnemy({ x: 340, y: 300 }, 'ancient_stone_golem', 'big');
+    const poseAt = (unit, progress) => {
+      unit.swingLen = 1;
+      unit.swingT = 1 - progress;
+      return ancientStoneGolemStrikePose(unit);
+    };
+    const playerRaise = poseAt(player, 0.4);
+    const playerSlam = poseAt(player, 0.8);
+    const enemyRaise = poseAt(enemy, 0.4);
+    const enemySlam = poseAt(enemy, 0.8);
+    player.facing = -Math.PI / 2;
+    player.swingT = 0.6;
+    const strokes = [];
+    const originalStroke = ctx.stroke;
+    ctx.stroke = function (...args) {
+      strokes.push(this.strokeStyle);
+      return originalStroke.apply(this, args);
+    };
+    try {
+      drawFigure(player, { x: player.x, y: player.y, r: player.visualRadius, body: '#858b87', skin: '#858b87', hand: true, shadow: false });
+    } finally {
+      ctx.stroke = originalStroke;
+    }
+    const lastStrokes = strokes.slice(-2);
+    return {
+      raise: playerRaise,
+      slam: playerSlam,
+      enemyMatches: JSON.stringify([enemyRaise, enemySlam]) === JSON.stringify([playerRaise, playerSlam]),
+      humanPunch: humanPunch(player),
+      armsDrawnOverHead: lastStrokes.length === 2 && lastStrokes[0] === lastStrokes[1]
+    };
+  });
+  expect(result.raise.hand.y).toBeLessThan(result.slam.hand.y);
+  expect(Math.abs(result.raise.hand.y - result.raise.guard.y)).toBeGreaterThan(8);
+  expect(result.enemyMatches).toBe(true);
+  expect(result.humanPunch).toBeNull();
+  expect(result.armsDrawnOverHead).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a held item keeps a square picture margin and redraws when facing changes', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await page.evaluate(() => {
+    const { makeSettler } = window.sim.helpers;
+    window.sim.start('held-item-picture-test');
+    unitPictures.on = true;
+    forgetUnitPictures();
+    const unit = makeSettler(1, 300, 300, { weapon: 'sword', facing: 0, isPossessed: true });
+    settlers = [unit]; enemies = [];
+    camera.x = unit.x; camera.y = unit.y;
+    const paintedBefore = unitPictureTotals.painted;
+    render();
+    const firstPosePainted = unitPictureTotals.painted;
+    unit.facing = Math.PI / 2;
+    render();
+    const facingRepainted = unitPictureTotals.painted > firstPosePainted;
+    const drawImage = ctx.drawImage;
+    let largestUnitPicture = null;
+    ctx.drawImage = function (...args) {
+      const source = args[0];
+      if (source instanceof HTMLCanvasElement && source.width >= 80 && source.height >= 80) {
+        if (!largestUnitPicture || source.width * source.height > largestUnitPicture.width * largestUnitPicture.height) {
+          largestUnitPicture = { width: source.width, height: source.height };
+        }
+      }
+      return drawImage.apply(this, args);
+    };
+    try { render(); } finally { ctx.drawImage = drawImage; }
+    return { paintedBefore, firstPosePainted, facingRepainted, largestUnitPicture };
+  });
+  expect(r.paintedBefore).toBeGreaterThanOrEqual(0);
+  expect(r.firstPosePainted).toBeGreaterThan(r.paintedBefore);
+  expect(r.facingRepainted).toBe(true);
+  expect(r.largestUnitPicture).not.toBeNull();
+  expect(r.largestUnitPicture.width).toBeGreaterThanOrEqual(80);
+  expect(r.largestUnitPicture.height).toBeGreaterThanOrEqual(80);
+  expect(errors).toEqual([]);
+});
+
 test('a large woman has her arms rooted under her torso and small curved chest seams', async ({ page }) => {
   const errors = await openGame(page);
   const r = await page.evaluate(() => {

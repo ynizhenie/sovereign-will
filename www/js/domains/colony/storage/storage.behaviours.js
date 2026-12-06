@@ -32,9 +32,11 @@ export function goDeliver(s, tick) {
   // (#298) the one it set off for, while it has room: chosen afresh each step, halfway between two it turned
   // back and forth and went nowhere (a mixed load: the nearest with room)
   const kept = storageChoice.get(s);
-  const storage = kept && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
+  const sameLoad = kept?.load === s.carrying;
+  if (kept && !sameLoad) storageChoice.delete(s);
+  const storage = sameLoad && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
     ? kept.storage : deliveryStorage(s, one) || findNearestStorage(s);
-  storageChoice.set(s, { storage, tick: game.pathTick });
+  storageChoice.set(s, { storage, tick: game.pathTick, load: s.carrying });
   if (!isAtStorage(s, storage)) { walkToStorage(s, storage, tick.dt); return; }
   if (s.carrying.counted) { storeInto(storage, s.carrying.type, s.carrying.amount); s.carrying = null; return; } // (in the stock already)
   const into = getPlayerFaction().foodInto; // the undead: food turns into bones or rot

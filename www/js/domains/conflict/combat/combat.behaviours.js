@@ -6,7 +6,8 @@ import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapo
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
 import { faceTowards, getRecentAttacker, getRetaliationTarget } from '../../colony/settlers/index.js';
 import { collidesWithBoxList, moveEntityTowards } from '../../../engine/movement/index.js';
-import { NORMAL_BODIES, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, performAttack, shouldUseRangedDagger } from './combat.rules.js';
+import { inTerritory } from '../../world/index.js';
+import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
 
@@ -15,8 +16,29 @@ const isCampGuardUnavailable = en => en.campGuard &&
 const isPreparingWaveEnemy = en => !!game.wavePreparation &&
   en.fromWave && en.prepWave === game.wavePreparation.wave;
 const isPrematureWaveTarget = en => isPreparingWaveEnemy(en) && !isNearBaseStructure(en);
-const canDefendEnemy = en => !en.ghostly && !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
+const canWalkToEnemy = (settler, enemy) => !enemy.ancientStoneGolem || canReachGolemOnFoot(settler, enemy);
+const canDefendEnemy = en => !en.ghostly &&
+  (!en.ancientStoneGolem || game.gameMode === 'battle' || (en.markedTarget && inTerritory(en.x, en.y))) &&
+  !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
   (!game.wavePreparation && (en.fromWave || en.waveSummoned)));
+
+function golemBlocksSettlerPath(settler, golem) {
+  const target = settler.pathTarget;
+  if (!target || Math.hypot(target.x - settler.x, target.y - settler.y) < 1) return false;
+  const path = settler.path && settler.path.length ? [settler, ...settler.path] : [settler];
+  if (path[path.length - 1].x !== target.x || path[path.length - 1].y !== target.y) path.push(target);
+  const reach = (settler.visualRadius || settler.radius || 11) + (golem.visualRadius || golem.radius || 11);
+  for (let i = 1; i < path.length; i++) {
+    const start = path[i - 1], end = path[i];
+    const dx = end.x - start.x, dy = end.y - start.y, lengthSquared = dx * dx + dy * dy;
+    if (!lengthSquared) continue;
+    const progress = Math.max(0, Math.min(1, ((golem.x - start.x) * dx + (golem.y - start.y) * dy) / lengthSquared));
+    if (progress === 0) continue;
+    const nearestX = start.x + progress * dx, nearestY = start.y + progress * dy;
+    if (Math.hypot(golem.x - nearestX, golem.y - nearestY) < reach) return true;
+  }
+  return false;
+}
 
 // (#322) The enemies there are to fight, and which of them are inside the base: the same for every settler of a tick (they
 // move after the settlers have had theirs), so found once in it, not by each of sixty fighters for each of sixty enemies
@@ -25,7 +47,9 @@ function threatsThisTick(tick) {
   if (!tick.threats || tick.threats.enemies !== game.enemies || tick.threats.count !== game.enemies.length) {
     const inside = new Set(game.enemies.filter(isInsideBase));
     const waveStarted = !game.wavePreparation;
-    const list = game.enemies.filter(en => !en.ghostly && !en.menuStaged && !isCampGuardUnavailable(en) && !isPrematureWaveTarget(en) &&
+    const list = game.enemies.filter(en => !en.ghostly &&
+      (!en.ancientStoneGolem || game.gameMode === 'battle' || (en.markedTarget && inTerritory(en.x, en.y))) &&
+      !en.menuStaged && !isCampGuardUnavailable(en) && !isPrematureWaveTarget(en) &&
       (game.gameMode === 'battle' || en.menuThreat || inside.has(en) || (waveStarted && (en.fromWave || en.waveSummoned))));
     tick.threats = { enemies: game.enemies, count: game.enemies.length, list, inside, lists: null };
   }
@@ -37,6 +61,8 @@ export function takeMarkedTarget(s, tick) {
   let best = null;
   for (const en of game.enemies) {
     if (en.ghostly) continue;
+    if (en.ancientStoneGolem && game.gameMode !== 'battle' && !inTerritory(en.x, en.y)) continue;
+    if (!canWalkToEnemy(s, en)) continue;
     if (isCampGuardUnavailable(en)) continue;
     if (!en.markedTarget || (tick.markedAssignments.get(en) || 0) >= GAME_CONFIG.defense.markedSquad) continue;
     if (!best || Math.hypot(en.x - s.x, en.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y)) best = en;
@@ -67,6 +93,7 @@ export function holdPost(s, tick) {
   for (const en of game.enemies) {
     if (isCampGuardUnavailable(en)) continue;
     if (!canDefendEnemy(en)) continue;
+    if (!canWalkToEnemy(s, en)) continue;
     const d = Math.hypot(en.x - place.post.x, en.y - place.post.y);
     if (d < reachOf(en) && d < best) { best = d; nearest = en; }
   }
@@ -76,6 +103,7 @@ export function holdPost(s, tick) {
     for (const en of game.enemies) {
       if (isCampGuardUnavailable(en)) continue;
       if (!canDefendEnemy(en)) continue;
+      if (!canWalkToEnemy(s, en)) continue;
       const d = Math.hypot(en.x - place.post.x, en.y - place.post.y);
       if (d < best && isInsideBase(en)) { best = d; nearest = en; }
     }
@@ -100,10 +128,13 @@ export function strikeBack(s, tick) {
       (game.gameMode === 'menu' && !game.enemies.length)) return false;
   if (s.plagueUnit && game.settlers.some(master => master.id === s.masterId && master.plagueMoveTarget)) return false;
   const recentAttacker = getRetaliationTarget(s);
-  const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canDefendEnemy(recentAttacker)
+  if (recentAttacker?.ancientStoneGolem && recentAttacker.golemActive &&
+      game.gameMode !== 'battle' && !recentAttacker.markedTarget && !golemBlocksSettlerPath(s, recentAttacker)) return false;
+  const canRetaliateAgainst = enemy => canDefendEnemy(enemy) || (enemy.ancientStoneGolem && enemy.golemActive);
+  const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canRetaliateAgainst(recentAttacker)
     ? recentAttacker : getPetAttackTarget(s);
   if (attacker && isCampGuardUnavailable(attacker)) return false;
-  if (attacker && !canDefendEnemy(attacker)) return false;
+  if (attacker && !canRetaliateAgainst(attacker)) return false;
   if (!attacker || (attacker === recentAttacker && game.pathTick - (s.lastAttackedTick || 0) > 90)) return false;
   if (attacker === s.catchTarget || (attacker.toCatch && attacker.toCatch !== s.id)) return false; // (one being caught for a cage, #250)
   if (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0)) return false;
@@ -196,7 +227,7 @@ function chooseSettlerTarget(s, tick) {
   const threats = threatsThisTick(tick);
   // (#425) the same lists for every settler of the step but where one's being caught for a cage by another: worked out
   // once a step, not three new lists for every settler every step
-  const candidates = keepWhere(threats.list, en => !(en.toCatch && en.toCatch !== s.id));
+  const candidates = keepWhere(threats.list, en => !(en.toCatch && en.toCatch !== s.id) && canWalkToEnemy(s, en));
   const shared = candidates === threats.list;
   const lists = shared ? (threats.lists || (threats.lists = { base: threats.list.filter(en => threats.inside.has(en)), wave: null })) : null;
   const baseThreats = lists ? lists.base : candidates.filter(en => threats.inside.has(en));
@@ -231,10 +262,12 @@ function chooseSettlerTarget(s, tick) {
   const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canDefendEnemy(recentAttacker)
     ? recentAttacker : getPetAttackTarget(s);
   // a squad soldier goes for the enemy that came near its post (see holdPost)
-  if (s.postTarget && (!game.enemies.includes(s.postTarget) || isCampGuardUnavailable(s.postTarget) || !canDefendEnemy(s.postTarget))) s.postTarget = null;
+  if (s.postTarget && (!game.enemies.includes(s.postTarget) || isCampGuardUnavailable(s.postTarget) ||
+      !canDefendEnemy(s.postTarget) || !canWalkToEnemy(s, s.postTarget))) s.postTarget = null;
   if (!attacker && s.postTarget && game.enemies.includes(s.postTarget)) targetEnemy = s.postTarget;
   // ...or the one its captain gave it (#248), unless the player marked one for it
-  if (s.captainTarget && (!game.enemies.includes(s.captainTarget) || isCampGuardUnavailable(s.captainTarget) || !canDefendEnemy(s.captainTarget))) s.captainTarget = null;
+  if (s.captainTarget && (!game.enemies.includes(s.captainTarget) || isCampGuardUnavailable(s.captainTarget) ||
+      !canDefendEnemy(s.captainTarget) || !canWalkToEnemy(s, s.captainTarget))) s.captainTarget = null;
   if (!attacker && s.captainTarget && !(targetEnemy && targetEnemy.markedTarget)) targetEnemy = s.captainTarget;
   if (attacker && (!targetEnemy ||
       Math.hypot(attacker.x - s.x, attacker.y - s.y) < Math.hypot(targetEnemy.x - s.x, targetEnemy.y - s.y))) targetEnemy = attacker;
@@ -396,7 +429,8 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       }
       const around = s.meleeApproachAngle + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 0.9;
       const near = dist < approach * 3;
-      moveEntityTowards(s, near ? targetEnemy.x + Math.cos(around) * approach * 0.8 : targetEnemy.x, near ? targetEnemy.y + Math.sin(around) * approach * 0.8 : targetEnemy.y, s.speed, false, dt);
+      moveEntityTowards(s, near ? targetEnemy.x + Math.cos(around) * approach * 0.8 : targetEnemy.x,
+        near ? targetEnemy.y + Math.sin(around) * approach * 0.8 : targetEnemy.y, s.speed, false, dt);
     } else {
       moveEntityTowards(s, targetEnemy.x, targetEnemy.y, s.speed, false, dt);
     }

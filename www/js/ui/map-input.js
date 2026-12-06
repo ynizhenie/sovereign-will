@@ -1,31 +1,34 @@
 // A tap on the map, by the mode the panel set: select a settler, mark a resource, order, build, mark zones
 
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
-import { canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
+import { cameraDragMoved, canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
 import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHall } from '../engine/world/index.js';
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
 import { craftRecipe } from '../domains/colony/equipment/index.js';
-import { inTerritory, isWaterReachable, markFishingChanged, toggleZone } from '../domains/world/index.js';
+import { inEnemyTerritory, inTerritory, isWaterReachable, markFishingChanged, toggleZone } from '../domains/world/index.js';
 import { showNotification } from './toasts.js';
 import { escapeHtml, iconHtml } from './icons.js';
 import { closeOverlays, closeSheet, hidePlacing, showPlacing } from './sheets.js';
 import { openBuildingCard } from './building-card.js';
 import { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
-import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
-import { getHarvestableResources, getMapResourceKind, hasMine } from '../domains/economy/gathering/index.js';
+import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, orderSelectedResource, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
+import { getHarvestableResources, getMapResourceKind, hasMine, setResourcePriority } from '../domains/economy/gathering/index.js';
 import { toggleFarmZone } from '../domains/economy/farming/index.js';
 import { toggleBlightZone } from '../domains/factions/undead/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
 import { isDefeated, isLocked, isPlacingRaidPortal, raid, raidTap } from '../modes/endless/index.js';
 import { battle, battleTap } from '../modes/battle/index.js';
 import { editorTap } from '../modes/editor/index.js';
-import { commandTap } from '../domains/conflict/combat/index.js';
+import { canReachGolemOnFoot, commandTap } from '../domains/conflict/combat/index.js';
 import { scoutTapped } from '../domains/conflict/waves/index.js';
+import { traderTapped } from './trader-panel.js';
 
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
 const canTargetCamp = target => !isCampTarget(target) ||
   (game.raidActive && target.campId === game.raidCampId);
+const canTargetEnemy = enemy => canTargetCamp(enemy) &&
+  (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y));
 
 export function handleCanvasClick() {
   // battle mode: the field is editable only during setup; combat runs without player commands
@@ -35,6 +38,7 @@ export function handleCanvasClick() {
   }
   if (game.gameMode === 'editor') { editorTap(mouse.x, mouse.y); return; }
   if (isDefeated()) return; // the defeat screen's own buttons
+  if (!game.plagueMode && traderTapped(mouse.x, mouse.y)) return;
   if (game.plagueMode) {
     game.selectedSettler = null; game.selectedGroup = []; game.addingToGroup = false;
     closeSelectedCard();
@@ -148,7 +152,12 @@ function commandAtEnemy() {
   const away = p => Math.hypot(mouse.x - p.x, mouse.y - p.y);
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
-  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12) ||
+  const clickedGolem = game.enemies.find(enemy => enemy.hp > 0 && enemy.ancientStoneGolem &&
+    canTargetEnemy(enemy) && away(enemy) < enemy.radius + 12);
+  if (clickedGolem && picked.some(s => !canReachGolemOnFoot(s, clickedGolem))) {
+    return commandTap(picked, mouse.x, mouse.y);
+  }
+  const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12) ||
     game.enemyTents.some(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)) ||
     game.buildings.some(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10);
@@ -165,14 +174,14 @@ function buildingTapped({ gx, gy }) {
   return true;
 }
 
-// Can the build mode's thing go on this tile? (not the border, a farm zone, the hall or an occupied tile;
+// Can the build mode's thing go on this tile? (not the border, an enemy camp, a farm zone, the hall or an occupied tile;
 // says why not)
 function canPlaceHere({ gxIdx, gyIdx, gx, gy }) {
   if (isBorderZone(gxIdx, gyIdx)) {
     return false;
   }
-  if (game.buildMode !== 'demolish' && !inTerritory(gx, gy)) { // (#299: built only on the base's land)
-    showNotification(t('build.outside'), true);
+  if (game.buildMode !== 'demolish' && inEnemyTerritory(gx, gy)) {
+    showNotification(t('build.enemyTerritory'), true);
     return false;
   }
   if (game.farmZones.some(z => z.x === gx && z.y === gy)) {
@@ -191,6 +200,17 @@ function canPlaceHere({ gxIdx, gyIdx, gx, gy }) {
     const water = game.waterTiles.find(w => w.x === gx && w.y === gy);
     if (!water || !isWaterReachable(water) || [...game.buildings, ...game.blueprints].some(b => b.x === gx && b.y === gy)) {
       showNotification(t('build.onWater'), true);
+      return false;
+    }
+    return true;
+  }
+  if (item && item.onShore) {
+    if (!game.waterTiles.some(w => Math.abs(w.x - gx) + Math.abs(w.y - gy) === TILE_SIZE)) {
+      showNotification(t('build.onShore'), true);
+      return false;
+    }
+    if (!isBuildLocationAllowed(gx, gy)) {
+      showNotification(t('build.occupied'), true);
       return false;
     }
     return true;
@@ -226,7 +246,7 @@ function enemyTapped() {
   const campTargets = [...game.enemies, ...game.enemyTents, ...game.buildings].filter(isCampTarget);
   if (campTargets.some(target => !canTargetCamp(target) && away(target) < (target.radius || 20) + 10)) return true;
   const enemy = [
-    ...game.enemies.filter(en => en.hp > 0 && canTargetCamp(en) && away(en) < en.radius + 12),
+    ...game.enemies.filter(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12),
     ...game.enemyTents.filter(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : tentRadius)),
     ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10)
@@ -247,9 +267,8 @@ function markTapped() {
     commandTap(picked, mouse.x, mouse.y);
     return;
   }
-  // (#299) settlers don't go beyond the base's land
-  if (!inTerritory(mouse.x, mouse.y)) {
-    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22) || thingAt(game.waterTiles, Math.floor(mouse.x / TILE_SIZE) * TILE_SIZE + 15, Math.floor(mouse.y / TILE_SIZE) * TILE_SIZE + 15)) showNotification(t('mark.outside'), true);
+  if (inEnemyTerritory(mouse.x, mouse.y)) {
+    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22) || thingAt(game.waterTiles, Math.floor(mouse.x / TILE_SIZE) * TILE_SIZE + 15, Math.floor(mouse.y / TILE_SIZE) * TILE_SIZE + 15)) showNotification(t('mark.enemyTerritory'), true);
     return;
   }
   let clickedWater = game.waterTiles.find(w => Math.hypot(mouse.x - w.x, mouse.y - w.y) < 18);
@@ -280,21 +299,31 @@ function thingsOnTile() {
 }
 
 function markResource(r) {
-  r.priority = r.priority ? 0 : 1;
-  // an apple tree marked while it has apples gets its apples picked, not felled (see pickApples)
-  if (r.apple) r.markIntent = r.applesReady ? 'apples' : 'chop';
+  const selected = game.gameMode === 'endless' ? getSelectedSettler() : null;
+  if (selected && orderSelectedResource(selected, r)) return;
+  setResourcePriority(r, r.priority ? 0 : 1);
+  // A ripe fruit tree is marked for its fruit, not for felling.
+  if (r.apple || r.palm) {
+    const ready = r.apple ? r.applesReady : r.coconutsReady;
+    r.markIntent = ready ? (r.apple ? 'apples' : 'coconuts') : 'chop';
+  }
 }
 
 // What a thing on the map is called and drawn as, for the menu: loot by what's in it
 function resourceLook(r) {
-  const kind = r.apple ? 'apple_tree' : r.oreSpawner ? `${r.oreSpawner}_spawner` : getMapResourceKind(r) || '';
+  const kind = r.apple ? 'apple_tree' : r.palm ? 'palm' : r.oreSpawner ? `${r.oreSpawner}_spawner` : getMapResourceKind(r) || '';
   const [category, id] = ((r.items || [])[0] || '').split(':');
   const item = category && GAME_CONFIG[category] && GAME_CONFIG[category][id];
   if (item) return { icon: item.icon, name: item.label };
-  if (kind === 'loot') return { icon: 'bundle', name: t('pick.loot') };
+  if (kind === 'loot') {
+    const food = Object.keys(r.yield || {}).find(id => GAME_CONFIG.foodKinds[id]);
+    if (food) return { icon: GAME_CONFIG.foodKinds[food].icon, name: GAME_CONFIG.foodKinds[food].label };
+    return { icon: 'bundle', name: t('pick.loot') };
+  }
   const crop = kind === 'farm' ? r.crop || 'farm' : kind;
   const name = t(`editor.tool.${kind === 'natural_rock' ? 'rock' : crop}`);
-  return { icon: kind === 'natural_rock' ? 'rock' : kind === 'farm' ? r.crop || 'wheat' : kind, name: name.startsWith('editor.') ? crop : name };
+  return { icon: kind === 'natural_rock' ? 'rock' : kind === 'farm' ? r.crop || 'wheat' : kind === 'palm' ? 'coconuts' : kind,
+    name: name.startsWith('editor.') ? crop : name };
 }
 
 // The menu by the finger: a row for each thing, marked (or unmarked) by a tap on it; a tap anywhere
@@ -439,6 +468,7 @@ export function setMode(mode) {
 export function initMapInput() {
   canvas.addEventListener('pointerup', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && cameraDragMoved) return;
 
     if (e.pointerType === 'touch' && !isTap) return;
     closeOverlays(); // a tap on the map closes the open sheet (a drag to look around doesn't)

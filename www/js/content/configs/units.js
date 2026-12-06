@@ -22,18 +22,20 @@ export const unitsConfig = {
   unitPresets: [
     { id: 'fist', size: 'normal', weapon: 'fist' }, { id: 'club', size: 'normal', weapon: 'club' },
     { id: 'sword', size: 'normal', weapon: 'sword' }, { id: 'spear', size: 'normal', weapon: 'spear' },
-    { id: 'iron_sword', size: 'normal', weapon: 'iron_sword' }, { id: 'iron_spear', size: 'normal', weapon: 'iron_spear' },
+    { id: 'iron_sword', size: 'normal', weapon: 'iron_sword' }, { id: 'katana', size: 'normal', weapon: 'katana' },
+    { id: 'iron_spear', size: 'normal', weapon: 'iron_spear' },
     { id: 'bow', size: 'normal', weapon: 'bow' }, { id: 'crossbow', size: 'normal', weapon: 'crossbow' }, { id: 'medic', size: 'normal', weapon: 'fist', tool: 'medbag' },
     { id: 'necromancer', size: 'normal', weapon: 'fist', tool: 'necro_staff' },
     { id: 'big_fist', size: 'big', weapon: 'fist' }, { id: 'big_club', size: 'big', weapon: 'club' }, { id: 'big_sword', size: 'big', weapon: 'sword' }, { id: 'big_spear', size: 'big', weapon: 'spear' },
-    { id: 'big_iron_sword', size: 'big', weapon: 'iron_sword' }, { id: 'big_iron_spear', size: 'big', weapon: 'iron_spear' }, // (#326: the big ones are picked by the panel's Big switch)
+    { id: 'big_iron_sword', size: 'big', weapon: 'iron_sword' }, { id: 'big_katana', size: 'big', weapon: 'katana' },
+    { id: 'big_iron_spear', size: 'big', weapon: 'iron_spear' }, // (#326: the big ones are picked by the panel's Big switch)
     { id: 'big_bow', size: 'big', weapon: 'bow' }, { id: 'big_crossbow', size: 'big', weapon: 'crossbow' }, { id: 'big_medic', size: 'big', weapon: 'fist', tool: 'medbag' },
     { id: 'big_necromancer', size: 'big', weapon: 'fist', tool: 'necro_staff' }, // (27.10, 32: any of them big, but a pet)
     { id: 'pet', size: 'pet', weapon: 'fist' }
   ],
   
   // kinds of settlers: stats, how many population slots they take, damage multiplier, and what hiring / upgrading costs.
-  // carryLoads: how many gathered loads (one tree, one boulder, one boar...) it carries before going home
+  // carryLoads: how many gathered item types it carries before going home; extra item types use extra loads
   settlerTypes: {
     normal: { id: 'normal', icon: 'worker', hp: 100, speed: 1.0, radius: 11, visualRadius: 11, population: 1, damageMultiplier: 1, carryLoads: 1, hireCost: { food: 15 } },
     big: { id: 'big', icon: 'giant', big: true, hp: 250, speed: 0.7, radius: 13, visualRadius: 18, population: 2, damageMultiplier: 1.8, carryLoads: 2, hireCost: { food: 30, wood: 15 }, upgradeCost: { food: 15, wood: 15 } },
@@ -64,7 +66,7 @@ export const unitsConfig = {
   // or briefly stuns the undead, then is gone backSeconds, back by a grave. A pet fed mealsBefore times goes off awayFromBuildings
   // tiles from the buildings, spotTiles away, and leaves a pile there (relief: seconds at it)
   pets: {
-    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples'],
+    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples', 'coconuts'],
     followTiles: 1.5, guardTiles: 6, sleepChance: 0.015, sleepSeconds: [20, 40], flushTiles: 8, flushSeconds: 15, devourSeconds: 3,
     ghost: { diveTiles: 5, diveSpeed: 2.6, backSeconds: 30, stunSeconds: 2, carry: 3, bigNeeds: 2, withinSeconds: 15, limit: { base: 3, perGrave: 1 } },
     relief: { mealsBefore: 2, seconds: 1.5, awayFromBuildings: 4, spotTiles: [3, 8] },

@@ -8,7 +8,9 @@ test('the stock drops down at one level: a line a group, its name and each resou
   await page.click('#resource-strip'); // all of the stock, dropped down from the strip
   const raw = page.locator('#resources-hud .res-line', { has: page.locator('#resource-rawMeat-txt') });
   await expect(raw).toBeVisible();
-  await expect(raw.locator('.res-line-name')).toHaveText('Сырая еда');
+  await expect(raw.locator('.res-line-label')).toHaveText('Сырая еда');
+  await expect(raw.locator('.res-line-total')).toHaveText('12');
+  await expect(raw.locator('#group-raw-txt')).toHaveText('12');
   // (#279) each with its name; none of a thing (the worms): hidden
   await expect.poll(() => page.$$eval('#resources-hud .res-line:has(#resource-rawMeat-txt) .res-chip:not([hidden])', cs => cs.map(c => `${c.querySelector('b').textContent} ${c.querySelector('.res-name').textContent}`)))
     .toEqual(['6 Сырое мясо', '2 Сырая рыба', '4 Зерно']);
@@ -20,6 +22,62 @@ test('the stock drops down at one level: a line a group, its name and each resou
   // the panel never gets wider than a phone
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test('Wood and stone are the first resources in the Materials category after raw food', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  await page.evaluate(() => {
+    isPaused = true;
+    addFood('berries', 5);
+    Object.assign(stock, { rawMeat: 6, saplings: 3, wood: 30, stone: 20, firewood: 10, coal: 0, ironOre: 0, iron: 0, leather: 0 });
+    updateUI();
+  });
+  await page.click('#resource-strip');
+  const materials = page.locator('#group-materials');
+  await expect(materials.locator('.res-line-label')).toHaveText('Материалы');
+  await expect(materials.locator('.res-line-total')).toHaveText('50');
+  const resourceIds = await materials.locator('.res-chip b').evaluateAll(nodes => nodes.map(node => node.id));
+  expect(resourceIds.slice(0, 2)).toEqual(['resource-wood-txt', 'resource-stone-txt']);
+  const rowOrder = await page.locator('#resources-hud .res-line').evaluateAll(rows => rows.map(row => row.id).filter(Boolean));
+  expect(rowOrder.indexOf('group-raw')).toBeLessThan(rowOrder.indexOf('group-materials'));
+  const columns = await page.evaluate(() => ['food', 'raw', 'materials', 'plants'].map(id => {
+    const row = document.querySelector(`#group-${id}`);
+    return {
+      countLeft: row.querySelector('.res-line-total').getBoundingClientRect().left,
+      countWidth: row.querySelector('.res-line-total').getBoundingClientRect().width,
+      itemsLeft: row.querySelector('.res-line-items').getBoundingClientRect().left
+    };
+  }));
+  expect(new Set(columns.map(column => column.countLeft)).size).toBe(1);
+  expect(new Set(columns.map(column => column.countWidth)).size).toBe(1);
+  expect(new Set(columns.map(column => column.itemsLeft)).size).toBe(1);
+  await expect(page.locator('#resources-hud #resource-wood-txt')).toHaveCount(1);
+  await expect(page.locator('#resources-hud #resource-stone-txt')).toHaveCount(1);
+  await expect(page.locator('#strip-wood')).toHaveCount(1);
+  await expect(page.locator('#strip-stone')).toHaveCount(1);
+  await expect(page.locator('#group-wood')).toHaveCount(0);
+  await expect(page.locator('#group-stone')).toHaveCount(0);
+  const supplies = page.locator('#group-supplies');
+  await expect(supplies.locator('.res-chip #resource-firewood-txt')).toHaveCount(1);
+  await expect(supplies.locator('.res-chip #resource-rope-txt')).toHaveCount(1);
+  await expect(page.locator('#group-plants #resource-rope-txt')).toHaveCount(0);
+});
+
+test('resource panel scrolls only above the bottom tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 380 });
+  await openGame(page);
+  await page.click('#play-button');
+  await page.click('#resource-strip');
+  const layout = await page.evaluate(() => {
+    document.querySelectorAll('#resources-hud .res-line, #resources-hud .res-chip').forEach(item => { item.hidden = false; });
+    const panel = document.getElementById('resources-panel');
+    const dock = document.getElementById('dock');
+    const p = panel.getBoundingClientRect(), d = dock.getBoundingClientRect();
+    return { panelBottom: p.bottom, dockTop: d.top, scrollable: panel.scrollHeight > panel.clientHeight };
+  });
+  expect(layout.panelBottom).toBeLessThanOrEqual(layout.dockTop + 1);
+  expect(layout.scrollable).toBe(true);
 });
 
 test('the population icon follows the faction and role counters are hidden', async ({ page }) => {

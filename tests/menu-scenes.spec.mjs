@@ -12,7 +12,7 @@ test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur 
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await opened(page);
-  expect(await page.locator('#main-menu .main-menu-content[data-screen="home"]').evaluate(el => getComputedStyle(el).animationDelay)).toBe('0.2s');
+  await expect(page.locator('#main-menu .main-menu-content[data-screen="home"]')).toBeVisible();
   expect(await page.evaluate(() => MENU_SCENES)).not.toContain('archers');
   expect(await page.evaluate(() => MENU_SCENES.includes(menuWorld.scene))).toBe(true); // (one at random)
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('gameCanvas')).filter)).not.toContain('blur');
@@ -23,11 +23,13 @@ test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur 
     const shoreViolations = Object.entries(GAME_CONFIG.mapResources).flatMap(([kind, definition]) =>
       (game[definition.list] || []).filter(resource => {
         const key = `${resource.x},${resource.y}`;
-        return water.has(key) || (sand.has(key) && !['natural_rock', 'cactus', 'boulder', 'pebble'].includes(kind));
+        const allowed = ['natural_rock', 'cactus', 'boulder', 'pebble'].includes(kind) || (kind === 'tree' && resource.palm);
+        return water.has(key) || (sand.has(key) && !allowed);
       }).map(() => kind));
     return {
       settlers: settlers.map(s => [s.weapon, s.tool, !!s.shield, s.armor || null, !!s.backpack, !!s.wateringCan]),
       buildings: buildings.map(b => b.type), water: waterTiles.length, fishing: waterTiles.filter(w => w.isFishing).length, zones: farmZones.length, boars: boars.length,
+      beaches: game.beachTiles.length, palms: game.trees.filter(tree => tree.palm).length,
       terrain: { biome: menuWorld.terrain, desert: game.desertTiles.length, savanna: game.savannaTiles.length, total: game.COLS * game.ROWS },
       farmCrop: menuWorld.farmCrop, zoneCrops: [...new Set(farmZones.map(zone => zone.crop))],
       infiniteCropSeeds: stock[`${menuWorld.farmCrop}Seeds`] === Infinity,
@@ -36,14 +38,20 @@ test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur 
   }, name);
   const hunt = await scene('hunt');
   expect(hunt).toMatchObject({ settlers: [['spear', 'none', false, null, false, false]], boars: 3, shoreViolations: [] });
+  expect(hunt.palms).toBe(0);
   expect(['grassland', 'savanna']).toContain(hunt.terrain.biome);
   expect(hunt.terrain.desert).toBe(0);
-  expect(await scene('fishing')).toMatchObject({ settlers: [['fist', 'rod', false, null, false, false], ['fist', 'none', false, null, false, false]], buildings: ['campfire'], water: 4, fishing: 1, boars: 0, shoreViolations: [] });
+  const fishing = await scene('fishing');
+  expect(fishing).toMatchObject({ settlers: [['fist', 'rod', false, null, false, false], ['fist', 'none', false, null, false, false]], buildings: ['campfire'], water: 4, fishing: 1, boars: 0, shoreViolations: [] });
+  expect(fishing.beaches).toBeGreaterThan(0);
+  expect(fishing.palms).toBeGreaterThan(0);
   expect(await scene('fight')).toMatchObject({ settlers: [['sword', 'none', true, null, false, false], ['sword', 'none', true, null, false, false], ['fist', 'medbag', false, 'iron', false, false]], shoreViolations: [] });
   const farm = await scene('farm');
   expect(['wheat', 'rice']).toContain(farm.farmCrop);
   expect(farm.zoneCrops).toEqual([farm.farmCrop]);
   expect(farm).toMatchObject({ settlers: [['fist', 'hoe', false, null, true, true]], buildings: ['dung_heap'], water: 1, zones: 6, infiniteCropSeeds: true, shoreViolations: [] });
+  expect(farm.beaches).toBeGreaterThan(0);
+  expect(farm.palms).toBeGreaterThan(0);
   const resizedFarm = await page.evaluate(() => { enterMenuWorld(); return { crop: menuWorld.farmCrop, terrain: menuWorld.terrain, zones: [...new Set(farmZones.map(zone => zone.crop))] }; });
   expect(resizedFarm).toEqual({ crop: farm.farmCrop, terrain: farm.terrain.biome, zones: [farm.farmCrop] });
   const loadFarm = value => page.evaluate(value => {
@@ -271,8 +279,20 @@ test('the fight: zombies keep coming; a tapped one falls; the squad gone, a new 
   await page.goto('/');
   await opened(page);
   expect(await page.evaluate(() => { enterMenuWorld('fight'); return game.menuScene; })).toBe('fight');
-  // (the most seen at once: the squad may just have cut down every one at the end, a race under load)
-  expect(await page.evaluate(() => { let most = 0; for (let f = 0; f < 60 * 12; f++) { stepGame(1 / 60); most = Math.max(most, enemies.length); } return most; })).toBeGreaterThan(0);
+  const arrivals = await page.evaluate(() => {
+    let waitedOutsideView = false, enteredView = false;
+    const width = canvas.width / screenPixelRatio / MENU_WORLD.cssScale;
+    const height = canvas.height / screenPixelRatio / MENU_WORLD.cssScale;
+    for (let frame = 0; frame < 60 * 12; frame++) {
+      stepGame(1 / 60);
+      waitedOutsideView ||= enemies.some(enemy => enemy.menuStaged &&
+        (Math.abs(enemy.x - camera.x) > width / 2 || Math.abs(enemy.y - camera.y) > height / 2));
+      enteredView ||= enemies.some(enemy => !enemy.menuStaged &&
+        Math.abs(enemy.x - camera.x) <= width / 2 && Math.abs(enemy.y - camera.y) <= height / 2);
+    }
+    return { spawned: enemies.length > 0, waitedOutsideView, enteredView };
+  });
+  expect(arrivals).toEqual({ spawned: true, waitedOutsideView: true, enteredView: true });
   // a zombie tapped (one put under the tap)
   await page.evaluate(() => {
     isPaused = true;

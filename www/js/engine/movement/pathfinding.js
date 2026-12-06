@@ -23,6 +23,11 @@ export function getSettlerBlockedGrid(allowBattleBorder = false) {
   return /** @type {Uint8Array} */ ((blockBattleBorder ? battleOpenBlockedGrid : settlerBlockedGrid).grid);
 }
 
+export function isTownHallFootprintTile(gx, gy) {
+  const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+  return Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + 12;
+}
+
 // (#299) marked from the lists of what blocks, not by asking each tile of a big map: the same as
 // computeTileBlockedForSettler for every tile (something blocks the tile it stands in the middle of)
 function buildSettlerBlockedGrid(blockBattleBorder = false) {
@@ -44,7 +49,7 @@ function buildSettlerBlockedGrid(blockBattleBorder = false) {
     if ((!isDoor(b) && !def.walkable) || (own && (b.type === 'spikes' || def.ironTrap)) || (!own && isDoor(b))) mark(b);
   }
   for (const outpost of game.enemyTents) if (outpost.outpost || (outpost.campStructure && !outpost.wavePortal)) mark(outpost);
-  for (const list of [game.naturalRocks, game.waterTiles, game.cacti, game.boulders, game.ironOres, game.coalOres]) list.forEach(mark);
+  for (const list of [game.naturalRocks, game.waterTiles, game.cacti, game.boulders, game.ruinWalls, game.ironOres, game.coalOres]) list.forEach(mark);
   for (const t of game.trees) if (!t.isGrowing) mark(t);
   // round the town hall
   if (!game.plagueMode) {
@@ -52,7 +57,7 @@ function buildSettlerBlockedGrid(blockBattleBorder = false) {
     for (let gy = hall.gy - reach; gy <= hall.gy + reach; gy++) {
       for (let gx = hall.gx - reach; gx <= hall.gx + reach; gx++) {
         if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS) continue;
-        if (Math.hypot(gx * TILE_SIZE + 15 - townHall.x, gy * TILE_SIZE + 15 - townHall.y) < townHall.radius + 12) grid[gy * game.COLS + gx] = 1;
+        if (isTownHallFootprintTile(gx, gy)) grid[gy * game.COLS + gx] = 1;
       }
     }
   }
@@ -70,7 +75,7 @@ export function computeTileBlockedForSettler(gx, gy, allowBattleBorder = false) 
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
   
-  if (!game.plagueMode && Math.hypot(tx - townHall.x, ty - townHall.y) < townHall.radius + 12) return true;
+  if (!game.plagueMode && isTownHallFootprintTile(gx, gy)) return true;
 
   const tiles = getTileIndex(), k = `${tx},${ty}`;
   return tiles.walls.has(k) || tiles.redDoors.has(k) || tiles.ownSpikes.has(k) || tiles.ownTraps.has(k) || tiles.rocks.has(k) || tiles.water.has(k) || tiles.trees.has(k) ||
@@ -99,12 +104,17 @@ export function resetSharedReach() { sharedReach = { signature: null, size: 0, b
 /** @param {Reach | undefined} r @param {number} index @param {number | null} signature @param {number} size */
 const nearTo = (r, index, signature, size) => !!r && r.signature === signature && r.steps.length === size && r.steps[index] !== -1 && r.steps[index] <= REACH_SLACK;
 
-export function getSettlerReach(settler, fullMap = false) {
+/** @param {import('../world/types.js').Point & { panic?: boolean, reachUse?: Reach, reachCache?: Reach }} settler @param {boolean} [fullMap] @param {{ gx0: number, gy0: number, gx1: number, gy1: number } | null} [boundsOverride] */
+export function getSettlerReach(settler, fullMap = false, boundsOverride = null) {
   const start = getGridPos(settler.x, settler.y);
   const startIndex = start.gy * game.COLS + start.gx;
   const allowBattleBorder = game.gameMode === 'battle' && !!settler.panic;
   const battle = game.gameMode === 'battle';
-  const signature = (getTileIndex().signature * 31 + (battle ? 4 : 0) + (fullMap ? 2 : 0) + (allowBattleBorder ? 1 : 0)) | 0;
+  let signature = (getTileIndex().signature * 31 + (battle ? 4 : 0) + (fullMap ? 2 : 0) + (allowBattleBorder ? 1 : 0)) | 0;
+  if (boundsOverride) {
+    signature = (((((signature * 31 + boundsOverride.gx0) * 31 + boundsOverride.gy0) * 31 +
+      boundsOverride.gx1) * 31 + boundsOverride.gy1) | 0);
+  }
   const size = game.COLS * game.ROWS;
   /** @type {Reach | undefined} */
   const using = settler.reachUse, own = settler.reachCache;
@@ -128,7 +138,7 @@ export function getSettlerReach(settler, fullMap = false) {
     steps = new Int16Array(size).fill(-1);
   }
   let b = fullMap ? { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 }
-    : reachBounds() || { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
+    : boundsOverride || reachBounds() || { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
   if (start.gx < b.gx0 || start.gx > b.gx1 || start.gy < b.gy0 || start.gy > b.gy1) b = { gx0: 0, gy0: 0, gx1: game.COLS - 1, gy1: game.ROWS - 1 };
   const queue = [startIndex];
   if (startIndex >= 0 && startIndex < steps.length) steps[startIndex] = 0;
@@ -210,7 +220,7 @@ function computeBlockedForEnemyStrict(gx, gy) {
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
   
-  if (!game.plagueMode && Math.hypot(tx - townHall.x, ty - townHall.y) < townHall.radius + 12) return true;
+  if (!game.plagueMode && isTownHallFootprintTile(gx, gy)) return true;
   // route around buildings when possible; if walled in, the fallback search paths through them and enemies break them
   const tiles = getTileIndex(), k = `${tx},${ty}`;
   // (an iron trap they don't see: they walk right onto it, #248; #326 the player's spikes too, straight over them;
@@ -220,7 +230,7 @@ function computeBlockedForEnemyStrict(gx, gy) {
 }
 
 // (#299) Which tiles an enemy could get from to the town hall, breaking what it may break on the way (not
-// across water or rock): 1 in a grid (gy * COLS + gx), within the reach bounds. Kept till the world's
+// across water, natural rock, or ruin walls): 1 in a grid (gy * COLS + gx), within the reach bounds. Kept till the world's
 // blocking tiles change. On a continent the frontier runs out to sea; waves come in on land joined to the base
 /** @type {{ signature: number | null, grid: Uint8Array | null }} */
 let enemyReach = { signature: null, grid: null };
@@ -259,10 +269,10 @@ export function isTileBlockedForEnemyPermissive(gx, gy, allowBattleBorder = fals
 function computeBlockedForEnemyPermissive(gx, gy) {
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
-  // enemies can chop trees and boulders and break buildings on the way (see update()), but not cacti or ore;
+  // enemies can chop trees and boulders and break buildings on the way (see update()), but not ruin walls, cacti or ore;
   // (#326) not their own buildings, and they keep off their own spikes and traps
   const tiles = getTileIndex(), k = `${tx},${ty}`;
-  return tiles.rocks.has(k) || tiles.water.has(k) || tiles.cacti.has(k) || tiles.ores.has(k) || tiles.battleMazeWalls.has(k) ||
+  return tiles.rocks.has(k) || tiles.water.has(k) || tiles.ruinWalls.has(k) || tiles.cacti.has(k) || tiles.ores.has(k) || tiles.battleMazeWalls.has(k) ||
     tiles.redBuildings.has(k) || tiles.redHazards.has(k) || tiles.outposts.has(k) ||
     (game.plagueMode && tiles.plagueCemeteries.has(k));
 }
@@ -496,7 +506,7 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
 
   const isBlocked = isEnemy
     ? (gx, gy) => isTileBlockedForEnemyStrict(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy)
-    : (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder);
+    : (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy);
 
   if (isBlocked(endG.gx, endG.gy)) {
     const blockedBattleBorder = game.gameMode === 'battle' && !allowBattleBorder && isBorderZone(endG.gx, endG.gy);
@@ -539,7 +549,7 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
   }
   // (#326) the player's too, through the enemy's buildings (a battle's red half, a raid's camp)
   if (!isEnemy && roundabout && (getTileIndex().redBuildings.size > 0 || getTileIndex().redDoors.size > 0)) {
-    const through = findSettlerPathThrough(startG, endG, pathTargetX, pathTargetY, allowBattleBorder);
+    const through = findSettlerPathThrough(startG, endG, pathTargetX, pathTargetY, allowBattleBorder, extraBlocked);
     if (through.path.length > 0 && (result.path.length === 0 || through.cost < pathCost(result.path))) return through;
   }
   return result;
@@ -555,11 +565,14 @@ const ENEMY_MAX_NODES = 3000;
 
 // (#326) A settler's way through the enemy's buildings (its walls, doors and the like count ENEMY_PATH_COST.building
 // tiles each, to break): isBlockedPath, so it strikes what's in the way (see breakWhatsInTheWay)
-function findSettlerPathThrough(startG, endG, targetX, targetY, allowBattleBorder = false) {
+/** @param {((gx: number, gy: number) => boolean) | null} [extraBlocked] */
+function findSettlerPathThrough(startG, endG, targetX, targetY, allowBattleBorder = false, extraBlocked = null) {
   const result = findGridPath(startG, endG, targetX, targetY, {
-    isBlocked: (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) && !isRed(gx, gy),
+    isBlocked: (gx, gy) => (isTileBlockedForSettler(gx, gy, allowBattleBorder) && !isRed(gx, gy)) || extraBlocked?.(gx, gy),
     // (in a battle no squeezing diagonally past the red side's buildings; in a raid's camp that shut raiders in)
-    blocksDiagonalCorner: game.gameMode === 'battle' ? (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || isRed(gx, gy) : undefined,
+    blocksDiagonalCorner: game.gameMode === 'battle'
+      ? (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || isRed(gx, gy) || extraBlocked?.(gx, gy) === true
+      : undefined,
     allowCornerCutting: false,
     isBlockedPath: true,
     extraCost: (x, y) => (flagsAt(x, y) & RED ? ENEMY_PATH_COST.building : 0),

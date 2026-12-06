@@ -10,12 +10,15 @@ const ROCK_SEEDS = ['maze-283', 'maze-137', 'maze-69'];
 test('menu loads and a game runs without errors', async ({ page }) => {
   const errors = await openGame(page);
   await expect(page.locator('#play-button')).toBeVisible();
-  await expect(page.locator('#build-actions button')).toHaveCount(18); // with the smithy (#211), the dummy and the fish trap (#199), the workshop, the iron door and the iron trap (#248), the torch (#257), the mine (#326), the compost heap (#232)
+  await expect(page.locator('#build-actions button')).toHaveCount(19); // includes the dock
   await expect(page.locator('#farming-actions button')).toHaveCount(0); // crops are planted only in zones (#279)
   // what's made, a tile each (#261): tools, weapons (and arrows), gear; the weapons by hand, at a workshop,
   // at a smithy
   await expect(page.locator('#craft-tools .tile')).toHaveCount(7); // (#279: no rope)
   await expect(page.locator('#craft-weapons .tile')).toHaveCount(8);
+  await expect(page.locator('#craft-purchased .tile')).toHaveCount(1);
+  await expect(page.locator('#craft-purchased #btn-katana')).toBeDisabled();
+  await expect(page.locator('#craft-purchased #btn-katana')).toHaveClass(/purchased-unavailable/);
   await expect(page.locator('#craft-gear .tile')).toHaveCount(8); // (the whistle and the banner, #248; leather armour, #298; the flute gone, #326; a helmet, #326 27.10)
   await expect(page.locator('#craft-weapons .panel-heading')).toHaveCount(3);
 
@@ -49,11 +52,42 @@ test('pause opens a menu with Continue and Main menu (#19)', async ({ page }) =>
   // Space in the main menu doesn't pause a game that isn't running; a new game starts unpaused
   await page.keyboard.press('Space');
   await expect(page.locator('#pause-menu')).toBeHidden();
-  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless'); await page.click('#start-new'); // back to the modes screen first (#39)
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-endless');
   await page.click('#play-button');
   await expect(page.locator('#main-menu')).toBeHidden();
   expect(await page.evaluate(() => [gameStarted, isPaused])).toEqual([true, false]);
   expect(errors).toEqual([]);
+});
+
+test('the home and pause menus can scroll to their last button in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 300 });
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('home'));
+  const homeExit = await page.evaluate(() => {
+    const menu = document.getElementById('main-menu');
+    const exit = document.getElementById('exit-app');
+    exit.hidden = false;
+    menu.scrollTop = menu.scrollHeight;
+    return {
+      scrollable: menu.scrollHeight > menu.clientHeight,
+      visible: exit.getBoundingClientRect().bottom <= innerHeight,
+    };
+  });
+  expect(homeExit).toEqual({ scrollable: true, visible: true });
+
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.click('#play-button');
+  await page.click('#btn-pause-toggle');
+  const pauseExit = await page.evaluate(() => {
+    const panel = document.querySelector('#pause-menu .main-menu-content');
+    const exit = document.getElementById('exit-to-menu-button');
+    panel.scrollTop = panel.scrollHeight;
+    return {
+      scrollable: panel.scrollHeight > panel.clientHeight,
+      visible: exit.getBoundingClientRect().bottom <= innerHeight
+    };
+  });
+  expect(pauseExit).toEqual({ scrollable: true, visible: true });
 });
 
 test('the defeat screen restart button works with the camera moved and zoomed (#47, #191)', async ({ page }) => {
@@ -78,9 +112,8 @@ test('hire, upgrade and craft buttons show their cost from the config (#45)', as
   await expect.poll(() => tile('btn-hire-big')).toEqual(['[[giant]] Богатырь 30[[food]] 15[[wood]]']);
   await expect.poll(() => tile('btn-upgrade')).toEqual(['[[giant]] Улучшить: Богатырь 15[[food]] 15[[wood]]']);
   // (a lock on what's made at a workshop or a smithy not built yet, #326 27.10, 20)
-  // (Craft's tiles: what it gives or is for on a line of its own; what's short as have/need, none in stock here, 2026-11-30)
-  await expect.poll(() => tile('btn-arrows')).toEqual(['[[arrows]] Стрелы Даёт 6 [[arrows]] 0/3[[wood]] 0/1[[stone]][[lock]]']);
-  await expect.poll(() => tile('btn-armor')).toEqual(['[[armor]] Броня Здоровье +50 0/8[[iron]][[lock]]']);
+  await expect.poll(() => tile('btn-arrows')).toEqual(['[[arrows]] Стрелы 3[[wood]] 1[[stone]] [[to]] 6[[lock]]']);
+  await expect.poll(() => tile('btn-armor')).toEqual(['[[armor]] Броня 8[[iron]][[lock]]']);
   // change a price in the config and the button follows
   await page.evaluate(() => {
     GAME_CONFIG.settlerTypes.normal.hireCost = { food: 20, wood: 2 };
@@ -137,7 +170,7 @@ test('the Zones tab: the farm only by its zones (no crops placed one by one), re
   await expect(page.locator('#farming-actions #btn-dung_heap')).toHaveCount(0);
   await expect(page.locator('#btn-wheat')).toHaveCount(0);
   await expect(page.locator('#btn-sapling')).toHaveCount(0);
-  for (const id of ['zone_wheat', 'zone_rice', 'zone_sapling', 'zone_apple', 'zone_relief', 'zone_post', 'zone_clear']) await expect(page.locator(`#btn-${id}`)).toHaveCount(1);
+  for (const id of ['zone_wheat', 'zone_rice', 'zone_sapling', 'zone_apple', 'zone_palm', 'zone_relief', 'zone_post', 'zone_clear']) await expect(page.locator(`#btn-${id}`)).toHaveCount(1);
 });
 
 test('soldiers push through to enemy tents past summoned raiders; workers keep working (#65)', async ({ page }) => {

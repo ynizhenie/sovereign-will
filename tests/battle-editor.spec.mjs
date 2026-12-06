@@ -56,6 +56,16 @@ test('the editor: a 5×5 brush; undo and redo; clearing asks first (#255)', asyn
   expect(r).toEqual({ brushed: 25, undone: 0, redone: 25, asked: false, cleared: true, left: 0 });
 });
 
+test('opening the editor always selects the move tool', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(async () => {
+    editor.tool = 'tree';
+    await startEditor({ cols: 40, rows: 40, generate: false });
+  });
+  expect(await page.evaluate(() => editor.tool)).toBe('pan');
+  await expect(page.locator('#editor-hand')).toHaveClass(/active/);
+});
+
 test('the editor\'s Play: saved, then Endless on that map (#255)', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => localStorage.removeItem('sovereign-will-maps'));

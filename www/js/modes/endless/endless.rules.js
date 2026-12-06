@@ -40,8 +40,8 @@ export function updateDefeat(dt) {
       ? t('plague.defeat', { groups: game.plague?.groupsCleared || 0 })
       : t('defeat.survived', { waves: game.waveNum - 1 });
     const zoom = Math.max(1, Math.min(getMaxZoom(), DEFEAT_CSS_SCALE * screenPixelRatio / getBaseScale()));
-    const hero = game.settlers.find(s => s.plagueHero);
-    const target = game.plagueMode && hero ? hero : townHall;
+    const hero = game.settlers.find(s => s.plagueHero) || game.corpses.find(c => c.plagueHero);
+    const target = game.plagueMode ? hero || camera : townHall;
     defeatView = { from: { x: camera.x, y: camera.y, zoom: camera.zoom }, to: { x: target.x, y: target.y, zoom }, t: 0 };
   }
   if (defeatView.t >= 1) return;

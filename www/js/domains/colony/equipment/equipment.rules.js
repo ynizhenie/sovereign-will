@@ -85,6 +85,10 @@ export function orderGear(id, auto = false, forSettler = null) {
 // in the armory to be handed out (giveStored)
 function orderMade(category, id, auto, forSettler) {
   const item = GAME_CONFIG[category][id];
+  if (item.purchasedOnly) {
+    if (!auto) showNotification(t('craft.notCraftable', { name: item.label }), true);
+    return false;
+  }
   const result = orderCraft(category, id);
   if (result === 'ordered') {
     const order = game.craftOrders[game.craftOrders.length - 1];

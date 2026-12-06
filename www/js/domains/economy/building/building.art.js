@@ -3,7 +3,7 @@
 // hall stands on 2×2 and is no longer round: the humans' a timber hall, the undead's a fenced graveyard with
 // a crypt, the demons' an obsidian gate with fire in it.
 
-import { ctx } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx } from '../../../engine/platform/index.js';
 import { getSettlerColor, getTownHallFaction } from '../../factions/index.js';
 import { drawShadowPath, getSun } from '../../world/index.js';
 
@@ -175,15 +175,20 @@ export function drawWoodWall(x, y, mask = 0, doorMask = 0) {
 }
 
 // Stonework uses the same post-and-arm silhouette as the palisade, with coursed masonry instead of logs.
-export function drawStoneWall(x, y, mask = 0) {
+export function drawStoneWall(x, y, mask = 0, desertVariant = null) {
+  const palette = desertVariant === 0
+    ? { dark: '#715438', base: '#927145', mid: '#b98f5a', light: '#d2b47b', seam: '#8d6c42' }
+    : desertVariant === 1
+      ? { dark: '#70452f', base: '#905a39', mid: '#b98150', light: '#d2a06a', seam: '#8a5939' }
+      : { dark: '#35434b', base: '#52616a', mid: '#71818a', light: '#87969a', seam: '#4b5961' };
   const stone = (x0, y0, w, h, shade = 0) => {
-    const fill = shade ? '#87969a' : '#71818a';
-    rect(x0, y0, w, h, fill, '#35434b');
+    const fill = shade ? palette.light : palette.mid;
+    rect(x0, y0, w, h, fill, palette.dark);
     line(x0 + 1, y0 + 1, x0 + w - 1, y0 + 1, 'rgba(255, 255, 255, 0.32)');
     if (h > w) {
-      line(x0 + 1, y0 + h / 2, x0 + w - 1, y0 + h / 2, '#4b5961', 1);
+      line(x0 + 1, y0 + h / 2, x0 + w - 1, y0 + h / 2, palette.seam, 1);
     } else {
-      line(x0 + w / 2, y0 + 1, x0 + w / 2, y0 + h - 1, '#4b5961', 1);
+      line(x0 + w / 2, y0 + 1, x0 + w / 2, y0 + h - 1, palette.seam, 1);
     }
   };
   for (const [bit, dx, dy] of ARMS) {
@@ -196,39 +201,37 @@ export function drawStoneWall(x, y, mask = 0) {
       }
     }
   }
-  rect(x - 7, y - 11, 14, 24, '#52616a', '#35434b');
-  rect(x - 6, y - 10, 12, 22, '#71818a');
+  rect(x - 7, y - 11, 14, 24, palette.base, palette.dark);
+  rect(x - 6, y - 10, 12, 22, palette.mid);
   line(x - 6, y - 9, x + 6, y - 9, 'rgba(255, 255, 255, 0.32)');
-  line(x - 6, y - 3, x + 6, y - 3, '#4b5961');
-  line(x, y - 2, x, y + 4, '#4b5961');
-  line(x - 6, y + 5, x + 6, y + 5, '#4b5961');
-  line(x + 1, y + 6, x + 1, y + 11, '#4b5961');
+  line(x - 6, y - 3, x + 6, y - 3, palette.seam);
+  line(x, y - 2, x, y + 4, palette.seam);
+  line(x - 6, y + 5, x + 6, y + 5, palette.seam);
+  line(x + 1, y + 6, x + 1, y + 11, palette.seam);
 }
 
-export function drawBackroomsWall(x, y, mask = 0) {
+export function drawBackroomsWall(x, y, mask = 0, target = ctx) {
   const top = !!(mask & LINK.n), right = !!(mask & LINK.e);
   const bottom = !!(mask & LINK.s), left = !!(mask & LINK.w);
-  shadow(x, y + 2, 32, 30, 1);
-  ctx.fillStyle = '#b7a45e';
-  ctx.fillRect(x - 15.5, y - 15.5, 31, 31);
-  ctx.fillStyle = 'rgba(216, 199, 121, 0.55)';
-  if (!top) ctx.fillRect(x - 15, y - 14, 30, 3);
-  if (!left) ctx.fillRect(x - 14, y - 11, 3, 19);
-  ctx.fillStyle = 'rgba(101, 81, 37, 0.55)';
-  if (!bottom) ctx.fillRect(x - 15, y + 11, 30, 4);
-  if (!right) ctx.fillRect(x + 11, y - 11, 3, 22);
-  ctx.strokeStyle = '#66532f';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  if (!top) { ctx.moveTo(x - 15, y - 15); ctx.lineTo(x + 15, y - 15); }
-  if (!right) { ctx.moveTo(x + 15, y - 15); ctx.lineTo(x + 15, y + 15); }
-  if (!bottom) { ctx.moveTo(x + 15, y + 15); ctx.lineTo(x - 15, y + 15); }
-  if (!left) { ctx.moveTo(x - 15, y + 15); ctx.lineTo(x - 15, y - 15); }
-  ctx.stroke();
-  const hash = Math.imul(Math.floor(x / 30) + 1, 374761393) ^ Math.imul(Math.floor(y / 30) + 1, 668265263);
-  ctx.fillStyle = 'rgba(91, 73, 38, 0.16)';
-  ctx.fillRect(x - 10 + ((hash >>> 4) & 11), y - 8 + ((hash >>> 9) & 11), 2, 2);
-  if ((hash & 3) === 0) ctx.fillRect(x + 3, y + 4, 3, 1);
+  target.save();
+  target.fillStyle = '#b7a45e';
+  target.fillRect(x - 15.5, y - 15.5, 31, 31);
+  target.fillStyle = 'rgba(216, 199, 121, 0.55)';
+  if (!top) target.fillRect(x - 15, y - 14, 30, 3);
+  if (!left) target.fillRect(x - 14, y - 11, 3, 19);
+  target.fillStyle = 'rgba(101, 81, 37, 0.55)';
+  if (!bottom) target.fillRect(x - 15, y + 11, 30, 4);
+  if (!right) target.fillRect(x + 11, y - 11, 3, 22);
+  target.strokeStyle = '#66532f';
+  target.lineWidth = 1.5;
+  target.lineCap = 'square';
+  target.beginPath();
+  if (!top) { target.moveTo(x - 15, y - 15); target.lineTo(x + 15, y - 15); }
+  if (!right) { target.moveTo(x + 15, y - 15); target.lineTo(x + 15, y + 15); }
+  if (!bottom) { target.moveTo(x + 15, y + 15); target.lineTo(x - 15, y + 15); }
+  if (!left) { target.moveTo(x - 15, y + 15); target.lineTo(x - 15, y - 15); }
+  target.stroke();
+  target.restore();
 }
 
 // A door in its frame, in a run of wall: two posts, the leaf hung on one and swung open (open 0..1) away from
@@ -318,11 +321,11 @@ export function drawSmelterArt(x, y) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.18)'; ctx.beginPath(); ctx.ellipse(x - 3, y - 7, 6, 3, -0.2, 0, Math.PI * 2); ctx.fill();
   // the chimney at the back, smoke
   rect(x + 3, y - 15, 5, 7, '#5d6d7e', '#2c3e50');
-  const t = performance.now() / 900 + x;
+  const now = animationTimeMs(), t = now / 900 + x;
   ctx.fillStyle = 'rgba(200, 200, 200, 0.35)';
   for (let k = 0; k < 3; k++) { const p = (t + k / 3) % 1; ctx.beginPath(); ctx.arc(x + 5.5 + Math.sin((t + k) * 2) * 2, y - 16 - p * 10, 1.5 + p * 2.5, 0, Math.PI * 2); ctx.fill(); }
   // its mouth, glowing
-  const glow = 0.75 + Math.sin(performance.now() / 300 + x) * 0.15;
+  const glow = 0.75 + Math.sin(now / 300 + x) * 0.15;
   ctx.fillStyle = '#2c1a0e'; ctx.beginPath(); ctx.roundRect(x - 5, y + 3, 10, 8, [4, 4, 0, 0]); ctx.fill();
   ctx.fillStyle = `rgba(230, 126, 34, ${glow})`; ctx.beginPath(); ctx.roundRect(x - 4, y + 5, 8, 6, [3, 3, 0, 0]); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.fillRect(x - 2, y + 8, 4, 3);
@@ -331,6 +334,7 @@ export function drawSmelterArt(x, y) {
 // (#326) A campfire, as the others are seen: a ring of stones round the ashes (the near ones bigger), logs laid
 // across, its flames rising while it burns
 export function drawCampfireArt(x, y, burning) {
+  const now = animationTimeMs();
   shadow(x, y + 3, 26, 16, 8);
   ctx.fillStyle = '#3b3530'; ctx.beginPath(); ctx.ellipse(x, y + 3, 10, 6, 0, 0, Math.PI * 2); ctx.fill(); // the ashes
   // the far stones, then the logs, then the near stones over them
@@ -347,7 +351,7 @@ export function drawCampfireArt(x, y, burning) {
   }
   ctx.lineCap = 'butt';
   if (burning) {
-    const k = 1 + Math.sin(performance.now() / 110 + x) * 0.12;
+    const k = 1 + Math.sin(now / 110 + x) * 0.12;
     ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.moveTo(x - 7, y + 4); ctx.quadraticCurveTo(x - 4, y - 8 * k, x, y - 15 * k); ctx.quadraticCurveTo(x + 4, y - 8 * k, x + 7, y + 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.moveTo(x - 3.5, y + 4); ctx.quadraticCurveTo(x, y - 9 * k, x + 3.5, y + 4); ctx.closePath(); ctx.fill();
   } else {
@@ -408,7 +412,7 @@ export function drawTorchPostArt(x, y, lit) {
   rect(x - 2, y - 6, 4, 18, '#6d4520', '#3e2716');
   rect(x - 4, y - 9, 8, 4, '#3e2723');
   if (lit) {
-    const k = 1 + Math.sin(performance.now() / 90 + x) * 0.15;
+    const k = 1 + Math.sin(animationTimeMs() / 90 + x) * 0.15;
     ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x, y - 13, 4 * k, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x, y - 12, 2 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -529,7 +533,7 @@ function drawHellgate(x, y) {
   }
   // the arch and the fire in it
   ctx.fillStyle = '#120909'; ctx.beginPath(); ctx.moveTo(x - 9, y + 12); ctx.lineTo(x - 9, y - 6); ctx.arc(x, y - 6, 9, Math.PI, 0); ctx.lineTo(x + 9, y + 12); ctx.closePath(); ctx.fill();
-  const k = 1 + Math.sin(performance.now() / 140) * 0.08;
+  const k = 1 + Math.sin(animationTimeMs() / 140) * 0.08;
   ctx.fillStyle = '#e74c3c'; ctx.beginPath(); ctx.ellipse(x, y + 4, 7 * k, 10 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f39c12'; ctx.beginPath(); ctx.ellipse(x, y + 6, 4.5 * k, 7 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x, y + 8, 2 * k, 3.5 * k, 0, 0, Math.PI * 2); ctx.fill();

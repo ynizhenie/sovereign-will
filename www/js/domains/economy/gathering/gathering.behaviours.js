@@ -3,11 +3,11 @@
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
-import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
-import { finishHarvest, getMapResourceDef, hasMine, appleTreesAmong, markTreesChanged } from './gathering.rules.js';
-import { addCarryLoad, addResources, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
+import { addUnitExperience, damageSettler, faceTowards, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
+import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
+import { addCarryLoad, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isVisible, ORE_KINDS } from '../../world/index.js';
-import { getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
 import { isInSafeArea, TENT_ASSAULT_FIGHT_DISTANCE } from '../../conflict/combat/index.js';
 import { huntBoar } from '../hunting/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -19,6 +19,8 @@ export function canGather(s, tick) {
 
 const isCorpseResourceLoot = resource => resource.corpseDropAge !== undefined &&
   Object.values(resource.yield || {}).some(amount => amount > 0);
+
+const freeHandsForFruitOnce = onceThisTick();
 
 // Can this settler work this resource with what it has in hand?
 export function canSettlerHarvest(s, r, tick) {
@@ -35,7 +37,7 @@ export function canSettlerHarvest(s, r, tick) {
     if (hasAxeTool(s.tool) || hasPickaxeTool(s.tool) || hasToolFamily(s.tool, 'hoe') || hasToolFamily(s.tool, 'medic')) return false;
     if (hasToolFamily(s.tool, 'necro') && !((r.priority || 0) > 0)) return false; // a necromancer only one pointed at (#253)
     if (r.hidden || r.hideTarget) return false;
-    if ((hasFog() && !isVisible(r.x, r.y)) || !inTerritory(r.x, r.y)) return false; // (a soldier goes looking for one in the dark, 27.10, 6)
+    if ((hasFog() && !isVisible(r.x, r.y)) || (!inTerritory(r.x, r.y) && !(r.priority > 0))) return false; // (a soldier goes looking for one in the dark, 27.10, 6)
     let hasNothing = (s.tool === 'none' && s.weapon === 'fist');
     let hasRod = (s.tool === 'rod');
     return !hasNothing && !hasRod;
@@ -43,8 +45,9 @@ export function canSettlerHarvest(s, r, tick) {
 
   if (r.oreSpawner && !hasMine(r)) return false; // (#326, 27.10, 26: a mine on it first)
   if (kind === 'grass' && game.boars.some(b => (b.hidden || b.hideTarget) && b.hideTarget === r)) return false;
-  // loot (#210): not while an enemy is close to it
-  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, () => true)) return false; // (#306: an enemy close to it)
+  // loot (#210): not while an enemy is close, unless the player marked it past an active ruin golem
+  if (kind === 'loot' && someEnemyNear(r.x, r.y, 150, enemy =>
+    (!enemy.ancientStoneGolem || enemy.golemActive) && !(enemy.ancientStoneGolem && enemy.golemActive && r.priority > 0))) return false; // (#306: an enemy close to it)
   if (isCorpseResourceLoot(r)) return true;
   if (kind === 'grass' && hasToolFamily(s.tool, 'medic')) return true; // medics gather grass for herbs
   if (kind === 'grass' && tick.idleFarmer === s) return true; // so does a farmer with nothing else to do
@@ -53,7 +56,15 @@ export function canSettlerHarvest(s, r, tick) {
   if (!def) return false;
   // needs a tool: only settlers carrying one of that family (and trees must be grown)
   // apple trees are only felled when the player marked one that had no apples
-  if (r.apple && !((r.priority || 0) > 0 && r.markIntent === 'chop')) return false;
+  if (r.apple || r.palm) {
+    const fruitIntent = r.apple ? 'apples' : 'coconuts';
+    const markedFruit = (r.priority || 0) > 0 && r.markIntent === fruitIntent && isTreeFruitReady(r);
+    if (markedFruit) {
+      const hasFreeHands = s.tool === 'none' && s.weapon === 'fist';
+      return hasFreeHands || !freeHandsForFruitOnce(() => game.settlers.some(isFreeHands));
+    }
+    if (!((r.priority || 0) > 0 && r.markIntent === 'chop')) return false;
+  }
   if (def.tool) return hasToolFamily(s.tool, def.tool) && !r.isGrowing;
 
   // gathered by hand: settlers without a tool, or anyone if the player marked it
@@ -67,8 +78,9 @@ export function canSettlerHarvest(s, r, tick) {
 // A worker with nothing in hand that's free for a mark (#232): gathering, carrying in what it gathered, or
 // idle; not one building, cooking, making things...
 export function isFreeHands(o) {
-  return o.role === 'worker' && o.tool === 'none' && o.weapon === 'fist' && !o.isPossessed &&
-    (!o.activity || o.isIdle || o.activity === 'harvest' || o.activity === 'pickApples' || o.activity === 'deliverCarrying' || o.activity === 'deliverWhenNothingToDo');
+  return o.role === 'worker' && o.tool === 'none' && o.weapon === 'fist' && !o.isPossessed && !o.asleep &&
+    (!o.carrying || hasRoomToCarry(o)) &&
+    (!o.activity || o.isIdle || o.activity === 'harvest' || o.activity === 'harvestMarked' || o.activity === 'pickApples' || o.activity === 'deliverCarrying' || o.activity === 'deliverWhenNothingToDo');
 }
 
 // (#306) What a settler with this gear can work, worked out once a tick for all who carry the same: the same
@@ -90,10 +102,20 @@ function workableWithGear(s, tick) {
   return list;
 }
 
+function safeFromActiveRuinGolem(resource) {
+  if (resource.priority > 0) return true;
+  const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+  return !game.enemies.some(golem => {
+    if (!golem.ancientStoneGolem || !golem.golemActive) return false;
+    const home = golem.golemHome || golem;
+    return Math.hypot(resource.x - home.x, resource.y - home.y) <= radius;
+  });
+}
+
 // Ripe apple trees on the base's land, worked out once a tick for all the free hands: a ripe tree is no
 // priority of its own, it is simply one more thing to pick, the nearest one first (see pickResourceToHarvest)
-const appleTreesOnce = onceThisTick();
-const ripeAppleTrees = () => appleTreesOnce(() => appleTreesAmong().filter(t => t.apple && t.applesReady && inTerritory(t.x, t.y)));
+const fruitTreesOnce = onceThisTick();
+const ripeFruitTrees = () => fruitTreesOnce(() => fruitTreesAmong().filter(t => isTreeFruitReady(t) && inTerritory(t.x, t.y)));
 
 // Player-marked resources first, otherwise the nearest one the settler can walk to. Of the marked: the one
 // it's already on, until it's done; else the nearest nobody's on yet, and only with none left a second
@@ -105,6 +127,7 @@ const claimsOnce = onceThisTick();
 const claims = () => claimsOnce(() => {
   /** @type {Map<any, any>} */
   const by = new Map();
+  for (const o of game.settlers) if (o.order?.kind === 'harvest') by.set(o.order.target, o);
   for (const o of game.settlers) if (o.pickedRes && o.lastBehaviour && o.activity === 'harvest' && game.pathTick - (o.pickedAt || -Infinity) < 120) by.set(o.pickedRes, o);
   return by;
 });
@@ -115,6 +138,11 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   // costliest thing in here, and it was made for every settler every tick, whether there was work or not
   let settlerReach = null;
   const reachOf = () => settlerReach || (settlerReach = getSettlerReach(s));
+  const distanceTo = resource => {
+    const walking = getReachDistanceToResource(reachOf(), resource);
+    if (walking !== Infinity) return walking;
+    return canReachByRaft(s, resource) ? 1000 + Math.hypot(resource.x - s.x, resource.y - s.y) / TILE_SIZE : Infinity;
+  };
   // at night with no torch, nothing past the base (#257)
   const nightLimited = nightReach(s) !== Infinity;
   const withinNight = r => {
@@ -132,7 +160,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const handsFreeOnce = onceThisTick();
   const handsFree = s.tool !== 'none' && handsFreeOnce(() => game.settlers.some(o => isFreeHands(o) && (!o.markTarget || !tick.markedResources.includes(o.markTarget))));
   const forHands = r => !getMapResourceDef(tick.resourceKind.get(r)).tool;
-  const marked = tick.markedResources.map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? getReachDistanceToResource(reachOf(), r) : Infinity }))
+  const marked = tick.markedResources.filter(safeFromActiveRuinGolem)
+    .map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? distanceTo(r) : Infinity }))
     .filter(m => m.d < Infinity && workers(m.r) < getWorkPriority(m.r) &&
       // (nor a second pair of hands on one someone's already going for)
       !(s.tool !== 'none' && forHands(m.r) && game.settlers.some(o => o !== s && o.markTarget === m.r)));
@@ -150,7 +179,9 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
 
   if (!assignedRes) {
     // from the warning until the wave is beaten, nothing beyond the base's farthest building
-    const usable = r => !skipped(r) && (!r.priority || r.priority === 0) && isInSafeArea(r.x, r.y) && withinNight(r) &&
+    const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && !tick.reliefGrassReservations?.has(r) &&
+      (!r.priority || r.priority === 0) &&
+      (r.corpseDropAge !== undefined || isInSafeArea(r.x, r.y)) && withinNight(r) &&
       isSafeFromTentAssault(s, r, tick) && !claimedByOther(r, s);
     // (#306) from the list of what this gear can work, not from every resource on the base's land
     // (#322) the one it picked is kept for a third of a second while it's still there and it can still work it: every settler
@@ -183,21 +214,21 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     for (const r of availableRes) {
       const offTiles = Math.max(Math.abs(r.x - s.x), Math.abs(r.y - s.y)) / TILE_SIZE;
       if (offTiles >= minDist + 1) continue;
-      const d = getReachDistanceToResource(reachOf(), r);
+      const d = distanceTo(r);
       if (d < minDist) { minDist = d; assignedRes = r; }
     }
-    // a free hand picks ripe apples too, like anything else it can reach: only the nearest, on the base's
+    // a free hand picks ripe fruit too, like anything else it can reach: only the nearest, on the base's
     // land, and (with a wave coming) inside the base; not a priority over the rest, nor a walk past the
     // player's zone for them
     if (s.role === 'worker' && s.tool === 'none' && s.weapon === 'fist') {
-      for (const t of ripeAppleTrees()) {
-        if (tick.appleAssignments.has(t) || skipped(t) || !isInSafeArea(t.x, t.y) || !withinNight(t)) continue;
+      for (const t of ripeFruitTrees()) {
+        if (tick.fruitAssignments.has(t) || skipped(t) || !isInSafeArea(t.x, t.y) || !withinNight(t)) continue;
         const offTiles = Math.max(Math.abs(t.x - s.x), Math.abs(t.y - s.y)) / TILE_SIZE;
         if (offTiles >= minDist + 1) continue;
-        const d = getReachDistanceToResource(reachOf(), t);
+        const d = distanceTo(t);
         if (d < minDist) { minDist = d; assignedRes = t; }
       }
-      if (assignedRes && assignedRes.apple && assignedRes.applesReady) tick.appleAssignments.add(assignedRes);
+      if (assignedRes && isTreeFruitReady(assignedRes)) tick.fruitAssignments.add(assignedRes);
     }
     s.pickedRes = assignedRes; s.pickedAt = game.pathTick; s.pickedGear = gear;
     if (assignedRes) claims().set(assignedRes, s);
@@ -226,6 +257,10 @@ export function workResource(s, assignedRes, tick) {
     s.patrolTarget = null;
     return;
   }
+  if (isTreeFruitReady(assignedRes) && assignedRes.markIntent !== 'chop') {
+    pickFruitFrom(s, assignedRes, dt);
+    return;
+  }
   if (def.tool && (!hasToolFamily(s.tool, def.tool) || assignedRes.isGrowing)) return;
   s.working = 0.1; // animated while at it (see getHeldItemPose)
   s.workKind = kind === 'berry_bush' ? 'pick' : null; // (berries picked by hand, #279)
@@ -244,6 +279,12 @@ export function workResource(s, assignedRes, tick) {
       addCarryLoad(s);
       addUnitExperience(s, 1, 'pickaxe');
     }
+  } else if (assignedRes.ruinCache) {
+    const duration = GAME_CONFIG.ruins.loot.openSeconds;
+    assignedRes.harvestProgress = (assignedRes.harvestProgress || 0) + workDt;
+    assignedRes.harvestDuration = duration;
+    assignedRes.hp = Math.max(0, (assignedRes.maxHp || 1) * (1 - assignedRes.harvestProgress / duration));
+    if (assignedRes.harvestProgress >= duration) finishHarvest(s, assignedRes, kind);
   } else if (work.pickup) {
     finishHarvest(s, assignedRes, kind);
     playSound('pickup', s); // (#252)
@@ -266,8 +307,10 @@ export function workResource(s, assignedRes, tick) {
   s.patrolTarget = null;
 }
 
-// Walk up to an apple tree and pick its apples; false if there's nowhere to stand next to it
-export function pickApplesFrom(s, target, dt) {
+// Walk up to a fruit tree and pick its crop; false if there's nowhere to stand next to it
+export function pickFruitFrom(s, target, dt) {
+  const fruit = getTreeFruitConfig(target);
+  if (!fruit || !isTreeFruitReady(target)) return false;
   const spot = getResourceApproachPoint(s, target);
   if (!spot) return false;
   if (Math.hypot(spot.x - s.x, spot.y - s.y) > 10) {
@@ -278,24 +321,46 @@ export function pickApplesFrom(s, target, dt) {
     s.working = 0.1;
     s.workKind = null;
     faceTowards(s, target.x, target.y);
-    const apples = GAME_CONFIG.appleTrees;
-    target.pickShare = s.pickProgress / apples.pickSeconds; // shown on the tree
+    target.pickShare = s.pickProgress / fruit.pickSeconds;
     target.pickTick = game.pathTick;
-    if (s.pickProgress >= apples.pickSeconds) {
+    if (s.pickProgress >= fruit.pickSeconds) {
       s.pickProgress = 0;
-      for (const [item, amount] of Object.entries(apples.yield)) giveResourceToSettler(s, item, amount);
-      addCarryLoad(s);
-      for (const [item, chance] of Object.entries(apples.bonusChance || {})) if (rand() < chance) giveResourceToSettler(s, item, 1);
-      target.applesReady = false;
-      target.appleGrowth = 0;
-      markTreesChanged(); // (its apples grow again)
+      const carriedTypes = new Set();
+      const coconutFell = !!target.palm && rand() < fruit.fallChance;
+      for (const [item, amount] of Object.entries(fruit.yield)) {
+        const carried = amount - (coconutFell && item === 'coconuts' ? 1 : 0);
+        if (carried <= 0) continue;
+        giveResourceToSettler(s, item, carried);
+        carriedTypes.add(item);
+      }
+      for (const [item, chance] of Object.entries(fruit.bonusChance || {})) {
+        if (rand() < chance) {
+          giveResourceToSettler(s, item, 1);
+          carriedTypes.add(item);
+        }
+      }
+      if (carriedTypes.size) addCarryLoad(s, carriedTypes.size);
+      if (coconutFell) {
+        game.loot.push({ x: s.x, y: s.y, hp: 1, maxHp: 1, priority: 0, yield: { coconuts: 1 }, items: [], coconut: true });
+        damageSettler(s, fruit.fallDamage);
+        s.stunnedUntil = Math.max(s.stunnedUntil || 0, game.pathTick + fruit.stunSeconds * 60);
+      }
+      if (target.apple) {
+        target.applesReady = false;
+        target.appleGrowth = 0;
+      } else {
+        target.coconutsReady = false;
+        target.coconutGrowth = 0;
+      }
+      markTreesChanged(); // the fruit grows again
       target.pickShare = 0;
-      if (target.markIntent === 'apples') { target.priority = 0; target.markIntent = null; }
+      if (target.markIntent === (target.apple ? 'apples' : 'coconuts')) { setResourcePriority(target, 0); target.markIntent = null; }
     }
   }
   s.patrolTarget = null;
   return true;
 }
+export const pickApplesFrom = pickFruitFrom;
 
 // (#298) the player's marks first: something marked, and one fit for it goes for it before its chores
 // (cooking, dung, corpses, firewood, piles...), which kept it from them for long ("marks ignored"). With its
@@ -315,18 +380,25 @@ export function harvest(s, tick, markedOnly = false) {
   const assignedRes = pickResourceToHarvest(s, tick, markedOnly);
   if (!assignedRes) return false;
 
-  // a ripe apple tree: its apples are picked, not the tree felled
-  if (assignedRes.apple && assignedRes.applesReady) {
-    if (!pickApplesFrom(s, assignedRes, tick.dt)) {
+  // ripe tree fruit is picked before a worker chops the tree
+  if (isTreeFruitReady(assignedRes) && assignedRes.markIntent !== 'chop') {
+    if (!pickFruitFrom(s, assignedRes, tick.dt)) {
       s.skippedResource = assignedRes;
       s.skippedUntilTick = game.pathTick + 5 * 60;
       s.patrolTarget = null;
+      return true;
     }
+    tick.fruitAssignments.add(assignedRes);
     return true;
   }
 
   let approachPos = getResourceApproachPoint(s, assignedRes);
   if (!approachPos) {
+    if (canReachByRaft(s, assignedRes)) {
+      moveEntityTowards(s, assignedRes.x, assignedRes.y, s.speed, false, tick.dt);
+      s.patrolTarget = null;
+      return true;
+    }
     // nowhere to stand next to it: pick something else for a while instead of standing here
     s.skippedResource = assignedRes;
     s.skippedUntilTick = game.pathTick + 5 * 60;
@@ -351,5 +423,7 @@ export function harvest(s, tick, markedOnly = false) {
 
 // How many workers a marked resource takes at once: markWorkers for the player's mark, 1 for a door blocker
 export function getWorkPriority(r) {
+  const markedFruit = (r.apple && r.markIntent === 'apples') || (r.palm && r.markIntent === 'coconuts');
+  if (markedFruit && isTreeFruitReady(r)) return 1;
   return r.priority > 0 ? GAME_CONFIG.markWorkers : 1;
 }

@@ -17,13 +17,15 @@
 // watch, and the scene changed there (#256).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, game, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, game, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera, canvas, fitCanvasToScreen, getBaseScale, mouse, onTap, screenPixelRatio, updateInputPos } from '../../engine/platform/index.js';
 import { isTileBlockedForEnemyStrict, moveEntityTowards } from '../../engine/movement/index.js';
 import { applyFactionCosts, getPlayerFaction } from '../../domains/factions/index.js';
+import { isSpawnSpotFree } from '../../domains/economy/building/index.js';
 import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/colony/settlers/index.js';
 import { putOnGear } from '../../domains/colony/equipment/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
+import { addMapResource } from '../../domains/economy/gathering/index.js';
 import { createConfiguredEnemy } from '../../domains/conflict/waves/index.js';
 import { prewarmMenuScene, resetGame } from '../../app/index.js';
 
@@ -56,6 +58,29 @@ export const menuWorld = {
   fight: { next: 0, gap: 0, down: 0 }, // the fight's clock (tickMenuScene)
   demonFight: { next: 0, gap: 6, down: 0, groups: 0, awaitingMeal: false, patrolIndex: 0 }
 };
+
+let menuWorldResizeDeferred = false, menuWorldResizeReleaseTimer = 0;
+const MENU_RESIZE_RELEASE_DELAY = 500;
+const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
+
+function isMenuTextField(target) {
+  if (!(target instanceof HTMLElement) || !document.getElementById('main-menu').contains(target)) return false;
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true;
+  return target instanceof HTMLInputElement && !target.disabled && !target.readOnly && !NON_TEXT_INPUT_TYPES.has(target.type);
+}
+
+function updateMenuWorldResizeDeferral() {
+  if (isMenuTextField(document.activeElement)) {
+    menuWorldResizeDeferred = true;
+    clearTimeout(menuWorldResizeReleaseTimer);
+    menuWorldResizeReleaseTimer = 0;
+  } else if (menuWorldResizeDeferred && !menuWorldResizeReleaseTimer) {
+    menuWorldResizeReleaseTimer = window.setTimeout(() => {
+      menuWorldResizeDeferred = false;
+      menuWorldResizeReleaseTimer = 0;
+    }, MENU_RESIZE_RELEASE_DELAY);
+  }
+}
 
 export function isMenuWorld() {
   return game.gameMode === 'menu';
@@ -176,6 +201,7 @@ export function enterMenuWorld(scene = '') {
   game.gameMode = 'endless';
   resetGame(map);
   clearShoreResources();
+  placeMenuPalms();
   for (const id of Object.keys(stock)) stock[id] = 0;
   game.foodMix = {};
   game.gameMode = 'menu';
@@ -244,6 +270,26 @@ function clearShoreResources() {
   }
 }
 
+function placeMenuPalms() {
+  if (!game.beachTiles.length) return;
+  resetTileIndex();
+  const candidates = game.beachTiles.filter(tile => isSpawnSpotFree(tile.x, tile.y));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const target = Math.min(2, Math.ceil(candidates.length / 4));
+  const placed = [];
+  for (const tile of candidates) {
+    if (placed.length >= target) break;
+    if (placed.some(palm => Math.hypot(palm.x - tile.x, palm.y - tile.y) < TILE_SIZE * 2)) continue;
+    const palm = addMapResource('tree', tile.x, tile.y);
+    palm.palm = true;
+    placed.push(palm);
+  }
+  if (placed.length) resetTileIndex();
+}
+
 // The fight's squad (#256): two swords with shields, a medic in armour, by the hall. (#279) They guard the
 // outpost: the zombies can break it, and then the medic has no herbs to fill its bag with
 function fightSquad() {
@@ -267,7 +313,7 @@ function menuSquadLevelBonus() {
 }
 
 function spawnDemonHumans(demon) {
-  const at = demonEdgeSpot();
+  const at = menuEdgeSpot();
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const levelBonus = Math.min(2, Math.max(0, getUnitLevel(demon) - 1));
   const count = 3 + Math.floor(Math.random() * 3) + 2 * levelBonus;
@@ -298,7 +344,7 @@ function spawnDemonHumans(demon) {
     enemy.attackTarget = demon;
     enemy.menuThreat = false;
     enemy.menuStaged = true;
-    enemy.menuEntryTarget = demonEntryTarget(at, pos);
+    enemy.menuEntryTarget = menuEntryTarget(at, pos);
     if (member.armor) putEnemyInLeatherArmor(enemy);
     game.enemies.push(enemy);
   }
@@ -342,11 +388,16 @@ export function tickMenuScene(dt) {
     const levelBonus = menuSquadLevelBonus();
     const groupSize = 2 + levelBonus;
     if (f.next <= 0 && game.enemies.length < 8 + levelBonus) {
-      const at = edgeSpot();
+      const at = menuEdgeSpot();
       for (let i = 0; i < groupSize; i++) {
         const dx = (i - (groupSize - 1) / 2) * 24;
-        const z = createConfiguredEnemy({ x: at.x + (at.side ? dx : 0), y: at.y + (at.side ? 0 : dx) }, 'undead_zombie');
-        if (z) game.enemies.push(z);
+        const pos = { x: at.x + (at.side ? dx : 0), y: at.y + (at.side ? 0 : dx) };
+        const z = createConfiguredEnemy(pos, 'undead_zombie');
+        if (z) {
+          z.menuStaged = true;
+          z.menuEntryTarget = menuEntryTarget(at, pos);
+          game.enemies.push(z);
+        }
       }
       f.gap = Math.max(2.4, f.gap * 0.93);
       f.next = f.gap;
@@ -420,7 +471,7 @@ function setDemonPatrolTarget(demon, fight) {
   demon.patrolTarget = target;
 }
 
-function demonEdgeSpot() {
+function menuEdgeSpot() {
   const width = game.WORLD_WIDTH, height = game.WORLD_HEIGHT, k = 0.25 + Math.random() * 0.5, inset = 80;
   return [
     { x: inset, y: height * k, side: false },
@@ -428,12 +479,6 @@ function demonEdgeSpot() {
     { x: width * k, y: inset, side: true },
     { x: width * k, y: height - inset, side: true }
   ][Math.floor(Math.random() * 4)];
-}
-
-// A spot at the map's edge, on its middle half (side: along the top or bottom edge)
-function edgeSpot() {
-  const W = game.WORLD_WIDTH, H = game.WORLD_HEIGHT, k = 0.25 + Math.random() * 0.5, e = 12;
-  return [{ x: e, y: H * k, side: false }, { x: W - e, y: H * k, side: false }, { x: W * k, y: e, side: true }, { x: W * k, y: H - e, side: true }][Math.floor(Math.random() * 4)];
 }
 
 function menuViewBounds() {
@@ -455,7 +500,7 @@ function isMenuSceneVisible(unit) {
     unit.y >= bounds.top + yInset && unit.y <= bounds.bottom - yInset;
 }
 
-function demonEntryTarget(at, pos) {
+function menuEntryTarget(at, pos) {
   const bounds = menuViewBounds();
   const xInset = fitMenuInset(64, bounds.right - bounds.left);
   const yInset = fitMenuInset(64, bounds.bottom - bounds.top);
@@ -476,7 +521,7 @@ function demonEntryTarget(at, pos) {
       return { x, y };
     }
   }
-  throw new Error('No clear entry point for demon scene enemies');
+  throw new Error('No clear entry point for menu scene enemies');
 }
 
 function clampDemonScenePoint(point, margin) {
@@ -508,6 +553,9 @@ function clampDemonSceneUnits() {
 
 // Back to an ordinary (not running) Endless before a real game, a battle or the editor is set up
 export function leaveMenuWorld() {
+  menuWorldResizeDeferred = false;
+  clearTimeout(menuWorldResizeReleaseTimer);
+  menuWorldResizeReleaseTimer = 0;
   document.getElementById('main-menu').classList.add('lifted'); // never dark again
   document.body.classList.remove('menu-ui-hidden');
   game.gameMode = 'endless';
@@ -550,8 +598,9 @@ export function syncMenuWorld() {
   const showing = getComputedStyle(document.getElementById('main-menu')).display !== 'none';
   if (isMenuWorld()) {
     if (!showing || game.gameStarted) { leaveMenuWorld(); return; }
+    updateMenuWorldResizeDeferral();
     fitCanvasToScreen();
-    if (menuWorld.size !== `${canvas.width}x${canvas.height}`) enterMenuWorld();
+    if (!menuWorldResizeDeferred && menuWorld.size !== `${canvas.width}x${canvas.height}`) enterMenuWorld();
     game.waveTimer = Infinity;
   } else if (showing && !game.gameStarted && game.gameMode === 'endless') {
     enterMenuWorld();

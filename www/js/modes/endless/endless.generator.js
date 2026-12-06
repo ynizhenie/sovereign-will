@@ -2,20 +2,24 @@
 // of it is mountain, desert, forest and lake, what grows on each biome, and the ore and regrowth (GAME_CONFIG.map's
 // that a continent uses), a Standard preset and the player's own presets, saved on the device. The values go
 // straight into GAME_CONFIG.continent and GAME_CONFIG.map, which the next new game (resetGame -> generateMap) reads.
-// The screen opens from Endless and from the editor (19), and goes back there.
+// The screen opens from Endless, the editor, or Plague and returns to that mode.
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
+import { CONTINENT_SHAPES, DEFAULT_CONTINENT_SHAPE, isContinentShape } from '../../engine/world/index.js';
 import { renderItemList } from '../../ui/index.js';
-import { showMenuScreen } from '../menu/index.js';
+import { enhanceContinentShapePicker, renderWorldPreviews, showMenuScreen, syncContinentShapePicker } from '../menu/index.js';
+import { getPlagueMapSettings, PLAGUE_MAP_DEFAULTS, PLAGUE_NATURE_BIOMES, savePlagueMapSettings } from '../plague/index.js';
 
 // The settings as the game ships them: the Standard preset
 export const STANDARD_MAP_SETTINGS = JSON.parse(JSON.stringify(GAME_CONFIG.map));
 // (#326) the continent's settings that can be changed (what else is in GAME_CONFIG.continent is the generator's own)
-const CONTINENT_SHARE_KEYS = ['margin', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
+const CONTINENT_SHARE_KEYS = ['margin', 'islands', 'mountains', 'desert', 'savanna', 'forest', 'lakes'];
+const CONTINENT_BIOME_SHARE_KEYS = ['forest', 'savanna', 'desert', 'mountains', 'lakes'];
+const CONTINENT_BIOME_ORDER = ['grassland', ...CONTINENT_BIOME_SHARE_KEYS];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
-const continentSettings = () => ({ ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
+const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
 export const STANDARD_CONTINENT_SETTINGS = JSON.parse(JSON.stringify(continentSettings()));
 // GAME_CONFIG.map's a continent uses, in groups (the rest were the small maps' own, 27.10, 18)
 /** @type {[string, string[]][]} */
@@ -25,16 +29,19 @@ export const GENERATOR_GROUPS = [
 ];
 
 // The most each count may be: a typed number past it is set to it (any number went in, 1400000000000 too)
-export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 30, coalSpawners: 30, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
+export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 100, coalSpawners: 100, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
+const ORE_DENSITY_SETTINGS_VERSION = 3;
+const INITIAL_ORE_DENSITY_SCALE = 4 / 12.5 * 4 / 9;
+const PREVIOUS_ORE_DENSITY_SCALE = 4 / 9;
 
 // A typed-in number, kept sensible: never negative, a whole number, no more than its key's top
-export function cleanValue(raw, key = '') {
+export function cleanValue(raw, key = '', maximum = GENERATOR_MAX[key]) {
   const n = Number(raw);
-  return Number.isFinite(n) ? Math.min(GENERATOR_MAX[key] ?? Infinity, Math.max(0, Math.round(n))) : null;
+  return Number.isFinite(n) ? Math.min(maximum ?? Infinity, Math.max(0, Math.round(n))) : null;
 }
 
 // A group of fields as a card that folds (open, or shut, as it was left): its name the card's head
-const cardsShut = new Set(['nature']);
+const cardsShut = new Set(['nature', 'plague-nature']);
 /** @param {HTMLElement} container @param {string} id @param {string} title */
 function card(container, id, title) {
   const box = document.createElement('details');
@@ -60,11 +67,50 @@ function grid(box, fields, title) {
 export function renderGeneratorFields() {
   const container = document.getElementById('generator-fields');
   container.innerHTML = '';
+  const from = document.querySelector('[data-screen="generator"] [data-back-to]')?.dataset.backTo;
+  if (from === 'plague') {
+    renderPlagueGeneratorFields(container);
+    renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
+    updatePresetSelection();
+    return;
+  }
   renderContinentFields(container);
   for (const [group, keys] of GENERATOR_GROUPS) {
-    grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(generatorField));
+    grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(key => generatorField(key)));
   }
+  syncContinentShapePickers();
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   updatePresetSelection();
+}
+
+function renderPlagueGeneratorFields(container) {
+  const settings = getPlagueMapSettings();
+  const biomes = CONTINENT_BIOME_ORDER.map(key => ({
+    label: t(key === 'grassland' ? 'gen.group.grow.grassland' : `gen.c.${key}`),
+    get: () => settings.biomes[key],
+    set: value => { settings.biomes[key] = value; }
+  }));
+  const biomeFields = percentageGroupFields(biomes, () => savePlagueMapSettings(settings));
+  grid(card(container, 'plague-biomes', t('gen.group.cbiomes')), biomeFields);
+  const nature = card(container, 'plague-nature', t('gen.group.nature'));
+  for (const biome of PLAGUE_NATURE_BIOMES) {
+    const table = settings.nature[biome];
+    grid(nature, Object.keys(table).map(kind => plagueNatureField(kind, table, settings, biome)), t(`gen.group.grow.${biome}`));
+  }
+}
+
+function plagueNatureField(kind, table, settings, biome) {
+  const label = t(`gen.res.${kind}`);
+  const field = labelledNumber(label, Math.round(table[kind] * 1000) / 10, raw => {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    table[kind] = Math.max(0, Math.min(1, value / 100));
+    savePlagueMapSettings(settings);
+    renderGeneratorFields();
+  }, 0, 100, 0.5, '%');
+  field.dataset.biome = biome;
+  field.dataset.resource = kind;
+  return field;
 }
 
 // (#326) The continent's: the sea round the land and the base's distance from it, the biomes' shares of the land, and what
@@ -72,20 +118,71 @@ export function renderGeneratorFields() {
 function renderContinentFields(container) {
   const C = GAME_CONFIG.continent;
   grid(card(container, 'land', t('gen.group.cland')), [
+    continentShapeField(),
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
+    percentField(t('gen.c.islands'), () => C.islands, v => { C.islands = v; }),
     numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
   ]);
-  grid(card(container, 'biomes', t('gen.group.cbiomes')), ['mountains', 'desert', 'savanna', 'forest', 'lakes'].map(k =>
-    percentField(t(`gen.c.${k}`), () => C[k], v => { C[k] = v; })));
+  const biomes = CONTINENT_BIOME_ORDER.map(key => key === 'grassland' ? {
+    label: t('gen.group.grow.grassland'),
+    get: () => Math.max(0, 1 - CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + C[shareKey], 0)),
+    set: value => {
+      const total = CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + C[shareKey], 0);
+      if (!total) return;
+      for (const shareKey of CONTINENT_BIOME_SHARE_KEYS) C[shareKey] = C[shareKey] / total * (1 - value);
+    }
+  } : {
+    label: t(`gen.c.${key}`),
+    get: () => C[key],
+    set: value => { C[key] = value; }
+  });
+  grid(card(container, 'biomes', t('gen.group.cbiomes')), percentageGroupFields(biomes));
   const nature = card(container, 'nature', t('gen.group.nature'));
   for (const biome of CONTINENT_BIOMES) {
     const table = C.grow[biome];
-    grid(nature, Object.keys(table).map(kind => {
-      const others = Object.entries(table).filter(([k]) => k !== kind).reduce((a, [, c]) => a + c, 0);
-      const remaining = Math.max(0, 1 - others);
-      return percentField(t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }, remaining, '0.1');
-    }), t(`gen.group.grow.${biome}`));
+    grid(nature, Object.keys(table).map(kind => percentField(
+      t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }
+    )), t(`gen.group.grow.${biome}`));
   }
+}
+
+function continentShapeField() {
+  const row = document.createElement('label');
+  row.className = 'generator-field continent-shape-field';
+  const name = document.createElement('span');
+  name.textContent = t('gen.c.shape');
+  name.dataset.i18n = 'gen.c.shape';
+  const select = document.createElement('select');
+  select.className = 'continent-shape-select';
+  select.dataset.continentShape = '';
+  select.id = 'generator-continent-shape';
+  for (const shape of CONTINENT_SHAPES) {
+    const option = document.createElement('option');
+    option.value = shape;
+    option.textContent = t(`gen.shape.${shape}`);
+    option.dataset.i18n = `gen.shape.${shape}`;
+    select.appendChild(option);
+  }
+  row.append(name, select);
+  enhanceContinentShapePicker(select);
+  return row;
+}
+
+function syncContinentShapePickers() {
+  const shape = isContinentShape(GAME_CONFIG.continent.shape) ? GAME_CONFIG.continent.shape : DEFAULT_CONTINENT_SHAPE;
+  document.querySelectorAll('[data-continent-shape]').forEach(select => {
+    /** @type {HTMLSelectElement} */ (select).value = shape;
+    syncContinentShapePicker(/** @type {HTMLSelectElement} */ (select));
+  });
+}
+
+function setContinentShape(shape) {
+  if (!isContinentShape(shape)) return;
+  GAME_CONFIG.continent.shape = shape;
+  syncContinentShapePickers();
+  rememberSettings();
+  updatePresetSelection();
+  renderWorldPreviews(document.getElementById('seed-input').value, shape, GAME_CONFIG.continent);
 }
 
 // A field of a share, shown and typed as a percent (the value kept as a share, 0..max)
@@ -97,6 +194,58 @@ function percentField(label, get, set, max = 1, step = 'any') {
     rememberSettings();
     renderGeneratorFields();
   }, 0, Math.round(max * 100), step, '%');
+}
+
+// A set of weights shown as percentages; changing one keeps the group's total and the other weights' ratio
+function percentageGroupFields(fields, save = rememberSettings) {
+  const weights = () => fields.map(field => Math.max(0, Number(field.get()) || 0));
+  const percentages = (values, fixedIndex = null, fixedValue = 0) => {
+    const fixedUnits = Math.round(fixedValue * 2);
+    const otherTotal = values.reduce((sum, value, index) => index === fixedIndex ? sum : sum + value, 0);
+    if (!otherTotal && !fixedUnits) return values.map(() => 0);
+    const remaining = 200 - fixedUnits;
+    const count = values.length - (fixedIndex === null ? 0 : 1);
+    const shares = values.map((value, index) => index === fixedIndex ? fixedUnits
+      : remaining * (otherTotal ? value / otherTotal : 1 / count));
+    const units = shares.map(Math.floor);
+    const leftover = 200 - units.reduce((sum, value) => sum + value, 0);
+    // Allocate the remaining half-percentage points without making any share negative.
+    const order = shares.map((share, index) => ({ index, fraction: share - units[index] }))
+      .filter(entry => entry.index !== fixedIndex).sort((a, b) => b.fraction - a.fraction);
+    for (const { index } of order.slice(0, leftover)) units[index]++;
+    return units.map(value => value / 2);
+  };
+  const rows = fields.map((field, index) => {
+    const row = labelledNumber(field.label, percentages(weights())[index], raw => {
+      updateGroup(index, raw);
+      save();
+      renderGeneratorFields();
+    }, 0, 100, 0.5, '%');
+    /** @type {HTMLInputElement} */ (row.querySelector('input')).addEventListener('input', event => {
+      updateGroup(index, /** @type {HTMLInputElement} */ (event.currentTarget).value);
+    });
+    return row;
+  });
+  function updateGroup(index, raw) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    const current = weights();
+    const currentTotal = current.reduce((sum, weight) => sum + weight, 0);
+    if (!currentTotal && value <= 0) return;
+    const fixed = Math.round(Math.min(100, Math.max(0, value)) * 2) / 2;
+    const otherTotal = currentTotal - current[index];
+    const remainder = 100 - fixed;
+    const next = current.map((weight, fieldIndex) => fieldIndex === index ? fixed
+      : otherTotal ? remainder * weight / otherTotal : remainder / (fields.length - 1));
+    const displayed = percentages(next, index, fixed);
+    fields.forEach((field, fieldIndex) => field.set(displayed[fieldIndex] / 100));
+    rows.forEach((row, fieldIndex) => {
+      const input = /** @type {HTMLInputElement} */ (row.querySelector('input'));
+      input.value = String(displayed[fieldIndex]);
+      if (input.nextElementSibling) updateRangeDisplay(input, 100);
+    });
+  }
+  return rows;
 }
 
 // A field of a whole number, up to max
@@ -125,40 +274,84 @@ function labelledNumber(label, value, onChange, min, max, step, unit) {
   input.addEventListener('change', () => onChange(input.value));
   boxes.appendChild(input);
   if (input.type === 'range') {
-    const shown = document.createElement('i');
-    shown.className = 'gen-value';
-    const show = () => { shown.textContent = `${input.value}%`; input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`); };
+    const valueInput = document.createElement('input');
+    valueInput.type = 'number';
+    valueInput.className = 'gen-value';
+    valueInput.min = input.min;
+    valueInput.max = input.max;
+    valueInput.step = input.step;
+    valueInput.value = input.value;
+    valueInput.setAttribute('aria-label', `${label} (%)`);
+    valueInput.addEventListener('input', () => {
+      if (valueInput.value === '') return;
+      input.value = valueInput.value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    valueInput.addEventListener('change', () => {
+      if (valueInput.value === '') { valueInput.value = input.value; return; }
+      onChange(input.value);
+    });
+    const unitLabel = document.createElement('span');
+    unitLabel.className = 'gen-percent-unit';
+    unitLabel.textContent = '%';
+    boxes.append(valueInput, unitLabel);
+    const show = () => updateRangeDisplay(input, max);
     input.addEventListener('input', show);
     show();
-    boxes.appendChild(shown);
   } else if (unit) boxes.appendChild(document.createTextNode(` ${unit}`));
   row.append(name, boxes);
   return row;
 }
 
+function updateRangeDisplay(input, max) {
+  if (input.nextElementSibling instanceof HTMLInputElement) input.nextElementSibling.value = input.value;
+  input.style.setProperty('--fill', `${max ? (Number(input.value) / max) * 100 : 0}%`);
+}
+
 // One labelled field: "from - to" for a range, a single box for a number
-export function generatorField(key) {
+/**
+ * @param {string} key
+ * @param {Record<string, number | { min: number, max: number }>} [map]
+ * @param {(() => void) | null} [afterChange]
+ * @param {number} [maximum]
+ */
+export function generatorField(key, map = GAME_CONFIG.map, afterChange = null, maximum = GENERATOR_MAX[key]) {
+  const value = map[key];
+  if (key === 'ironSpawners' || key === 'coalSpawners') {
+    const field = labelledNumber(t(`gen.${key}`), Number(value), raw => {
+      const clean = cleanValue(raw, key, 100);
+      if (clean === null) return;
+      map[key] = clean;
+      if (afterChange === null) {
+        rememberSettings();
+        renderGeneratorFields();
+      } else afterChange();
+    }, 0, 100, 1, '%');
+    field.querySelectorAll('input').forEach(input => { input.dataset.key = key; });
+    return field;
+  }
   const row = document.createElement('label');
   row.className = 'generator-field';
   const name = document.createElement('span');
   name.textContent = t(`gen.${key}`);
   row.appendChild(name);
-  const value = GAME_CONFIG.map[key];
   const boxes = document.createElement('span');
   const box = (current, onChange) => {
     const input = document.createElement('input');
-    input.type = 'number';
     input.min = '0';
-    if (GENERATOR_MAX[key]) input.max = String(GENERATOR_MAX[key]);
+    if (maximum) input.max = String(maximum);
     input.step = '1';
     input.value = current;
     input.dataset.key = key;
+    input.type = 'number';
     input.addEventListener('change', () => {
-      const clean = cleanValue(input.value, key);
+      const clean = cleanValue(input.value, key, maximum);
       if (clean === null) { input.value = current; return; }
       onChange(clean);
-      rememberSettings();
-      renderGeneratorFields(); // shows the value as kept (e.g. min raised to max)
+      if (afterChange === null) {
+        rememberSettings();
+        renderGeneratorFields(); // shows the value as kept (e.g. min raised to max)
+      } else afterChange();
     });
     return input;
   };
@@ -167,7 +360,7 @@ export function generatorField(key) {
     boxes.appendChild(document.createTextNode(' – '));
     boxes.appendChild(box(value.max, v => { value.max = v; if (value.min > v) value.min = v; }));
   } else {
-    boxes.appendChild(box(value, v => { GAME_CONFIG.map[key] = v; }));
+    boxes.appendChild(box(value, v => { map[key] = v; }));
   }
   row.appendChild(boxes);
   return row;
@@ -183,9 +376,35 @@ export function savePresets(presets) {
   saveData('map-presets', presets);
 }
 
+function plaguePresets() {
+  return loadData('plague-map-presets', {});
+}
+
+function isPlagueGenerator() {
+  return document.querySelector('[data-screen="generator"] [data-back-to]')?.dataset.backTo === 'plague';
+}
+
+function activePresets() {
+  return isPlagueGenerator() ? plaguePresets() : loadPresets();
+}
+
+function saveActivePresets(presets) {
+  if (isPlagueGenerator()) {
+    if (!saveData('plague-map-presets', presets)) throw new Error('Could not save Plague map presets');
+  } else savePresets(presets);
+}
+
+function activePresetSettings() {
+  return isPlagueGenerator() ? getPlagueMapSettings() : currentSettings();
+}
+
 // A preset is { map, continent } (#326); one saved before is GAME_CONFIG.map's alone
 export function currentSettings() {
-  return JSON.parse(JSON.stringify({ map: GAME_CONFIG.map, continent: continentSettings() }));
+  return JSON.parse(JSON.stringify({
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: GAME_CONFIG.map,
+    continent: continentSettings()
+  }));
 }
 
 function rememberSettings() {
@@ -202,24 +421,82 @@ function settingsMatch(a, b) {
 
 function completePresetSettings(settings) {
   const value = settings && typeof settings === 'object' ? settings : {};
+  const densityScale = value.oreDensityVersion === ORE_DENSITY_SETTINGS_VERSION ? 1
+    : value.oreDensityVersion === 2 ? PREVIOUS_ORE_DENSITY_SCALE
+      : INITIAL_ORE_DENSITY_SCALE;
   if (value.map && value.continent) {
     return {
-      map: { ...STANDARD_MAP_SETTINGS, ...value.map },
+      oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+      map: completeMapSettings(value.map, densityScale),
       continent: { ...STANDARD_CONTINENT_SETTINGS, ...value.continent }
     };
   }
   return {
-    map: { ...STANDARD_MAP_SETTINGS, ...value },
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: completeMapSettings(value, densityScale),
     continent: STANDARD_CONTINENT_SETTINGS
   };
 }
 
+function completeMapSettings(map, densityScale) {
+  const supplied = map && typeof map === 'object' ? map : {};
+  return normalizeOreDensities(
+    { ...STANDARD_MAP_SETTINGS, ...supplied },
+    densityScale,
+    new Set(Object.keys(supplied))
+  );
+}
+
+function normalizeOreDensities(map, densityScale, suppliedKeys) {
+  const normalized = { ...map };
+  for (const key of ['ironSpawners', 'coalSpawners']) {
+    const value = normalized[key];
+    if (value && typeof value === 'object') {
+      if (Array.isArray(value)) throw new TypeError(`Invalid saved ore range: ${key}`);
+      const min = Number(value.min ?? 0), max = Number(value.max ?? min);
+      if (!Number.isFinite(min) || !Number.isFinite(max)) throw new TypeError(`Invalid saved ore range: ${key}`);
+      const low = Math.max(0, Math.min(min, max));
+      const high = Math.max(0, Math.max(min, max));
+      normalized[key] = Math.min(100, Math.max(0, Math.round((low + high) / 2 / 12.5 * 100)));
+      continue;
+    }
+    if (value === undefined || value === null) {
+      normalized[key] = STANDARD_MAP_SETTINGS[key];
+      continue;
+    }
+    const density = Number(value);
+    if (!Number.isFinite(density)) throw new TypeError(`Invalid saved ore density: ${key}`);
+    const migratedDensity = densityScale !== 1 && suppliedKeys.has(key) && density > 0
+      ? Math.max(1, Math.round(density * densityScale))
+      : density;
+    normalized[key] = Math.min(100, Math.max(0, migratedDensity));
+  }
+  return normalized;
+}
+
 function currentPreset() {
-  const current = currentSettings();
-  if (settingsMatch(current, { map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS })) return { kind: 'standard' };
+  if (isPlagueGenerator()) {
+    const current = getPlagueMapSettings();
+    if (settingsMatch(current, PLAGUE_MAP_DEFAULTS)) return { kind: 'standard' };
+    const presets = plaguePresets();
+    const name = Object.keys(presets).find(key => settingsMatch(current, presets[key]));
+    return name ? { kind: 'saved', name } : null;
+  }
+  const current = presetSettings(currentSettings());
+  if (settingsMatch(current, presetSettings({
+    oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+    map: STANDARD_MAP_SETTINGS,
+    continent: STANDARD_CONTINENT_SETTINGS
+  }))) return { kind: 'standard' };
   const presets = loadPresets();
-  const name = Object.keys(presets).find(key => settingsMatch(current, completePresetSettings(presets[key])));
+  const name = Object.keys(presets).find(key => settingsMatch(current, presetSettings(completePresetSettings(presets[key]))));
   return name ? { kind: 'saved', name } : null;
+}
+
+function presetSettings(settings) {
+  const preset = JSON.parse(JSON.stringify(settings));
+  if (preset.continent) delete preset.continent.shape;
+  return preset;
 }
 
 function updatePresetSelection() {
@@ -248,8 +525,14 @@ function setPresetMenu(open) {
 export function applyMapSettings(settings) {
   const isBoth = !!(settings && settings.map && settings.continent);
   const map = isBoth ? settings.map : settings, continent = isBoth ? settings.continent : null;
+  const densityScale = settings?.oreDensityVersion === ORE_DENSITY_SETTINGS_VERSION ? 1
+    : settings?.oreDensityVersion === 2 ? PREVIOUS_ORE_DENSITY_SCALE
+      : INITIAL_ORE_DENSITY_SCALE;
   for (const key of Object.keys(GAME_CONFIG.map)) delete GAME_CONFIG.map[key];
-  Object.assign(GAME_CONFIG.map, JSON.parse(JSON.stringify(STANDARD_MAP_SETTINGS)), JSON.parse(JSON.stringify(map)));
+  Object.assign(GAME_CONFIG.map, completeMapSettings(
+    JSON.parse(JSON.stringify(map)),
+    densityScale
+  ));
   // the continent's: the Standard first, then the preset's (a preset from before keeps the continent as it is: Standard)
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
@@ -263,26 +546,34 @@ export function applyMapSettings(settings) {
 
 export function renderPresetList() {
   const selected = currentPreset();
-  renderItemList(document.getElementById('preset-list'), Object.keys(loadPresets()).map(name => ({ id: name, label: name })), {
+  renderItemList(document.getElementById('preset-list'), Object.keys(activePresets()).map(name => ({ id: name, label: name })), {
     attr: 'preset',
     selected: selected?.kind === 'saved' ? selected.name : undefined,
     onPick: name => {
-      applyMapSettings(loadPresets()[name]);
-      rememberSettings();
+      if (isPlagueGenerator()) {
+        savePlagueMapSettings(plaguePresets()[name]);
+        renderGeneratorFields();
+      } else {
+        applyMapSettings(loadPresets()[name]);
+        rememberSettings();
+      }
       renderPresetList();
       setPresetMenu(false);
     },
-    onDelete: name => { const presets = loadPresets(); delete presets[name]; savePresets(presets); renderPresetList(); }
+    onDelete: name => { const presets = activePresets(); delete presets[name]; saveActivePresets(presets); renderPresetList(); }
   });
   updatePresetSelection();
 }
 
-// The screen, from Endless or the editor (27.10, 19): Back goes back there
+// The screen from Endless, the editor, or Plague; Back returns to the selected mode.
 export function openGenerator(from) {
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
-  // (from the editor, where the switch is the Island's: the island's settings)
+  const plague = from === 'plague';
+  const screen = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"]'));
+  screen.classList.toggle('plague-generator', plague);
+  /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] .preset-bar')).hidden = false;
   const title = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] h1'));
-  title.dataset.i18n = from === 'editor' ? 'gen.islandTitle' : 'menu.generator';
+  title.dataset.i18n = 'menu.generator';
   title.textContent = t(title.dataset.i18n);
   setPresetMenu(false); renderGeneratorFields(); renderPresetList(); showMenuScreen('generator');
 }
@@ -290,8 +581,31 @@ export function openGenerator(from) {
 // What this file sets up as the game starts (called by app/boot.js)
 export function initEndlessGenerator() {
   const saved = loadData('generator-settings', null);
-  if (saved && typeof saved === 'object' && saved.map && saved.continent) applyMapSettings(saved);
-  onTap(document.getElementById('open-generator'), () => openGenerator('endless'));
+  if (saved && typeof saved === 'object' && saved.map && saved.continent) {
+    applyMapSettings(saved);
+    if (isContinentShape(saved.continent.shape)) GAME_CONFIG.continent.shape = saved.continent.shape;
+  }
+  document.querySelectorAll('[data-continent-shape]').forEach(select => enhanceContinentShapePicker(/** @type {HTMLSelectElement} */ (select)));
+  syncContinentShapePickers();
+  document.getElementById('main-menu').addEventListener('change', event => {
+    const select = /** @type {Element} */ (event.target).closest?.('[data-continent-shape]');
+    if (select) setContinentShape(/** @type {HTMLSelectElement} */ (select).value);
+  });
+  renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
+  document.querySelectorAll('#main-menu [data-screen="endless"] .generator-entry-preview, #main-menu [data-screen="editor"] .generator-entry-preview, #main-menu [data-screen="plague"] .generator-entry-preview').forEach(element => {
+    const preview = /** @type {HTMLCanvasElement} */ (element);
+    const from = /** @type {'endless' | 'editor' | 'plague'} */ (/** @type {HTMLElement} */ (preview.closest('.main-menu-content')).dataset.screen);
+    const open = () => {
+      if (preview.getAttribute('aria-disabled') !== 'true') openGenerator(from);
+    };
+    onTap(preview, open);
+    preview.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        preview.click();
+      }
+    });
+  });
   document.querySelectorAll('#main-menu [data-back-to]').forEach(button => onTap(button, () => showMenuScreen(button.dataset.backTo)));
   onTap(document.getElementById('preset-pick'), () => setPresetMenu(document.getElementById('preset-menu').hidden));
   // (a tap anywhere else puts the list away)
@@ -300,8 +614,18 @@ export function initEndlessGenerator() {
     if (!document.getElementById('preset-menu').hidden && !target.closest?.('.preset-pick-wrap')) setPresetMenu(false);
   });
   onTap(document.getElementById('preset-standard'), () => {
-    applyMapSettings({ map: STANDARD_MAP_SETTINGS, continent: STANDARD_CONTINENT_SETTINGS });
-    rememberSettings();
+    if (isPlagueGenerator()) {
+      savePlagueMapSettings(PLAGUE_MAP_DEFAULTS);
+      renderGeneratorFields();
+      renderPresetList();
+    } else {
+      applyMapSettings({
+        oreDensityVersion: ORE_DENSITY_SETTINGS_VERSION,
+        map: STANDARD_MAP_SETTINGS,
+        continent: STANDARD_CONTINENT_SETTINGS
+      });
+      rememberSettings();
+    }
     setPresetMenu(false);
   });
   // Save: a name asked for what's set, in the chosen one's place (the next free "Preset N" to begin with, all of it chosen,
@@ -312,19 +636,19 @@ export function initEndlessGenerator() {
   const naming = () => bar.classList.contains('naming');
   const stopNaming = () => { bar.classList.remove('naming'); nameField.hidden = true; updatePresetSelection(); };
   const keepPreset = () => {
-    const presets = loadPresets();
+    const presets = activePresets();
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     const name = nameField.value.trim() || t('gen.presetN', { n });
-    presets[name] = currentSettings();
-    savePresets(presets);
+    presets[name] = presetSettings(activePresetSettings());
+    saveActivePresets(presets);
     stopNaming();
     renderPresetList();
   };
   onTap(document.getElementById('preset-save'), () => {
     if (naming()) { keepPreset(); return; }
     if (currentPreset()) { updatePresetSelection(); return; }
-    const presets = loadPresets();
+    const presets = activePresets();
     let n = 1;
     while (Object.prototype.hasOwnProperty.call(presets, t('gen.presetN', { n }))) n++;
     setPresetMenu(false);

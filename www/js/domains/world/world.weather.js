@@ -7,7 +7,7 @@
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { forEachInRect, game, rand, TILE_SIZE, worldEpoch } from '../../engine/world/index.js';
-import { camera, canvas, ctx, getViewScale, glReady, glWaveDropAll, glWaveGroup, glWaves } from '../../engine/platform/index.js';
+import { animationTime, camera, canvas, ctx, getViewScale, glReady, glWaveDropAll, glWaveGroup, glWaves } from '../../engine/platform/index.js';
 import { playSound } from '../../app/index.js';
 import { getSun } from './world.daytime.js';
 
@@ -100,7 +100,7 @@ export function tickWeather(dt) {
 }
 
 // How far a stalk (of height h) at (x, y) leans with the wind now, in px: sideways along the wind's way
-export function windSway(x, y, h, time = performance.now() / 1000) {
+export function windSway(x, y, h, time = animationTime()) {
   const w = getWeather(), t = time;
   const gust = 0.6 + 0.4 * Math.sin(t * 0.7 + x * 0.004);
   const s = w.wind * gust * (Math.sin(t * 2.4 + x * 0.05 + y * 0.03) * 0.5 + 0.7);
@@ -158,7 +158,7 @@ export function drawWeatherWorld() {
   const scale = getViewScale(), halfW = canvas.width / 2 / scale + TILE_SIZE, halfH = canvas.height / 2 / scale + TILE_SIZE;
   // (#299) the tiles of a list on the screen, found by their tiles, not by going through all of a big map's
   const seen = list => { const found = []; forEachInRect(list, camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, o => { found.push(o); }); return found; };
-  const t = performance.now() / 1000, rain = rainLevel();
+  const t = animationTime(), rain = rainLevel();
   const lowDetail = canvas.width * canvas.height > 1_000_000;
   if (scale >= 0.75) {
     // (#322) the wavelets of a lake: each was its own path, its own stroke and its own colour string (a thousand a frame on a big lake).
@@ -269,7 +269,7 @@ function fogTexture() {
 export function drawWeatherScreen() {
   const w = getWeather(), rain = rainLevel();
   if (rain <= 0 && !(w.flash > 0)) return;
-  const W = canvas.width, H = canvas.height, t = performance.now() / 1000;
+  const W = canvas.width, H = canvas.height, t = animationTime();
   if (rain > 0) {
     // (#326) a light dimming and not many streaks, in two depths: far ones short, thin and faint, near ones
     // longer and brighter; each a little different in speed, so the rain doesn't march

@@ -52,17 +52,21 @@ function bindKeyboard() {
   window.addEventListener('blur', () => { shiftDown = false; });
 }
 
-// The mouse on the map: the pointer, the camera dragged with the middle or right button, the wheel to zoom
+// The mouse on the map: the pointer, the camera dragged with a button, the wheel to zoom
 function bindMouse() {
   canvas.addEventListener('mousemove', e => {
     const coords = getCanvasScreenCoords(e.clientX, e.clientY);
     if (cameraDragging && !isCameraLocked()) {
-      const { renderWidth, renderHeight } = coords;
-      camera.x -= (e.clientX - cameraDragPoint.x) * canvas.width / renderWidth / getViewScale();
-      camera.y -= (e.clientY - cameraDragPoint.y) * canvas.height / renderHeight / getViewScale();
-      camera.moves++;
-      cameraDragPoint = { x: e.clientX, y: e.clientY };
-      clampCamera();
+      const dragDistance = Math.hypot(e.clientX - cameraDragStartPoint.x, e.clientY - cameraDragStartPoint.y);
+      if (cameraDragButton !== 0 || dragDistance > 8) cameraDragMoved = true;
+      if (cameraDragMoved) {
+        const { renderWidth, renderHeight } = coords;
+        camera.x -= (e.clientX - cameraDragPoint.x) * canvas.width / renderWidth / getViewScale();
+        camera.y -= (e.clientY - cameraDragPoint.y) * canvas.height / renderHeight / getViewScale();
+        camera.moves++;
+        cameraDragPoint = { x: e.clientX, y: e.clientY };
+        clampCamera();
+      }
     }
     updateInputPos(e.clientX, e.clientY, coords);
   });
@@ -82,14 +86,20 @@ function bindMouse() {
     updateInputPos(e.clientX, e.clientY);
   }, { passive: false });
   canvas.addEventListener('mousedown', e => {
-    if (e.button === 1 || e.button === 2) {
+    if (e.button === 0 || e.button === 1 || e.button === 2) {
       cameraDragging = true;
+      cameraDragButton = e.button;
       cameraDragPoint = { x: e.clientX, y: e.clientY };
+      cameraDragStartPoint = { x: e.clientX, y: e.clientY };
+      cameraDragMoved = false;
       e.preventDefault();
     }
   });
   window.addEventListener('mouseup', e => {
-    if (e.button === 1 || e.button === 2) cameraDragging = false;
+    if (e.button === cameraDragButton) {
+      cameraDragging = false;
+      cameraDragButton = -1;
+    }
   });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 }
@@ -194,3 +204,9 @@ function keepPageStill() {
 export let cameraDragging = false;
 
 export let cameraDragPoint = { x: 0, y: 0 };
+
+export let cameraDragStartPoint = { x: 0, y: 0 };
+
+export let cameraDragButton = -1;
+
+export let cameraDragMoved = false;

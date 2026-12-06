@@ -22,6 +22,7 @@ import { isRaidPicking, isRaiding, raid, tickCards, tickRaid, tickRaidCamp } fro
 import { boarsPanic, tickMorale } from '../domains/conflict/morale/index.js';
 import { plagueCardPending, tickPlague } from '../modes/plague/index.js';
 import { perfMark } from './perfmon.js';
+import { tickTrader } from '../domains/colony/trader/index.js';
 
 // hud: the panels brought up to date at the end of it (the loop does that itself, a few times a second: see gameLoop)
 export function update(dt, hud = true) {
@@ -47,7 +48,8 @@ export function update(dt, hud = true) {
   updatePossessionView(dt);
   tickMorale(dt);
   boarsPanic();
-  if (!isRaiding() || raid.scouting) tickWaveTimer(dt); // (scouting doesn't pause the world)
+  if (!game.plagueMode && (!isRaiding() || raid.scouting)) tickWaveTimer(dt); // (scouting doesn't pause the world)
+  tickTrader(dt);
   updatePendingRespawns(dt);
   makeBonesAndRot(dt);
   updateTemporaryZombies(dt);
@@ -67,11 +69,13 @@ export function update(dt, hud = true) {
   perfMark('misc');
   tickSettlers(dt);
   perfMark('settlers');
-  tickEnemyRafts(dt);
-  tickEnemyTents(dt);
-  tickPortalWave(dt); // (the demons' wave, a few at a time, #250)
-  tickScouts(dt); // (scouts between waves, #279)
-  tickDemonCamp(dt); // (their corpse pits and cages)
+  if (!game.plagueMode) {
+    tickEnemyRafts(dt);
+    tickEnemyTents(dt);
+    tickPortalWave(dt); // (the demons' wave, a few at a time, #250)
+    tickScouts(dt); // (scouts between waves, #279)
+    tickDemonCamp(dt); // (their corpse pits and cages)
+  }
   perfMark('waves');
   tickProjectiles(dt);
   perfMark('projectiles');

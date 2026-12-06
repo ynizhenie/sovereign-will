@@ -20,10 +20,8 @@ import { closeSelectedCard } from './selected-card-state.js';
 export let activeTab = 'tab-build';
 
 // A tab's things show on the map (farm zones, blight) while its sheet is out or one of its tools is in hand
-// (the zones show from the Actions tab too: its Remove zone and the base's border are about them)
 export function isTabShown(tabId) {
-  const shownBy = tabId === 'tab-farming' ? ['tab-farming', 'tab-actions'] : [tabId];
-  return shownBy.includes(activeTab) && (getOpenSheet() === 'colony' || game.buildMode !== 'interact');
+  return activeTab === tabId && (getOpenSheet() === 'colony' || game.buildMode !== 'interact');
 }
 
 // Pick a tab, the sheet closed (a new game starts on Building)
@@ -85,7 +83,7 @@ export function createConfigButton(item, action, category) {
 
 // Rebuild the generated HUD and buttons, e.g. after a language change (setLanguage)
 export function rebuildConfigHud() {
-  for (const id of ['resource-strip', 'resources-hud', 'build-actions', 'farming-actions', 'craft-tools', 'craft-weapons', 'craft-gear', 'craft-supplies', 'recruit-row', 'upgrade-row']) {
+  for (const id of ['resource-strip', 'resources-hud', 'build-actions', 'farming-actions', 'craft-tools', 'craft-weapons', 'craft-gear', 'craft-supplies', 'craft-purchased', 'recruit-row', 'upgrade-row']) {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';
   }

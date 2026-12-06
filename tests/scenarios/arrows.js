@@ -12,8 +12,15 @@ Object.assign(window.sim, (() => {
     craftArrows();
     const orders = craftOrders.length, instant = stock.arrows;
     const makers = new Set();
-    run(20, { each: () => { settlers.forEach(s => { s.hunger = 999; if (s.activity === 'craftItem') makers.add(s.role); }); } });
-    return { orders, instant, arrows: stock.arrows, makers: [...makers] };
+    let carriedBeforeStored = false;
+    run(20, { each: () => {
+      settlers.forEach(s => {
+        s.hunger = 999;
+        if (s.activity === 'craftItem') makers.add(s.role);
+        if (s.carrying?.items?.some(item => item.type === 'arrows') && stock.arrows < 6) carriedBeforeStored = true;
+      });
+    } });
+    return { orders, instant, arrows: stock.arrows, makers: [...makers], carriedBeforeStored };
   }
   return { arrowsMade };
 })());

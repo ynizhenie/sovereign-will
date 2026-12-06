@@ -4,7 +4,7 @@
 // presses the button. Buttons say what they are with data-info="<config category>:<id>".
 
 import { GAME_CONFIG } from '../content/configs/index.js';
-import { statLabel } from '../engine/platform/index.js';
+import { statLabel, t } from '../engine/platform/index.js';
 import { TILE_SIZE } from '../engine/world/index.js';
 import { escapeHtml, iconHtml } from './icons.js';
 import { getFreeStock } from '../domains/colony/storage/index.js';
@@ -46,12 +46,14 @@ export function getItemStats(category, item) {
 // The card's HTML for data-info="<category>:<id>", or '' for nothing known
 export function itemInfoHtml(info) {
   const [category, id] = String(info).split(':');
-  const item = GAME_CONFIG[category] && GAME_CONFIG[category][id];
+  const item = category === 'rafts' && id === 'raft'
+    ? { ...GAME_CONFIG.buildings.dock.raft, label: t('dock.raftName'), desc: t('dock.raftDesc') }
+    : GAME_CONFIG[category] && GAME_CONFIG[category][id];
   if (!item) return '';
   const stats = getItemStats(category, item).map(([key, value]) => `<span class="info-stat">${escapeHtml(statLabel(key))}: <b>${escapeHtml(value)}</b></span>`).join('');
   return `<div class="info-title">${item.icon ? iconHtml(item.icon) : ''} ${escapeHtml(item.label || id)}</div>` +
     (item.desc ? `<div class="info-desc">${escapeHtml(item.desc)}</div>` : '') +
-    (stats ? `<div class="info-stats">${stats}</div>` : '') + costHtml(category, id, item);
+    (stats ? `<div class="info-stats">${stats}</div>` : '') + (item.purchasedOnly ? '' : costHtml(category, id, item));
 }
 
 // What it costs against what the stock has (#232): "wood 10/10 · stone 5/7", then what's left after, or

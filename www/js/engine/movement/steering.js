@@ -8,6 +8,7 @@ import { findPathAStar, findPathAStarPermissive, getReachSteps, getSettlerReach,
 import { canEnemyMoveOutOfNaturalResource, clampEntityToBounds, collidesWithEnemyNaturalResource, collidesWithWall, collidesWithWater, getSettlerAvoidance } from './collision.js';
 import { someSettlerNear } from './neighbours.js';
 import { takePortal } from '../../domains/factions/demons/index.js';
+import { moveEntityByRaft } from './rafts.js';
 
 export function findSafeStepAroundObstacle(entity, targetX, targetY, speed) {
   let dx = targetX - entity.x;
@@ -69,6 +70,7 @@ export function moveEntityTowards(entity, targetX, targetY, speed, isEnemy = fal
   const startX = entity.x, startY = entity.y;
   entity.aimVx = 0;
   entity.aimVy = 0;
+  if (moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, moveEntityTowardsFoot)) return;
   if (entity.ghostly) {
     entity.moveVx = 0;
     entity.moveVy = 0;
@@ -108,6 +110,16 @@ export function moveEntityTowards(entity, targetX, targetY, speed, isEnemy = fal
   const steps = dt * 60;
   entity.aimVx = (entity.x - startX) / steps;
   entity.aimVy = (entity.y - startY) / steps;
+}
+
+export function moveEntityTowardsFoot(entity, targetX, targetY, speed, dt) {
+  const startX = entity.x, startY = entity.y;
+  entity.aimVx = 0;
+  entity.aimVy = 0;
+  if (dt <= 0) return;
+  moveEntityStep(entity, targetX, targetY, speed, false, dt, false, () => false);
+  entity.aimVx = (entity.x - startX) / (dt * 60);
+  entity.aimVy = (entity.y - startY) / (dt * 60);
 }
 
 function moveEntityStep(entity, targetX, targetY, speed, isEnemy, dt, smooth, extraBlocked) {

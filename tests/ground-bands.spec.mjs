@@ -30,6 +30,9 @@ test('ground pieces painted in bands of a part of a pixel have no see-through ro
   const whole = await rows();
   const keys = Object.keys(banded).filter(key => whole[key] && whole[key].length === banded[key].length);
   expect(keys.length).toBeGreaterThan(2);
-  const short = keys.flatMap(key => banded[key].map((alpha, y) => ({ key, y, px: (whole[key][y] - alpha) / 255 })).filter(row => row.px > 4));
+  // (a see-through row is short across its whole width; a rock's rounded corner on a band's edge comes out a shade
+  // fainter in Chrome, the band's clip over the corner's, a few pixels in all: not that)
+  const short = keys.flatMap(key => banded[key].map((alpha, y) => ({ key, y, px: (whole[key][y] - alpha) / 255, of: whole[key][y] / 255 }))
+    .filter(row => row.px > 4 && row.px > row.of * 0.05));
   expect(short).toEqual([]);
 });

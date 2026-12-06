@@ -50,3 +50,9 @@ export function openSelectedNameEditor(selected) {
   input?.focus();
   input?.select();
 }
+
+export function closeSelectedNameEditor(selected) {
+  trackSelection(selected);
+  editingName = false;
+  document.getElementById('selected-bar')?.classList.remove('editing-name');
+}

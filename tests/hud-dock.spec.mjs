@@ -74,6 +74,18 @@ test('the dock sheet stays the same size when the units roster grows', async ({ 
   expect(buildHeight).toBeCloseTo(unitsSize.height, 0);
 });
 
+test('a dock sheet can open to 40% of the screen in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openGame(page);
+  await page.click('#play-button');
+  await page.click('[data-arg="tab-build"]');
+  const size = await page.locator('#sheet-frame').evaluate(element => ({
+    height: element.getBoundingClientRect().height,
+    viewport: innerHeight
+  }));
+  expect(size.height).toBeCloseTo(size.viewport * 0.4, 0);
+});
+
 test('the Units dock icon follows the faction and its Give menu closes with the sheet or tab', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
@@ -124,8 +136,8 @@ test('picking a building puts the sheet away and shows its chip: a tap brings th
   await esc(page); // then the sheet
   expect(await body(page)).toEqual({ sheet: false, placing: false, stock: false });
 
-  await page.click('[data-arg="tab-actions"]'); // (the technical things' own tab, 2026-11-30)
-  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Постройки');
+  await page.click('[data-arg="tab-build"]');
+  await expect(page.locator('#build-action-controls .panel-heading')).toHaveText('Действия');
   await expect(page.locator('#build-action-controls #btn-demolish, #build-action-controls #btn-repair-all')).toHaveCount(2);
   await page.click('#btn-demolish');
   await expect(page.locator('#placing-chip')).toBeVisible();
@@ -208,13 +220,21 @@ test('battle: a category opens its sheet, picking a unit shows it on the chip; t
   await expect(page.locator('#battle-presets')).toBeVisible();
   await page.click('[data-battle-gear="big"]'); // (#326: a big one by the switch)
   await page.click('#battle-presets [data-preset="humans:spear"]');
-  await expect(page.locator('#sheet-frame')).toBeHidden();
+  await expect(page.locator('#sheet-frame')).toBeVisible();
   await expect(page.locator('#placing-what')).toContainText('Богатырь, копьё');
   await expect(page.locator('#placing-close')).toBeHidden(); // a battle always has something picked
+  await page.click('[data-battle-category="buildings"]');
+  await expect(page.locator('#battle-presets [data-preset="wall_wood"]')).toBeVisible();
+  await page.click('#battle-presets [data-preset="wall_wood"]');
+  await expect(page.locator('#sheet-frame')).toBeVisible();
   await page.evaluate(() => {
     const at = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
     battleTap(at(30, 10).x, at(30, 10).y);
-    battle.preset = 'humans:sword'; battleTap(at(10, 10).x, at(10, 10).y); battleTap(at(10, 12).x, at(10, 12).y);
+    setBattleCategory('units');
+    battle.preset = 'humans:sword';
+    battleTap(at(10, 10).x, at(10, 10).y);
+    battleTap(at(10, 12).x, at(10, 12).y);
+    battleTap(at(COLS - 8, 10).x, at(COLS - 8, 10).y);
     updateBattle(0);
   });
   await expect(page.locator('#battle-count-green')).toHaveText('2');
@@ -236,9 +256,10 @@ test('editor: a category opens its sheet, a tool or the eraser shows on the chip
   await page.evaluate(() => showMenuScreen('home'));
   await page.click('#mode-editor');
   await page.evaluate(() => newEditorMap(false));
-  await expect(page.locator('#editor-map-label')).toHaveText('Новая карта');
+  await expect(page.locator('#editor-map-label')).toHaveText('Карта');
   await page.click('[data-editor-category="nature"]');
   await page.click('#editor-tools [data-tool="tree"]');
+  await page.click('[data-editor-category="nature"]');
   await expect(page.locator('#sheet-frame')).toBeHidden();
   await expect(page.locator('#placing-what')).toContainText('Дерево');
   await page.click('#editor-erase');
@@ -261,8 +282,7 @@ test('the open sheet shows the stock of what its prices ask for, by the prices (
   await page.click('[data-arg="tab-craft"]'); // Craft's Tools: they take wood and stone
   await expect(page.locator('#sheet-stock [data-res="stone"]')).toBeVisible();
   await expect(page.locator('#sheet-stock [data-res="iron"]')).toBeVisible(); // (the iron axe)
-  await page.click('[data-craft-kind="gear"]'); // (a tab for each kind, 2026-11-30: its own prices)
-  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible();
+  await expect(page.locator('#sheet-stock [data-res="leather"]')).toBeVisible(); // (gear too, all in one, #279)
 });
 
 test('Point action takes the selection off the settler without a dock button (#232)', async ({ page }) => {
@@ -275,7 +295,7 @@ test('Point action takes the selection off the settler without a dock button (#2
   expect(await page.evaluate(() => selectedSettler)).toBeNull();
 });
 
-test('a tap on the town hall opens its card with the hiring; a damaged building\'s card orders its repair (#211)', async ({ page }) => {
+test('a tap on the town hall opens its card with hiring; a damaged building\'s card orders its repair (#211)', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
   await page.evaluate(() => { stock.food = 100; isPaused = true; mouse.x = townHall.x; mouse.y = townHall.y; buildMode = 'interact'; handleCanvasClick(); updateUI(); });
@@ -284,9 +304,9 @@ test('a tap on the town hall opens its card with the hiring; a damaged building\
   const settlers0 = await page.evaluate(() => settlers.length);
   // (the bottom panel slides up from below the screen as a game begins: tapped once it's there and still, or the
   // press and the release fall on different things and it's no click)
-  await expect(page.locator('#btn-hire-normal')).toBeInViewport();
+  await expect(page.locator('#hall-hire #btn-hire-normal')).toBeInViewport();
   await page.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running'));
-  await page.click('#btn-hire-normal');
+  await page.click('#hall-hire #btn-hire-normal');
   // (if nobody was hired, the failure says what the game answered)
   const hired = await page.evaluate(() => ({ count: settlers.length, said: document.getElementById('toast-notification').textContent }));
   expect(hired.count, `the game said: "${hired.said}"`).toBe(settlers0 + 1);
