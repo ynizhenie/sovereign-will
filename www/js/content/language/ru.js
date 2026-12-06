@@ -1110,6 +1110,7 @@ export const ruLanguage = {
       'preset.sword': 'Меч',
       'preset.spear': 'Копьё',
       'preset.iron_sword': 'Железный меч',
+      'preset.katana': 'Катана',
       'preset.iron_spear': 'Железное копьё',
       'preset.bow': 'Лучник',
       'preset.crossbow': 'Арбалетчик',

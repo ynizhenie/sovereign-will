@@ -1,5 +1,12 @@
 import { test, expect, openGame, sim } from './helpers.mjs';
 
+test('a neutral trader can walk through a player door', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'traderPassesPlayerDoor', {});
+  expect(result).toEqual({ passedDoor: true });
+  expect(errors).toEqual([]);
+});
+
 test('a merchant arrives by a seeded sea route with a consistent color, look, and stock', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'traderArrivalIsSeeded', {});

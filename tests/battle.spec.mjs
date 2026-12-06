@@ -38,6 +38,41 @@ test('battle mode: an empty field split in two, placing and removing units (#38)
   expect(r.afterRemove).toBe(0);
 });
 
+test('battle can place katana fighters on either side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const at = gx => ({ x: gx * TILE_SIZE + 15, y: 10 * TILE_SIZE + 15 });
+    battle.preset = 'humans:katana';
+    battleTap(at(10).x, at(10).y);
+    battleTap(at(30).x, at(30).y);
+    return {
+      friendly: settlers[0]?.weapon,
+      enemy: enemies[0]?.weapon,
+      normal: !!getBattlePreset('humans:katana'),
+      big: !!getBattlePreset('humans:big_katana')
+    };
+  });
+  expect(result).toEqual({ friendly: 'katana', enemy: 'katana', normal: true, big: true });
+  await expect(page.locator('#battle-presets [data-preset="humans:katana"]')).toContainText('Катана');
+});
+
+test('battle unit faction categories can be collapsed and stay collapsed after choosing another unit', async ({ page }) => {
+  await openBattle(page);
+  await showCategory(page, 'units');
+  const humans = page.locator('#battle-presets [data-battle-faction="humans"]');
+  const neutral = page.locator('#battle-presets [data-battle-faction="neutral"]');
+  await expect(page.locator('#battle-presets')).toHaveClass(/sheet-groups/);
+  await expect(humans).toHaveClass(/sheet-group/);
+  await humans.locator('[data-battle-faction-toggle]').click();
+  await expect(humans.locator('.tile-grid')).toBeHidden();
+  await expect(humans.locator('[data-battle-faction-toggle]')).toHaveAttribute('aria-expanded', 'false');
+  await neutral.locator('[data-battle-faction-toggle]').click();
+  await expect(neutral.locator('.tile-grid')).toBeHidden();
+  await page.locator('#battle-presets [data-preset="undead:sword"]').click();
+  await expect(page.locator('#battle-presets [data-battle-faction="humans"] .tile-grid')).toBeHidden();
+  await expect(page.locator('#battle-presets [data-battle-faction="neutral"] .tile-grid')).toBeHidden();
+});
+
 test('switching to savanna fills the battle field without adding map resources', async ({ page }) => {
   await openBattle(page);
   const field = await page.evaluate(() => {
@@ -359,7 +394,7 @@ test('any unit on either side: on the left one of yours, on the right an enemy, 
     return { wrong, count: BATTLE_PRESETS.length };
   });
   expect(r.wrong).toEqual([]);
-  expect(r.count).toBe(58); // (the big ones too, #326: 19 each; 27.10, 32: a big archer, crossbowman, medic or necromancer too)
+  expect(r.count).toBe(64); // (the big ones too, #326: katana and ranged/trade presets have matching big bodies)
 });
 
 test('the ancient stone golem starts active for either side in Battle', async ({ page }) => {

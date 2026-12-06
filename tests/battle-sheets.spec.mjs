@@ -56,6 +56,29 @@ test('the units sheet: level, armour and helmet one of each on a track, the add-
   expect(errors).toEqual([]);
 });
 
+test('a katana uses a curved blade, distinct from a regular sword', async ({ page }) => {
+  const errors = await openBattle(page);
+  const curves = await page.evaluate(() => {
+    let sword = 0, katana = 0;
+    const quadraticCurveTo = ctx.quadraticCurveTo;
+    ctx.quadraticCurveTo = function (...args) {
+      katana++;
+      return quadraticCurveTo.apply(this, args);
+    };
+    try {
+      drawHeldWeapon('sword');
+      sword = katana;
+      katana = 0;
+      drawHeldWeapon('katana');
+    } finally {
+      ctx.quadraticCurveTo = quadraticCurveTo;
+    }
+    return { sword, katana };
+  });
+  expect(curves.katana).toBeGreaterThan(curves.sword);
+  expect(errors).toEqual([]);
+});
+
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   test(`the battle settings keep the Endless sheet width and height (${viewport.width}x${viewport.height})`, async ({ page }) => {
     await page.setViewportSize(viewport);

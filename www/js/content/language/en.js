@@ -1110,6 +1110,7 @@ export const enLanguage = {
       'preset.sword': 'Sword',
       'preset.spear': 'Spear',
       'preset.iron_sword': 'Iron sword',
+      'preset.katana': 'Katana',
       'preset.iron_spear': 'Iron spear',
       'preset.bow': 'Archer',
       'preset.crossbow': 'Crossbowman',

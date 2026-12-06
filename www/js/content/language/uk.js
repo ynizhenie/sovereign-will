@@ -1110,6 +1110,7 @@ export const ukLanguage = {
       'preset.sword': 'Меч',
       'preset.spear': 'Спис',
       'preset.iron_sword': 'Залізний меч',
+      'preset.katana': 'Катана',
       'preset.iron_spear': 'Залізний спис',
       'preset.bow': 'Лучник',
       'preset.crossbow': 'Арбалетник',

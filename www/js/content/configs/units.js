@@ -22,11 +22,13 @@ export const unitsConfig = {
   unitPresets: [
     { id: 'fist', size: 'normal', weapon: 'fist' }, { id: 'club', size: 'normal', weapon: 'club' },
     { id: 'sword', size: 'normal', weapon: 'sword' }, { id: 'spear', size: 'normal', weapon: 'spear' },
-    { id: 'iron_sword', size: 'normal', weapon: 'iron_sword' }, { id: 'iron_spear', size: 'normal', weapon: 'iron_spear' },
+    { id: 'iron_sword', size: 'normal', weapon: 'iron_sword' }, { id: 'katana', size: 'normal', weapon: 'katana' },
+    { id: 'iron_spear', size: 'normal', weapon: 'iron_spear' },
     { id: 'bow', size: 'normal', weapon: 'bow' }, { id: 'crossbow', size: 'normal', weapon: 'crossbow' }, { id: 'medic', size: 'normal', weapon: 'fist', tool: 'medbag' },
     { id: 'necromancer', size: 'normal', weapon: 'fist', tool: 'necro_staff' },
     { id: 'big_fist', size: 'big', weapon: 'fist' }, { id: 'big_club', size: 'big', weapon: 'club' }, { id: 'big_sword', size: 'big', weapon: 'sword' }, { id: 'big_spear', size: 'big', weapon: 'spear' },
-    { id: 'big_iron_sword', size: 'big', weapon: 'iron_sword' }, { id: 'big_iron_spear', size: 'big', weapon: 'iron_spear' }, // (#326: the big ones are picked by the panel's Big switch)
+    { id: 'big_iron_sword', size: 'big', weapon: 'iron_sword' }, { id: 'big_katana', size: 'big', weapon: 'katana' },
+    { id: 'big_iron_spear', size: 'big', weapon: 'iron_spear' }, // (#326: the big ones are picked by the panel's Big switch)
     { id: 'big_bow', size: 'big', weapon: 'bow' }, { id: 'big_crossbow', size: 'big', weapon: 'crossbow' }, { id: 'big_medic', size: 'big', weapon: 'fist', tool: 'medbag' },
     { id: 'big_necromancer', size: 'big', weapon: 'fist', tool: 'necro_staff' }, // (27.10, 32: any of them big, but a pet)
     { id: 'pet', size: 'pet', weapon: 'fist' }

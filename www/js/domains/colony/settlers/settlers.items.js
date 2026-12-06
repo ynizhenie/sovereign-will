@@ -20,7 +20,20 @@ export function drawHeldWeapon(weapon, k = 1, pull = 0) {
   ctx.save();
   ctx.scale(k, k);
   let drawn = true;
-  if (isSwordWeapon(weapon)) {
+  if (weapon === 'katana') {
+    rect(-2.5, -1.3, 6, 2.6, '#211b1b');
+    ctx.strokeStyle = 'rgba(230, 230, 230, 0.65)'; ctx.lineWidth = 0.65;
+    for (const gx of [-1.6, 0.1, 1.8]) {
+      ctx.beginPath(); ctx.moveTo(gx, -1.3); ctx.lineTo(gx + 0.8, 1.3); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(4.5, 0, 1.4, 3.8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#b08b45'; ctx.fill(); ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(6, -1.2); ctx.quadraticCurveTo(14, -0.5, 22, -1.8); ctx.lineTo(24, 0);
+    ctx.quadraticCurveTo(17, 1.5, 6, 1.1); ctx.closePath();
+    ctx.fillStyle = '#e5e8e8'; ctx.fill(); ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7, -0.5); ctx.quadraticCurveTo(15, 0.1, 21, -1); ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = 0.6; ctx.stroke();
+  } else if (isSwordWeapon(weapon)) {
     const iron = weapon === 'iron_sword', len = iron ? 23 : 20, steel = iron ? '#aab7c4' : '#e5e8e8';
     rect(-2, -1.5, 5, 3, '#6d4520'); // the grip, wrapped
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 0.6;

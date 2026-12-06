@@ -1,5 +1,17 @@
 Object.assign(window.sim, (() => {
-  const { start } = window.sim;
+  const { start, helpers: { clearResources, placeBuilding } } = window.sim;
+
+  function traderPassesPlayerDoor({ seed = 'trader-player-door' } = {}) {
+    start(seed);
+    clearResources();
+    buildings = [];
+    const door = placeBuilding('door', townHall.x + 180, townHall.y + 180);
+    invalidateAllPaths();
+    const trader = { x: door.x - 60, y: door.y, radius: 8, speed: 1 };
+    const targetX = door.x + 60;
+    for (let i = 0; i < 180; i++) moveEntityTowards(trader, targetX, door.y, trader.speed, false, 1 / 60);
+    return { passedDoor: trader.x > targetX - 1 };
+  }
 
   function traderArrivalIsSeeded({ seed = 'trader-seed' } = {}) {
     const visit = () => {
@@ -199,6 +211,6 @@ Object.assign(window.sim, (() => {
     return { opened, paused: game.isPaused };
   }
 
-  return { traderArrivalIsSeeded, traderTradePausesAndPays, traderLeavesForWaves, traderSchedule, traderSpeech,
+  return { traderPassesPlayerDoor, traderArrivalIsSeeded, traderTradePausesAndPays, traderLeavesForWaves, traderSchedule, traderSpeech,
     purchasedKatanaRules, traderReachesTownHall, traderRefusesTrade };
 })());

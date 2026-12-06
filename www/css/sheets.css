@@ -15,6 +15,11 @@
 /* its heading: at its top left, plain and readable (it was a thin grey line in the middle) */
 .sheet-group > .panel-heading { display: flex; align-items: center; gap: 5px; margin: 0 0 4px; text-align: left;
   font-size: 12px; color: #e2dcc3; text-transform: none; letter-spacing: 0; }
+.sheet-group > .battle-unit-heading { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.sheet-group > .battle-unit-heading::after { content: '+'; margin-left: auto; }
+.sheet-group > .battle-unit-heading[aria-expanded="true"]::after { content: '-'; }
+.sheet-group > .battle-unit-heading:focus-visible { outline: 1px solid #7cc35a; outline-offset: 1px; }
+.sheet-group > .tile-grid[hidden] { display: none; }
 .sheet-group > .panel-heading .ic { font-size: 14px; }
 /* the zones' Other (Remove, the base's border) and the build Actions: set apart in a darker frame */
 .sheet-group-other, #build-action-controls { background: rgba(0, 0, 0, 0.25); }

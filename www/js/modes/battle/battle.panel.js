@@ -18,6 +18,8 @@ const SECRET_RIFLE_HOLD_MS = 5000;
 /** @type {{ button: HTMLElement, pointerId: number, unlockTimer: ReturnType<typeof setTimeout> } | null} */
 let secretRifleHold = null;
 let suppressNextUnitsTap = false;
+/** @type {Set<string>} */
+const collapsedUnitFactions = new Set();
 
 export function resetBattleSecretTapCount() {
   secretFieldClicks = 0;
@@ -108,22 +110,40 @@ export function renderBattlePanel() {
   const presets = document.getElementById('battle-presets');
   presets.innerHTML = '';
   const groupedBuildings = battle.category === 'buildings';
-  presets.classList.toggle('sheet-groups', groupedBuildings);
+  presets.classList.add('sheet-groups');
   // picked: the sheet steps aside for the field, the chip says what a tap places
   let chosen = '';
   // (#326) in sections under headings, as Endless's Build and Craft: no sub-tabs. Units: a faction each;
   // buildings: the same purpose groups as Endless's Build tab
   let grid = presets;
-  const section = (title, count) => {
-    const heading = document.createElement('div');
-    heading.className = 'panel-heading';
+  /** @param {string} title @param {number} count @param {string|null} [factionId] */
+  const section = (title, count, factionId = null) => {
+    const heading = factionId
+      ? document.createElement('button')
+      : document.createElement('div');
+    heading.className = factionId ? 'panel-heading battle-unit-heading' : 'panel-heading';
     heading.textContent = title;
     const nextGrid = document.createElement('div');
     nextGrid.className = 'tile-grid';
-    if (groupedBuildings) {
+    if (groupedBuildings || factionId) {
       const group = document.createElement('div');
       group.className = 'sheet-group panel-section';
       group.style.setProperty('--n', String(count));
+      if (factionId) {
+        group.dataset.battleFaction = factionId;
+        const collapsed = collapsedUnitFactions.has(factionId);
+        heading.setAttribute('type', 'button');
+        heading.dataset.battleFactionToggle = factionId;
+        heading.setAttribute('aria-expanded', String(!collapsed));
+        nextGrid.hidden = collapsed;
+        onTap(heading, () => {
+          const shouldCollapse = !collapsedUnitFactions.has(factionId);
+          if (shouldCollapse) collapsedUnitFactions.add(factionId);
+          else collapsedUnitFactions.delete(factionId);
+          nextGrid.hidden = shouldCollapse;
+          heading.setAttribute('aria-expanded', String(!shouldCollapse));
+        });
+      }
       group.append(heading, nextGrid);
       presets.appendChild(group);
     } else {
@@ -162,7 +182,7 @@ export function renderBattlePanel() {
     for (const faction of [...factions, { id: 'neutral', label: t('battle.neutralUnits') }]) {
       const factionPresets = getBattlePresets().filter(p => p.faction === faction.id && (p.size !== 'big' || p.ancientStoneGolem));
       if (!factionPresets.length) continue;
-      section(faction.label);
+      section(faction.label, factionPresets.length, faction.id);
       for (const preset of factionPresets) {
         const shown = (battle.big && bigPresetOf(preset)) || preset; // (#326: as a big one, when the switch is on)
         const { icons, hp, damage } = presetStats(shown);

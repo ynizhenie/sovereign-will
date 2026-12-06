@@ -44,6 +44,20 @@ export const icSword = (c, blade, edge) => {
   icLine(c, '#8e5a2b', 3, [[10, 20], [5, 25]]);
   icCircle(c, '#f39c12', 4.5, 25.5, 2);
 };
+export const icKatana = c => {
+  icLine(c, '#211b1b', 4, [[5, 27], [11, 21]]);
+  icLine(c, '#b8a47a', 0.8, [[6.5, 25.5], [8, 26.5]]);
+  icLine(c, '#b8a47a', 0.8, [[8, 24], [9.5, 25]]);
+  icLine(c, '#b8a47a', 0.8, [[9.5, 22.5], [11, 23.5]]);
+  c.fillStyle = '#b08b45'; c.beginPath(); c.ellipse(13, 19, 2.4, 1.5, -Math.PI / 4, 0, Math.PI * 2); c.fill();
+  c.beginPath();
+  c.moveTo(14.5, 17.5); c.quadraticCurveTo(21, 8, 27, 4);
+  c.lineTo(29, 6); c.quadraticCurveTo(23, 16, 15.5, 20.5);
+  c.closePath(); c.fillStyle = '#e5e8e8'; c.fill();
+  c.strokeStyle = 'rgba(0, 0, 0, 0.4)'; c.lineWidth = 0.8; c.stroke();
+  c.beginPath(); c.moveTo(16, 18); c.quadraticCurveTo(22, 9.5, 27.5, 5);
+  c.strokeStyle = '#fff'; c.lineWidth = 1; c.lineCap = 'round'; c.stroke();
+};
 export const icSpear = (c, shaft) => {
   icLine(c, shaft, 2.6, [[5, 27], [22, 10]]);
   icFill(c, '#dfe6e9', [[28, 4], [25, 13], [19, 7]]);
@@ -773,7 +787,7 @@ export const ICONS = {
   },
   sword: c => icSword(c, '#e0e0e0', '#fff'),
   iron_sword: c => icSword(c, '#b0bec5', '#eceff1'),
-  katana: c => icSword(c, '#d4af37', '#fff3b0'),
+  katana: icKatana,
   trade: c => {
     icLine(c, '#f1c40f', 2.6, [[6, 10], [24, 10]]);
     icFill(c, '#f1c40f', [[22, 6], [28, 10], [22, 14]]);
