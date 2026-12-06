@@ -1264,6 +1264,7 @@ export const ruLanguage = {
       'activity.collectWorms': 'Собирает червей',
       'activity.fish': 'Рыбачит',
       'activity.pickApples': 'Собирает плоды',
+      'activity.pickTreeFruit': 'Собирает плоды',
       'activity.harvest': 'Добывает',
       'activity.tendFarmZones': 'Сажает',
       'activity.waterCrops': 'Поливает',

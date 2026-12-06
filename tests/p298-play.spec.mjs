@@ -59,15 +59,9 @@ test('at night the asleep can be picked for a raid: they wake and go (#298, 12)'
 
 test('a raid can begin without building a staging camp', async ({ page }) => {
   const errors = await openGame(page);
+  await sim(page, 'campOpens', { soldiers: 3 });
   const r = await page.evaluate(() => {
-    game.mapSettings = { cols: 128, rows: 128 };
-    GAME_CONFIG.continent.shape = 'star';
-    window.sim.start('PL4J-D9BT');
-    createEnemyCamp();
-    settlers.length = 0;
-    settlers.push(...Array.from({ length: 3 }, (_, i) =>
-      window.sim.helpers.makeSettler(500 + i, townHall.x - 40 + i * 20, townHall.y + 60,
-        { weapon: 'iron_sword', role: 'soldier' })));
+    game.settlers = game.settlers.filter(settler => settler.role === 'soldier');
     openRaidPicker();
     document.querySelector('#raid-picker [data-raid="all"]').click();
     const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');

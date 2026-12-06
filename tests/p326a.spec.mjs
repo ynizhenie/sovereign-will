@@ -165,7 +165,7 @@ test('enemy separation finds overlaps across spatial cells with large unit lists
   expect(result.allyAfter).toBeGreaterThan(result.allyBefore);
 });
 
-test('a continent\'s beach has only pebbles and boulders; the base starts with grass, bushes, sticks and pebbles near it (#326)', async ({ page }) => {
+test('a continent\'s beach allows palms, pebbles and boulders; the base starts with grass, bushes, sticks and pebbles near it (#326)', async ({ page }) => {
   test.setTimeout(60000);
   await openGame(page);
   const r = await page.evaluate(() => {
@@ -175,11 +175,13 @@ test('a continent\'s beach has only pebbles and boulders; the base starts with g
     const reach = (GAME_CONFIG.continent.nearBaseTiles + 1) * TILE_SIZE;
     const near = list => list.filter(o => Math.abs(o.x - townHall.x) < reach && Math.abs(o.y - townHall.y) < reach).length;
     return {
-      beach: beach.size, onBeach: on(trees) + on(grassList) + on(berryBushes) + on(sticks) + on(cacti),
+      beach: beach.size, palmsOnBeach: on(trees.filter(tree => tree.palm)),
+      onBeach: on(trees.filter(tree => !tree.palm)) + on(grassList) + on(berryBushes) + on(sticks) + on(cacti),
       grass: near(grassList), bushes: near(berryBushes), sticks: near(sticks), pebbles: near(pebbles)
     };
   });
   expect(r.beach).toBeGreaterThan(0);
+  expect(r.palmsOnBeach).toBeGreaterThan(0);
   expect(r.onBeach).toBe(0);
   expect(r.grass).toBeGreaterThanOrEqual(16);
   expect(r.bushes).toBeGreaterThanOrEqual(8);

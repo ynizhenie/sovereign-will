@@ -39,6 +39,20 @@ function scoutKind() {
   return (kinds.find(def => /** @type {string[]} */ ([]).concat(def.waveKey).includes('club')) || kinds[0]).id;
 }
 
+// The outermost tile of the map is water. A scout can leave from its shore.
+export function stepScoutExit(s, speed, dt) {
+  const { x0, y0, x1, y1 } = getFrontier();
+  const out = [
+    { x: x0 - 40, y: s.y, d: s.x - x0, coast: x0 === 0 },
+    { x: x1 + 40, y: s.y, d: x1 - s.x, coast: x1 === game.WORLD_WIDTH },
+    { x: s.x, y: y0 - 40, d: s.y - y0, coast: y0 === 0 },
+    { x: s.x, y: y1 + 40, d: y1 - s.y, coast: y1 === game.WORLD_HEIGHT }
+  ].sort((a, b) => a.d - b.d)[0];
+  if (out.d < 18 + (out.coast ? TILE_SIZE : 0)) return true;
+  moveEntityTowards(s, out.x, out.y, speed, true, dt);
+  return false;
+}
+
 // Each tick (Endless): one now and then between waves; each walks its stretch of the edge, runs from settlers
 // coming near, and goes when its time's up (or a wave comes)
 export function tickScouts(dt) {
@@ -59,11 +73,7 @@ export function tickScouts(dt) {
     const scared = game.settlers.some(o => Math.hypot(o.x - s.x, o.y - s.y) < c.fleeTiles * TILE_SIZE);
     if (scared || (s.leaveIn ?? 0) <= 0 || waveOn()) s.leaving = true;
     if (s.leaving) {
-      // off past the frontier at its nearest side (a default map's edge)
-      const f = getFrontier(), X0 = f.x0, Y0 = f.y0, W = f.x1, H = f.y1;
-      const out = [{ x: X0 - 40, y: s.y, d: s.x - X0 }, { x: W + 40, y: s.y, d: W - s.x }, { x: s.x, y: Y0 - 40, d: s.y - Y0 }, { x: s.x, y: H + 40, d: H - s.y }].sort((a, b) => a.d - b.d)[0];
-      moveEntityTowards(s, out.x, out.y, s.speed * (scared ? 1.2 : 1), true, dt);
-      if (s.x < X0 + 18 || s.y < Y0 + 18 || s.x > W - 18 || s.y > H - 18) s.gone = true;
+      if (stepScoutExit(s, s.speed * (scared ? 1.2 : 1), dt)) s.gone = true;
       continue;
     }
     if (!s.scoutTo || Math.hypot(s.scoutTo.x - s.x, s.scoutTo.y - s.y) < 10) {

@@ -3,10 +3,11 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { isRangedWeapon } from '../../colony/equipment/index.js';
 import { TILE_SIZE, firstOf, game, getGridPos, isDoor, rand, someNear, townHall } from '../../../engine/world/index.js';
-import { getFrontier, getTerritoryMask, hasFog, inEnemyTerritory, inTerritory, isNight } from '../../world/index.js';
+import { getTerritoryMask, hasFog, inEnemyTerritory, inTerritory, isNight } from '../../world/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
 import { enemyBuildingAttack, enemyDamagePerSecond, enemyHitCooldown, findNearestEnemyTent, getEnemyDef, setEnemyLevelForWave } from './waves.rules.js';
 import { getEnemyFaction } from '../../factions/index.js';
+import { stepScoutExit } from './waves.scouts.js';
 import { addUnitExperience, damageSettler, faceTowards, getUnitAttackSpeedMultiplier, getUnitHealingSpeedMultiplier, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing, tauntOnSight } from '../../colony/settlers/index.js';
 import { scheduleRespawn } from '../../economy/gathering/index.js';
 import { isShelter } from '../healing/index.js';
@@ -116,7 +117,7 @@ function campGuardTarget(en) {
   if (!intruder || !building) return intruder || building;
   // Keep one guard on nearby structures while the rest defend against player units.
   const buildingGuard = game.enemies.some(other => other !== en && other.campGuard && other.campId === en.campId &&
-    other.hp > 0 && game.buildings.includes(other.campIntruderTarget));
+    other.hp > 0 && game.buildings.some(building => building === other.campIntruderTarget));
   return buildingGuard ? intruder : building;
 }
 
@@ -778,11 +779,7 @@ function scoutFlees(en, dt) {
     if (en.hp < en.maxHp || game.settlers.some(s => Math.hypot(s.x - en.x, s.y - en.y) < GAME_CONFIG.scouts.fleeTiles * 30)) en.fleeing = true;
     else { faceTowards(en, townHall.x, townHall.y); return; }
   }
-  // (#299: off past the frontier, a default map's edge)
-  const f = getFrontier(), X0 = f.x0, Y0 = f.y0, W = f.x1, H = f.y1;
-  const out = [{ x: X0 - 40, y: en.y, d: en.x - X0 }, { x: W + 40, y: en.y, d: W - en.x }, { x: en.x, y: Y0 - 40, d: en.y - Y0 }, { x: en.x, y: H + 40, d: H - en.y }].sort((a, b) => a.d - b.d)[0];
-  moveEntityTowards(en, out.x, out.y, en.speed * 1.2, true, dt);
-  if (en.x < X0 + 18 || en.y < Y0 + 18 || en.x > W - 18 || en.y > H - 18) { en.fled = true; en.crumbled = true; en.hp = 0; } // (gone: no corpse, no spoils)
+  if (stepScoutExit(en, en.speed * 1.2, dt)) { en.fled = true; en.crumbled = true; en.hp = 0; } // (gone: no corpse, no spoils)
 }
 
 // A tent builder walks to its site and builds; the tent stands once the work is done

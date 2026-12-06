@@ -21,13 +21,19 @@ test('standing trees come from pictures: zoomed out the ground\'s, close up each
     resetTileIndex();
     camera.x = townHall.x; camera.y = townHall.y + 150;
     const at = (dx, dy, extra) => ({ x: townHall.x + dx * TILE_SIZE, y: townHall.y + 150 + dy * TILE_SIZE, hp: 3, maxHp: 3, isGrowing: false, growProgress: 0, priority: 0, ...extra });
-    for (let i = 0; i < 12; i++) trees.push(at(-6 + i, -2, {}));
+    for (let i = 0; i < 12; i++) trees.push(at((i % 4 - 1.5) / 2, (Math.floor(i / 4) - 1) / 2, {}));
     const count = () => eval(trunksSource);
     const out = {};
     setZoom(getMaxZoom());
     out.near = count();
     // (close up each from its own small picture, #322)
-    let pictures = 0; const d = ctx.drawImage; ctx.drawImage = function (...a) { if (a[0].width < 200) pictures++; return d.apply(this, a); }; render(); ctx.drawImage = d;
+    let pictures = 0;
+    const drawImage = ctx.drawImage;
+    ctx.drawImage = function (...args) {
+      if (args[3] >= 52 && args[3] <= 54) pictures++; // the tree sprite's width in world units
+      return drawImage.apply(this, args);
+    };
+    try { render(); } finally { ctx.drawImage = drawImage; }
     out.nearPictures = pictures;
     setZoom(Math.min(0.6, getMaxZoom()));
     out.farStanding = count();

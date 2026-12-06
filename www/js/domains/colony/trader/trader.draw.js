@@ -1,7 +1,7 @@
 // The travelling merchant's boat, packed goods, and trade mark.
 
 import { drawFigure, simpleUnit, SKIN } from '../settlers/index.js';
-import { drawIcon } from '../../../ui/icons.js';
+import { drawIcon } from '../../../ui/index.js';
 import { ctx, t } from '../../../engine/platform/index.js';
 import { game } from '../../../engine/world/index.js';
 import { isVisible } from '../../world/index.js';

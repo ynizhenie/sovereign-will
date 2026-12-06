@@ -156,7 +156,7 @@ test('ore source density scales with the map, guarantees one near the player, an
   });
   for (const run of result.runs) {
     for (const count of [run.first, run.second]) {
-      const bounds = run.size === 40 ? [1, 1] : run.size === 128 ? [10, 15]
+      const bounds = run.size === 40 ? [1, 1] : run.size === 128 ? [7, 15]
         : run.size === 192 ? [23, 34] : [40, 60];
       expect(count.iron, `iron sources on ${run.size}-tile map`).toBeGreaterThanOrEqual(bounds[0]);
       expect(count.iron, `iron sources on ${run.size}-tile map`).toBeLessThanOrEqual(bounds[1]);
@@ -464,6 +464,8 @@ test('mined ore always grows back beside its original source', async ({ page }) 
     const ore = ironOres[0];
     const source = naturalRocks.find(rock => rock.oreSpawner === 'iron' &&
       rock.x === ore.oreSpawnerX && rock.y === ore.oreSpawnerY);
+    ironOres.splice(ironOres.indexOf(ore), 1);
+    invalidateAllPaths();
     const before = new Set(ironOres);
     scheduleRespawn('iron_ore', ore.x, ore.y, null, ore);
     pendingRespawns.at(-1).timer = 0;

@@ -200,18 +200,20 @@ function percentField(label, get, set, max = 1, step = 'any') {
 function percentageGroupFields(fields, save = rememberSettings) {
   const weights = () => fields.map(field => Math.max(0, Number(field.get()) || 0));
   const percentages = (values, fixedIndex = null, fixedValue = 0) => {
-    const total = values.reduce((sum, value) => sum + value, 0);
-    if (!total) return values.map(() => 0);
-    const candidates = values.map((_, index) => index).filter(index => index !== fixedIndex);
-    const largest = candidates.length
-      ? candidates.reduce((best, index) => values[index] > values[best] ? index : best, candidates[0])
-      : fixedIndex;
-    const result = values.map((weight, index) => {
-      if (index === fixedIndex) return Math.round(fixedValue * 2) / 2;
-      return index === largest ? 0 : Math.round(weight / total * 200) / 2;
-    });
-    result[largest] = 100 - result.reduce((sum, value) => sum + value, 0);
-    return result;
+    const fixedUnits = Math.round(fixedValue * 2);
+    const otherTotal = values.reduce((sum, value, index) => index === fixedIndex ? sum : sum + value, 0);
+    if (!otherTotal && !fixedUnits) return values.map(() => 0);
+    const remaining = 200 - fixedUnits;
+    const count = values.length - (fixedIndex === null ? 0 : 1);
+    const shares = values.map((value, index) => index === fixedIndex ? fixedUnits
+      : remaining * (otherTotal ? value / otherTotal : 1 / count));
+    const units = shares.map(Math.floor);
+    const leftover = 200 - units.reduce((sum, value) => sum + value, 0);
+    // Allocate the remaining half-percentage points without making any share negative.
+    const order = shares.map((share, index) => ({ index, fraction: share - units[index] }))
+      .filter(entry => entry.index !== fixedIndex).sort((a, b) => b.fraction - a.fraction);
+    for (const { index } of order.slice(0, leftover)) units[index]++;
+    return units.map(value => value / 2);
   };
   const rows = fields.map((field, index) => {
     const row = labelledNumber(field.label, percentages(weights())[index], raw => {
@@ -230,18 +232,13 @@ function percentageGroupFields(fields, save = rememberSettings) {
     const current = weights();
     const currentTotal = current.reduce((sum, weight) => sum + weight, 0);
     if (!currentTotal && value <= 0) return;
-    const total = currentTotal || 1;
+    const fixed = Math.round(Math.min(100, Math.max(0, value)) * 2) / 2;
     const otherTotal = currentTotal - current[index];
-    const remainder = total * (1 - Math.min(100, Math.max(0, value)) / 100);
-    fields.forEach((field, fieldIndex) => {
-      const next = fieldIndex === index
-        ? total - remainder
-        : otherTotal
-          ? remainder * current[fieldIndex] / otherTotal
-          : remainder / (fields.length - 1);
-      field.set(next);
-    });
-    const displayed = percentages(weights(), index, Math.min(100, Math.max(0, value)));
+    const remainder = 100 - fixed;
+    const next = current.map((weight, fieldIndex) => fieldIndex === index ? fixed
+      : otherTotal ? remainder * weight / otherTotal : remainder / (fields.length - 1));
+    const displayed = percentages(next, index, fixed);
+    fields.forEach((field, fieldIndex) => field.set(displayed[fieldIndex] / 100));
     rows.forEach((row, fieldIndex) => {
       const input = /** @type {HTMLInputElement} */ (row.querySelector('input'));
       input.value = String(displayed[fieldIndex]);

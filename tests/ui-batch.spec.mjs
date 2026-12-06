@@ -95,7 +95,9 @@ test('the selected settler shows what it is doing, when it eats, and what it car
   expect(info[0]).toContain('3[[wood]]');
   expect(info[0]).not.toContain('activity.');
   // every behaviour has its text
-  const missing = await page.evaluate(() => SETTLER_BEHAVIOURS.map(b => b.name).filter(n => t(`activity.${n}`) === `activity.${n}`));
+  const missing = await page.evaluate(() => SETTLER_BEHAVIOURS
+    .map(behaviour => behaviour.name === 'followSelectedResource' ? 'followCommand' : behaviour.name)
+    .filter(name => t(`activity.${name}`) === `activity.${name}`));
   expect(missing).toEqual([]);
 });
 

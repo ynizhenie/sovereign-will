@@ -49,6 +49,7 @@ test('a selected settler gets a personal gather order while unselected resources
   await page.click('#play-button');
   const result = await page.evaluate(() => {
     isPaused = true;
+    window.sim.helpers.clearResources();
     const worker = settlers[0];
     Object.assign(worker, {
       y: townHall.y,

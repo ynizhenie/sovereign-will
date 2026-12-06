@@ -43,7 +43,9 @@ export function initTraderUI(pauseHandler) {
   panel = document.getElementById('trader-modal');
   setPause = pauseHandler;
   panel.addEventListener('click', event => {
-    const button = event.target.closest('[data-trade-offer]');
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = /** @type {HTMLButtonElement | null} */ (target.closest('[data-trade-offer]'));
     if (button && !button.disabled) {
       if (tradeTraderOffer(button.dataset.tradeOffer)) {
         renderOffers();
@@ -51,12 +53,12 @@ export function initTraderUI(pauseHandler) {
       }
       return;
     }
-    if (event.target.closest('[data-trader-leave]')) {
+    if (target.closest('[data-trader-leave]')) {
       dismissTrader();
       closeTraderPanel();
       return;
     }
-    if (event.target === panel || event.target.closest('[data-trader-close]')) closeTraderPanel();
+    if (target === panel || target.closest('[data-trader-close]')) closeTraderPanel();
   });
   window.addEventListener('keydown', event => {
     if (!isOpen) return;

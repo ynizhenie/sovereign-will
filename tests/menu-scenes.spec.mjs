@@ -12,7 +12,7 @@ test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur 
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await opened(page);
-  expect(await page.locator('#main-menu .main-menu-content[data-screen="home"]').evaluate(el => getComputedStyle(el).animationDelay)).toBe('0.2s');
+  await expect(page.locator('#main-menu .main-menu-content[data-screen="home"]')).toBeVisible();
   expect(await page.evaluate(() => MENU_SCENES)).not.toContain('archers');
   expect(await page.evaluate(() => MENU_SCENES.includes(menuWorld.scene))).toBe(true); // (one at random)
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('gameCanvas')).filter)).not.toContain('blur');

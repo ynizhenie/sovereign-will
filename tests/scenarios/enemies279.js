@@ -98,6 +98,7 @@ Object.assign(window.sim, (() => {
     const guards = enemies.filter(enemy => enemy.campGuard && enemy.campId === camp.id);
     const guard = guards[0];
     if (!guard) throw new Error('Expected a generated camp guard');
+    clearResources();
     const territory = getTerritoryBox();
     const minGX = Math.floor(territory.x0 / TILE_SIZE), maxGX = Math.ceil(territory.x1 / TILE_SIZE) - 1;
     const minGY = Math.floor(territory.y0 / TILE_SIZE), gapGY = minGY + 2;

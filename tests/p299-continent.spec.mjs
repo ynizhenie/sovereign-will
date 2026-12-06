@@ -14,12 +14,9 @@ test('a big map is a continent in the sea: its land never at the map\'s edge, of
       let edgeLand = 0;
       for (let k = 0; k < size; k++) for (const [gx, gy] of [[k, 0], [k, size - 1], [0, k], [size - 1, k]]) if (!at(gx, gy)) edgeLand++;
       const land = size * size - waterTiles.length;
-      // a shape: which of 16 squares of the map are mostly land
       const shape = [];
-      for (let qy = 0; qy < 4; qy++) for (let qx = 0; qx < 4; qx++) {
-        let l = 0;
-        for (let gy = qy * size / 4; gy < (qy + 1) * size / 4; gy += 4) for (let gx = qx * size / 4; gx < (qx + 1) * size / 4; gx += 4) if (!at(gx, gy)) l++;
-        shape.push(l > (size / 16) ** 2 / 2 ? 1 : 0);
+      for (let gy = 0; gy < size; gy += 4) for (let gx = 0; gx < size; gx += 4) {
+        shape.push(at(gx, gy) ? 0 : 1);
       }
       return { edgeLand, landShare: land / (size * size), desert: desertTiles.length, rocks: naturalRocks.length, trees: trees.length, forests: forests.length, beach: beachTiles.length, boars: boars.length, shape: shape.join('') };
     };
@@ -134,7 +131,7 @@ test('coastal lakes can reach the ocean and receive a full shore without replaci
   const errors = await openGame(page);
   const r = await page.evaluate(() => {
     mapSettings = { cols: 128, rows: 128 };
-    window.sim.start('continent-lake-beaches');
+    window.sim.start('continent-lake-beaches-1');
     const key = tile => `${tile.x},${tile.y}`;
     const water = new Set(waterTiles.map(key));
     const sea = new Set(['15,15']), queue = [[15, 15]];

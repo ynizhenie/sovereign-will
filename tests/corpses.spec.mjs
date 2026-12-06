@@ -266,6 +266,7 @@ test('wave corpse loot outside the territory is gathered automatically or when m
     const { pickResourceToHarvest } = await import('/js/domains/economy/gathering/gathering.behaviours.js');
     mapSettings = { cols: 128, rows: 128 };
     window.sim.start('corpse-loot-outside-territory');
+    window.sim.helpers.clearResources();
     game.gameMode = 'endless';
     game.gameStarted = true;
     game.waveNum = 1;

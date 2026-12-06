@@ -29,14 +29,16 @@ test('selected settler can open all progression tracks and return to the details
     const content = document.querySelector('.selected-unit-content');
     const card = document.getElementById('selected-bar');
     const before = header.getBoundingClientRect().top;
+    const { paddingLeft, paddingRight } = getComputedStyle(card);
+    const availableWidth = card.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
     content.scrollTop = content.scrollHeight;
     return {
       hasOverflow: content.scrollHeight > content.clientHeight,
       stayedVisible: Math.abs(header.getBoundingClientRect().top - before) < 1,
-      scrollAreaReachesRightEdge: Math.abs(content.getBoundingClientRect().right - card.getBoundingClientRect().right) < 1,
+      scrollAreaFillsCard: Math.abs(content.offsetWidth - availableWidth) <= 1,
     };
   });
-  expect(pinnedHeader).toEqual({ hasOverflow: true, stayedVisible: true, scrollAreaReachesRightEdge: true });
+  expect(pinnedHeader).toEqual({ hasOverflow: true, stayedVisible: true, scrollAreaFillsCard: true });
 
   await page.locator('#selected-info .progression-button').click();
   await expect(rows).toHaveCount(1);

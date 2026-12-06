@@ -1264,6 +1264,7 @@ export const ukLanguage = {
       'activity.collectWorms': 'Збирає черв\'яків',
       'activity.fish': 'Рибалить',
       'activity.pickApples': 'Збирає плоди',
+      'activity.pickTreeFruit': 'Збирає плоди',
       'activity.harvest': 'Добуває',
       'activity.tendFarmZones': 'Садить',
       'activity.waterCrops': 'Поливає',

@@ -230,7 +230,11 @@ test('battle: a category opens its sheet, picking a unit shows it on the chip; t
   await page.evaluate(() => {
     const at = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
     battleTap(at(30, 10).x, at(30, 10).y);
-    battle.preset = 'humans:sword'; battleTap(at(10, 10).x, at(10, 10).y); battleTap(at(10, 12).x, at(10, 12).y);
+    setBattleCategory('units');
+    battle.preset = 'humans:sword';
+    battleTap(at(10, 10).x, at(10, 10).y);
+    battleTap(at(10, 12).x, at(10, 12).y);
+    battleTap(at(COLS - 8, 10).x, at(COLS - 8, 10).y);
     updateBattle(0);
   });
   await expect(page.locator('#battle-count-green')).toHaveText('2');
@@ -255,6 +259,7 @@ test('editor: a category opens its sheet, a tool or the eraser shows on the chip
   await expect(page.locator('#editor-map-label')).toHaveText('Карта');
   await page.click('[data-editor-category="nature"]');
   await page.click('#editor-tools [data-tool="tree"]');
+  await page.click('[data-editor-category="nature"]');
   await expect(page.locator('#sheet-frame')).toBeHidden();
   await expect(page.locator('#placing-what')).toContainText('Дерево');
   await page.click('#editor-erase');

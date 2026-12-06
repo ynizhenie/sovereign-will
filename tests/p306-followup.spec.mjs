@@ -27,7 +27,8 @@ test('the raid bar and selected settler details fit a phone screen (#306 follow-
       bar: box(bar),
       buttons: [...bar.querySelectorAll('button')].map(box),
       info: box(document.getElementById('selected-info')),
-      infoText: document.getElementById('selected-info').textContent,
+      carried: [...document.querySelectorAll('#selected-info > div:first-child .ic')].map(icon =>
+        [icon.previousSibling.textContent.trim().match(/\d+$/)?.[0], icon.className]),
       infoStyle: getComputedStyle(document.getElementById('selected-info')).whiteSpace
     };
   });
@@ -37,7 +38,7 @@ test('the raid bar and selected settler details fit a phone screen (#306 follow-
   expect(layout.info.width).toBeGreaterThan(0);
   expect(layout.info.height).toBeGreaterThan(15);
   expect(layout.infoStyle).toBe('normal');
-  expect(layout.infoText).toContain('несёт');
+  expect(layout.carried).toEqual([['8', expect.stringContaining('ic-wood')], ['4', expect.stringContaining('ic-stone')]]);
   expect(errors).toEqual([]);
 });
 
