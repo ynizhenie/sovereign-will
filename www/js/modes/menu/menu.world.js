@@ -313,7 +313,7 @@ function menuSquadLevelBonus() {
 }
 
 function spawnDemonHumans(demon) {
-  const at = demonEdgeSpot();
+  const at = menuEdgeSpot();
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const levelBonus = Math.min(2, Math.max(0, getUnitLevel(demon) - 1));
   const count = 3 + Math.floor(Math.random() * 3) + 2 * levelBonus;
@@ -344,7 +344,7 @@ function spawnDemonHumans(demon) {
     enemy.attackTarget = demon;
     enemy.menuThreat = false;
     enemy.menuStaged = true;
-    enemy.menuEntryTarget = demonEntryTarget(at, pos);
+    enemy.menuEntryTarget = menuEntryTarget(at, pos);
     if (member.armor) putEnemyInLeatherArmor(enemy);
     game.enemies.push(enemy);
   }
@@ -388,11 +388,16 @@ export function tickMenuScene(dt) {
     const levelBonus = menuSquadLevelBonus();
     const groupSize = 2 + levelBonus;
     if (f.next <= 0 && game.enemies.length < 8 + levelBonus) {
-      const at = edgeSpot();
+      const at = menuEdgeSpot();
       for (let i = 0; i < groupSize; i++) {
         const dx = (i - (groupSize - 1) / 2) * 24;
-        const z = createConfiguredEnemy({ x: at.x + (at.side ? dx : 0), y: at.y + (at.side ? 0 : dx) }, 'undead_zombie');
-        if (z) game.enemies.push(z);
+        const pos = { x: at.x + (at.side ? dx : 0), y: at.y + (at.side ? 0 : dx) };
+        const z = createConfiguredEnemy(pos, 'undead_zombie');
+        if (z) {
+          z.menuStaged = true;
+          z.menuEntryTarget = menuEntryTarget(at, pos);
+          game.enemies.push(z);
+        }
       }
       f.gap = Math.max(2.4, f.gap * 0.93);
       f.next = f.gap;
@@ -466,7 +471,7 @@ function setDemonPatrolTarget(demon, fight) {
   demon.patrolTarget = target;
 }
 
-function demonEdgeSpot() {
+function menuEdgeSpot() {
   const width = game.WORLD_WIDTH, height = game.WORLD_HEIGHT, k = 0.25 + Math.random() * 0.5, inset = 80;
   return [
     { x: inset, y: height * k, side: false },
@@ -474,12 +479,6 @@ function demonEdgeSpot() {
     { x: width * k, y: inset, side: true },
     { x: width * k, y: height - inset, side: true }
   ][Math.floor(Math.random() * 4)];
-}
-
-// A spot at the map's edge, on its middle half (side: along the top or bottom edge)
-function edgeSpot() {
-  const W = game.WORLD_WIDTH, H = game.WORLD_HEIGHT, k = 0.25 + Math.random() * 0.5, e = 12;
-  return [{ x: e, y: H * k, side: false }, { x: W - e, y: H * k, side: false }, { x: W * k, y: e, side: true }, { x: W * k, y: H - e, side: true }][Math.floor(Math.random() * 4)];
 }
 
 function menuViewBounds() {
@@ -501,7 +500,7 @@ function isMenuSceneVisible(unit) {
     unit.y >= bounds.top + yInset && unit.y <= bounds.bottom - yInset;
 }
 
-function demonEntryTarget(at, pos) {
+function menuEntryTarget(at, pos) {
   const bounds = menuViewBounds();
   const xInset = fitMenuInset(64, bounds.right - bounds.left);
   const yInset = fitMenuInset(64, bounds.bottom - bounds.top);
@@ -522,7 +521,7 @@ function demonEntryTarget(at, pos) {
       return { x, y };
     }
   }
-  throw new Error('No clear entry point for demon scene enemies');
+  throw new Error('No clear entry point for menu scene enemies');
 }
 
 function clampDemonScenePoint(point, margin) {

@@ -62,6 +62,10 @@ test('battle menu and Battle settings choose and apply the battlefield size', as
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await expect(page.locator('[data-screen="battle"] [data-battle-size="medium"]')).toHaveClass(/active/);
+  for (const [size, label] of [['small', '20x13'], ['medium', '40x26'], ['large', '80x52']]) {
+    await expect(page.locator(`[data-screen="battle"] [data-battle-size="${size}"]`)).toHaveText(label);
+    await expect(page.locator(`[data-sheet="battle-settings"] [data-battle-size="${size}"]`)).toHaveText(label);
+  }
   const activeColors = await page.evaluate(() => [
     getComputedStyle(document.querySelector('[data-screen="battle"] [data-battle-size="medium"]')).backgroundColor,
     getComputedStyle(document.querySelector('.map-option.active')).backgroundColor

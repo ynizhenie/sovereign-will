@@ -7,6 +7,8 @@ const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const GRASS_SHADES = ['#2d4a22', '#2f4d25', '#2a4620', '#31501f', '#294419', '#2e4b28'];
 const hexColor = color => [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16));
+const DESERT_ROCK = '#b38d5a';
+const DESERT_ROCK_RGB = hexColor(DESERT_ROCK);
 
 function seedHash(seed) {
   let hash = 2166136261;
@@ -29,6 +31,7 @@ function palette(seed, x, y, land, shore, lake, biome) {
   let color;
   if (lake) color = [30, 67, 91];
   else if (!land) color = [30, 67, 91];
+  else if (biome === 'desert-mountain') color = DESERT_ROCK_RGB;
   else if (biome === 'mountain') color = [119, 128, 119];
   else if (shore) color = [190, 166, 110];
   else if (biome === 'forest') color = [54, 105, 61];
@@ -74,7 +77,7 @@ function mapDimensions() {
     const heightId = mode === 'editor' ? 'editor-map-rows' : 'map-rows';
     const clean = value => {
       const number = Math.round(Number(value));
-      return Number.isFinite(number) ? Math.max(128, Math.min(512, number)) : 192;
+      return Number.isFinite(number) ? Math.max(96, Math.min(512, number)) : 192;
     };
     return {
       cols: clean(document.getElementById(widthId).value),
@@ -109,6 +112,11 @@ function drawPlaguePreview(canvas, seedText) {
       const top = Math.max(1, Math.floor(cy - ry - 1)), bottom = Math.min(rows - 2, Math.ceil(cy + ry + 1));
       for (let gy = top; gy <= bottom && placed < target; gy++) for (let gx = left; gx <= right && placed < target; gx++) {
         const index = gy * cols + gx;
+        if (kind === 2 && terrain[index] === 6) {
+          terrain[index] = 7;
+          placed++;
+          continue;
+        }
         if (terrain[index] !== 0) continue;
         const distance = Math.hypot((gx - cx) / rx, (gy - cy) / ry);
         const edge = 0.78 + randomValue(seed, gx, gy) * 0.36;
@@ -160,7 +168,8 @@ function drawPlaguePreview(canvas, seedText) {
     }
   }
 
-  const isBlocked = (gx, gy) => terrain[gy * cols + gx] === 1 || terrain[gy * cols + gx] === 6;
+  const isBlocked = (gx, gy) => terrain[gy * cols + gx] === 1 ||
+    terrain[gy * cols + gx] === 6 || terrain[gy * cols + gx] === 7;
   const hallX = Math.floor(cols / 2), hallY = Math.floor(rows / 2);
   let reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
   if (!hasReachablePlagueEdge(reachable, cols, rows)) {
@@ -172,14 +181,15 @@ function drawPlaguePreview(canvas, seedText) {
       if (!target) continue;
       const route = createPlagueEnemyRoute(entry, target, cols, rows, pathRandom);
       const corridor = createPlagueRouteCorridor(route, cols, rows, pathRandom);
-      for (const index of corridor) if (terrain[index] === 1 || terrain[index] === 6) terrain[index] = 0;
+      for (const index of corridor) if (terrain[index] === 1 || terrain[index] === 6 || terrain[index] === 7) terrain[index] = 0;
       reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
     }
   }
 
   const colors = {
     0: [83, 125, 68], 1: [30, 67, 91], 2: [174, 151, 92],
-    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110], 6: [115, 113, 109]
+    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110], 6: [115, 113, 109],
+    7: [179, 141, 90]
   };
   const context = canvas.getContext('2d');
   if (!context) return;
@@ -192,7 +202,7 @@ function drawPlaguePreview(canvas, seedText) {
     const shore = kind !== 1 && DIRECTIONS.some(([dx, dy]) =>
       gx + dx >= 0 && gy + dy >= 0 && gx + dx < cols && gy + dy < rows &&
       terrain[(gy + dy) * cols + gx + dx] === 1);
-    const color = colors[shore ? 5 : kind] || colors[0];
+    const color = kind === 6 || kind === 7 ? colors[kind] : colors[shore ? 5 : kind] || colors[0];
     const shade = 0.91 + randomValue(seed, x, y) * 0.16, pixel = (y * SIZE + x) * 4;
     image.data[pixel] = Math.round(color[0] * shade);
     image.data[pixel + 1] = Math.round(color[1] * shade);
@@ -446,7 +456,17 @@ function drawSavedMapPreview(canvas, map) {
   for (const [kind, tiles] of Object.entries(resources)) {
     const color = kind.includes('tree') || kind === 'berryBush' ? '#5d9b4a' :
       kind.includes('rock') || kind.includes('ore') ? '#b5b7a9' : '#cbb26f';
-    points(tiles, color);
+    if (kind === 'natural_rock' && Array.isArray(tiles)) {
+      for (const entry of tiles) {
+        if (!Array.isArray(entry)) continue;
+        const [gx, gy] = entry.map(Number);
+        const terrainKind = Number.isInteger(gx) && Number.isInteger(gy) &&
+          gx >= 0 && gy >= 0 && gx < cols && gy < rows ? terrain[gy * cols + gx] : 0;
+        point(gx, gy, terrainKind === 2 || terrainKind === 4 ? DESERT_ROCK : color);
+      }
+    } else {
+      points(tiles, color);
+    }
   }
   points(map.apples, '#9ccf57');
   points(Array.isArray(map.spawners) ? map.spawners.map(entry => Array.isArray(entry) ? entry.slice(0, 2) : []) : [], '#e4bb63');
@@ -597,7 +617,8 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   const biomes = new Array(SIZE * SIZE);
   for (let i = 0; i < land.length; i++) {
     if (!land[i]) continue;
-    biomes[i] = height[i] >= mountainAt ? 'mountain' : wetness[i] <= desertAt ? 'desert' :
+    const mountain = height[i] >= mountainAt, desert = wetness[i] <= desertAt;
+    biomes[i] = mountain ? (desert ? 'desert-mountain' : 'mountain') : desert ? 'desert' :
       wetness[i] >= forestAt ? 'forest' : wetness[i] <= savannaAt ? 'savanna' : 'grass';
   }
 

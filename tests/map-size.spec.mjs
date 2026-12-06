@@ -28,7 +28,7 @@ test('small, large and custom maps generate and play a wave without errors, scal
 test('the menu sets map size and a custom wave interval for the next game (#21)', async ({ page }) => {
   await openGame(page);
   await page.click('.map-option[data-map-size="custom"]');
-  await page.fill('#map-cols', '120');
+  await page.fill('#map-cols', '96');
   await page.fill('#map-rows', '100');
   await page.locator('#map-rows').dispatchEvent('change');
   await page.locator('#map-cols').dispatchEvent('change');
@@ -37,7 +37,7 @@ test('the menu sets map size and a custom wave interval for the next game (#21)'
   await page.locator('#wave-custom').dispatchEvent('change');
   await page.click('#play-button');
   const r = await page.evaluate(() => ({ cols: COLS, rows: ROWS, width: WORLD_WIDTH, waveInterval, waveTimer }));
-  expect(r).toMatchObject({ cols: 128, rows: 128, width: 128 * 30, waveInterval: 240 }); // (minimum custom size, #326 27.10, 18)
+  expect(r).toMatchObject({ cols: 96, rows: 100, width: 96 * 30, waveInterval: 240 });
   expect(r.waveTimer).toBeGreaterThan(230); // counting down from 240 in real time
   // out-of-range input is clamped
   await page.evaluate(() => exitToMainMenu());
@@ -47,6 +47,7 @@ test('the menu sets map size and a custom wave interval for the next game (#21)'
   expect(await page.evaluate(() => mapSettings.cols)).toBe(512);
   // The map-size choices: 128, 192 (the one picked to start with), 256
   expect(await page.locator('.map-option').evaluateAll(b => b.map(o => o.dataset.mapSize))).toEqual(['128', '192', '256', 'custom']);
+  expect(await page.locator('.map-option').evaluateAll(b => b.slice(0, 3).map(o => o.textContent.trim()))).toEqual(['128x128', '192x192', '256x256']);
   await page.click('.map-option[data-map-size="128"]');
   await page.click('#play-button');
   expect(await page.evaluate(() => [COLS, ROWS])).toEqual([128, 128]);

@@ -18,6 +18,10 @@ export const playButton = document.getElementById('play-button');
 export const waveOptions = document.querySelectorAll('[data-wave-interval]');
 
 export const waveCustom = /** @type {HTMLInputElement} */ (document.getElementById('wave-custom'));
+const dayLengthOptions = document.querySelectorAll('[data-day-length]');
+const dayLengthCustom = /** @type {HTMLInputElement} */ (document.getElementById('day-length-custom'));
+const DEFAULT_DAY_LENGTH_MINUTES = (GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day +
+  GAME_CONFIG.daytime.evening + GAME_CONFIG.daytime.night) / 60;
 
 export const mapOptions = document.querySelectorAll('.map-option');
 
@@ -36,6 +40,15 @@ export const applyCustomWave = () => {
   waveCustom.value = String(game.waveInterval / 60);
   game.waveTimer = game.waveInterval;
 };
+
+function applyCustomDayLength() {
+  const value = Number(dayLengthCustom.value);
+  const minutes = Number.isFinite(value) && value > 0
+    ? Math.max(Number(dayLengthCustom.min), Math.min(Number(dayLengthCustom.max), value))
+    : DEFAULT_DAY_LENGTH_MINUTES;
+  dayLengthCustom.value = String(minutes);
+  game.daytimeScale = minutes / DEFAULT_DAY_LENGTH_MINUTES;
+}
 
 // map size in tiles: a preset square, or "custom" width x height (used by the next resetGame)
 export const mapColsInput = document.getElementById('map-cols'), mapRowsInput = document.getElementById('map-rows');
@@ -230,6 +243,16 @@ export function initEndlessSetup() {
       onTap(button, selectWave); // (a scroll over it doesn't press it, #232)
   });
   waveCustom.addEventListener('change', applyCustomWave);
+  dayLengthOptions.forEach(button => onTap(button, () => {
+    const custom = button.dataset.dayLength === 'custom';
+    dayLengthCustom.hidden = !custom;
+    if (custom) applyCustomDayLength();
+    else game.daytimeScale = Number(button.dataset.dayLength) / DEFAULT_DAY_LENGTH_MINUTES;
+    dayLengthOptions.forEach(option => option.classList.toggle('active', option === button));
+  }));
+  dayLengthCustom.addEventListener('change', () => {
+    if (document.querySelector('[data-day-length].active')?.dataset.dayLength === 'custom') applyCustomDayLength();
+  });
   enemyCampCountOptions.forEach(button => onTap(button, () => {
     game.enemyCampCount = Number(button.dataset.enemyCampCount);
     enemyCampCountOptions.forEach(option => option.classList.toggle('active', option === button));
@@ -296,10 +319,10 @@ export function initEndlessSetup() {
   onTap(document.getElementById('mode-endless'), renderFactionPicker); // in the current language
 }
 
-// (#326) What's picked on the Endless screen kept from one visit to the next: the difficulty, the cards, the waves' interval,
-// the map's size and where it comes from, the custom numbers (the sides, factions and colours, are kept by factions/). Put
-// back as if tapped, once every screen's buttons are set up (app/boot.js)
-const CHOICES = ['difficulty', 'cards', 'waveInterval', 'mapSize', 'enemyCampCount', 'ruinCount', 'mapSource', 'fogEnabled'];
+// (#326) What's picked on the Endless screen kept from one visit to the next: the difficulty, cards, wave interval,
+// day length, map size and source, and custom numbers (sides, factions and colours are kept by factions/). Put back as
+// if tapped, once every screen's buttons are set up (app/boot.js)
+const CHOICES = ['difficulty', 'cards', 'waveInterval', 'dayLength', 'mapSize', 'enemyCampCount', 'ruinCount', 'mapSource', 'fogEnabled'];
 const attrOf = name => `data-${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
 export function restoreEndlessChoices() {
   const screen = document.querySelector('[data-screen="endless"]');
@@ -308,6 +331,7 @@ export function restoreEndlessChoices() {
   if (saved) {
     // (one saved before was in seconds)
     if (saved.waveCustom) waveCustom.value = String(Number(saved.waveCustom) > 60 ? Number(saved.waveCustom) / 60 : saved.waveCustom);
+    if (saved.dayLengthCustom) dayLengthCustom.value = saved.dayLengthCustom;
     if (saved.mapCols) mapColsInput.value = saved.mapCols;
     if (saved.mapRows) mapRowsInput.value = saved.mapRows;
     for (const name of CHOICES) {
@@ -319,7 +343,8 @@ export function restoreEndlessChoices() {
     const choices = loadData('endlessChoices', {});
     /** @type {Record<string, string | boolean | null>} */
     const out = {
-      waveCustom: waveCustom.value, mapCols: mapColsInput.value, mapRows: mapRowsInput.value,
+      waveCustom: waveCustom.value, dayLengthCustom: dayLengthCustom.value,
+      mapCols: mapColsInput.value, mapRows: mapRowsInput.value,
       customMap: game.customMap?.name ?? (mapSource === 'random' ? choices.customMap ?? null : null)
     };
     for (const name of CHOICES) {

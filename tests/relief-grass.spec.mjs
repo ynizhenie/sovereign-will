@@ -43,6 +43,12 @@ test('grass reserved for relief is skipped automatically, but remains available 
     if (!grass) throw new Error('Could not find a reachable grass tuft for relief');
 
     const reservedDuringRelief = tick.reliefGrassReservations.has(grass);
+    worker.x = worker.reliefSpot.x;
+    worker.y = worker.reliefSpot.y;
+    worker.reliefTimer = GAME_CONFIG.relief.seconds - 1 / 60;
+    relieve(worker, tick);
+    tick = createSettlerTick(1 / 60);
+    const reservedAfterRelief = tick.reliefGrassReservations.has(grass);
     const automaticBlocked = pickResourceToHarvest(worker, tick) !== grass;
 
     grass.priority = 1;
@@ -59,8 +65,11 @@ test('grass reserved for relief is skipped automatically, but remains available 
     game.pathTick += 10;
     tick = createSettlerTick(1 / 60);
     const automaticAfterExpiry = pickResourceToHarvest(worker, tick) === grass;
-    return { reservedDuringRelief, automaticBlocked, manualAllowed, automaticAfterExpiry };
+    return { reservedDuringRelief, reservedAfterRelief, automaticBlocked, manualAllowed, automaticAfterExpiry };
   });
-  expect(result).toEqual({ reservedDuringRelief: true, automaticBlocked: true, manualAllowed: true, automaticAfterExpiry: true });
+  expect(result).toEqual({
+    reservedDuringRelief: true, reservedAfterRelief: true, automaticBlocked: true,
+    manualAllowed: true, automaticAfterExpiry: true
+  });
   expect(errors).toEqual([]);
 });

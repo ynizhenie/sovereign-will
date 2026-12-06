@@ -279,8 +279,20 @@ test('the fight: zombies keep coming; a tapped one falls; the squad gone, a new 
   await page.goto('/');
   await opened(page);
   expect(await page.evaluate(() => { enterMenuWorld('fight'); return game.menuScene; })).toBe('fight');
-  // (the most seen at once: the squad may just have cut down every one at the end, a race under load)
-  expect(await page.evaluate(() => { let most = 0; for (let f = 0; f < 60 * 12; f++) { stepGame(1 / 60); most = Math.max(most, enemies.length); } return most; })).toBeGreaterThan(0);
+  const arrivals = await page.evaluate(() => {
+    let waitedOutsideView = false, enteredView = false;
+    const width = canvas.width / screenPixelRatio / MENU_WORLD.cssScale;
+    const height = canvas.height / screenPixelRatio / MENU_WORLD.cssScale;
+    for (let frame = 0; frame < 60 * 12; frame++) {
+      stepGame(1 / 60);
+      waitedOutsideView ||= enemies.some(enemy => enemy.menuStaged &&
+        (Math.abs(enemy.x - camera.x) > width / 2 || Math.abs(enemy.y - camera.y) > height / 2));
+      enteredView ||= enemies.some(enemy => !enemy.menuStaged &&
+        Math.abs(enemy.x - camera.x) <= width / 2 && Math.abs(enemy.y - camera.y) <= height / 2);
+    }
+    return { spawned: enemies.length > 0, waitedOutsideView, enteredView };
+  });
+  expect(arrivals).toEqual({ spawned: true, waitedOutsideView: true, enteredView: true });
   // a zombie tapped (one put under the tap)
   await page.evaluate(() => {
     isPaused = true;

@@ -9,7 +9,12 @@ import { isVisible } from './world.fog.js';
 import { animationTime, camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
 import { getBuildingColor, getEnemyColor, getSettlerColor } from '../factions/index.js';
 
-const config = () => GAME_CONFIG.daytime;
+const config = () => {
+  const c = GAME_CONFIG.daytime;
+  const scale = game.gameMode === 'endless' && !game.plagueMode ? game.daytimeScale : 1;
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1) return c;
+  return { ...c, morning: c.morning * scale, day: c.day * scale, evening: c.evening * scale, night: c.night * scale };
+};
 const dayLength = () => { const c = config(); return c.morning + c.day + c.evening + c.night; };
 let shadowsEnabled = loadSetting('shadows', 'on') !== 'off';
 

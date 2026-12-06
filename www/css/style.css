@@ -566,7 +566,7 @@ body.menu-world #defeat-overlay { display: none !important; }
   gap: 6px;
 }
 
-#wave-custom {
+#wave-custom, #day-length-custom {
   align-self: center;
 }
 

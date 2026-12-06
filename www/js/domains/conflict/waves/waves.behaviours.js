@@ -251,6 +251,15 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     }
     return;
   }
+  if (game.gameMode === 'menu' && game.menuScene === 'fight' && en.menuStaged) {
+    const target = en.menuEntryTarget;
+    if (target && Math.hypot(target.x - en.x, target.y - en.y) > 8) {
+      moveEntityTowards(en, target.x, target.y, en.speed, true, dt);
+      return;
+    }
+    en.menuStaged = false;
+    delete en.menuEntryTarget;
+  }
   if (en.menuThreat && (!en.attackTarget || !game.settlers.includes(en.attackTarget) || en.attackTarget.hp <= 0)) {
     if (!en.attackTarget || !game.settlers.includes(en.attackTarget) || en.attackTarget.hp <= 0) return;
   }

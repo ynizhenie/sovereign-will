@@ -13,6 +13,11 @@ test('pointing at a button in a sheet shows what it is: its name, a line about i
   await expect(card).toContainText('Копье');
   await expect(card).toContainText('Бьёт сильнее');
   await expect(card).toContainText('Урон: 25');
+  await page.hover('#btn-raft');
+  await expect(card).toContainText('Плот');
+  await expect(card).toContainText('Небольшое судно для переправы жителей');
+  await expect(card).toContainText('Дерево');
+  await expect(card).toContainText('Верёвка');
   await page.hover('#btn-armor');
   await expect(card).toContainText('Здоровье: +50');
   await expect(card).toContainText('Урон по носящему: −35%');
@@ -32,6 +37,7 @@ test('every button with a card has a line about it, in every language', async ({
       for (const category of ['settlerTypes', 'tools', 'weapons', 'gear', 'buildings', 'recipes']) {
         for (const item of Object.values(GAME_CONFIG[category])) if (!item.desc) out.push(`${language} ${category}:${item.id}`);
       }
+      if (!itemInfoHtml('rafts:raft').includes(t('dock.raftDesc'))) out.push(`${language} rafts:raft`);
     }
     setLanguage('ru');
     return out;
@@ -84,5 +90,10 @@ test.describe('on a touch screen', () => {
     expect(await page.evaluate(() => buildMode)).toBe('interact');
     await page.tap('#btn-wall_wood');
     expect(await page.evaluate(() => buildMode)).toBe('wall_wood');
+    await page.tap('[data-arg="tab-craft"]');
+    const raftOrders = await page.evaluate(() => game.craftOrders.length);
+    await page.tap('#btn-raft');
+    await expect(page.locator('#info-card')).toContainText('Небольшое судно для переправы жителей');
+    expect(await page.evaluate(() => game.craftOrders.length)).toBe(raftOrders);
   });
 });

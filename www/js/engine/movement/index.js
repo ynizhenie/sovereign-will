@@ -3,7 +3,7 @@
 
 export { clampEntityToBounds, collidesWithBoxList, collidesWithWall, collidesWithWater, ejectEntitiesFromTile, separateAllies, separateSettlersFromEnemies } from './collision.js';
 export { countNear, forEachSettlerNear, someEnemyNear, someSettlerNear } from './neighbours.js';
-export { findPathAStar, getEnemyReach, getReachDistanceToResource, getReachSteps, getSettlerReach, hasClearEnemyLine, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, resetSharedReach, setReachBounds } from './pathfinding.js';
+export { findPathAStar, getEnemyReach, getReachDistanceToResource, getReachSteps, getSettlerReach, hasClearEnemyLine, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, isTownHallFootprintTile, resetSharedReach, setReachBounds } from './pathfinding.js';
 export { getResourceApproachPoint, moveEntityTowards, rescueSettlerFromResource } from './steering.js';
 export { canReachByRaft, createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, moveEntityWithRaft, returnRaftToDock, tickRaftTrip } from './rafts.js';
 export { moveEntityTowardsFoot } from './steering.js';

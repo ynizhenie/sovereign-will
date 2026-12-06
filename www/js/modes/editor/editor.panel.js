@@ -122,7 +122,7 @@ const editorDimensions = () => {
   if (!editorUsesCustomSize) return { cols: editorNewSize, rows: editorNewSize };
   const dimension = input => {
     const value = Math.round(Number(input.value));
-    return Number.isFinite(value) ? Math.max(128, Math.min(512, value)) : 192;
+    return Number.isFinite(value) ? Math.max(96, Math.min(512, value)) : 192;
   };
   return { cols: dimension(editorMapCols), rows: dimension(editorMapRows) };
 };
@@ -179,8 +179,8 @@ export function initEditorPanel() {
   editorUsesCustomSize = !!saved.custom;
   editorCampCount = editorCountChoice(saved.enemyCampCount, 3, EDITOR_DEFAULTS.enemyCampCount);
   editorRuinCount = editorCountChoice(saved.ruinCount, GAME_CONFIG.ruins.maxCount, EDITOR_DEFAULTS.ruinCount);
-  editorMapCols.value = String(Math.max(128, Math.min(512, Number(saved.cols) || EDITOR_DEFAULTS.cols)));
-  editorMapRows.value = String(Math.max(128, Math.min(512, Number(saved.rows) || EDITOR_DEFAULTS.rows)));
+  editorMapCols.value = String(Math.max(96, Math.min(512, Number(saved.cols) || EDITOR_DEFAULTS.cols)));
+  editorMapRows.value = String(Math.max(96, Math.min(512, Number(saved.rows) || EDITOR_DEFAULTS.rows)));
   const savedHallFaction = saved.hallFaction || saved.faction;
   editor.hallFaction = GAME_CONFIG.factions[savedHallFaction]?.ready ? savedHallFaction : EDITOR_DEFAULTS.hallFaction;
   editor.startTime = ['morning', 'day', 'evening', 'night'].includes(saved.startTime) ? saved.startTime : EDITOR_DEFAULTS.startTime;

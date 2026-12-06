@@ -23,6 +23,11 @@ export function getSettlerBlockedGrid(allowBattleBorder = false) {
   return /** @type {Uint8Array} */ ((blockBattleBorder ? battleOpenBlockedGrid : settlerBlockedGrid).grid);
 }
 
+export function isTownHallFootprintTile(gx, gy) {
+  const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+  return Math.hypot(x - townHall.x, y - townHall.y) < townHall.radius + 12;
+}
+
 // (#299) marked from the lists of what blocks, not by asking each tile of a big map: the same as
 // computeTileBlockedForSettler for every tile (something blocks the tile it stands in the middle of)
 function buildSettlerBlockedGrid(blockBattleBorder = false) {
@@ -52,7 +57,7 @@ function buildSettlerBlockedGrid(blockBattleBorder = false) {
     for (let gy = hall.gy - reach; gy <= hall.gy + reach; gy++) {
       for (let gx = hall.gx - reach; gx <= hall.gx + reach; gx++) {
         if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS) continue;
-        if (Math.hypot(gx * TILE_SIZE + 15 - townHall.x, gy * TILE_SIZE + 15 - townHall.y) < townHall.radius + 12) grid[gy * game.COLS + gx] = 1;
+        if (isTownHallFootprintTile(gx, gy)) grid[gy * game.COLS + gx] = 1;
       }
     }
   }
@@ -70,7 +75,7 @@ export function computeTileBlockedForSettler(gx, gy, allowBattleBorder = false) 
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
   
-  if (!game.plagueMode && Math.hypot(tx - townHall.x, ty - townHall.y) < townHall.radius + 12) return true;
+  if (!game.plagueMode && isTownHallFootprintTile(gx, gy)) return true;
 
   const tiles = getTileIndex(), k = `${tx},${ty}`;
   return tiles.walls.has(k) || tiles.redDoors.has(k) || tiles.ownSpikes.has(k) || tiles.ownTraps.has(k) || tiles.rocks.has(k) || tiles.water.has(k) || tiles.trees.has(k) ||
@@ -215,7 +220,7 @@ function computeBlockedForEnemyStrict(gx, gy) {
   let tx = gx * TILE_SIZE + 15;
   let ty = gy * TILE_SIZE + 15;
   
-  if (!game.plagueMode && Math.hypot(tx - townHall.x, ty - townHall.y) < townHall.radius + 12) return true;
+  if (!game.plagueMode && isTownHallFootprintTile(gx, gy)) return true;
   // route around buildings when possible; if walled in, the fallback search paths through them and enemies break them
   const tiles = getTileIndex(), k = `${tx},${ty}`;
   // (an iron trap they don't see: they walk right onto it, #248; #326 the player's spikes too, straight over them;

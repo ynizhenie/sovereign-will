@@ -18,7 +18,7 @@ import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deli
 import { getTerritoryBox, hasFog, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
 import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
-import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
+import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
 import { clearEnemyTents, engageEnemy, escortGatherers, fightEnemies, followCommand, holdPost, restockQuiver, isDefenseAlert, isInSafeArea, shelterFromEnemy, strikeBack } from '../../conflict/combat/index.js';
 import { isStunned, panic, playerMedicKeepsBack } from '../../conflict/morale/index.js';
 import { collectWorms, emptyFishTrap, fish } from '../../economy/fishing/index.js';
@@ -80,8 +80,7 @@ export function createSettlerTick(dt) {
   const grassByPosition = new Map(game.grassList.map(grass => [`${grass.x},${grass.y}`, grass]));
   const reliefGrassReservations = new Set();
   for (const settler of game.settlers) {
-    if (!settler.needsRelief || !settler.reliefSpot || !settler.reliefGrass ||
-        (settler.reliefGrassUntilTick || 0) <= game.pathTick) continue;
+    if (!settler.reliefGrass || (settler.reliefGrassUntilTick || 0) <= game.pathTick) continue;
     const grass = grassByPosition.get(`${settler.reliefGrass.x},${settler.reliefGrass.y}`);
     if (grass) reliefGrassReservations.add(grass);
   }
@@ -235,7 +234,7 @@ export function relieve(s, tick) {
   if (s.reliefTimer >= relief.seconds) {
     game.dung.push({ x: s.x, y: s.y, age: 0, by: s, byLeft: false, inZone: inReliefZone(s.x, s.y) }); // (in a zone: not smeared, #279)
     s.needsRelief = false; s.meals = 0; s.reliefSpot = null; s.reliefTimer = 0;
-    s.reliefWalk = 0; s.reliefTries = 0; s.reliefAvoid = null; s.reliefGrass = null; s.reliefGrassUntilTick = 0;
+    s.reliefWalk = 0; s.reliefTries = 0; s.reliefAvoid = null;
   }
   return true;
 }
@@ -295,18 +294,26 @@ export function patrol(s, tick) {
   if (game.gameMode === 'endless' && !tick.isWaveActive && !isDefenseAlert() && !s.isPossessed && idlePastime(s, tick)) return true;
   if (s.idle && s.idle.act !== 'wander') s.idle = null;
   s.swaying = false;
-  if (!s.patrolTarget || Math.hypot(s.x - s.patrolTarget.x, s.y - s.patrolTarget.y) < 15) {
-    // a spot round the hall it can stand on (not on spikes, a wall, a tree...)
+  const reach = getSettlerReach(s);
+  const targetGrid = s.patrolTarget && getGridPos(s.patrolTarget.x, s.patrolTarget.y);
+  if (!targetGrid || Math.hypot(s.x - s.patrolTarget.x, s.y - s.patrolTarget.y) < 15 ||
+      isTownHallFootprintTile(targetGrid.gx, targetGrid.gy) ||
+      isTileBlockedForSettler(targetGrid.gx, targetGrid.gy) || getReachSteps(reach, targetGrid.gx, targetGrid.gy) === -1) {
+    s.patrolTarget = null;
+    // a reachable spot round the hall it can stand on (not on spikes, a wall, a tree...)
     for (let tries = 0; tries < 8; tries++) {
       let ang = rand() * Math.PI * 2;
       let dist = 30 + rand() * 120;
       let px = townHall.x + Math.cos(ang) * dist;
       let py = townHall.y + Math.sin(ang) * dist;
-      s.patrolTarget = { x: px, y: py };
       const g = getGridPos(px, py);
-      if (!isTileBlockedForSettler(g.gx, g.gy)) break;
+      if (isTownHallFootprintTile(g.gx, g.gy) || isTileBlockedForSettler(g.gx, g.gy) ||
+          getReachSteps(reach, g.gx, g.gy) === -1) continue;
+      s.patrolTarget = { x: g.gx * TILE_SIZE + 15, y: g.gy * TILE_SIZE + 15 };
+      break;
     }
   }
+  if (!s.patrolTarget) return true;
   moveEntityTowards(s, s.patrolTarget.x, s.patrolTarget.y, s.speed * 0.5, false, tick.dt);
   return true;
 }

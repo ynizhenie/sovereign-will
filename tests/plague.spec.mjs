@@ -14,7 +14,7 @@ async function startPlague(page) {
 async function readPreviewMountains(page) {
   return page.locator('[data-screen="generator"] [data-world-preview]').evaluate(canvas => {
     const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    const colors = [[83, 125, 68], [30, 67, 91], [174, 151, 92], [110, 135, 76], [54, 105, 61], [190, 166, 110], [115, 113, 109]];
+    const colors = [[83, 125, 68], [30, 67, 91], [174, 151, 92], [110, 135, 76], [54, 105, 61], [190, 166, 110], [115, 113, 109], [179, 141, 90]];
     const mountains = [];
     for (let gy = 0; gy < 40; gy++) for (let gx = 0; gx < 40; gx++) {
       const x = Math.floor((gx + 0.5) * canvas.width / 40);
@@ -27,7 +27,7 @@ async function readPreviewMountains(page) {
           (color[0] ** 2 + color[1] ** 2 + color[2] ** 2);
         const error = (data[pixel] - color[0] * shade) ** 2 +
           (data[pixel + 1] - color[1] * shade) ** 2 + (data[pixel + 2] - color[2] * shade) ** 2;
-        if (error < bestError) { bestError = error; mountain = index === 6; }
+        if (error < bestError) { bestError = error; mountain = index >= 6; }
       }
       if (mountain) mountains.push(`${gx},${gy}`);
     }
@@ -225,7 +225,7 @@ test('Plague preview and generation use the same mountain clusters with mixed bi
     showMenuScreen('modes');
   });
   await page.click('#mode-plague');
-  await page.locator('#seed-input').fill('MOUNTAIN-DEFAULT');
+  await page.locator('#seed-input').fill('plague-a');
   await page.locator('[data-screen="plague"] [data-world-preview]').click();
   const previewMountains = await readPreviewMountains(page);
   await page.locator('[data-screen="generator"] [data-back-to]').click();
@@ -233,10 +233,14 @@ test('Plague preview and generation use the same mountain clusters with mixed bi
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   const actualMountains = await page.evaluate(async () => {
     const { game, TILE_SIZE } = await import('/js/engine/world/index.js');
-    return game.naturalRocks.filter(rock => rock.plagueMountain)
+    const deserts = new Set(game.desertTiles.map(tile =>
+      `${Math.floor(tile.x / TILE_SIZE)},${Math.floor(tile.y / TILE_SIZE)}`));
+    const mountains = game.naturalRocks.filter(rock => rock.plagueMountain)
       .map(rock => `${Math.floor(rock.x / TILE_SIZE)},${Math.floor(rock.y / TILE_SIZE)}`).sort();
+    return { mountains, desertMountains: mountains.filter(tile => deserts.has(tile)).length };
   });
-  expect(actualMountains).toEqual(previewMountains);
+  expect(actualMountains.mountains).toEqual(previewMountains);
+  expect(actualMountains.desertMountains).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 

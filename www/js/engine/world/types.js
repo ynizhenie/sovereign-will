@@ -499,6 +499,7 @@
  * @property {Point[]} stumps       where a felled tree stood: its stump, till a tree grows again (#306)
  * @property {Object[]} loot          piles fallen enemies dropped: { x, y, yield, items }
  * @property {number} dayTime      seconds into the day (#257)
+ * @property {number} daytimeScale Endless day/night cycle duration relative to the default
  * @property {boolean} editorHideTimeAndWeather
  * @property {number} nightId      which night it is
  * @property {boolean} wasNight

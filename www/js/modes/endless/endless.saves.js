@@ -107,7 +107,7 @@ export function serializeGame() {
     stock: { ...stock },
     townHall: { x: townHall.x, y: townHall.y, hp: townHall.hp, maxHp: townHall.maxHp, repairRequested: townHall.repairRequested, store: { ...(townHall.store || {}) } },
     cols: game.COLS, rows: game.ROWS,
-    clocks: { waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick },
+    clocks: { waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, daytimeScale: game.daytimeScale, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick },
     playerGear: { ...game.playerGear },
     armory: { ...game.armory },
     sides: JSON.parse(JSON.stringify(sides)),
@@ -214,6 +214,7 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   for (const id of Object.keys(stock)) stock[id] = 0;
   Object.assign(stock, data.stock);
   ({ waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick } = data.clocks);
+  game.daytimeScale = Number.isFinite(data.clocks.daytimeScale) && data.clocks.daytimeScale > 0 ? data.clocks.daytimeScale : 1;
   game.territoryBoarRespawnsPending = game.territoryBoarRespawnsPending || 0;
   if (mode === 'plague') {
     game.waveInterval = Infinity;

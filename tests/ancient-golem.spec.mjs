@@ -7,18 +7,28 @@ test('desert ruins and their golems receive one of two matching desert styles', 
     game.gameMode = 'endless';
     mapSettings = { cols: 128, rows: 128 };
     window.sim.start('ancient-golem-desert-ruins');
-    for (const list of ['waterTiles', 'buildings', 'blueprints', 'enemyTents', 'ironOres', 'coalOres',
+    for (const list of ['waterTiles', 'desertTiles', 'buildings', 'blueprints', 'enemyTents', 'ironOres', 'coalOres',
       'naturalRocks', 'editorOutposts', 'boars', 'loot', 'corpses', 'settlers', 'enemies', 'enemyCamps', 'ruinWalls']) {
       game[list] = [];
     }
     game.enemyCamp = null;
-    const desertMarker = { x: 35 * TILE_SIZE + 15, y: 35 * TILE_SIZE + 15 };
-    const ordinaryMarker = { x: 96 * TILE_SIZE + 15, y: 96 * TILE_SIZE + 15 };
-    game.desertRegion = { x: desertMarker.x, y: desertMarker.y, rx: 20, ry: 20 };
+    const desertMarker = { x: 35 * TILE_SIZE + 15, y: 35 * TILE_SIZE + 15, ruinShape: 0 };
+    const ordinaryMarker = { x: 96 * TILE_SIZE + 15, y: 96 * TILE_SIZE + 15, ruinShape: 0 };
+    const edgeMarker = { x: 70 * TILE_SIZE + 15, y: 30 * TILE_SIZE + 15, ruinShape: 0 };
+    game.desertRegion = null;
+    for (const [marker, omitCenter] of [[desertMarker, false], [edgeMarker, true]]) {
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if (omitCenter && dx === 0 && dy === 0) continue;
+        game.desertTiles.push({
+          x: marker.x + dx * TILE_SIZE,
+          y: marker.y + dy * TILE_SIZE
+        });
+      }
+    }
     resetTileIndex();
     const { placeRuinsAt } = await import('/js/domains/world/world.generator.js');
-    placeRuinsAt([desertMarker, ordinaryMarker]);
-    const ruins = [desertMarker, ordinaryMarker].map(marker => {
+    placeRuinsAt([desertMarker, ordinaryMarker, edgeMarker]);
+    const ruins = [desertMarker, ordinaryMarker, edgeMarker].map(marker => {
       const golem = game.enemies.find(enemy => enemy.ancientStoneGolem &&
         Math.hypot(enemy.golemHome.x - marker.x, enemy.golemHome.y - marker.y) < 20 * TILE_SIZE);
       if (!golem) throw new Error('Expected a golem at each test ruin');
@@ -36,6 +46,102 @@ test('desert ruins and their golems receive one of two matching desert styles', 
   expect(result[0].mossyWalls).toBe(0);
   expect(result[1].golemDesertVariant).toBeNull();
   expect(result[1].wallVariants).toEqual([null]);
+  expect([0, 1]).toContain(result[2].golemDesertVariant);
+  expect(result[2].wallVariants).toEqual([result[2].golemDesertVariant]);
+  expect(result[2].mossyWalls).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a water-forced starting ruin creates an irregular one-tile island in the configured biome', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    game.gameMode = 'endless';
+    mapSettings = { cols: 80, rows: 80 };
+    window.sim.start('ruin-sandy-island');
+    game.gameMode = 'endless';
+    game.ruinCount = 1;
+    const { generateMapSteps } = await import('/js/domains/world/world.generator.js');
+    const generation = generateMapSteps();
+    for (let i = 0; i < 6; i++) generation.next();
+
+    Object.assign(GAME_CONFIG.continent, { desert: 0, savanna: 0, forest: 0, mountains: 0 });
+    game.buildings = [];
+    game.blueprints = [];
+    game.enemyTents = [];
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.ironOres = [];
+    game.coalOres = [];
+    game.naturalRocks = [];
+    game.editorOutposts = [];
+    game.boars = [];
+    game.loot = [];
+    game.corpses = [];
+    game.enemies = [];
+    game.settlers = [];
+    game.desertTiles = [];
+    game.savannaTiles = [];
+    game.beachTiles = [];
+    game.waterTiles = [];
+    for (let gy = 1; gy < game.ROWS - 1; gy++) for (let gx = 1; gx < game.COLS - 1; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (!isWithinTownHallResourceBuffer(x, y)) {
+        game.waterTiles.push({
+          x, y, isFishing: false, fishTimer: 0,
+          fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0
+        });
+      }
+    }
+    resetTileIndex();
+    generation.next();
+
+    const wall = game.ruinWalls[0];
+    if (!wall) throw new Error('Expected the starting ruin to spawn');
+    const bounds = wall.ruinBounds;
+    const ruinX0 = bounds.x0 / TILE_SIZE, ruinX1 = bounds.x1 / TILE_SIZE;
+    const ruinY0 = bounds.y0 / TILE_SIZE, ruinY1 = bounds.y1 / TILE_SIZE;
+    const waterInRuin = game.waterTiles.some(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx >= ruinX0 && gx < ruinX1 && gy >= ruinY0 && gy < ruinY1;
+    });
+    const fringe = new Set();
+    for (let gx = ruinX0; gx < ruinX1; gx++) {
+      fringe.add(`${gx},${ruinY0 - 1}`);
+      fringe.add(`${gx},${ruinY1}`);
+    }
+    for (let gy = ruinY0; gy < ruinY1; gy++) {
+      fringe.add(`${ruinX0 - 1},${gy}`);
+      fringe.add(`${ruinX1},${gy}`);
+    }
+    const water = new Set(game.waterTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const fringeLandCount = [...fringe].filter(key => !water.has(key)).length;
+    const beachNearRuin = game.beachTiles.some(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1;
+    });
+    const desertOnIsland = game.desertTiles.some(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1;
+    });
+    const savannaOnIsland = game.savannaTiles.some(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1;
+    });
+    return {
+      waterInRuin, fringeLandCount, fringeCellCount: fringe.size, beachNearRuin,
+      desertOnIsland, savannaOnIsland, golem: game.enemies.some(enemy => enemy.ruinId === wall.ruinId)
+    };
+  });
+  expect(result.waterInRuin).toBe(false);
+  expect(result.fringeLandCount).toBeGreaterThan(0);
+  expect(result.fringeLandCount).toBeLessThan(result.fringeCellCount);
+  expect(result.beachNearRuin).toBe(true);
+  expect(result.desertOnIsland).toBe(false);
+  expect(result.savannaOnIsland).toBe(false);
+  expect(result.golem).toBe(true);
   expect(errors).toEqual([]);
 });
 

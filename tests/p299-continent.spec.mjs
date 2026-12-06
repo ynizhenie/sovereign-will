@@ -42,6 +42,45 @@ test('a big map is a continent in the sea: its land never at the map\'s edge, of
   expect(errors).toEqual([]);
 });
 
+test('a high lake share still creates reachable iron and coal near the start', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    Object.assign(GAME_CONFIG.continent, {
+      shape: 'classic',
+      margin: 0.07,
+      islands: 0.35,
+      startCoast: 14,
+      forest: 0.035,
+      savanna: 0.02,
+      desert: 0.02,
+      mountains: 0.01,
+      lakes: 0.885
+    });
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('LNLL-NJB7');
+    const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
+    const hasReachableSource = (kind, ores) => naturalRocks.some(source =>
+      source.oreSpawner === kind && ores.some(ore =>
+        ore.oreSpawnerX === source.x && ore.oreSpawnerY === source.y &&
+        getReachDistanceToResource(reach, ore) < Infinity));
+    return {
+      ironCount: ironOres.length,
+      coalCount: coalOres.length,
+      ironSource: hasReachableSource('iron', ironOres),
+      coalSource: hasReachableSource('coal', coalOres),
+      iron: ironOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      coal: coalOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity)
+    };
+  });
+  expect(result.ironCount).toBeGreaterThan(1);
+  expect(result.coalCount).toBeGreaterThan(1);
+  expect(result.ironSource).toBe(true);
+  expect(result.coalSource).toBe(true);
+  expect(result.iron).toBe(true);
+  expect(result.coal).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('linked continent bridges vary from one to two based on the world seed', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(async () => {

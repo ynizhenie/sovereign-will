@@ -50,6 +50,33 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('#generator-fields input[data-key="ironSpawners"]').first()).toHaveValue('12');
 });
 
+test('Endless day/night cycle duration is adjustable and survives reload', async ({ page }) => {
+  await openGame(page);
+  await page.locator('.endless-more').evaluate(el => { el.open = true; });
+  expect(await page.evaluate(() => {
+    const lastSetting = document.querySelector('.endless-more-grid').lastElementChild;
+    return !!lastSetting.querySelector('[data-day-length]');
+  })).toBe(true);
+  await page.locator('[data-day-length="custom"]').click();
+  await page.locator('#day-length-custom').fill('15');
+  await page.locator('#day-length-custom').dispatchEvent('change');
+  await expect(page.locator('[data-day-length="custom"]')).toHaveClass(/active/);
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await expect(page.locator('[data-day-length="custom"]')).toHaveClass(/active/);
+  await expect(page.locator('#day-length-custom')).toHaveValue('15');
+  await page.click('#play-button');
+  const phases = await page.evaluate(() => {
+    const morningLength = GAME_CONFIG.daytime.morning * game.daytimeScale;
+    game.dayTime = morningLength - 1;
+    const beforeDay = getDayPhase();
+    game.dayTime = morningLength + 1;
+    return { scale: game.daytimeScale, beforeDay, afterDay: getDayPhase() };
+  });
+  expect(phases).toEqual({ scale: 2.5, beforeDay: 'morning', afterDay: 'day' });
+});
+
 test('custom map locks camp and ruin counts to its markers', async ({ page }) => {
   await openGame(page);
   await page.locator('[data-enemy-camp-count="3"]').click();

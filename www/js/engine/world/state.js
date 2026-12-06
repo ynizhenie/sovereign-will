@@ -33,6 +33,7 @@ export const game = {
   waveInterval: 300,
   waveTimer: 90,
   waveNum: 1,
+  daytimeScale: 1,        // Endless day/night cycle length relative to GAME_CONFIG.daytime
   boarRespawnTimer: 25,
   territoryBoarRespawnsPending: 0,
   pathTick: 0,              // game ticks, for short-lived per-settler caches

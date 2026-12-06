@@ -6,12 +6,12 @@
 // with rock and ore near by. A smaller map is made as before (world.generator.js).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, townHall } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, DEFAULT_MAP_TILES, TILE_SIZE, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera } from '../../engine/platform/index.js';
 import { addMapResource } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
 import { isSpawnSpotFree } from '../economy/building/index.js';
-import { ORE_KINDS, getUnscaledMapCount, makeForestLobes, markDesertUnderRocks, placeLakeBeaches, placeOreSpawners, startingBoarCount, touchesWaterCorner } from './world.generator.js';
+import { clearTownHallWater, ORE_KINDS, getUnscaledMapCount, makeForestLobes, markDesertUnderRocks, placeLakeBeaches, placeOreSpawners, startingBoarCount, touchesWaterCorner } from './world.generator.js';
 
 const config = () => GAME_CONFIG.continent;
 
@@ -297,16 +297,6 @@ export function* generateContinent() {
     }
   }
 
-  // Keep a rough square buffer 4-6 tiles from the hall's exact center; lakes remain elsewhere in the territory.
-  const hallCenterX = townHall.x / TILE_SIZE, hallCenterY = townHall.y / TILE_SIZE;
-  for (const i of landTiles) {
-    const gx = i % cols, gy = Math.floor(i / cols);
-    const distance = Math.max(Math.abs(gx + 0.5 - hallCenterX), Math.abs(gy + 0.5 - hallCenterY));
-    const bufferRadius = 4 + 2 * shapeNoise(gx * 0.1, gy * 0.1);
-    if (biome[i] !== LAKE || distance > bufferRadius) continue;
-    biome[i] = wet[i] <= desertAt ? DESERT : wet[i] >= forestAt ? FOREST : wet[i] <= savannaAt ? SAVANNA : GRASS;
-  }
-
   if (shape === 'lake') {
     const noRockNearLake = new Uint8Array(n);
     for (const i of landTiles) {
@@ -388,6 +378,7 @@ export function* generateContinent() {
     const grid = getGridPos(beach.x, beach.y);
     sand[at(grid.gx, grid.gy)] = 1;
   }
+  clearTownHallWater();
   const beachPalmEdges = new Set();
   for (const beach of game.beachTiles) {
     const { gx, gy } = getGridPos(beach.x, beach.y);
@@ -483,19 +474,19 @@ export function* generateContinent() {
 
   // ---- Ore in the mountains: the first of each kind near the start
   yield 0.82;
+  clearTownHallWater();
   // (as many to the land as a default map has to its whole: the sea's not counted)
   const perLand = landTiles.length / (DEFAULT_MAP_TILES * DEFAULT_MAP_TILES);
   for (const kind of Object.keys(ORE_KINDS)) {
     placeOreSpawners(kind, Math.max(1, Math.round(getUnscaledMapCount(ORE_KINDS[kind].spawnerKey, 1) * perLand)), { x: townHall.x, y: townHall.y, r: C.startNear * TILE_SIZE });
     yield 0.85;
   }
-  const clearWaterCorners = list => list.filter(resource => {
-    const grid = getGridPos(resource.x, resource.y);
+  game.naturalRocks = game.naturalRocks.filter(rock => {
+    if (rock.oreSpawner) return true;
+    const grid = getGridPos(rock.x, rock.y);
     return !touchesWaterCorner(grid.gx, grid.gy);
   });
-  game.naturalRocks = clearWaterCorners(game.naturalRocks);
-  game.ironOres = clearWaterCorners(game.ironOres);
-  game.coalOres = clearWaterCorners(game.coalOres);
+  resetTileIndex();
   placeAppleTrees();
   markDesertUnderRocks(); // (rock and ore standing in the desert: sand under them, and the tile counts as desert)
 }

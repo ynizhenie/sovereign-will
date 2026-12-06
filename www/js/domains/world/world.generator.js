@@ -2,7 +2,7 @@
 // in the numbers GAME_CONFIG.map asks for (scaled to the map's size)
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, anyWithin, createWorldSeed, ensureWaterBorder, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, anyWithin, createWorldSeed, ensureWaterBorder, game, getGridPos, getMapAreaScale, isBorderZone, isWithinTownHallBuffer, isWithinTownHallResourceBuffer, rand, registerWorldResetter, resetTileIndex, someNear, thingAt, townHall } from '../../engine/world/index.js';
 import { isSpawnSpotFree, isTileOccupied } from '../economy/building/index.js';
 import { addMapResource, getMapResourceDef } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -998,6 +998,77 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       if (Array.isArray(list)) game[def.list] = list.filter(o => o.oreSpawnerX === undefined || !carvedSpawners.has(`${o.oreSpawnerX},${o.oreSpawnerY}`));
     }
   };
+  const siteHasWater = site => {
+    for (let gy = site.gy; gy < site.gy + site.layout.height; gy++) {
+      for (let gx = site.gx; gx < site.gx + site.layout.width; gx++) {
+        if (anyWithin(game.waterTiles, gx * TILE_SIZE + 15, gy * TILE_SIZE + 15, 20)) return true;
+      }
+    }
+    return false;
+  };
+  const makeRuinIsland = site => {
+    const keyOf = (gx, gy) => `${gx},${gy}`;
+    const core = new Set();
+    for (let gy = site.gy; gy < site.gy + site.layout.height; gy++) {
+      for (let gx = site.gx; gx < site.gx + site.layout.width; gx++) core.add(keyOf(gx, gy));
+    }
+    const fringe = new Set();
+    for (const key of core) {
+      const [gx, gy] = key.split(',').map(Number);
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const x = gx + dx, y = gy + dy, neighbour = keyOf(x, y);
+        if (x > 0 && y > 0 && x < game.COLS - 1 && y < game.ROWS - 1 && !core.has(neighbour)) fringe.add(neighbour);
+      }
+    }
+    const fringeCells = [...fringe];
+    for (let i = fringeCells.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [fringeCells[i], fringeCells[j]] = [fringeCells[j], fringeCells[i]];
+    }
+    const fringeCount = 1 + Math.floor(rand() * Math.max(1, fringeCells.length - 1));
+    const cells = new Map([...core].map(key => [key, key.split(',').map(Number)]));
+    for (const key of fringeCells.slice(0, fringeCount)) cells.set(key, key.split(',').map(Number));
+    const island = new Set(cells.keys());
+    const wasWater = new Set([...island].filter(key => {
+      const [gx, gy] = key.split(',').map(Number);
+      return !!thingAt(game.waterTiles, gx * TILE_SIZE + 15, gy * TILE_SIZE + 15);
+    }));
+    game.waterTiles = game.waterTiles.filter(water => {
+      const { gx, gy } = getGridPos(water.x, water.y);
+      return !island.has(keyOf(gx, gy));
+    });
+    game.beachTiles = game.beachTiles.filter(beach => {
+      const { gx, gy } = getGridPos(beach.x, beach.y);
+      return !island.has(keyOf(gx, gy));
+    });
+    const C = GAME_CONFIG.continent;
+    const biomeShares = [
+      ['desert', Math.max(0, C.desert || 0)],
+      ['savanna', Math.max(0, C.savanna || 0)],
+      ['forest', Math.max(0, C.forest || 0)],
+      ['mountains', Math.max(0, C.mountains || 0)],
+      ['grassland', Math.max(0, 1 - (C.desert || 0) - (C.savanna || 0) - (C.forest || 0) - (C.mountains || 0))]
+    ];
+    const totalShare = biomeShares.reduce((sum, [, share]) => sum + share, 0) || 1;
+    const chooseBiome = () => {
+      let roll = rand() * totalShare;
+      return biomeShares.find(([, share]) => (roll -= share) < 0)?.[0] || 'grassland';
+    };
+    for (const [key, [gx, gy]] of cells) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (wasWater.has(key)) {
+        const biome = chooseBiome();
+        if (biome === 'desert') game.desertTiles.push({ x, y });
+        else if (biome === 'savanna') game.savannaTiles.push({ x, y });
+        else if (biome === 'mountains' && !core.has(key)) addMapResource('natural_rock', x, y);
+        else if (biome === 'forest' && !core.has(key) && rand() < (C.grow.forest.tree || 0)) addMapResource('tree', x, y);
+      }
+      if ([[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) =>
+        thingAt(game.waterTiles, (gx + dx) * TILE_SIZE + 15, (gy + dy) * TILE_SIZE + 15))) {
+        game.beachTiles.push({ x, y });
+      }
+    }
+  };
   const placeRubble = (site, ruinId, cacheCells, starting = false) => {
     const cacheKeys = new Set(cacheCells.map(([x, y]) => `${x},${y}`));
     const entranceFloor = [site.layout.entrance[0], site.layout.entrance[1] - 1];
@@ -1071,7 +1142,11 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
       x1: (site.gx + site.layout.width) * TILE_SIZE,
       y1: (site.gy + site.layout.height) * TILE_SIZE
     };
-    const ruinDesertVariant = isDesertTile(site.center.x, site.center.y) ? Math.floor(rand() * 2) : null;
+    const ruinTiles = [...site.layout.floors, ...site.layout.walls]
+      .map(([dx, dy]) => ({ x: (site.gx + dx) * TILE_SIZE + 15, y: (site.gy + dy) * TILE_SIZE + 15 }));
+    const desertTiles = ruinTiles.filter(tile => isDesertTile(tile.x, tile.y)).length;
+    const ruinInDesert = isDesertTile(site.center.x, site.center.y) || desertTiles > ruinTiles.length / 2;
+    const ruinDesertVariant = ruinInDesert ? Math.floor(rand() * 2) : null;
     const ruinLootMultiplier = fitsStartZone(site) ? 1 : 2;
     for (const [dx, dy] of site.layout.walls) {
       const x = (site.gx + dx) * TILE_SIZE + 15, y = (site.gy + dy) * TILE_SIZE + 15;
@@ -1230,7 +1305,9 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     }
   }
   for (const planned of plannedSites) {
+    const island = planned.starting && !editorMarkers && siteHasWater(planned.site);
     if (!editorMarkers && planned.needsCarving) carveSite(planned.site);
+    if (island) makeRuinIsland(planned.site);
     placeSite(planned.site, planned.starting);
   }
   resetTileIndex();
@@ -1242,6 +1319,222 @@ export function placeRuinsAt(markers) {
 
 export function placeEditorRuins(count) {
   placeRuins(count, null, true);
+}
+
+export function clearTownHallWater() {
+  const hall = getGridPos(townHall.x, townHall.y);
+  const maxIslandPathSteps = 8;
+  const minIslandArea = 9;
+  const minIslandSpan = 3;
+  const keyOf = (gx, gy) => `${gx},${gy}`;
+  const waterKeys = new Set(game.waterTiles.map(water => {
+    const { gx, gy } = getGridPos(water.x, water.y);
+    return keyOf(gx, gy);
+  }));
+
+  const cells = [];
+  for (let gy = hall.gy - 2; gy <= hall.gy + 1; gy++) {
+    for (let gx = hall.gx - 2; gx <= hall.gx + 1; gx++) {
+      if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS) continue;
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (isWithinTownHallBuffer(x, y)) cells.push({ gx, gy, x, y, key: keyOf(gx, gy) });
+    }
+  }
+  const areaKeys = new Set(cells.map(cell => cell.key));
+  const flooded = new Set(cells.filter(cell => waterKeys.has(cell.key)).map(cell => cell.key));
+  resetTileIndex();
+
+  const nearestBiome = origin => {
+    for (let distance = 1; distance < Math.max(game.COLS, game.ROWS); distance++) {
+      const counts = { grassland: 0, savanna: 0, desert: 0 };
+      for (let dy = -distance; dy <= distance; dy++) {
+        const dx = distance - Math.abs(dy);
+        for (const offsetX of dx ? [-dx, dx] : [0]) {
+          const gx = origin.gx + offsetX, gy = origin.gy + dy, key = keyOf(gx, gy);
+          if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS || areaKeys.has(key) || waterKeys.has(key)) continue;
+          const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+          counts[isDesertTile(x, y) ? 'desert' : isSavannaTile(x, y) ? 'savanna' : 'grassland']++;
+        }
+      }
+      const best = ['grassland', 'savanna', 'desert'].reduce((choice, biome) =>
+        counts[biome] > counts[choice] ? biome : choice, 'grassland');
+      if (Object.values(counts).some(count => count > 0)) return best;
+    }
+    return 'grassland';
+  };
+
+  game.waterTiles = game.waterTiles.filter(water => {
+    const { gx, gy } = getGridPos(water.x, water.y);
+    return !flooded.has(keyOf(gx, gy));
+  });
+  game.desertTiles = game.desertTiles.filter(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return !flooded.has(keyOf(gx, gy));
+  });
+  game.savannaTiles = game.savannaTiles.filter(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return !flooded.has(keyOf(gx, gy));
+  });
+  game.beachTiles = game.beachTiles.filter(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return !flooded.has(keyOf(gx, gy));
+  });
+  for (const key of flooded) waterKeys.delete(key);
+  const remainingWater = new Set(game.waterTiles.map(water => {
+    const { gx, gy } = getGridPos(water.x, water.y);
+    return keyOf(gx, gy);
+  }));
+  const beaches = new Set(game.beachTiles.map(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return keyOf(gx, gy);
+  }));
+  for (const cell of cells) {
+    if (!flooded.has(cell.key)) continue;
+    const touchesWater = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+      .some(([dx, dy]) => remainingWater.has(keyOf(cell.gx + dx, cell.gy + dy)));
+    if (touchesWater) {
+      if (!beaches.has(cell.key)) {
+        game.beachTiles.push({ x: cell.x, y: cell.y });
+        beaches.add(cell.key);
+      }
+      continue;
+    }
+    const biome = nearestBiome(cell);
+    if (biome === 'desert') game.desertTiles.push({ x: cell.x, y: cell.y });
+    else if (biome === 'savanna') game.savannaTiles.push({ x: cell.x, y: cell.y });
+  }
+  resetTileIndex();
+
+  if (!isContinentMap()) return;
+
+  const reachableOutsideBuffer = () => {
+    const reach = getSettlerReach({ x: townHall.x, y: townHall.y }, true);
+    let count = 0;
+    for (let gy = Math.max(0, hall.gy - 12); gy <= Math.min(game.ROWS - 1, hall.gy + 12); gy++) {
+      for (let gx = Math.max(0, hall.gx - 12); gx <= Math.min(game.COLS - 1, hall.gx + 12); gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (isWithinTownHallResourceBuffer(x, y) || getReachSteps(reach, gx, gy) < 0 ||
+            isTileBlockedForSettler(gx, gy)) continue;
+        if (++count >= 12) return { reach, count };
+      }
+    }
+    return { reach, count };
+  };
+  const accessible = reachableOutsideBuffer();
+  if (accessible.count < 12) {
+    const size = game.COLS * game.ROWS;
+    const components = new Int32Array(size).fill(-1);
+    const componentSizes = [];
+    const componentBounds = [];
+    const queue = new Int32Array(size);
+    let component = 0;
+    for (let start = 0; start < size; start++) {
+      if (components[start] !== -1 ||
+          waterKeys.has(keyOf(start % game.COLS, Math.floor(start / game.COLS)))) continue;
+      let head = 0, tail = 0;
+      let minGx = game.COLS, maxGx = -1, minGy = game.ROWS, maxGy = -1;
+      queue[tail++] = start;
+      components[start] = component;
+      while (head < tail) {
+        const index = queue[head++], gx = index % game.COLS, gy = Math.floor(index / game.COLS);
+        minGx = Math.min(minGx, gx); maxGx = Math.max(maxGx, gx);
+        minGy = Math.min(minGy, gy); maxGy = Math.max(maxGy, gy);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = gx + dx, ny = gy + dy;
+          if (nx < 0 || ny < 0 || nx >= game.COLS || ny >= game.ROWS) continue;
+          const next = ny * game.COLS + nx;
+          if (components[next] !== -1 || waterKeys.has(keyOf(nx, ny))) continue;
+          components[next] = component;
+          queue[tail++] = next;
+        }
+      }
+      componentSizes.push(tail);
+      componentBounds.push({ minGx, maxGx, minGy, maxGy });
+      component++;
+    }
+
+    const hallIndex = hall.gy * game.COLS + hall.gx;
+    const homeComponent = components[hallIndex];
+    if (homeComponent !== -1) {
+      const previous = new Int32Array(size).fill(-1);
+      const distances = new Int8Array(size).fill(-1);
+      let head = 0, tail = 0, target = -1;
+      for (const cell of cells) {
+        const index = cell.gy * game.COLS + cell.gx;
+        if (getReachSteps(accessible.reach, cell.gx, cell.gy) < 0 ||
+            isTileBlockedForSettler(cell.gx, cell.gy)) continue;
+        previous[index] = index;
+        distances[index] = 0;
+        queue[tail++] = index;
+      }
+      while (head < tail && target === -1) {
+        const index = queue[head++], gx = index % game.COLS, gy = Math.floor(index / game.COLS);
+        if (distances[index] >= maxIslandPathSteps) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = gx + dx, ny = gy + dy;
+          if (nx < 0 || ny < 0 || nx >= game.COLS || ny >= game.ROWS) continue;
+          const next = ny * game.COLS + nx;
+          if (previous[next] !== -1) continue;
+          const isWater = waterKeys.has(keyOf(nx, ny));
+          if (!isWater && isTileBlockedForSettler(nx, ny)) continue;
+          previous[next] = index;
+          distances[next] = distances[index] + 1;
+          const nextComponent = components[next];
+          if (nextComponent !== -1 && nextComponent !== homeComponent) {
+            const bounds = componentBounds[nextComponent];
+            const width = bounds.maxGx - bounds.minGx + 1;
+            const height = bounds.maxGy - bounds.minGy + 1;
+            if (componentSizes[nextComponent] >= minIslandArea &&
+                width >= minIslandSpan && height >= minIslandSpan) {
+              target = next;
+              break;
+            }
+          }
+          queue[tail++] = next;
+        }
+      }
+      if (target !== -1) {
+        const path = new Set();
+        for (let index = target; previous[index] !== index; index = previous[index]) {
+          const gx = index % game.COLS, gy = Math.floor(index / game.COLS);
+          if (waterKeys.has(keyOf(gx, gy))) path.add(keyOf(gx, gy));
+        }
+        game.waterTiles = game.waterTiles.filter(water => {
+          const { gx, gy } = getGridPos(water.x, water.y);
+          return !path.has(keyOf(gx, gy));
+        });
+        game.beachTiles = game.beachTiles.filter(tile => {
+          const { gx, gy } = getGridPos(tile.x, tile.y);
+          return !path.has(keyOf(gx, gy));
+        });
+        game.desertTiles = game.desertTiles.filter(tile => {
+          const { gx, gy } = getGridPos(tile.x, tile.y);
+          return !path.has(keyOf(gx, gy));
+        });
+        game.savannaTiles = game.savannaTiles.filter(tile => {
+          const { gx, gy } = getGridPos(tile.x, tile.y);
+          return !path.has(keyOf(gx, gy));
+        });
+        const remainingWater = new Set(game.waterTiles.map(water => {
+          const { gx, gy } = getGridPos(water.x, water.y);
+          return keyOf(gx, gy);
+        }));
+        for (const key of path) {
+          const [gx, gy] = key.split(',').map(Number);
+          const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+          const touchesWater = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+            .some(([dx, dy]) => remainingWater.has(keyOf(gx + dx, gy + dy)));
+          if (touchesWater) game.beachTiles.push({ x, y });
+          else {
+            const biome = nearestBiome({ gx, gy });
+            if (biome === 'desert') game.desertTiles.push({ x, y });
+            else if (biome === 'savanna') game.savannaTiles.push({ x, y });
+          }
+        }
+        resetTileIndex();
+      }
+    }
+  }
 }
 
 // (#326) The map made in steps, each yielding how far along it is (a loading screen draws a frame between them)
@@ -1353,6 +1646,7 @@ export function* generateMapSteps() {
   placeAppleTrees();
   markDesertUnderRocks();
   wrapDesertsInSavanna();
+  clearTownHallWater();
   const editorMarkers = game.gameMode === 'editor';
   placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
@@ -1552,13 +1846,14 @@ function placeDeserts() {
             return Math.hypot(distX, distY) <= b.threshold;
           });
 
+          const rock = thingAt(game.naturalRocks, tileX, tileY);
           if (isInside &&
               tileX >= BORDER_MARGIN * TILE_SIZE + 15 && tileX < (game.COLS - BORDER_MARGIN) * TILE_SIZE - 15 &&
               tileY >= BORDER_MARGIN * TILE_SIZE + 15 && tileY < (game.ROWS - BORDER_MARGIN) * TILE_SIZE - 15 &&
               (game.plagueMode || Math.hypot(tileX - townHall.x, tileY - townHall.y) >= townHall.radius + TILE_SIZE * 2) &&
               !thingAt(game.waterTiles, tileX, tileY) &&
               !thingAt(game.desertTiles, tileX, tileY) &&
-              (!game.plagueMode || !thingAt(game.naturalRocks, tileX, tileY)) &&
+              (!game.plagueMode || !rock || rock.plagueMountain) &&
               (game.plagueMode || game.desertTiles.length < tileLimit)) {
             const score = Math.min(...subBlobs.map(blob =>
               Math.hypot((dx - blob.offsetX) / blob.rX, (dy - blob.offsetY) / blob.rY) / blob.threshold));
@@ -1635,8 +1930,7 @@ function placePlagueMountains() {
     for (let gx = BORDER_MARGIN; gx < game.COLS - BORDER_MARGIN; gx++) {
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
       if (isWithinTownHallResourceBuffer(x, y) || thingAt(game.waterTiles, x, y) ||
-          isDesertTile(x, y) || isSavannaTile(x, y) ||
-          anyWithin(game.desertTiles, x, y, TILE_SIZE * 1.5) || isTileOccupied(x, y)) continue;
+          isSavannaTile(x, y) || isTileOccupied(x, y)) continue;
       eligible[gy * game.COLS + gx] = 1;
     }
   }

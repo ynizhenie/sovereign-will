@@ -291,6 +291,128 @@ test('a generated non-continent map has a one-tile water border', async ({ page 
   expect(border).toBe(true);
 });
 
+test('water beside the town hall clears its walkable buffer and makes a one-tile beach ring', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    game.gameMode = 'endless';
+    mapSettings = { cols: 60, rows: 60 };
+    window.sim.start('town-hall-water');
+    const { generateMapSteps } = await import('/js/domains/world/world.generator.js');
+    const generation = generateMapSteps();
+    for (let i = 0; i < 6; i++) generation.next();
+
+    game.ruinCount = 0;
+    game.desertRegion = null;
+    game.desertTiles = [];
+    game.savannaTiles = [];
+    game.beachTiles = [];
+    game.waterTiles = [];
+    const hall = getGridPos(townHall.x, townHall.y);
+    for (let gy = hall.gy - 3; gy <= hall.gy + 2; gy++) {
+      for (let gx = hall.gx - 3; gx <= hall.gx + 2; gx++) {
+        if (gx >= hall.gx - 1 && gx <= hall.gx && gy >= hall.gy - 1 && gy <= hall.gy) continue;
+        game.waterTiles.push({
+          x: gx * TILE_SIZE + 15,
+          y: gy * TILE_SIZE + 15,
+          isFishing: false,
+          fishTimer: 0,
+          fishCount: GAME_CONFIG.fishing.fishCapacity,
+          fishRegrowTimer: 0
+        });
+      }
+    }
+    for (let gy = hall.gy - 8; gy <= hall.gy + 8; gy++) {
+      for (let gx = hall.gx - 8; gx <= hall.gx + 8; gx++) {
+        if (gx < hall.gx - 3 || gx > hall.gx + 2 || gy < hall.gy - 3 || gy > hall.gy + 2) {
+          game.desertTiles.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+        }
+      }
+    }
+    resetTileIndex();
+    generation.next();
+
+    const water = new Set(game.waterTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const beaches = new Set(game.beachTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const buffer = [];
+    for (let gy = hall.gy - 2; gy <= hall.gy + 1; gy++) {
+      for (let gx = hall.gx - 2; gx <= hall.gx + 1; gx++) buffer.push(`${gx},${gy}`);
+    }
+    const footprint = [];
+    for (let gy = hall.gy - 1; gy <= hall.gy; gy++) {
+      for (let gx = hall.gx - 1; gx <= hall.gx; gx++) footprint.push(`${gx},${gy}`);
+    }
+    const desertFootprint = game.desertTiles.filter(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return footprint.includes(`${gx},${gy}`);
+    }).length;
+    return {
+      waterInBuffer: buffer.filter(key => water.has(key)).length,
+      beachInBuffer: buffer.filter(key => beaches.has(key)).length,
+      desertFootprint
+    };
+  });
+  expect(result.waterInBuffer).toBe(0);
+  expect(result.beachInBuffer).toBeGreaterThanOrEqual(12);
+  expect(result.desertFootprint).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('the town hall only clears a short path to a substantial island', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { clearTownHallWater } = await import('/js/domains/world/world.generator.js');
+    const run = (seed, island, extraLand = []) => {
+      mapSettings = { cols: 128, rows: 128 };
+      game.gameMode = 'endless';
+      window.sim.start(seed);
+      game.gameMode = 'endless';
+      game.plagueMode = false;
+      for (const list of ['waterTiles', 'beachTiles', 'desertTiles', 'savannaTiles', 'naturalRocks',
+        'ironOres', 'coalOres', 'trees', 'cacti', 'boulders', 'ruinWalls', 'buildings', 'enemyTents']) {
+        game[list] = [];
+      }
+      const hall = getGridPos(townHall.x, townHall.y);
+      for (let gy = 0; gy < game.ROWS; gy++) {
+        for (let gx = 0; gx < game.COLS; gx++) {
+          const islandTile = gx >= hall.gx + island.dx && gx < hall.gx + island.dx + island.width &&
+            gy >= hall.gy + island.dy && gy < hall.gy + island.dy + island.height;
+          const extraLandTile = extraLand.some(land => gx >= hall.gx + land.dx &&
+            gx < hall.gx + land.dx + land.width && gy >= hall.gy + land.dy &&
+            gy < hall.gy + land.dy + land.height);
+          if (islandTile || extraLandTile) continue;
+          game.waterTiles.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+        }
+      }
+      resetTileIndex();
+      const waterBefore = game.waterTiles.filter(tile => !isWithinTownHallBuffer(tile.x, tile.y)).length;
+      clearTownHallWater();
+      const waterAfter = game.waterTiles.filter(tile => !isWithinTownHallBuffer(tile.x, tile.y)).length;
+      return waterBefore - waterAfter;
+    };
+    return {
+      tinyIslandPath: run('tiny-island-path', { dx: 8, dy: 0, width: 2, height: 2 }),
+      narrowIslandPath: run('narrow-island-path', { dx: 8, dy: -4, width: 1, height: 9 }),
+      distantIslandPath: run('distant-island-path', { dx: 18, dy: -1, width: 3, height: 3 }),
+      distantShorePath: run('distant-shore-path', { dx: 13, dy: -1, width: 3, height: 3 },
+        [{ dx: 2, dy: 0, width: 9, height: 1 }]),
+      nearbyIslandPath: run('nearby-island-path', { dx: 8, dy: -1, width: 3, height: 3 })
+    };
+  });
+  expect(result.tinyIslandPath).toBe(0);
+  expect(result.narrowIslandPath).toBe(0);
+  expect(result.distantIslandPath).toBe(0);
+  expect(result.distantShorePath).toBe(0);
+  expect(result.nearbyIslandPath).toBeGreaterThan(0);
+  expect(result.nearbyIslandPath).toBeLessThanOrEqual(8);
+  expect(errors).toEqual([]);
+});
+
 test('island intensity forms detached land on every continent shape and keeps starts on the main land', async ({ page }) => {
   await openGame(page);
   const results = await page.evaluate(() => {
@@ -466,19 +588,15 @@ test('the continent lake setting increases lake area for the same seed', async (
       return gx >= Math.ceil(hall.gx - half) && gx < Math.ceil(hall.gx + half) &&
         gy >= Math.ceil(hall.gy - half) && gy < Math.ceil(hall.gy + half);
     }).length;
-    const hallCenterX = townHall.x / TILE_SIZE, hallCenterY = townHall.y / TILE_SIZE;
-    const nearHall = lakes.filter(tile => {
-      const { gx, gy } = getGridPos(tile.x, tile.y);
-      return Math.max(Math.abs(gx + 0.5 - hallCenterX), Math.abs(gy + 0.5 - hallCenterY)) <= 4;
-    }).length;
+    const hallBuffer = lakes.filter(tile => isWithinTownHallBuffer(tile.x, tile.y)).length;
     return {
-      nearHall,
+      hallBuffer,
       inStartZone,
       outsideStartZone: lakes.length - inStartZone,
       tinyLakeIslands
     };
   });
-  expect(lakeDistribution.nearHall).toBe(0);
+  expect(lakeDistribution.hallBuffer).toBe(0);
   expect(lakeDistribution.inStartZone).toBeGreaterThan(0);
   expect(lakeDistribution.outsideStartZone).toBeGreaterThan(0);
   expect(lakeDistribution.tinyLakeIslands).toBe(0);
@@ -676,7 +794,7 @@ test('the editor shares Endless\' seed and opens generator settings from the pre
   expect(seeds[1]).not.toBe(seeds[0]);
   // Endless's own size: from 128
   const custom = await page.evaluate(() => { const c = document.getElementById('map-cols'); c.value = '40'; applyCustomMap(); return [c.min, mapSettings.cols]; });
-  expect(custom).toEqual(['128', 128]);
+  expect(custom).toEqual(['96', 96]);
 });
 
 test('editor and Endless generate the same seeded terrain and starting boars', async ({ page }) => {

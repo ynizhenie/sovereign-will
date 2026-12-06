@@ -72,6 +72,30 @@ test('the Endless world preview updates when the selected map size changes', asy
   await expect(preview).toHaveAttribute('data-rows', '224');
 });
 
+test('the Endless world preview shows desert mountains as sandstone', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  await page.click('#open-modes');
+  await page.click('#mode-endless');
+  const sandstonePixels = await page.evaluate(async () => {
+    const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+    renderWorldPreviews('DESERT-MOUNTAIN-PREVIEW', undefined, {
+      desert: 1, mountains: 0.2, savanna: 0, forest: 0, lakes: 0
+    });
+    const data = document.querySelector('#endless-world-preview').getContext('2d')
+      .getImageData(0, 0, 192, 192).data;
+    let count = 0;
+    for (let pixel = 0; pixel < data.length; pixel += 4) {
+      const shade = data[pixel] / 179;
+      if (Math.abs(data[pixel + 1] - 141 * shade) <= 2 &&
+          Math.abs(data[pixel + 2] - 90 * shade) <= 2) count++;
+    }
+    return { kind: canvas.dataset.previewKind, sandstonePixels: count };
+  });
+  expect(sandstonePixels.kind).toBe('generated-world');
+  expect(sandstonePixels.sandstonePixels).toBeGreaterThan(0);
+});
+
 test('a new world releases the previous terrain chunks before the next render', async ({ page }) => {
   await page.goto('/');
   await opened(page);

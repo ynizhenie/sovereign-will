@@ -8,7 +8,7 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards } from '../../../engine/movement/index.js';
 import { baseRadiusToward, getBaseRadius, hasLineOfFire, isDefenseAlert, isInSafeArea, performAttack } from '../../conflict/combat/index.js';
 import { isRangedWeapon, usesDagger } from '../equipment/index.js';
 import { baseMorale, getMorale, liftMorale } from '../../conflict/morale/index.js';
@@ -289,7 +289,8 @@ function edgePoint(s, angle) {
       for (let dx = -ring; dx <= ring; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring || dx * dx + dy * dy > 16) continue;
         const gx = grid.gx + dx, gy = grid.gy + dy;
-        if (isTileBlockedForSettler(gx, gy) || getReachSteps(reach, gx, gy) === -1) continue;
+        if (isTownHallFootprintTile(gx, gy) || isTileBlockedForSettler(gx, gy) ||
+            getReachSteps(reach, gx, gy) === -1) continue;
         const point = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
         const distance = Math.hypot(point.x - target.x, point.y - target.y);
         if (distance < bestDistance) { best = point; bestDistance = distance; }

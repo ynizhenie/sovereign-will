@@ -65,6 +65,59 @@ test('a patrol route stays on the reachable side of a sealed wall', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('a patrol does not keep an unreachable blocked waypoint', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('blocked-patrol-waypoint');
+    const { makeSettler, clearResources } = window.sim.helpers;
+    clearResources();
+    game.gameMode = 'editor';
+    const hall = getGridPos(townHall.x, townHall.y);
+    game.naturalRocks.push({ x: (hall.gx + 1) * TILE_SIZE + 15, y: hall.gy * TILE_SIZE + 15 });
+    resetTileIndex();
+    game.worldSeed.random = () => 0;
+    const s = makeSettler(1, townHall.x - 90, townHall.y);
+    const before = { x: s.x, y: s.y };
+    patrol(s, { dt: 1 / 60, isWaveActive: false });
+    const target = s.patrolTarget;
+    const grid = target && getGridPos(target.x, target.y);
+    return {
+      keptBlockedTarget: !!grid && isTileBlockedForSettler(grid.gx, grid.gy),
+      moved: s.x !== before.x || s.y !== before.y
+    };
+  });
+  expect(result).toEqual({ keptBlockedTarget: false, moved: false });
+  expect(errors).toEqual([]);
+});
+
+test('idle patrol does not target the town hall footprint in Endless', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    window.sim.start('endless-patrol-hall-footprint');
+    const { makeSettler, clearResources } = window.sim.helpers;
+    clearResources();
+    game.gameMode = 'endless';
+    game.plagueMode = false;
+    let randomCall = 0;
+    game.worldSeed.random = () => randomCall++ % 2 === 0 ? 0.5 : 0;
+    resetTileIndex();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const s = makeSettler(1, townHall.x + 90, townHall.y);
+    const before = { x: s.x, y: s.y };
+    patrol(s, { dt: 1 / 60, isWaveActive: true });
+    const target = s.patrolTarget;
+    const grid = target && getGridPos(target.x, target.y);
+    return {
+      footprintBlocked: [hall.gy - 1, hall.gy].every(gy =>
+        [hall.gx - 1, hall.gx].every(gx => isTileBlockedForSettler(gx, gy))),
+      targetInHall: !!grid && isTownHallFootprintTile(grid.gx, grid.gy),
+      moved: s.x !== before.x || s.y !== before.y
+    };
+  });
+  expect(result).toEqual({ footprintBlocked: true, targetInHall: false, moved: false });
+  expect(errors).toEqual([]);
+});
+
 test('a patrol keeps its waypoint while making progress on a long route (#298)', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {

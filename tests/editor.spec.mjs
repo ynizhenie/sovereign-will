@@ -1,6 +1,48 @@
 import { test, expect } from './helpers.mjs';
 import { openGame, sim, iconText, started } from './helpers.mjs';
 
+test('generated editor preview shows desert mountains as sandstone', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('home'));
+  await page.click('#mode-editor');
+  const generateOn = page.locator('[data-editor-generate="on"]');
+  if (!await generateOn.evaluate(element => element.classList.contains('active'))) await generateOn.click();
+  const preview = await page.evaluate(async () => {
+    const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+    renderWorldPreviews('DESERT-MOUNTAIN-PREVIEW', undefined, {
+      desert: 1, mountains: 0.2, savanna: 0, forest: 0, lakes: 0
+    });
+    const canvas = document.querySelector('[data-screen="editor"] [data-world-preview]');
+    const data = canvas.getContext('2d').getImageData(0, 0, 192, 192).data;
+    let count = 0;
+    for (let pixel = 0; pixel < data.length; pixel += 4) {
+      const shade = data[pixel] / 179;
+      if (Math.abs(data[pixel + 1] - 141 * shade) <= 2 &&
+          Math.abs(data[pixel + 2] - 90 * shade) <= 2) count++;
+    }
+    return { kind: canvas.dataset.previewKind, sandstonePixels: count };
+  });
+  expect(preview.kind).toBe('generated-world');
+  expect(preview.sandstonePixels).toBeGreaterThan(0);
+});
+
+test('saved editor map preview shows desert rocks as sandstone', async ({ page }) => {
+  await openGame(page);
+  const colors = await page.evaluate(async () => {
+    const { renderSavedMapPreview } = await import('/js/modes/menu/menu.preview.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 192;
+    canvas.height = 192;
+    renderSavedMapPreview(canvas, {
+      name: 'desert-rock-preview', cols: 2, rows: 1, sand: [[0, 0]],
+      resources: { natural_rock: [[0, 0], [1, 0]] }
+    });
+    const sample = (x, y) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3);
+    return [sample(50, 96), sample(142, 96)];
+  });
+  expect(colors).toEqual([[179, 141, 90], [181, 183, 169]]);
+});
+
 test('editor screens: new map, tools, save by name, open and delete saved maps (#37, #39)', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-maps'); showMenuScreen('home'); });
