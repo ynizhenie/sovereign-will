@@ -1,7 +1,7 @@
 // Day and night (#257): a day of GAME_CONFIG.daytime (morning, day, evening, night), Endless only, starting
 // in the morning. It darkens through the evening, is dark at night and lightens through the morning; at night
-// what gives light shows through the dark: the town hall, lit torches and campfires, a torch in someone's
-// hand, the demons' portals, a necromancer's staff
+// what gives light shows through the dark: the town hall, enemy outposts, lit torches and campfires, a torch in
+// someone's hand, the demons' portals, a necromancer's staff
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { TILE_SIZE, forEachInRect, game, townHall } from '../../engine/world/index.js';
@@ -93,7 +93,10 @@ export function getLights() {
     else if (b.type === 'portal') lights.push({ x: b.x, y: b.y, r: c.portalLightTiles * TILE_SIZE, color: getBuildingColor(b) });
     else if ((b.type === 'tent' || b.type === 'demon_den') && getDarkness() > 0.01) lights.push({ x: b.x, y: b.y, r: c.shelterLightTiles * TILE_SIZE });
   }
-  for (const t of game.enemyTents) if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
+  for (const t of game.enemyTents) {
+    if (t.outpost && t.hp > 0 && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.outpostLightTiles * TILE_SIZE });
+    if (t.portal && isVisible(t.x, t.y)) lights.push({ x: t.x, y: t.y, r: c.portalLightTiles * TILE_SIZE, color: getEnemyColor(null) });
+  }
   const staff = u => !!(getDefinition('tools', u.tool) || {}).necromancer;
   for (const s of game.settlers) {
     if (staff(s)) lights.push({ ...staffTip(s), r: c.staffLightTiles * TILE_SIZE, color: getSettlerColor(null) });

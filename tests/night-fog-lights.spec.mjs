@@ -31,3 +31,29 @@ test('at night an enemy camp\'s lights in the fog aren\'t seen; once it\'s in si
   expect(r).toEqual({ lights: true, hidden: true, inFog: 0, inSight: true, explored: true, afterwards: 0 });
   expect(errors).toEqual([]);
 });
+
+test('enemy outposts light the night with a smaller radius than the town hall', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const r = await page.evaluate(() => {
+    isPaused = true;
+    game.fogEnabled = false;
+    const c = GAME_CONFIG.daytime;
+    dayTime = c.morning + c.day + c.evening + 20;
+    const outpost = { x: townHall.x + 300, y: townHall.y, outpost: true, campStructure: true, hp: 100, maxHp: 100 };
+    enemyTents = [outpost];
+    const lights = getLights();
+    const outpostLight = lights.find(light => light.x === outpost.x && light.y === outpost.y);
+    const hallLight = lights.find(light => light.x === townHall.x && light.y === townHall.y);
+    return {
+      night: isNight(),
+      outpostLit: !!outpostLight,
+      smallerRadius: outpostLight?.r < hallLight?.r,
+      radius: outpostLight?.r,
+      expectedRadius: c.outpostLightTiles * TILE_SIZE
+    };
+  });
+  expect(r).toMatchObject({ night: true, outpostLit: true, smallerRadius: true });
+  expect(r.radius).toBe(r.expectedRadius);
+  expect(errors).toEqual([]);
+});

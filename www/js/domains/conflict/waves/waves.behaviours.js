@@ -93,8 +93,31 @@ function campGuardIntruder(en) {
   const reach = GAME_CONFIG.raid.guardTiles * TILE_SIZE;
   return game.settlers.find(settler => settler.hp > 0 && !isUntouchable(settler) &&
     (!settler.raider || (game.raidActive && en.campId === game.raidCampId)) &&
-    !inTerritory(settler.x, settler.y) &&
     Math.hypot(settler.x - camp.x, settler.y - camp.y) <= reach) || null;
+}
+
+function campGuardBuildingTarget(en) {
+  const camp = (game.enemyCamps || []).find(item => item.id === en.campId) || game.enemyCamp;
+  if (!camp) return null;
+  const reach = GAME_CONFIG.raid.guardTiles * TILE_SIZE;
+  let target = null, nearest = Infinity;
+  for (const building of game.buildings) {
+    if (building.side === 'red' || building.enemyCampStructure || building.hp <= 0 ||
+        Math.hypot(building.x - camp.x, building.y - camp.y) > reach) continue;
+    const distance = Math.hypot(building.x - en.x, building.y - en.y);
+    if (distance < nearest) { target = building; nearest = distance; }
+  }
+  return target;
+}
+
+function campGuardTarget(en) {
+  const intruder = campGuardIntruder(en);
+  const building = campGuardBuildingTarget(en);
+  if (!intruder || !building) return intruder || building;
+  // Keep one guard on nearby structures while the rest defend against player units.
+  const buildingGuard = game.enemies.some(other => other !== en && other.campGuard && other.campId === en.campId &&
+    other.hp > 0 && game.buildings.includes(other.campIntruderTarget));
+  return buildingGuard ? intruder : building;
 }
 
 /** @typedef {import('../../../engine/world/types.js').Settler} Settler */
@@ -273,14 +296,23 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   const chasingScout = en.campGuard && en.scoutChasing && en.attackTarget &&
     game.settlers.includes(en.attackTarget);
   if (en.campGuard && !activeCampGuard && !chasingScout) {
-    const intruder = campGuardIntruder(en);
-    if (intruder) {
+    const target = campGuardTarget(en);
+    if (target) {
       en.guardOff = true;
-      en.campIntruderTarget = intruder;
-      en.attackTarget = intruder;
+      en.campIntruderTarget = target;
+      en.attackTarget = target;
       en.asleep = false;
       delete en.campSleepSpot;
       delete en.campPatrolTarget;
+      if (game.buildings.includes(target)) {
+        const reach = en.radius + (target.radius || 15) + 4;
+        if (Math.hypot(target.x - en.x, target.y - en.y) > reach) {
+          moveEntityTowards(en, target.x, target.y, en.speed, true, dt);
+        } else {
+          breakBuilding(en, target, getEnemyDef(en), dt);
+        }
+        return;
+      }
     } else {
       if (en.campIntruderTarget) {
         en.attackTarget = null;

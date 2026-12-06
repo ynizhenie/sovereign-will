@@ -387,14 +387,46 @@ Object.assign(window.sim, (() => {
     update(1 / 60);
     const stoppedBeyondEightTiles = !guard.campIntruderTarget && !guard.guardOff;
 
-    intruder.x = guard.x + 8;
-    intruder.y = guard.y;
+    const reach = GAME_CONFIG.raid.guardTiles * TILE_SIZE - TILE_SIZE;
+    const candidates = [];
+    for (let gy = 0; gy < ROWS; gy++) for (let gx = 0; gx < COLS; gx++) {
+      const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      if (inTerritory(x, y) || inEnemyTerritory(x, y) || Math.hypot(x - camp.x, y - camp.y) > reach ||
+          Math.hypot(x - guard.x, y - guard.y) > reach ||
+          buildings.some(building => Math.hypot(x - building.x, y - building.y) < TILE_SIZE)) continue;
+      candidates.push({ x, y });
+    }
+    candidates.sort((a, b) => Math.hypot(a.x - guard.x, a.y - guard.y) - Math.hypot(b.x - guard.x, b.y - guard.y));
+    const spot = candidates[0];
+    if (!spot) throw new Error('No safe player building spot near the enemy camp');
+    const playerBuilding = { type: 'wall_wood', side: 'blue', x: spot.x, y: spot.y, hp: 200, maxHp: 200, radius: 15 };
+    buildings.push(playerBuilding);
+    const playerBuildingExpandedTerritory = inTerritory(spot.x, spot.y);
+
+    intruder.x = spot.x + 8;
+    intruder.y = spot.y;
+    const intruderInPlayerTerritory = inTerritory(intruder.x, intruder.y);
+    const hpBeforeTerritoryAttack = intruder.hp;
+    for (let frame = 0; frame < 5 * 60 && intruder.hp === hpBeforeTerritoryAttack; frame++) update(1 / 60);
+    const attackedInPlayerTerritory = intruderInPlayerTerritory && intruder.hp < hpBeforeTerritoryAttack &&
+      enemies.some(enemy => enemy.campGuard && enemy.campIntruderTarget === intruder);
+    const targetedBuildingWhileDefendingPlayer = enemies.some(enemy =>
+      enemy.campGuard && enemy.campIntruderTarget === playerBuilding);
+
+    intruder.x = farX;
+    intruder.y = camp.y;
     update(1 / 60);
-    intruder.x = townHall.x;
-    intruder.y = townHall.y;
-    update(1 / 60);
-    const stoppedInPlayerTerritory = !guard.campIntruderTarget && !guard.guardOff;
-    return { ignoredFarPlayer, attackedNearbyPlayer, returnedToGuardDuty, stoppedBeyondEightTiles, stoppedInPlayerTerritory };
+    let targetedPlayerBuilding = false;
+    for (let frame = 0; frame < 30 * 60 && buildings.includes(playerBuilding); frame++) {
+      update(1 / 60);
+      if (enemies.some(enemy => enemy.campGuard && enemy.campIntruderTarget === playerBuilding)) targetedPlayerBuilding = true;
+    }
+    const destroyedPlayerBuilding = targetedPlayerBuilding && !buildings.includes(playerBuilding);
+    return {
+      ignoredFarPlayer, attackedNearbyPlayer, returnedToGuardDuty, stoppedBeyondEightTiles,
+      playerBuildingExpandedTerritory, intruderInPlayerTerritory, attackedInPlayerTerritory,
+      targetedBuildingWhileDefendingPlayer, destroyedPlayerBuilding
+    };
   }
 
   function campBoars({ seed = 'camp-boars' } = {}) {
