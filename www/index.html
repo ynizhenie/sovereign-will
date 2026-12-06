@@ -554,11 +554,16 @@
         <header class="trader-heading">
           <div>
             <h2 id="trader-title" data-i18n="trader.title">Travelling merchant</h2>
-            <p id="trader-description" data-i18n="trader.description">Choose an offer and pay the resources shown.</p>
+            <p id="trader-description" data-i18n="trader.description">Buy with coins or sell supplies.</p>
+            <div class="trader-balance"><i class="ic ic-coin"></i><span data-i18n="trader.balance">Coins</span><b id="trader-coins">0</b></div>
           </div>
-          <button class="btn trader-close" type="button" data-trader-close data-i18n-title="trader.close" aria-label="Close trade"><i class="ic ic-close"></i></button>
+          <button class="btn icon-close-button" type="button" data-trader-close data-i18n-title="trader.close" aria-label="Close trade"><i class="ic ic-close"></i></button>
         </header>
-        <h3 data-i18n="trader.inventory">Goods in the pack</h3>
+        <div class="trader-tabs" role="tablist">
+          <button class="btn trader-tab active" type="button" role="tab" aria-selected="true" aria-controls="trader-offers" data-trader-tab="buy" data-i18n="trader.buyTab">Buy</button>
+          <button class="btn trader-tab" type="button" role="tab" aria-selected="false" aria-controls="trader-offers" data-trader-tab="sell" data-i18n="trader.sellTab">Sell</button>
+        </div>
+        <h3 id="trader-inventory-title" data-i18n="trader.inventory">Goods in the pack</h3>
         <div id="trader-offers" class="trader-offers"></div>
         <button class="btn trader-leave" type="button" data-trader-leave data-i18n="trader.leave">Decline trade and send the merchant away</button>
       </section>
@@ -613,7 +618,7 @@
     <div class="plague-upgrades-content">
       <div class="plague-upgrades-heading">
         <h2 data-i18n="plague.stats.title">Necromancer stats</h2>
-        <button class="btn" id="plague-upgrades-close" data-i18n-title="menu.close" aria-label="Close"><i class="ic ic-close"></i></button>
+        <button class="btn icon-close-button" id="plague-upgrades-close" data-i18n-title="menu.close" aria-label="Close"><i class="ic ic-close"></i></button>
       </div>
       <section id="plague-character-stats" class="plague-character-stats" aria-label="Character stats"></section>
     </div>
@@ -624,7 +629,7 @@
     <div class="world-map-box">
       <div class="world-map-head">
         <b data-i18n="worldMap.title">World map</b>
-        <button class="btn" id="world-map-close" data-i18n-title="menu.close" aria-label="Close"><i class="ic ic-close"></i></button>
+        <button class="btn icon-close-button" id="world-map-close" data-i18n-title="menu.close" aria-label="Close"><i class="ic ic-close"></i></button>
       </div>
       <canvas id="world-map-canvas"></canvas>
       <!-- (under the map, apart from the ×: what a tap on it does, and the one way to the base's own place) -->
@@ -687,7 +692,7 @@
     <!-- a build (or zone, demolish, battle, editor) tool picked: its name; a tap opens its sheet again, × puts it down -->
     <div id="placing-chip">
       <button class="placing-what" id="placing-what" data-action="reopenSheet"></button>
-      <button class="placing-close" id="placing-close" data-action="stopPlacing"><i class="ic ic-close"></i></button>
+      <button class="btn icon-close-button placing-close" id="placing-close" data-action="stopPlacing"><i class="ic ic-close"></i></button>
     </div>
 
     <!-- what the button under the pointer (or long-pressed) is and does (#213, ui/item-info.js) -->

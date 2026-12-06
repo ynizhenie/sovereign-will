@@ -13,6 +13,8 @@
  * @property {number} y
  * @property {number} radius
  * @property {number} visualRadius
+ * @property {number} hp
+ * @property {number} maxHp
  * @property {number} speed
  * @property {string} faction
  * @property {string} type
@@ -25,10 +27,12 @@
  * @property {Point} shore
  * @property {Point} hallStop
  * @property {number} stayLeft
- * @property {number} phraseIndex
  * @property {number} phraseLeft
+ * @property {{ text: string, until: number }} [say]
  * @property {Point | null} packSpot
- * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number> }[]} offers
+ * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number>, originalCost?: Object<string, number>, discountPercent?: number }[]} offers
+ * @property {string[]} [salePenalties] items whose sale rate is temporarily worse for this visit
+ * @property {Object<string, number>} [saleCounts] successful sale packages this visit, by item id
  * @property {Object} boat
  * @property {Point[] | null} [path]
  * @property {Point | null} [pathTarget]
@@ -321,7 +325,7 @@
  * @property {string} weapon
  * @property {number} [shotCooldown] seconds between its shots, a bow's in a settler's hands (#255)
  * @property {Object<string, number>} reward   what killing it adds to the stock
- * @property {Settler | null} [attackTarget]
+ * @property {Settler | Trader | null} [attackTarget]
  * @property {boolean} [menuStaged]
  * @property {Point | null} [menuEntryTarget]
  * @property {Object | null} buildTarget     the tent site it's building
@@ -499,6 +503,7 @@
  * @property {Settler[]} settlers
  * @property {Trader | null} trader
  * @property {number} traderLastVisitNightId
+ * @property {string[]} traderSalePenalties items with worse sale rates on the next visit
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
@@ -542,6 +547,7 @@
  * @property {Object | null} [demonWaveTransit] demons entering and leaving their wave portals
  * @property {{ x: number, y: number, type: string, amount: number, layer?: number }[]} piles  stock on the ground by a full storage (#248), in packs (#279)
  * @property {Object<string, number>} armory  tools, weapons, gear in store, by '<category>:<id>'
+ * @property {number} coins  the player's currency balance
  * @property {Object[]} ironOres
  * @property {Object[]} coalOres
  * @property {Object[]} boars

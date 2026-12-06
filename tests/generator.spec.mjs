@@ -1251,14 +1251,16 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
           .every(wall => wall.yield.herbs > 0 && wall.yield.stone >= 4)),
         cacheRewardsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
           .every(cache => {
-            const values = Object.entries(cache.yield);
-            return cache.items.length <= 1 && (cache.items.length > 0 || values.length > 0) &&
+            const values = Object.entries(cache.yield).filter(([resource]) => resource !== 'coins');
+            const coins = cache.yield.coins;
+            return Number.isInteger(coins) && coins >= GAME_CONFIG.ruins.loot.coins.min && coins <= GAME_CONFIG.ruins.loot.coins.max &&
+              cache.items.length <= 1 && (cache.items.length > 0 || values.length > 0) &&
               cache.items.every(item => GAME_CONFIG.ruins.loot.ironEquipment.includes(item)) &&
               values.every(([resource, amount]) => GAME_CONFIG.ruins.loot.valuables.includes(resource) &&
                 amount >= GAME_CONFIG.ruins.loot.valuableAmount.min && amount <= GAME_CONFIG.ruins.loot.valuableAmount.max);
           })),
         cacheOutcomes: [...groups].flatMap(([id]) => loot.filter(cache => cache.ruinId === id)
-          .map(cache => ({ equipment: cache.items.length > 0, valuables: Object.keys(cache.yield).length > 0 }))),
+          .map(cache => ({ equipment: cache.items.length > 0, valuables: Object.keys(cache.yield).some(resource => resource !== 'coins') }))),
         cacheItemsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
           .every(cache => cache.items.every(item =>
             ['tools:iron_axe', 'tools:iron_pickaxe', 'weapons:iron_sword', 'weapons:iron_spear',
@@ -1436,13 +1438,14 @@ test('outside ruins keep double chest loot after a building expands the player z
     }];
     const claimedByBuilding = inTerritory(outsideCache.x, outsideCache.y);
     const collect = (cache, id) => {
-      cache.yield = { wood: 3 };
+      cache.yield = { wood: 3, coins: 2 };
       cache.items = ['tools:iron_pickaxe'];
       const settler = window.sim.helpers.makeSettler(id, cache.x, cache.y);
       finishHarvest(settler, cache, 'loot');
       const carried = settler.carrying.items || [settler.carrying];
       return {
         wood: carried.find(item => item.type === 'wood')?.amount || 0,
+        coins: carried.find(item => item.type === 'coins')?.amount || 0,
         tools: carried.find(item => item.type === 'armory:tools:iron_pickaxe')?.amount || 0
       };
     };
@@ -1455,8 +1458,8 @@ test('outside ruins keep double chest loot after a building expands the player z
   });
   expect(result).toEqual({
     claimedByBuilding: true,
-    startingLoot: { wood: 3, tools: 1 },
-    outsideLoot: { wood: 6, tools: 2 },
+    startingLoot: { wood: 3, coins: 2, tools: 1 },
+    outsideLoot: { wood: 6, coins: 4, tools: 2 },
     outsideMultiplier: 2
   });
 });
@@ -1478,10 +1481,11 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
     const contents = Object.keys(cache.yield);
     const noFood = contents.every(id => !GAME_CONFIG.foodKinds[id]);
     const hasReward = contents.length > 0 || cache.items.length > 0;
-    cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2 };
+    cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2, coins: 3 };
     cache.items = ['tools:iron_pickaxe'];
-    const deliveredKinds = Object.keys(cache.yield);
+    const deliveredKinds = Object.keys(cache.yield).filter(id => id !== 'coins');
     const stockBefore = Object.fromEntries(deliveredKinds.map(id => [id, stock[id] || 0]));
+    const coinsBefore = game.coins;
     const armoryBefore = game.armory['tools:iron_pickaxe'] || 0;
     const worker = window.sim.helpers.makeSettler(9001, entrance.x, entrance.y + TILE_SIZE);
     worker.tool = 'pickaxe';
@@ -1500,6 +1504,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
       noFood,
       hasReward,
       contentsDelivered: deliveredKinds.every(id => stock[id] > stockBefore[id]),
+      coinsDelivered: game.coins === coinsBefore + 3,
       itemDelivered: game.armory['tools:iron_pickaxe'] > armoryBefore
     };
   });
@@ -1509,6 +1514,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
   expect(result.noFood).toBe(true);
   expect(result.hasReward).toBe(true);
   expect(result.contentsDelivered).toBe(true);
+  expect(result.coinsDelivered).toBe(true);
   expect(result.itemDelivered).toBe(true);
 });
 

@@ -15,6 +15,11 @@ import { playSound } from '../../../app/index.js';
 const camp = () => GAME_CONFIG.demonCamp;
 const isDemons = () => getPlayerFaction().id === 'demons';
 const isFighter = s => (s.role === 'soldier' || s.role === 'archer') && !s.isPossessed && !s.towerAssignment;
+function cancelButchering(s) {
+  s.butcherTarget = null;
+  if (s.butcherTimer !== undefined) s.butcherTimer = 0;
+  if (s.workKind === 'butcher') { s.working = 0; s.workKind = null; }
+}
 export const pits = () => game.buildings.filter(b => b.type === 'corpse_pit' && b.side !== 'red');
 export const cages = () => game.buildings.filter(b => b.type === 'cage' && b.side !== 'red');
 const pitRoom = b => GAME_CONFIG.buildings.corpse_pit.corpsePit.holds - (b.corpses || []).length;
@@ -95,7 +100,7 @@ export function carryCaptive(s, tick) {
 // Between waves, with no demon wounded (they'd eat them), a soldier carries a corpse lying about into a
 // corpse pit with room; with none, it cuts it up for raw meat, carried home
 export function tendCorpses(s, tick) {
-  if (!isDemons() || !isFighter(s) || tick.isWaveActive) { s.butcherTarget = null; return false; }
+  if (!isDemons() || !isFighter(s) || tick.isWaveActive) { cancelButchering(s); return false; }
   const load = s.carrying && s.carrying.type === 'corpse' && s.carrying.forPit ? s.carrying : null;
   if (load) {
     const pit = load.forPit;
@@ -108,7 +113,7 @@ export function tendCorpses(s, tick) {
   }
   if (s.carrying || hasPlayerOrderFor(s, tick)) return false; // (an order of the player's first, #279)
   const wounded = game.settlers.some(o => (getDefinition('settlerTypes', o.type) || {}).eatsCorpses && o.hp < o.maxHp);
-  if (wounded) { s.butcherTarget = null; return false; } // (theirs to eat)
+  if (wounded) { cancelButchering(s); return false; } // (theirs to eat)
   let corpse = s.butcherTarget && game.corpses.includes(s.butcherTarget) ? s.butcherTarget : null;
   if (!corpse) {
     corpse = game.corpses.filter(c => !tick.raiseAssignments.has(c) && reachable(s, c)).sort((a, b) => near(a, s) - near(b, s))[0] || null;

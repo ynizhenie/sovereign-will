@@ -472,6 +472,13 @@ export const ICONS = {
     icLine(c, '#6d4520', 1.2, [[8, 13], [18, 13]]); icLine(c, '#6d4520', 1.2, [[10, 19], [20, 19]]);
   },
   stone: c => { icRockLump(c, 12, 20, 1.1, '#95a5a6', '#707b7c'); icRockLump(c, 21, 14, 0.9, '#bdc3c7', '#95a5a6'); },
+  coin: c => {
+    icCircle(c, '#f1c40f', 16, 16, 12);
+    icRing(c, '#9a6f00', 2, 16, 16, 9);
+    icLine(c, '#9a6f00', 2, [[16, 8], [16, 24]]);
+    icLine(c, '#9a6f00', 2, [[12, 12], [20, 12]]);
+    icLine(c, '#9a6f00', 2, [[12, 20], [20, 20]]);
+  },
   coal: c => {
     for (const [x, y, r] of [[10, 21, 6.5], [22, 21, 6.5], [16, 12, 6.5]]) { icCircle(c, '#1e272e', x, y, r); icCircle(c, '#566573', x - 2, y - 2, 1.6); }
   },

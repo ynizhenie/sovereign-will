@@ -59,7 +59,7 @@ test('pause opens a menu with Continue and Main menu (#19)', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-test('the home and pause menus can scroll to their last button in landscape', async ({ page }) => {
+test('the home and pause menus fit their last button in short landscape', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 300 });
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
@@ -67,13 +67,12 @@ test('the home and pause menus can scroll to their last button in landscape', as
     const menu = document.getElementById('main-menu');
     const exit = document.getElementById('exit-app');
     exit.hidden = false;
-    menu.scrollTop = menu.scrollHeight;
     return {
-      scrollable: menu.scrollHeight > menu.clientHeight,
+      scrollLocked: getComputedStyle(menu).overflowY === 'hidden' && getComputedStyle(menu).touchAction === 'none',
       visible: exit.getBoundingClientRect().bottom <= innerHeight,
     };
   });
-  expect(homeExit).toEqual({ scrollable: true, visible: true });
+  expect(homeExit).toEqual({ scrollLocked: true, visible: true });
 
   await page.evaluate(() => showMenuScreen('endless'));
   await page.click('#play-button');
@@ -87,7 +86,90 @@ test('the home and pause menus can scroll to their last button in landscape', as
       visible: exit.getBoundingClientRect().bottom <= innerHeight
     };
   });
-  expect(pauseExit).toEqual({ scrollable: true, visible: true });
+  expect(pauseExit).toEqual({ scrollable: false, visible: true });
+});
+
+test('home and pause menus fit at the largest interface size on short screens', async ({ page }) => {
+  const errors = await openGame(page);
+
+  for (const [width, height] of [[844, 390], [640, 360], [568, 320], [844, 300]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => { setUiScale(1.45); showMenuScreen('home'); });
+    const home = await page.evaluate(() => {
+      const menu = document.getElementById('main-menu');
+      const title = document.getElementById('menu-title').getBoundingClientRect();
+      const homePanel = menu.querySelector('.main-menu-content[data-screen="home"]');
+      const panel = homePanel.getBoundingClientRect();
+      const fits = rect => rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      const buttons = [...homePanel.querySelectorAll('.menu-button')].filter(button => !button.hidden);
+      const buttonRects = buttons.map(button => button.getBoundingClientRect());
+      return {
+        locked: getComputedStyle(menu).overflowY === 'hidden' && getComputedStyle(menu).touchAction === 'none',
+        titleFits: fits(title),
+        panelFits: fits(panel),
+        buttonsFit: buttonRects.every(fits),
+        buttonsVertical: getComputedStyle(homePanel).display === 'flex' &&
+          getComputedStyle(homePanel).flexDirection === 'column' &&
+          buttonRects.every((rect, index) => index === 0 || rect.top >= buttonRects[index - 1].bottom)
+      };
+    });
+    expect(home, `home layout at ${width}x${height}`).toEqual({
+      locked: true,
+      titleFits: true,
+      panelFits: true,
+      buttonsFit: true,
+      buttonsVertical: true
+    });
+  }
+
+  await page.evaluate(() => showMenuScreen('modes'));
+  const transition = await page.evaluate(() => ({
+    homeHidden: document.querySelector('#main-menu .main-menu-content[data-screen="home"]').hidden,
+    homeDisplay: getComputedStyle(document.querySelector('#main-menu .main-menu-content[data-screen="home"]')).display,
+    modesVisible: !document.querySelector('#main-menu .main-menu-content[data-screen="modes"]').hidden
+  }));
+  expect(transition).toEqual({ homeHidden: true, homeDisplay: 'none', modesVisible: true });
+
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.evaluate(() => { setUiScale(1.45); showMenuScreen('endless'); });
+  await page.click('#play-button');
+  await page.click('#btn-pause-toggle');
+
+  for (const [width, height] of [[390, 600], [695, 602], [844, 390], [568, 320], [844, 300]]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.evaluate(() => {
+      setUiScale(1.45);
+      const panel = document.querySelector('#pause-menu .main-menu-content');
+      const compact = innerWidth > innerHeight && innerHeight <= 520;
+      if (compact) panel.scrollTop = 0;
+      else panel.scrollTop = panel.scrollHeight;
+      const rect = panel.getBoundingClientRect();
+      const exit = document.getElementById('exit-to-menu-button').getBoundingClientRect();
+      const buttons = [...panel.querySelectorAll('.menu-button')].map(button => {
+        const bounds = button.getBoundingClientRect();
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        const text = label.getBoundingClientRect();
+        return {
+          visible: bounds.top >= rect.top && bounds.bottom <= rect.bottom &&
+            (!compact || (bounds.top >= 0 && bounds.bottom <= innerHeight)),
+          textFits: text.left >= bounds.left && text.right <= bounds.right &&
+            text.top >= bounds.top && text.bottom <= bounds.bottom
+        };
+      });
+      return {
+        fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+        buttonsVisible: compact ? buttons.every(button => button.visible && button.textFits) :
+          exit.top >= rect.top && exit.bottom <= rect.bottom,
+        scrollable: panel.scrollHeight > panel.clientHeight,
+        compact
+      };
+    });
+    expect(layout.fits, `pause panel at ${width}x${height}`).toBe(true);
+    expect(layout.buttonsVisible, `pause buttons at ${width}x${height}`).toBe(true);
+    expect(layout.scrollable, `pause overflow at ${width}x${height}`).toBe(!layout.compact);
+  }
+  expect(errors).toEqual([]);
 });
 
 test('the defeat screen restart button works with the camera moved and zoomed (#47, #191)', async ({ page }) => {

@@ -745,66 +745,104 @@ export function openRaidPicker(scout = false) {
   raid.picking = true;
   const el = document.createElement('div');
   el.id = 'raid-picker';
+  el.className = scout ? 'raid-picker-scout' : 'raid-picker-raid';
+  const title = escapeHtml(t(scout ? 'raid.scoutPick' : 'raid.pickTitle'));
   const campOptions = camps().length > 1
-    ? `<div class="raid-camp-options" role="group" aria-label="${escapeHtml(t('raid.chooseCamp'))}">${camps().map((camp, index) =>
-      `<button class="btn raid-camp-option${camp.id === selectedRaidCamp()?.id ? ' on' : ''}" data-camp-id="${camp.id}">${escapeHtml(t('raid.campLocated', {
-        n: index + 1,
-        direction: t(`raid.direction.${campDirection(camp)}`),
-        distance: campDistance(camp)
-      }))}</button>`).join('')}</div>`
+    ? `<section class="raid-picker-section"><div class="raid-picker-section-title">${escapeHtml(t('raid.chooseCamp'))}</div>` +
+      `<div class="raid-camp-options" role="group" aria-label="${escapeHtml(t('raid.chooseCamp'))}">${camps().map((camp, index) => {
+        const selected = camp.id === selectedRaidCamp()?.id;
+        return `<button type="button" class="btn raid-camp-option${selected ? ' on' : ''}" aria-pressed="${selected}" data-camp-id="${camp.id}">${escapeHtml(t('raid.campLocated', {
+          n: index + 1,
+          direction: t(`raid.direction.${campDirection(camp)}`),
+          distance: campDistance(camp)
+        }))}</button>`;
+      }).join('')}</div></section>`
     : '';
-  el.innerHTML = `<div class="card-offer-title">${escapeHtml(t(scout ? 'raid.scoutPick' : 'raid.pickTitle'))}</div>${campOptions}<div class="raid-roster"></div>` +
-    (scout ? '' : `<label class="raid-build-camp"><input type="checkbox" data-raid="build-camp" checked> ${escapeHtml(t('raid.buildCamp'))}</label><div class="raid-arrows"><button class="btn" data-raid="less">−</button><span class="raid-arrow-count"></span><button class="btn" data-raid="more">+</button></div>`) +
-    `<div class="raid-picker-actions">${scout ? '' : `<button class="btn" data-raid="all">${escapeHtml(t('raid.all'))}</button>`}` +
-    `<button class="btn raid-go" data-raid="go">${richText(t(scout ? 'raid.scoutSend' : 'raid.go'))}</button><button class="btn" data-raid="cancel">${escapeHtml(t('raid.cancel'))}</button></div>`;
+  el.innerHTML = `<section class="raid-picker-panel" role="dialog" aria-modal="true" aria-labelledby="raid-picker-title" tabindex="-1">` +
+    `<header class="raid-picker-heading"><h2 class="raid-picker-title" id="raid-picker-title">${title}</h2>` +
+    `<button type="button" class="btn icon-close-button raid-picker-close" data-raid="cancel" aria-label="${escapeHtml(t('raid.cancel'))}"><i class="ic ic-close"></i></button></header>` +
+    `${campOptions}<div class="raid-roster" role="group" aria-label="${title}"></div>` +
+    (scout ? '' : `<div class="raid-build-camp"><span id="raid-build-camp-label">${escapeHtml(t('raid.buildCamp'))}</span>` +
+      `<button type="button" class="raid-build-switch" role="switch" aria-checked="true" aria-labelledby="raid-build-camp-label" data-raid="build-camp"></button></div>` +
+      `<div class="raid-arrows"><button type="button" class="btn" data-raid="less">−</button><span class="raid-arrow-count"></span><button type="button" class="btn" data-raid="more">+</button></div>`) +
+    `<div class="raid-picker-actions">${scout ? '' : `<button type="button" class="btn" data-raid="all">${escapeHtml(t('raid.all'))}</button>`}` +
+    `<button type="button" class="btn raid-go" data-raid="go">${richText(t(scout ? 'raid.scoutSend' : 'raid.go'))}</button>` +
+    `<button type="button" class="btn" data-raid="cancel">${escapeHtml(t('raid.cancel'))}</button></div></section>`;
   const roster = /** @type {HTMLElement} */ (el.querySelector('.raid-roster'));
   const first = scout ? scoutChoice() : null;
   for (const s of game.settlers.filter(canGo)) {
     const b = document.createElement('button');
-    b.className = 'btn raid-unit' + ((scout ? s === first : s.weapon !== 'fist') ? ' on' : '');
+    const selected = scout ? s === first : s.weapon !== 'fist';
+    b.type = 'button';
+    b.className = 'btn raid-unit' + (selected ? ' on' : '');
+    b.setAttribute('aria-pressed', String(selected));
     b.dataset.unit = String(s.id);
     const type = GAME_CONFIG.settlerTypes[s.type] || GAME_CONFIG.settlerTypes.normal;
     const weapon = getDefinition('weapons', s.weapon) || GAME_CONFIG.weapons.fist;
     const tool = s.weapon === 'fist' && s.tool && s.tool !== 'none' ? getDefinition('tools', s.tool) : null;
-    b.innerHTML = `${iconHtml(type.icon)}${iconHtml(tool ? tool.icon : weapon.icon)}${armorOf(s) ? iconHtml(armorOf(s).icon) : ''}${s.shield ? iconHtml('shield') : ''}${helmetOf(s) ? iconHtml(helmetOf(s).icon) : ''}<span class="raid-hp">${Math.ceil(s.hp)}</span>`;
+    const name = s.name || type.label;
+    b.setAttribute('aria-label', `${name}, ${type.label}`);
+    b.innerHTML = `<span class="raid-unit-icons">${iconHtml(type.icon)}${iconHtml(tool ? tool.icon : weapon.icon)}${armorOf(s) ? iconHtml(armorOf(s).icon) : ''}${s.shield ? iconHtml('shield') : ''}${helmetOf(s) ? iconHtml(helmetOf(s).icon) : ''}</span>` +
+      `<span class="raid-unit-name">${escapeHtml(name)}</span><span class="raid-unit-type">${escapeHtml(type.label)}</span>` +
+      `<span class="raid-hp">${Math.ceil(s.hp)}</span>`;
     onTap(b, () => {
-      if (scout) roster.querySelectorAll('.raid-unit.on').forEach(o => { if (o !== b) o.classList.remove('on'); });
+      if (scout) roster.querySelectorAll('.raid-unit.on').forEach(o => {
+        if (o !== b) { o.classList.remove('on'); o.setAttribute('aria-pressed', 'false'); }
+      });
       b.classList.toggle('on');
+      b.setAttribute('aria-pressed', String(b.classList.contains('on')));
       if (!scout) offerArrows();
     });
     roster.appendChild(b);
+  }
+  if (!roster.childElementCount) {
+    const empty = document.createElement('p');
+    empty.className = 'raid-roster-empty';
+    empty.textContent = t('raid.none');
+    roster.appendChild(empty);
   }
   /** @returns {any[]} */
   const picked = () => [...roster.querySelectorAll('.raid-unit.on')].map(b => game.settlers.find(s => String(s.id) === /** @type {HTMLElement} */ (b).dataset.unit)).filter(s => !!s);
   // the arrows to take: as many as the archers picked can use, as far as the stock goes; more or fewer by hand
   let arrows = 0, touched = false;
-  const buildCamp = /** @type {HTMLInputElement | null} */ (el.querySelector('[data-raid="build-camp"]'));
+  const buildCamp = /** @type {HTMLButtonElement | null} */ (el.querySelector('[data-raid="build-camp"]'));
+  const buildCampOn = () => buildCamp?.getAttribute('aria-checked') === 'true';
   const showArrows = () => { const n = el.querySelector('.raid-arrow-count'); if (n) n.innerHTML = richText(t('raid.arrows', { n: arrows })); };
-  const offerArrows = () => { if (!touched) arrows = buildCamp?.checked ? Math.min(stock.arrows || 0, picked().filter(s => isRangedWeapon(s.weapon)).length * config().arrowsPerArcher) : 0; showArrows(); };
+  const offerArrows = () => { if (!touched) arrows = buildCampOn() ? Math.min(stock.arrows || 0, picked().filter(s => isRangedWeapon(s.weapon)).length * config().arrowsPerArcher) : 0; showArrows(); };
   const step = d => {
     touched = true;
-    arrows = buildCamp?.checked ? Math.max(0, Math.min(stock.arrows || 0, arrows + d)) : 0;
+    arrows = buildCampOn() ? Math.max(0, Math.min(stock.arrows || 0, arrows + d)) : 0;
     showArrows();
   };
   el.querySelectorAll('[data-camp-id]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
     game.raidCampId = Number(/** @type {HTMLElement} */ (button).dataset.campId);
-    el.querySelectorAll('.raid-camp-option').forEach(option =>
-      option.classList.toggle('on', option === button));
+    el.querySelectorAll('.raid-camp-option').forEach(option => {
+      const selected = option === button;
+      option.classList.toggle('on', selected);
+      option.setAttribute('aria-pressed', String(selected));
+    });
   }));
   if (!scout) {
-    onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="all"]')), () => { roster.querySelectorAll('.raid-unit').forEach(b => b.classList.add('on')); offerArrows(); });
+    onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="all"]')), () => {
+      roster.querySelectorAll('.raid-unit').forEach(b => { b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); });
+      offerArrows();
+    });
     onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="less"]')), () => step(-6));
     onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="more"]')), () => step(6));
-    buildCamp?.addEventListener('change', () => { touched = false; offerArrows(); });
+    if (buildCamp) onTap(buildCamp, () => {
+      buildCamp.setAttribute('aria-checked', String(!buildCampOn()));
+      touched = false;
+      offerArrows();
+    });
     offerArrows();
   }
-  onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="cancel"]')), closeRaidPicker);
+  el.querySelectorAll('[data-raid="cancel"]').forEach(button => onTap(/** @type {HTMLElement} */ (button), closeRaidPicker));
   onTap(/** @type {HTMLElement} */ (el.querySelector('[data-raid="go"]')), () => {
     const party = picked();
     if (!party.length) { showNotification(t('raid.none'), true); return; }
     closeRaidPicker();
     if (scout) { startRaid(party, true); showNotification(t('raid.scoutOff'), false); return; }
-    if (startRaid(party, false, 0, !!buildCamp?.checked)) {
+    if (startRaid(party, false, 0, buildCampOn())) {
       raid.arrows = takeStock('arrows', arrows);
       const medics = party.filter(s => s.role === 'worker' && s.tool && hasToolFamily(s.tool, 'medic'));
       const herbs = raid.buildCamp ? takeStock('herbs', medics.length * GAME_CONFIG.medic.bagSize) : 0;
@@ -818,7 +856,10 @@ export function openRaidPicker(scout = false) {
       updateRaidBar();
     }
   });
+  el.addEventListener('click', event => { if (event.target === el) closeRaidPicker(); });
+  el.addEventListener('keydown', event => { if (event.key === 'Escape') closeRaidPicker(); });
   document.body.appendChild(el);
+  el.querySelector('.raid-picker-panel')?.focus();
 }
 
 function closeRaidPicker() {
@@ -1397,6 +1438,7 @@ export function leaveCamp(won) {
   if (raid.won) {
     const c = config(), scale = 1 + c.rewardPerDefender * raid.defenders;
     const reward = Object.fromEntries(Object.entries(c.reward).map(([k, v]) => [k, Math.round(v * scale)]));
+    reward.coins = c.coinsReward.min + Math.floor(rand() * (c.coinsReward.max - c.coinsReward.min + 1));
     if (!getPlayerFaction().eats) {
       if (getPlayerFaction().id === 'undead') reward.rot = (reward.rot || 0) + (reward.food || 0);
       delete reward.food;

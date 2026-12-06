@@ -12,6 +12,7 @@ import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, exportFile, loadData, loadSetting, onTap, saveData, t } from '../../engine/platform/index.js';
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
+import { normalizeTraderOffers } from '../../domains/colony/trader/index.js';
 import { sides } from '../../domains/factions/index.js';
 import { setPaused } from '../../app/index.js';
 import { exportFog, importFog, prewarmVisibleWorldChunks } from '../../domains/world/index.js';
@@ -105,6 +106,8 @@ export function serializeGame() {
     mode: game.plagueMode ? 'plague' : 'endless',
     world,
     stock: { ...stock },
+    coins: game.coins || 0,
+    traderSalePenalties: [...(game.traderSalePenalties || [])],
     townHall: { x: townHall.x, y: townHall.y, hp: townHall.hp, maxHp: townHall.maxHp, repairRequested: townHall.repairRequested, store: { ...(townHall.store || {}) } },
     cols: game.COLS, rows: game.ROWS,
     clocks: { waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, daytimeScale: game.daytimeScale, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick },
@@ -193,6 +196,7 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   if (!data.world.logs) game.logs = []; // (a save from before #298)
   if (!data.world.weather) game.weather = null; // (#308)
   for (const value of WORLD_LISTS.map(list => game[list])) resolveRefs(value);
+  normalizeTraderOffers(game.trader);
   if (mode === 'plague') {
     game.plague = data.plague;
     resolveRefs(game.plague);
@@ -212,7 +216,11 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   game.scouts = game.scouts || []; game.scoutClock = game.scoutClock || 0; game.reliefZones = game.reliefZones || []; game.postZones = game.postZones || []; game.pathZones = game.pathZones || [];
   game.unlocked = game.unlocked || {}; game.cardsDue = game.cardsDue || 0; game.cardsWave = game.cardsWave || 0; game.cardOffer = game.cardOffer || null; // (older saves: no cards)
   for (const id of Object.keys(stock)) stock[id] = 0;
-  Object.assign(stock, data.stock);
+  Object.assign(stock, data.stock || {});
+  delete stock.coins;
+  game.coins = Number.isFinite(Number(data.coins)) ? Math.max(0, Math.floor(Number(data.coins))) : 0;
+  game.traderSalePenalties = Array.isArray(data.traderSalePenalties)
+    ? data.traderSalePenalties.filter(id => typeof id === 'string') : [];
   ({ waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick } = data.clocks);
   game.daytimeScale = Number.isFinite(data.clocks.daytimeScale) && data.clocks.daytimeScale > 0 ? data.clocks.daytimeScale : 1;
   game.territoryBoarRespawnsPending = game.territoryBoarRespawnsPending || 0;

@@ -172,6 +172,9 @@ test('defeating the camp garrison clears the camp and ends the raid successfully
   const r = await sim(page, 'raidOutcome', { win: true });
   expect(r.result).toMatchObject({ campExists: false });
   expect(r).toMatchObject({ ended: true, campDestroyed: true });
+  expect(r.reward.coins).toBeGreaterThanOrEqual(15);
+  expect(r.reward.coins).toBeLessThanOrEqual(20);
+  expect(r.reward.notice).toContain(`{{coins:${r.reward.coins}}}`);
   expect(errors).toEqual([]);
 });
 
@@ -179,6 +182,9 @@ test('undead receive rot instead of food for defeating an enemy camp', async ({ 
   const errors = await openGame(page);
   const r = await sim(page, 'raidOutcome', { win: true, faction: 'undead' });
   const rotReward = Math.round(25 * (1 + 0.1 * r.reward.defenders));
+  expect(r.reward.coins).toBeGreaterThanOrEqual(15);
+  expect(r.reward.coins).toBeLessThanOrEqual(20);
+  expect(r.reward.notice).toContain(`{{coins:${r.reward.coins}}}`);
   expect(r.reward.notice).toContain(`{{rot:${rotReward}}}`);
   expect(r.reward.notice).not.toContain('{{food:');
   expect(errors).toEqual([]);
@@ -251,12 +257,46 @@ test('town hall raid and scout actions open their respective pickers', async ({ 
   const errors = await openGame(page);
   await sim(page, 'campOpens', {});
   await page.evaluate(() => openHallCard());
+  const originalViewport = page.viewportSize();
+  const originalUiScale = await page.evaluate(() => document.documentElement.style.getPropertyValue('--ui-scale'));
 
   await page.getByText('Отправить в набег', { exact: true }).click();
   await expect(page.locator('#raid-picker')).toContainText('Кто пойдёт в набег?');
-  await page.locator('#raid-picker [data-raid="cancel"]').click();
+  await expect(page.locator('#raid-picker .raid-picker-panel')).toHaveAttribute('role', 'dialog');
+  await expect(page.locator('#raid-picker .raid-picker-panel')).toHaveAttribute('aria-modal', 'true');
+  await expect(page.locator('#raid-picker .raid-picker-close')).toHaveClass(/icon-close-button/);
+  await expect(page.locator('#raid-picker .raid-roster .raid-unit[aria-pressed="true"]')).not.toHaveCount(0);
+  await expect(page.locator('#raid-picker .raid-unit-name').first()).not.toHaveText('');
+  const campSwitch = page.locator('#raid-picker .raid-build-switch');
+  await expect(campSwitch).toHaveAttribute('role', 'switch');
+  await expect(campSwitch).toHaveAttribute('aria-checked', 'true');
+  await campSwitch.click();
+  await expect(campSwitch).toHaveAttribute('aria-checked', 'false');
+  await campSwitch.click();
+  await expect(campSwitch).toHaveAttribute('aria-checked', 'true');
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-scale', '1.45'));
+  const pickerBounds = await page.locator('#raid-picker .raid-picker-panel').boundingBox();
+  expect(pickerBounds).not.toBeNull();
+  expect(pickerBounds.x).toBeGreaterThanOrEqual(0);
+  expect(pickerBounds.y).toBeGreaterThanOrEqual(0);
+  expect(pickerBounds.x + pickerBounds.width).toBeLessThanOrEqual(568);
+  expect(pickerBounds.y + pickerBounds.height).toBeLessThanOrEqual(320);
+  const rosterBounds = await page.locator('#raid-picker .raid-roster').boundingBox();
+  const unitBounds = await page.locator('#raid-picker .raid-unit').first().boundingBox();
+  expect(unitBounds.y + unitBounds.height).toBeLessThanOrEqual(rosterBounds.y + rosterBounds.height + 1);
+  await page.evaluate(scale => {
+    if (scale) document.documentElement.style.setProperty('--ui-scale', scale);
+    else document.documentElement.style.removeProperty('--ui-scale');
+  }, originalUiScale);
+  if (originalViewport) await page.setViewportSize(originalViewport);
+  await page.locator('#raid-picker .raid-picker-actions [data-raid="cancel"]').click();
 
   await page.getByText('Отправить разведчика', { exact: true }).click();
   await expect(page.locator('#raid-picker')).toContainText('Кто пойдёт на разведку?');
+  await expect(page.locator('#raid-picker .raid-picker-panel')).toBeVisible();
+  await expect(page.locator('#raid-picker .raid-roster .raid-unit[aria-pressed="true"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#raid-picker')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

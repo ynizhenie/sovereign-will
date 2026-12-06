@@ -887,15 +887,15 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
   overflow-y: auto;
   touch-action: pan-y;
 }
+#pause-menu .main-menu-content {
+  max-height: calc(100vh / var(--ui-scale, 1) - 24px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
 @media (orientation: landscape) and (max-height: 600px) {
   #main-menu .main-menu-content[data-screen="home"] {
     max-height: none;
     overflow: visible;
-  }
-  #pause-menu .main-menu-content {
-    max-height: calc(100vh / var(--ui-scale, 1) - 24px);
-    overflow-y: auto;
-    touch-action: pan-y;
   }
 }
 #main-menu .main-menu-content.generator-screen[data-screen="generator"] {
@@ -1008,27 +1008,46 @@ body.defeated #dock, body.defeated #hud-bottom, body.defeated #resource-strip { 
 .trader-modal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
   padding: 16px; background: rgba(0, 0, 0, 0.68); }
 .trader-modal[hidden] { display: none; }
-.trader-panel { zoom: var(--ui-scale, 1); width: min(94vw, 620px); max-height: min(88vh, 720px); overflow-y: auto;
+.trader-panel { zoom: var(--ui-scale, 1); width: min(94vw, 900px); max-height: min(calc(88vh / var(--ui-scale, 1)), calc(720px / var(--ui-scale, 1))); overflow-y: auto;
   padding: 18px; color: #f5e6ca; background: linear-gradient(145deg, #332719, #1d1b18 60%, #292014);
   border: 2px solid #b88946; border-radius: 10px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75); }
 .trader-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .trader-heading h2 { margin: 0; color: #ffe0a2; font-size: 22px; }
 .trader-heading p { margin: 6px 0 0; color: #d3c3a5; }
+.trader-balance { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: #f1c778; font-size: 13px; }
+.trader-balance .ic { width: 18px; height: 18px; }
+.trader-tabs { display: flex; gap: 8px; margin-top: 16px; }
+.trader-tab { flex: 1; padding: 7px 10px; color: #d9c9ad; background: rgba(0, 0, 0, 0.28); border: 1px solid #665034; border-radius: 5px; }
+.trader-tab.active { color: #fff4dc; background: #66502f; border-color: #b88946; }
 .trader-panel h3 { margin: 18px 0 10px; color: #f1c778; font-size: 15px; }
-.trader-close { flex: 0 0 auto; padding: 4px 8px; min-width: 36px; }
-.trader-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px; }
+.icon-close-button { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; }
+.icon-close-button .ic { flex: none; width: 18px; height: 18px; }
+.trader-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .trader-offer { display: grid; gap: 7px; padding: 10px; background: rgba(0, 0, 0, 0.28); border: 1px solid #665034; border-radius: 7px; }
 .trader-offer-item { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #fff4dc; }
 .trader-offer-item .ic { width: 24px; height: 24px; flex: 0 0 24px; }
+.trader-offer-item del, .trader-offer-cost del { color: #a99a85; }
 .trader-offer-stock, .trader-offer-cost { color: #d9c9ad; font-size: 12px; }
+.trader-discount { color: #9ee09a; font-weight: 700; }
+.trader-surcharge { color: #ec7063; font-weight: 700; }
 .trader-exchange { min-height: 34px; padding: 5px 8px; color: #fff4dc; background: #66502f; border: 1px solid #b88946; border-radius: 5px; }
 .trader-exchange:disabled { opacity: 0.45; cursor: default; }
 .trader-exchange .ic { width: 16px; height: 16px; vertical-align: middle; }
-.trader-leave { display: block; margin: 16px 0 0 auto; padding: 7px 12px; color: #fff4dc; background: #61352b; border: 1px solid #b76b51; border-radius: 5px; }
+.trader-leave { display: block; margin: 16px auto 0; padding: 7px 12px; color: #fff4dc; background: #61352b; border: 1px solid #b76b51; border-radius: 5px; }
+@media (max-width: 700px) {
+  .trader-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 480px) {
-  .trader-panel { padding: 13px; }
+  .trader-panel { padding: 10px; }
   .trader-heading h2 { font-size: 18px; }
-  .trader-offers { grid-template-columns: 1fr; }
+  .trader-tabs { margin-top: 12px; }
+  .trader-panel h3 { margin: 12px 0 8px; }
+  .trader-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .trader-offer { gap: 5px; padding: 7px; }
+  .trader-offer-item { gap: 5px; font-size: 12px; }
+  .trader-offer-item .ic { width: 20px; height: 20px; flex-basis: 20px; }
+  .trader-offer-stock, .trader-offer-cost { font-size: 11px; }
+  .trader-exchange { padding: 5px 4px; font-size: 10px; }
 }
 
 /* ========================================== */
@@ -1270,7 +1289,6 @@ body.resources-open[data-hud="endless"]:not(.menu-world) #resources-panel {
 /* it pops once the sheet has sunk away (until then it would stand above it) */
 body.placing:not(.sheet-open) #placing-chip { display: flex; animation: chip-pop 0.35s var(--spring) 0.22s both; }
 .placing-what { border: none; background: none; color: #fff; font: inherit; font-size: 13px; padding: 9px 14px; cursor: pointer; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
-.placing-close { border: none; color: #fff; padding: 0 14px; font-size: 14px; cursor: pointer; }
 .placing-close[hidden] { display: none; }
 /* the sheet's frame rises in and sinks away (display flips at the end of the way out) */
 /* (#279) the one scroll of a sheet: what's in it doesn't scroll by itself (two scroll bars) */
@@ -1593,8 +1611,6 @@ body[data-hud="plague"] .plague-upgrades-toggle {
 }
 .plague-upgrades-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plague-upgrades-heading h2 { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-#plague-upgrades-close { display: flex; flex: 0 0 36px; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; padding: 0; }
-#plague-upgrades-close .ic { flex: none; }
 .plague-character-stats {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

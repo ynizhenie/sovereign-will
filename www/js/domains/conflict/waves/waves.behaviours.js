@@ -18,6 +18,7 @@ import { findTowerExit } from '../towers/index.js';
 import { playSound } from '../../../app/index.js';
 import { enemyMedicKeepsBack, enemyPanic, ghostScare, isStunned, necromancerKeepsBack, shakeMorale } from '../morale/index.js';
 import { markPlagueEnemyEscaped, plagueEnemyTarget } from '../../../modes/plague/index.js';
+import { damageTrader } from '../../colony/trader/index.js';
 
 let waveTerritoryMaskTick = -1;
 let waveTerritoryMask = null;
@@ -817,10 +818,18 @@ function buildEnemyTent(en, dt) {
   }
 }
 
-// What the enemy goes for: the settler it locked onto (unless another is much closer), the closest
-// settler, or the town hall; and how far that is
-/** @returns {{ target: Settler | TownHall, minDist: number }} */
+// What the enemy goes for: a locked or nearest settler/trader, or the town hall; and how far that is
+/** @returns {{ target: Settler | Trader | TownHall, minDist: number }} */
 function chooseEnemyTarget(en, tick) {
+  if (game.gameMode === 'menu' && game.menuScene === 'fight') {
+    const target = game.settlers
+      .filter(s => s.hp > 0 && !isUntouchable(s) && !isEnemyTargetFull(s, tick))
+      .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0];
+    if (target) {
+      en.attackTarget = target;
+      return { target, minDist: Math.hypot(en.x - target.x, en.y - target.y) };
+    }
+  }
   if (game.plagueMode) {
     let target = plagueEnemyTarget(en);
     if (target && isEnemyTargetFull(target, tick)) {
@@ -830,7 +839,7 @@ function chooseEnemyTarget(en, tick) {
     }
     return { target: target || en.plagueGoal || townHall, minDist: target ? Math.hypot(en.x - target.x, en.y - target.y) : Math.hypot(en.x - (en.plagueGoal || townHall).x, en.y - (en.plagueGoal || townHall).y) };
   }
-  /** @type {Settler | TownHall} */
+  /** @type {Settler | Trader | TownHall} */
   let target = townHall;
   let minDist = Math.hypot(en.x - townHall.x, en.y - townHall.y);
   let closestSettler = /** @type {Settler | null} */ (null);
@@ -851,8 +860,19 @@ function chooseEnemyTarget(en, tick) {
     if (sees(s, d)) { minDist = d; closestSettler = s; }
   }
 
+  const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
+  if (trader) {
+    const distance = Math.hypot(en.x - trader.x, en.y - trader.y);
+    if (distance < minDist && !isFull(trader) && sees(trader, distance)) {
+      target = trader;
+      minDist = distance;
+    }
+  }
+
   let lockedTarget = en.attackTarget;
-  if (lockedTarget && (!game.settlers.includes(lockedTarget) || isUntouchable(lockedTarget) || isFull(lockedTarget) ||
+  const lockedSettler = game.settlers.find(settler => settler === lockedTarget) || null;
+  if (lockedTarget && ((!lockedSettler && lockedTarget !== trader) || lockedTarget.hp <= 0 ||
+      (lockedSettler && isUntouchable(lockedSettler)) || isFull(lockedTarget) ||
       (!en.scoutChasing && en.campIntruderTarget !== lockedTarget &&
         !sees(lockedTarget, Math.hypot(en.x - lockedTarget.x, en.y - lockedTarget.y) * (foggy ? 0.7 : 1))))) lockedTarget = null;
   if (lockedTarget) {
@@ -1093,10 +1113,12 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
   en.swingWeapon = dagger ? 'dagger' : null;
   startSwing(en, enemyDef.healer ? 0.3 : Math.min(0.5, cooldown)); en.struckAt = game.pathTick; // (#326: a dog's bite drawn from its swing)
   const blow = cooldown * shaken;
+  const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
   if (en.type === 'big') {
     let splashRadius = enemyDef.splash.radius;
     let splashDamage = blow * en.damage * enemyDef.splash.share;
     if (target === townHall) townHall.hp -= blow * en.damage;
+    else if (target === trader) damageTrader(target, blow * en.damage);
     else {
       damageSettler(target, blow * en.damage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);
@@ -1105,9 +1127,11 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     /** @type {any[]} */
     const around = game.settlers.filter(s => s !== target && Math.hypot(en.x - s.x, en.y - s.y) < splashRadius + s.radius);
     if (target !== townHall && Math.hypot(en.x - townHall.x, en.y - townHall.y) < splashRadius + townHall.radius) around.push(townHall);
+    if (trader && trader !== target && Math.hypot(en.x - trader.x, en.y - trader.y) < splashRadius + trader.radius) around.push(trader);
     const edge = o => Math.hypot(en.x - o.x, en.y - o.y) - (o.radius || 0);
     for (const o of around.sort((a, b) => edge(a) - edge(b)).slice(0, GAME_CONFIG.combatAI.splashMax - 1)) {
       if (o === townHall) townHall.hp -= splashDamage;
+      else if (o === trader) damageTrader(o, splashDamage);
       else {
         damageSettler(o, splashDamage, en, getUnitWeaponProgressionTrack(en));
         tryGolemStun(en, o);
@@ -1115,6 +1139,7 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     }
   } else {
     if (target === townHall) townHall.hp -= cooldown * meleeDamage;
+    else if (target === trader) damageTrader(target, cooldown * meleeDamage);
     else {
       damageSettler(target, cooldown * meleeDamage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);

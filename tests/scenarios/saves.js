@@ -6,7 +6,7 @@ Object.assign(window.sim, (() => {
     settlers: settlers.map(s => [s.type, Math.round(s.x), Math.round(s.y), Math.round(s.hp), s.weapon, s.tool, s.carrying && s.carrying.type]),
     enemies: enemies.map(en => [en.enemyKey, Math.round(en.x), Math.round(en.y), Math.round(en.hp)]),
     stock: { ...stock }, waveNum, waveTimer: Math.round(waveTimer), buildings: buildings.map(b => [b.type, b.x, b.y, Math.round(b.hp)]),
-    trees: trees.length, rand: rand()
+    trees: trees.length, rand: rand(), coins: game.coins, traderSalePenalties: [...game.traderSalePenalties]
   });
   // Loading rebuilds paths; allow a one-pixel difference in rounded settler positions.
   const sameProgress = (a, b) => {
@@ -27,6 +27,8 @@ Object.assign(window.sim, (() => {
     const archer = makeSettler(900, townHall.x - 40, townHall.y + 40, { weapon: 'bow', role: 'archer', quiver: true, arrows: 12 });
     settlers.push(archer);
     stock.wood = 77;
+    game.coins = 26;
+    game.traderSalePenalties = ['wood'];
     run(15, { holdWaves: false });
     tower.guards = [archer]; archer.towerAssignment = tower; // pointers both ways, as the save is made
     const saved = JSON.parse(JSON.stringify(serializeGame()));
@@ -51,8 +53,35 @@ Object.assign(window.sim, (() => {
     const pointers = savedTower.guards.length === 1 && savedTower.guards[0] === savedArcher && savedArcher.towerAssignment === savedTower;
     run(5, { holdWaves: false });
     Object.assign(sides.player, originalPlayer);
-    return { same: JSON.stringify(before) === JSON.stringify(after), pointers, sameAfterwards: sameProgress(goesOn, snapshot()), factionRestored };
+    return {
+      same: JSON.stringify(before) === JSON.stringify(after),
+      pointers,
+      sameAfterwards: sameProgress(goesOn, snapshot()),
+      factionRestored,
+      salePenaltiesRestored: game.traderSalePenalties.includes('wood')
+    };
   }
 
-  return { saveRoundTrip: roundTrip };
+  function legacyTraderCurrencyMigration({ seed = 'legacy-trader-currency' } = {}) {
+    start(seed);
+    game.trader = {
+      status: 'waiting',
+      offers: [
+        { id: 'katana', goods: 'weapon', itemId: 'katana', amount: 1, remaining: 1,
+          cost: { wood: 7, stone: 8 }, originalCost: { wood: 11, stone: 8 }, discountPercent: 20 },
+        { id: 'food', goods: 'food', itemId: 'berries', amount: 4, remaining: 2, cost: { wood: 5, stone: 2 } }
+      ]
+    };
+    const saved = JSON.parse(JSON.stringify(serializeGame()));
+    delete saved.coins;
+    saved.stock.coins = 99;
+    loadGame(saved);
+    return {
+      coins: game.coins,
+      stockHasCoins: Object.prototype.hasOwnProperty.call(stock, 'coins'),
+      offers: game.trader.offers.map(offer => ({ id: offer.id, cost: offer.cost, originalCost: offer.originalCost || null }))
+    };
+  }
+
+  return { saveRoundTrip: roundTrip, legacyTraderCurrencyMigration };
 })());

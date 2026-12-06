@@ -1233,7 +1233,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
         if (rand() < 0.5) dropEquipment = true;
         else dropValuables = true;
       }
-      const yieldContents = {};
+      const yieldContents = { coins: roll(lootConfig.coins) };
       if (dropValuables) {
         const finds = lootConfig.valuables.slice();
         const findCount = Math.min(finds.length, roll(lootConfig.valuableTypeCount));

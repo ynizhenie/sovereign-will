@@ -354,7 +354,7 @@ export function dropSettlerLoot(s, corpse = null) {
       if (typeof type !== 'string' || amount <= 0) continue;
       if (type.startsWith('armory:')) {
         for (let count = 0; count < amount; count++) carriedLoot.items.push(type.slice(7));
-      } else if ((GAME_CONFIG.resources[type] && !GAME_CONFIG.resources[type].intangible) || GAME_CONFIG.foodKinds[type]) {
+      } else if ((GAME_CONFIG.resources[type] && (!GAME_CONFIG.resources[type].intangible || GAME_CONFIG.resources[type].currency)) || GAME_CONFIG.foodKinds[type]) {
         carriedLoot.yield[type] = (carriedLoot.yield[type] || 0) + amount;
       }
     }

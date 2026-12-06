@@ -34,16 +34,23 @@ export function goDeliver(s, tick) {
   const kept = storageChoice.get(s);
   const sameLoad = kept?.load === s.carrying;
   if (kept && !sameLoad) storageChoice.delete(s);
-  const storage = sameLoad && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
+  const currencyOnly = !s.carrying.items && GAME_CONFIG.resources[t]?.currency;
+  const storage = currencyOnly ? townHall : sameLoad && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
     ? kept.storage : deliveryStorage(s, one) || findNearestStorage(s);
   storageChoice.set(s, { storage, tick: game.pathTick, load: s.carrying });
   if (!isAtStorage(s, storage)) { walkToStorage(s, storage, tick.dt); return; }
-  if (s.carrying.counted) { storeInto(storage, s.carrying.type, s.carrying.amount); s.carrying = null; return; } // (in the stock already)
+  if (s.carrying.counted) {
+    if (GAME_CONFIG.resources[t]?.currency) game.coins = (game.coins || 0) + s.carrying.amount;
+    else storeInto(storage, t, s.carrying.amount);
+    s.carrying = null;
+    return;
+  } // (in the stock already)
   const into = getPlayerFaction().foodInto; // the undead: food turns into bones or rot
   for (const item of s.carrying.items || [s.carrying]) {
     const isFood = isFoodKind(item.type) || ['food', 'rawMeat', 'rawFish', 'wheat', 'rice'].includes(item.type);
     const type = into && isFood ? (into[item.type] || into.default) : item.type;
     if (type.startsWith('armory:')) game.armory[type.slice(7)] = (game.armory[type.slice(7)] || 0) + item.amount; // (loot, #261)
+    else if (GAME_CONFIG.resources[type]?.currency) game.coins = (game.coins || 0) + item.amount;
     else if (GAME_CONFIG.resources[type]) { stock[type] += item.amount; storeInto(storage, type, item.amount); }
     else if (isFoodKind(type)) { addFood(type, item.amount); storeInto(storage, 'food', item.amount); }
   }

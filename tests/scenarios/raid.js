@@ -118,6 +118,7 @@ Object.assign(window.sim, (() => {
     if (win) step(60, () => { waveTimer = 999; return raid.phase === null; });
     const reward = {
       defenders,
+      coins: game.coins,
       notice: recentNotifications.slice(notificationStart).find(note => note.includes('Лагерь разгромлен')) || ''
     };
     sides.player.faction = previousFaction;

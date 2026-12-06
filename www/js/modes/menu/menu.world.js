@@ -203,6 +203,7 @@ export function enterMenuWorld(scene = '') {
   clearShoreResources();
   placeMenuPalms();
   for (const id of Object.keys(stock)) stock[id] = 0;
+  game.coins = 0;
   game.foodMix = {};
   game.gameMode = 'menu';
   game.menuScene = sceneName;

@@ -11,7 +11,8 @@ import { isTileBlockedForSettler, moveEntityTowards } from '../../../engine/move
 // ---- The colony's stock: amount per resource id of GAME_CONFIG.resources, shared by the
 // whole colony (set from GAME_CONFIG.start by resetGame). The town hall and warehouses are where
 // settlers bring what they gather and fetch what they need: whichever is nearest.
-export const stock = Object.fromEntries(Object.keys(GAME_CONFIG.resources).map(id => [id, 0]));
+export const stock = Object.fromEntries(Object.keys(GAME_CONFIG.resources)
+  .filter(id => !GAME_CONFIG.resources[id].currency).map(id => [id, 0]));
 
 // The town hall and the warehouses: worked out again only when the buildings change (a building added or
 // taken away: a new list or a new length) or a tick has passed, not on every call (every settler carrying
@@ -28,6 +29,11 @@ export function getStorages() {
 
 // Take up to `amount` of a resource out of the stock; returns how much there was
 export function takeStock(id, amount) {
+  if (GAME_CONFIG.resources[id]?.currency) {
+    const got = Math.max(0, Math.min(amount, game.coins || 0));
+    game.coins -= got;
+    return got;
+  }
   const got = Math.max(0, Math.min(amount, stock[id] || 0));
   stock[id] -= got;
   return got;
@@ -36,6 +42,7 @@ export function takeStock(id, amount) {
 // What there is of a resource to fetch: ready food of a kind lies in the mix (game.foodMix), not in the
 // stock by kind
 export function stockLeft(id) {
+  if (GAME_CONFIG.resources[id]?.currency) return game.coins || 0;
   return isFoodKind(id) ? (game.foodMix[id] || 0) : (stock[id] || 0);
 }
 
@@ -51,12 +58,13 @@ export function takeFood(id, amount = 1) {
 // Back into the stock: ready food of a kind into Food and the mix, anything else into the stock
 export function returnFood(id, amount) {
   if (isFoodKind(id)) addFood(id, amount);
+  else if (GAME_CONFIG.resources[id]?.currency) game.coins = (game.coins || 0) + amount;
   else stock[id] = (stock[id] || 0) + amount;
 }
 
 // Shown in the HUD: the stock, plus for arrows the ones already in quivers
 export function getResourceAmount(resourceKey) {
-  let amount = stock[resourceKey] || 0;
+  let amount = GAME_CONFIG.resources[resourceKey]?.currency ? (game.coins || 0) : (stock[resourceKey] || 0);
   if (resourceKey === 'arrows') amount += game.settlers.reduce((sum, settler) => sum + (settler.arrows || 0), 0);
   return amount;
 }
@@ -111,22 +119,34 @@ export function formatCost(cost = {}) {
 }
 
 export function canAfford(cost = {}) {
-  return Object.entries(cost).every(([key, amount]) => Number(stock[key] || 0) >= Number(amount || 0));
+  return Object.entries(cost).every(([key, amount]) => {
+    const available = GAME_CONFIG.resources[key]?.currency ? (game.coins || 0) : (stock[key] || 0);
+    return Number(available) >= Number(amount || 0);
+  });
 }
 
-export const getFreeStock = id => Number(stock[id] || 0) - getReservedForBlueprints(id);
+export const getFreeStock = id => GAME_CONFIG.resources[id]?.currency
+  ? Number(game.coins || 0)
+  : Number(stock[id] || 0) - getReservedForBlueprints(id);
 
 // Take / give a cost ({ resourceId: amount }) from / to the stock
 export function payCost(cost = {}) {
-  for (const [resource, amount] of Object.entries(cost)) stock[resource] = Number(stock[resource] || 0) - Number(amount || 0);
+  for (const [resource, amount] of Object.entries(cost)) {
+    if (GAME_CONFIG.resources[resource]?.currency) game.coins = Number(game.coins || 0) - Number(amount || 0);
+    else stock[resource] = Number(stock[resource] || 0) - Number(amount || 0);
+  }
 }
 
 export function addResources(amounts = {}) {
-  for (const [resource, amount] of Object.entries(amounts)) stock[resource] = Number(stock[resource] || 0) + Number(amount || 0);
+  for (const [resource, amount] of Object.entries(amounts)) {
+    if (GAME_CONFIG.resources[resource]?.currency) game.coins = Number(game.coins || 0) + Number(amount || 0);
+    else stock[resource] = Number(stock[resource] || 0) + Number(amount || 0);
+  }
 }
 
 // have: how much of a resource counts as there (the whole stock, or for buildings what's not promised)
-export function getMissingCost(cost, have = id => Number(stock[id] || 0)) {
+export function getMissingCost(cost, have = id =>
+  GAME_CONFIG.resources[id]?.currency ? (game.coins || 0) : Number(stock[id] || 0)) {
   return Object.entries(cost)
     .filter(([key, amount]) => have(key) < Number(amount || 0))
     // in whole pieces: a stock that trickles in (the undead's bones) shows no 0.0000001 (#204)

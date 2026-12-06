@@ -12,6 +12,7 @@ import { territoryRadiusToward, tileVariantHash } from '../../world/index.js';
 import { getEnemyFaction } from '../../factions/index.js';
 import { playSound } from '../../../app/index.js';
 import { shakeOnHit } from '../morale/index.js';
+import { damageTrader } from '../../colony/trader/index.js';
 
 // Whether an arrow is stopped on tile (gx, gy). fromTower: shot from a watchtower, over walls and doors.
 export function isArrowBlockedTile(gx, gy, fromTower) {
@@ -637,6 +638,11 @@ export function tickProjectiles(dt = 1 / 60) {
           if (proj.fire) setBurning(s);
           hit = true; host = s;
         }
+      }
+      const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
+      if (!hit && trader && Math.hypot(trader.x - proj.x, trader.y - proj.y) < trader.radius + 3) {
+        damageTrader(trader, proj.damage);
+        hit = true;
       }
     } else {
       for (let j = game.enemies.length - 1; j >= 0 && !hit; j--) {

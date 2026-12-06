@@ -4,6 +4,7 @@ export const resourcesConfig = {
   resources: {
     // food: ready to eat (berries, apples, and anything cooked); the raw kinds need a campfire (cooking)
     food: { id: 'food', icon: 'food', type: 'resource' },
+    coins: { id: 'coins', icon: 'coin', type: 'resource', currency: true, intangible: true },
     rawMeat: { id: 'rawMeat', icon: 'rawMeat', type: 'resource' },
     rawFish: { id: 'rawFish', icon: 'rawFish', type: 'resource' },
     wheat: { id: 'wheat', icon: 'wheat', type: 'resource' },
@@ -43,7 +44,7 @@ export const resourcesConfig = {
     // factions: only these factions see it (the undead have no food); pinned resources appear on the strip under the top bar
     { id: 'bones', members: ['bones'], factions: ['undead'], pinned: true }, // the undead's own, first
     { id: 'rot', members: ['rot'], factions: ['undead'] },
-    { id: 'souls', members: ['souls'], factions: ['undead'], pinned: true }, // (#326)
+    { id: 'souls', members: ['souls'], factions: ['undead'] }, // (#326)
     { id: 'food', members: ['food'], kinds: 'foodKinds', factions: ['humans', 'demons'], pinned: true }, // Food, opening onto what it's made of
     { id: 'raw', icon: 'rawMeat', members: ['rawMeat', 'rawFish', 'wheat', 'rice', 'worms'], factions: ['humans', 'demons'] }, // right after Food
     { id: 'materials', icon: 'stone', members: ['wood', 'stone', 'coal', 'ironOre', 'iron', 'leather'], pinnedMembers: ['wood', 'stone'] },

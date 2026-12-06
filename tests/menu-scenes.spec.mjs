@@ -519,6 +519,50 @@ test('the demon keeps fighting until all attackers are defeated', async ({ page 
   expect(result.demonAlive).toBe(true);
 });
 
+test('the menu demon drops butchering as soon as a new group attacks', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    enterMenuWorld('demon');
+    const demon = settlers[0];
+    const corpse = { x: demon.x + 10, y: demon.y, radius: 11 };
+    game.corpses = [corpse];
+    Object.assign(demon, {
+      butcherTarget: corpse, butcherTimer: 1, working: 0.1, workKind: 'butcher'
+    });
+    const attacker = createConfiguredEnemy({ x: demon.x + 100, y: demon.y }, 'raider');
+    Object.assign(attacker, { menuThreat: true, attackTarget: demon, speed: 0, damage: 0 });
+    game.enemies = [attacker];
+    tickSettlers(1 / 60);
+    return {
+      fighting: demon.activity === 'fightEnemies',
+      butcherTarget: demon.butcherTarget,
+      butcherTimer: demon.butcherTimer,
+      workKind: demon.workKind
+    };
+  });
+  expect(result).toEqual({ fighting: true, butcherTarget: null, butcherTimer: 0, workKind: null });
+});
+
+test('the menu zombies target the nearest player character rather than the closer outpost', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(async () => {
+    const { tickEnemy } = await import('/js/domains/conflict/waves/waves.behaviours.js');
+    enterMenuWorld('fight');
+    const hall = townHall;
+    const nearest = createSettler('normal', 9001, hall.x - 180, hall.y);
+    const farther = createSettler('normal', 9002, hall.x - 280, hall.y);
+    game.settlers = [nearest, farther];
+    const zombie = createConfiguredEnemy({ x: hall.x + 100, y: hall.y }, 'undead_zombie');
+    zombie.speed = 0;
+    game.enemies = [zombie];
+    tickEnemy(zombie, 1 / 60);
+    return { selectedNearestCharacter: zombie.attackTarget === nearest, selectedOutpost: zombie.attackTarget === hall };
+  });
+  expect(result).toEqual({ selectedNearestCharacter: true, selectedOutpost: false });
+});
+
 test('the demon waits near the outpost until the whole group enters view', async ({ page }) => {
   await page.goto('/');
   await opened(page);

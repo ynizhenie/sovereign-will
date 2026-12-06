@@ -27,7 +27,8 @@ export function* resetGameSteps(map) {
   if (fromMenuWorld) leaveMenuWorld(); // a real game, out of the world behind the menu
   if (map === undefined) map = game.gameMode === 'endless' ? game.customMap : null;
   // every stock starts at 0 unless GAME_CONFIG.start.resources says otherwise
-  for (const id of Object.keys(GAME_CONFIG.resources)) stock[id] = 0;
+  for (const id of Object.keys(stock)) stock[id] = 0;
+  game.coins = 0;
   addResources(GAME_CONFIG.start.resources);
   addResources(getPlayerFaction().startResources);
   if (game.gameMode === 'endless') addResources({ torches: 3 });

@@ -45,6 +45,8 @@ export const game = {
   defensePlan: null,        // squads and their posts (getDefensePlan)
   /** @type {Object<string, number>} */
   armory: {},           // tools, weapons and gear in store, by '<category>:<id>' (loot, #210)
+  coins: 0,
+  traderSalePenalties: [],
   // the things on the map (WORLD_LISTS)
   settlers: [],
   /** @type {import('./types.js').Trader | null} */
