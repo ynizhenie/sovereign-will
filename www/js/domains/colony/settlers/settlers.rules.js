@@ -346,7 +346,7 @@ export function dropSettlerLoot(s, corpse = null) {
   }
   if (!endlessLoot) return; // (#404: the Plague's dead keep theirs, to rise with it)
   if (s.carrying) {
-    const carriedLoot = { yield: {}, items: [] };
+    const carriedLoot = { yield: /** @type {Record<string, number>} */ ({}), items: /** @type {string[]} */ ([]) };
     const carriedItems = s.carrying.items || [s.carrying];
     for (const item of carriedItems) {
       const type = item.type === 'smelterDelivery' ? s.carrying.resource : item.type;

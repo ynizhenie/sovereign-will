@@ -1279,9 +1279,9 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   if (markers !== null) {
     for (const marker of markers.slice(0, maxRuins)) {
       const grid = getGridPos(marker.x, marker.y);
-      const savedShape = Number.isInteger(marker.ruinShape) &&
-        marker.ruinShape >= 0 && marker.ruinShape < RUIN_FLOOR_SHAPES.length
-        ? marker.ruinShape
+      const shape = marker.ruinShape;
+      const savedShape = typeof shape === 'number' && Number.isInteger(shape) && shape >= 0 && shape < RUIN_FLOOR_SHAPES.length
+        ? shape
         : null;
       const firstShape = savedShape ?? Math.floor(rand() * RUIN_FLOOR_SHAPES.length);
       let site = null;
@@ -2017,6 +2017,7 @@ function placeBeachesAlong(waters, secondShoreRing = null, connectedWater = game
         if (water.has(key(x, y)) && !seen.has(key(x, y))) {
           seen.add(key(x, y));
           const next = watersByKey.get(key(x, y));
+          if (!next) continue;
           lake.push(next);
           if (lakeWater.has(key(x, y))) connectedLake.push(next);
         }

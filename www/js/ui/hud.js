@@ -387,7 +387,7 @@ export function renderResourceTiles() {
     parent.querySelector('.res-line-items').appendChild(c);
   };
   const top = line('');
-  top.querySelector('.res-line-items').innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
+  /** @type {HTMLElement} */ (top.querySelector('.res-line-items')).innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
     `<span class="res-chip population-tile"><span id="population-icon"></span> <b id="pop-txt" style="color: #2ecc71;">2/5</b></span>`;
   const grouped = new Set();
   const singles = [];

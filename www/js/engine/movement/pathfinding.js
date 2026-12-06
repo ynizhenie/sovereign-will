@@ -104,7 +104,7 @@ export function resetSharedReach() { sharedReach = { signature: null, size: 0, b
 /** @param {Reach | undefined} r @param {number} index @param {number | null} signature @param {number} size */
 const nearTo = (r, index, signature, size) => !!r && r.signature === signature && r.steps.length === size && r.steps[index] !== -1 && r.steps[index] <= REACH_SLACK;
 
-/** @param {import('../world/types.js').Point} settler @param {boolean} [fullMap] @param {{ gx0: number, gy0: number, gx1: number, gy1: number } | null} [boundsOverride] */
+/** @param {import('../world/types.js').Point & { panic?: boolean, reachUse?: Reach, reachCache?: Reach }} settler @param {boolean} [fullMap] @param {{ gx0: number, gy0: number, gx1: number, gy1: number } | null} [boundsOverride] */
 export function getSettlerReach(settler, fullMap = false, boundsOverride = null) {
   const start = getGridPos(settler.x, settler.y);
   const startIndex = start.gy * game.COLS + start.gx;

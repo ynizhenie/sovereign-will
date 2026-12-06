@@ -207,6 +207,7 @@ function findEnemyCampCentre(at = null, selectionRandom = rand) {
   const ruins = new Set([...game.ruinWalls, ...game.loot.filter(object => object.ruinCache)]
     .map(object => `${getGridPos(object.x, object.y).gx},${getGridPos(object.x, object.y).gy}`));
   for (const marker of ruinMarkers) {
+    if (!marker) continue;
     const grid = getGridPos(marker.x, marker.y);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       ruins.add(`${grid.gx + dx},${grid.gy + dy}`);

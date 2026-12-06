@@ -597,7 +597,7 @@ export function initEndlessGenerator() {
   renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   document.querySelectorAll('#main-menu [data-screen="endless"] .generator-entry-preview, #main-menu [data-screen="editor"] .generator-entry-preview, #main-menu [data-screen="plague"] .generator-entry-preview').forEach(element => {
     const preview = /** @type {HTMLCanvasElement} */ (element);
-    const from = /** @type {'endless' | 'editor' | 'plague'} */ (preview.closest('.main-menu-content').dataset.screen);
+    const from = /** @type {'endless' | 'editor' | 'plague'} */ (/** @type {HTMLElement} */ (preview.closest('.main-menu-content')).dataset.screen);
     const open = () => {
       if (preview.getAttribute('aria-disabled') !== 'true') openGenerator(from);
     };
