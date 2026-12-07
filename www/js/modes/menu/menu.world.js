@@ -2,8 +2,8 @@
 // (update() and render()), so everything in it behaves exactly as in the game. The town hall is drawn as a
 // warehouse, or as an outpost in fight scenes (no hall in the menu, #200), as big as one in the game (#256). Each time the menu opens, one of
 // its scenes (#256), each by itself, as in the game:
-//  - the hunt: a soldier with a spear hunts boars, butchers them, carries the meat in; tapping it changes
-//    its faction, tapping a boar marks it, as in the game;
+//  - the hunt: a soldier with a spear hunts boars, butchers them, carries the meat in; tapping the character
+//    changes its faction, tapping a boar marks it, as in the game;
 //  - fishing: a fisher at the water digs worms for bait and fishes, carries the fish in; a cook at the
 //    campfire by it cooks them;
 //  - a fight: a small squad (two swords with shields, a medic in armour) against zombies that keep coming
@@ -12,7 +12,8 @@
 //  - the graveyard: a necromancer works the graves while ghosts hover around them;
 //  - the farm: a farmer with a backpack, a hoe and a watering can plants a wheat or rice field, waters it,
 //    brings it dung from the compost heap.
-//  - the islands: one settler ferries across the lake to gather from the far shore and brings it to the warehouse.
+//  - the islands: one settler ferries across the lake to gather from the far shore and brings it to the warehouse;
+//    tapping the character changes its faction.
 // No waves come and nobody gets hungry. The world is made to fit the screen: its centre is the screen's,
 // with the hall and what's around it laid out over all of the screen (the panel is over it). The menu can be put away to
 // watch, and the scene changed there (#256).
@@ -20,7 +21,7 @@
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera, canvas, fitCanvasToScreen, getBaseScale, mouse, onTap, screenPixelRatio, updateInputPos } from '../../engine/platform/index.js';
-import { createDockRaft, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../engine/movement/index.js';
+import { createDockRaft, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../engine/movement/index.js';
 import { applyFactionCosts, getPlayerFaction } from '../../domains/factions/index.js';
 import { isSpawnSpotFree } from '../../domains/economy/building/index.js';
 import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/colony/settlers/index.js';
@@ -49,7 +50,7 @@ export const MENU_SCENES = ['hunt', 'fishing', 'fight', 'farm', 'demon', 'gravey
 
 export const menuWorld = {
   faction: 'humans',    // whose the soldier is (see getPlayerFaction)
-  huntFaction: 'humans',
+  characterFaction: 'humans',
   playerColor: GAME_CONFIG.factionColors[0],
   enemyColor: GAME_CONFIG.factionColors[1],
   size: '',             // the screen it was made for: made again when that changes
@@ -104,7 +105,7 @@ export function enterMenuWorld(scene = '') {
   if (sceneChanged) pickMenuSideColors();
   if (menuWorld.scene === 'farm' && (sceneChanged || scene === 'farm')) menuWorld.farmCrop = Math.random() < 0.5 ? 'wheat' : 'rice';
   if (menuWorld.scene === 'demon') menuWorld.faction = 'demons';
-  else if (menuWorld.scene === 'hunt') menuWorld.faction = menuWorld.huntFaction;
+  else if (menuWorld.scene === 'hunt' || menuWorld.scene === 'islands') menuWorld.faction = menuWorld.characterFaction;
   else if (menuWorld.scene === 'graveyard') {
     menuWorld.faction = 'undead';
   } else menuWorld.faction = 'humans'; // (the others are the humans')
@@ -354,7 +355,7 @@ export function enterMenuWorld(scene = '') {
       hall[0] + lakeScene.tangent[0] * 45,
       hall[1] + lakeScene.tangent[1] * 45
     ];
-    game.settlers = [Object.assign(createSettler('normal', 1, ...settlerPosition), { role: 'worker' })];
+    game.settlers = [Object.assign(createSettler(getPlayerFaction().startUnits, 1, ...settlerPosition), { role: 'worker' })];
   }
   game.waveTimer = Infinity;
   camera.x = centre.x; camera.y = centre.y;
@@ -588,22 +589,31 @@ function setDemonPatrolTarget(demon, fight) {
     [dx, dy] = DEMON_PATROL_OFFSETS[fight.patrolIndex];
     target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   }
-  // keep the target on a walkable tile so the demon does not pin itself into a tree, rock or wall
-  const g = getGridPos(target.x, target.y);
-  if (isTileBlockedForSettler(g.gx, g.gy)) target = freePatrolSpotNear(target.x, target.y);
+  const reach = getSettlerReach(demon);
+  target = reachablePatrolSpot(target, demon, reach) ||
+    freePatrolSpotNear(target.x, target.y, demon, reach) ||
+    freePatrolSpotNear(demon.x, demon.y, demon, reach, 150);
   demon.patrolTarget = target;
 }
 
-// Find a walkable patrol spot near `x, y`, still inside the scene margin; fall back to the point itself.
-function freePatrolSpotNear(x, y, radius = 64) {
+function reachablePatrolSpot(point, demon, reach) {
+  const target = clampDemonScenePoint(point, DEMON_SCENE_MARGIN);
+  const g = getGridPos(target.x, target.y);
+  if (Math.hypot(target.x - demon.x, target.y - demon.y) < 18 ||
+      isTileBlockedForSettler(g.gx, g.gy) || getReachSteps(reach, g.gx, g.gy) < 0) return null;
+  return target;
+}
+
+// Find a reachable patrol spot near `x, y`, still inside the scene margin.
+function freePatrolSpotNear(x, y, demon, reach, radius = 64) {
   for (let r = TILE_SIZE; r <= radius; r += TILE_SIZE) {
     for (let ang = 0; ang < Math.PI * 2; ang += Math.PI / 6) {
       const px = x + Math.cos(ang) * r, py = y + Math.sin(ang) * r;
-      const gg = getGridPos(px, py);
-      if (!isTileBlockedForSettler(gg.gx, gg.gy)) return clampDemonScenePoint({ x: px, y: py }, DEMON_SCENE_MARGIN);
+      const target = reachablePatrolSpot({ x: px, y: py }, demon, reach);
+      if (target) return target;
     }
   }
-  return { x, y };
+  return null;
 }
 
 function menuEdgeSpot() {
@@ -704,14 +714,15 @@ export function leaveMenuWorld() {
 export function menuWorldTap(clientX, clientY) {
   if (!isMenuWorld()) return;
   updateInputPos(clientX, clientY);
-  const soldier = menuWorld.scene === 'hunt' ? game.settlers[0] : null;
-  if (soldier && Math.hypot(mouse.x - soldier.x, mouse.y - soldier.y) < soldier.visualRadius + 12) {
-    // the next ready faction: the soldier becomes one of theirs
+  const character = ['hunt', 'islands'].includes(menuWorld.scene) ? game.settlers[0] : null;
+  if (character && Math.hypot(mouse.x - character.x, mouse.y - character.y) < character.visualRadius + 12) {
+    // The next ready faction's starting unit becomes the scene's character.
     const ready = Object.values(GAME_CONFIG.factions).filter(f => f.ready).map(f => f.id);
     menuWorld.faction = ready[(ready.indexOf(menuWorld.faction) + 1) % ready.length];
-    menuWorld.huntFaction = menuWorld.faction;
-    changeSettlerType(soldier, getPlayerFaction().startUnits);
-    Object.assign(soldier, { weapon: 'spear', role: 'soldier' });
+    menuWorld.characterFaction = menuWorld.faction;
+    changeSettlerType(character, getPlayerFaction().startUnits);
+    if (menuWorld.scene === 'hunt') Object.assign(character, { weapon: 'spear', role: 'soldier' });
+    else character.role = 'worker';
     return;
   }
   // Tapping an enemy defeats it only in the two scenes built around that interaction.

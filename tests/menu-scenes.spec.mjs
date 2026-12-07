@@ -223,6 +223,48 @@ test('the island settler crosses by raft, gathers, and delivers to storage', asy
   expect(result.berries + result.herbs).toBeGreaterThan(0);
 });
 
+test('the hunter and island settler cycle through ready factions when tapped', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    const ready = Object.values(GAME_CONFIG.factions).filter(faction => faction.ready).map(faction => faction.id);
+    const cycle = scene => {
+      menuWorld.characterFaction = 'humans';
+      enterMenuWorld(scene);
+      const character = game.settlers[0];
+      const view = canvas.getBoundingClientRect();
+      const tapCharacter = () => menuWorldTap(
+        view.left + view.width / 2 + (character.x - camera.x) * menuWorld.viewScale,
+        view.top + view.height / 2 + (character.y - camera.y) * menuWorld.viewScale
+      );
+      return ready.map(() => {
+        tapCharacter();
+        return {
+          faction: menuWorld.faction,
+          type: character.type,
+          expectedType: GAME_CONFIG.factions[menuWorld.faction].startUnits,
+          role: character.role,
+          weapon: character.weapon,
+          backpack: !!character.backpack
+        };
+      });
+    };
+    return { ready, hunt: cycle('hunt'), islands: cycle('islands') };
+  });
+  expect(result.ready).toContain('humans');
+  const humanIndex = result.ready.indexOf('humans');
+  const expectedCycle = result.ready.slice(humanIndex + 1).concat(result.ready.slice(0, humanIndex + 1));
+  for (const [scene, role] of [['hunt', 'soldier'], ['islands', 'worker']]) {
+    expect(result[scene].map(character => character.faction)).toEqual(expectedCycle);
+    for (const character of result[scene]) {
+      expect(character.type).toBe(character.expectedType);
+      expect(character.role).toBe(role);
+      expect(character.backpack).toBe(false);
+      if (scene === 'hunt') expect(character.weapon).toBe('spear');
+    }
+  }
+});
+
 test('the island lake chooses cardinal directions in landscape and vertical in portrait', async ({ page }) => {
   await page.goto('/');
   await opened(page);
@@ -1040,6 +1082,33 @@ test('the demon menu scene: full health, varied human waves, and a meal before t
   expect(result.secondGroup.hp).toBe(result.secondGroup.maxHp);
   expect(result.secondGroup.targetsDemon).toBe(true);
   expect(result.outpostDamaged).toBe(false);
+});
+
+test('the menu demon repicks an unreachable patrol point before its next movement tick', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  await page.setViewportSize({ width: 568, height: 320 });
+  const result = await page.evaluate(() => {
+    enterMenuWorld('demon');
+    const demon = settlers[0];
+    tickMenuScene(1 / 60);
+    const target = demon.patrolTarget;
+    const { gx, gy } = getGridPos(target.x, target.y);
+    game.ruinWalls.push(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({
+      x: (gx + dx) * TILE_SIZE + TILE_SIZE / 2,
+      y: (gy + dy) * TILE_SIZE + TILE_SIZE / 2
+    })));
+    resetTileIndex();
+    tickMenuScene(1 / 60);
+    const planned = demon.patrolTarget && { ...demon.patrolTarget };
+    const plannedGrid = planned && getGridPos(planned.x, planned.y);
+    const reachable = plannedGrid && getReachSteps(getSettlerReach(demon), plannedGrid.gx, plannedGrid.gy) >= 0;
+    tickSettlers(1 / 60);
+    return { target, planned, reachable, afterMovement: demon.patrolTarget && { ...demon.patrolTarget } };
+  });
+  expect(result.reachable).toBe(true);
+  expect(result.planned).not.toEqual(result.target);
+  expect(result.afterMovement).toEqual(result.planned);
 });
 
 test('the menu demon chooses the nearest foe over a distant archer that hit it', async ({ page }) => {

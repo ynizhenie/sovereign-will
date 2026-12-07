@@ -287,7 +287,7 @@ export function renderMusicPlayer() {
   const box = document.getElementById('music-player');
   if (!box) return;
   box.innerHTML = '';
-  const word = id => (id === 'menu' ? t('music.menuName') : t(`music.name.${id.slice(id.indexOf('_') + 1)}`));
+  const word = id => id === 'menu' ? t('music.menuName') : t(`music.name.${id.slice(id.indexOf('_') + 1)}`);
   let number = 0; // (every track numbered in turn, the menu's 0)
   const el = (tag, className, text) => { const e = document.createElement(tag); e.className = className; if (text !== undefined) e.textContent = text; return e; };
   /** @param {{ id: string }} track */
@@ -315,7 +315,7 @@ export function renderMusicPlayer() {
     card.appendChild(el('div', 'music-group', group.label));
     const tracks = /** @type {any[]} */ (group.tracks);
     const add = list => list.forEach(track => { const line = row(track); if (NIGHT.includes(track.kind)) line.classList.add('night'); card.appendChild(line); });
-    if (group.id === 'menu' || group.id === 'plague') add(tracks);
+    if (group.id === 'menu' || group.id === 'menu-scenes' || group.id === 'plague') add(tracks);
     else {
       for (const [kinds, part] of [[CALM, 'calm'], [FIGHT, 'fight']]) {
         const list = tracks.filter(track => kinds.includes(track.kind));

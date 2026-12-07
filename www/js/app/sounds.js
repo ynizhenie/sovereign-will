@@ -1,7 +1,7 @@
 // Sounds and music, all made with Web Audio: no sound files. playSound(name, at) for what happens in
 // the game (at: where in the world, for its loudness and left-right; none for the interface); updateMusic()
-// every frame for the music: calm in the main menu, one of the colony faction's ambients in Endless that
-// turns into one of the attacking faction's battle tracks while a wave is on (until the last enemy and enemy
+// every frame for the music: the main-menu theme while visible or the current scene's theme while hidden. Endless plays a
+// colony faction's ambient, turning into one of the attacking faction's battle tracks while a wave is on (until the last enemy and enemy
 // tent are gone; GAME_CONFIG.music, #198). Sound and music can each be turned
 // off in the Settings. The audio starts with the first tap or key (browsers allow it only then).
 
@@ -16,7 +16,7 @@ import { isNight } from '../domains/world/index.js';
 
 export const SOUND = {
   sfxVolume: 0.55, musicVolume: 0.3,
-  menuWorldShare: 0.35,  // the world behind the main menu is quieter
+  menuVisibleShare: 0.35, // the world behind a visible menu is quieter
   fadeSeconds: 1.2,      // the music's crossfades: a time constant, so about 4x this to the end
   // a sound plays at most once in this many seconds (the same name), so crowds don't drown everything
   minGap: { built: 0.3, hire: 0.2, horn: 1.5, defeat: 2, tentUp: 0.4, click: 0.03, swing: 0.07, hit: 0.06, bow: 0.08, crossbow: 0.12, rifle: 0.08, arrowHit: 0.06, chop: 0.09, mine: 0.09, rustle: 0.15,
@@ -114,6 +114,10 @@ export function soundPlace(at) {
   return { volume: Math.max(0.15, 1 - 0.55 * far), pan: Math.max(-0.8, Math.min(0.8, dx * 0.7)) };
 }
 
+function isMenuUiHidden() {
+  return typeof document !== 'undefined' && !!document.body?.classList.contains('menu-ui-hidden');
+}
+
 export function playSound(name, at, ...args) {
   if (!audio.ctx || audio.ctx.state !== 'running' || !audio.soundOn || !SOUNDS[name]) return;
   const t = audio.ctx.currentTime;
@@ -122,7 +126,8 @@ export function playSound(name, at, ...args) {
   if (!place) return;
   audio.last[name] = t;
   const out = audio.ctx.createGain();
-  out.gain.value = place.volume * (game.gameMode === 'menu' && at ? SOUND.menuWorldShare : 1);
+  const menuSceneQuiet = game.gameMode === 'menu' && !!at && !isMenuUiHidden();
+  out.gain.value = place.volume * (menuSceneQuiet ? SOUND.menuVisibleShare : 1);
   /** @type {AudioNode} */
   let node = out;
   if (audio.ctx.createStereoPanner) {
@@ -144,7 +149,7 @@ export function playWorkSound(unit, name, everySeconds = 0.5) {
 }
 
 export const MUSIC_STYLES = {
-  // calm, for the main menu: soft chords, a slow bass, a few plucked notes
+  // The original main-menu theme: soft chords, a slow bass, a few plucked notes.
   menu: {
     bpm: 72, chords: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67]], scale: [72, 74, 76, 79, 81, 84],
     step(o, t, step, beat) {
@@ -251,6 +256,16 @@ export const WORLD_SOUNDS = {
 // Which tracks play: the colony's ambient (another after each wave) and the attacking faction's battle
 // track (one picked as each wave comes)
 export const musicPick = { ambient: '', ambientFaction: '', battle: '', fighting: false, ambientSince: 0, night: false };
+/** @type {Readonly<Record<string, string>>} */
+export const MENU_SCENE_MUSIC = Object.freeze({
+  hunt: 'menu_hunt',
+  fishing: 'menu_fishing',
+  fight: 'menu_fight',
+  farm: 'menu_farm',
+  demon: 'menu_demon',
+  graveyard: 'menu_graveyard',
+  islands: 'menu_islands'
+});
 // ---- (#326) The player in Settings: tracks switched off (remembered on the device; none of theirs is picked), and one
 // listened to (it plays alone while it's on)
 /** @type {Set<string>} */
@@ -266,7 +281,10 @@ export function previewTrack(id) { musicPreview.id = id; if (id) startAudio(); }
 
 // Every track by where it plays: [{ id, label, tracks: [{ id, when }] }] (label: a faction's name or a text key; when: a text key)
 export function musicCatalog() {
-  const groups = [{ id: 'menu', label: t('music.group.menu'), tracks: [{ id: 'menu', when: 'music.when.menu' }] }];
+  const groups = [
+    { id: 'menu', label: t('music.group.menu'), tracks: [{ id: 'menu', when: 'music.when.menu' }] },
+    { id: 'menu-scenes', label: t('music.group.menuScenes'), tracks: Object.values(MENU_SCENE_MUSIC).map(id => ({ id, when: 'music.when.menu' })) }
+  ];
   const set = (id, label, music, keys) => groups.push({ id, label, tracks: ['ambient', 'nightAmbient', 'battle', 'nightBattle', 'duel', 'unfair'].flatMap(kind => (music[kind] || []).map(track => ({ id: track, when: keys[kind], kind }))) });
   groups.push({ id: 'plague', label: t('plague.mode'), tracks: GAME_CONFIG.plagueMusic.map(id => ({ id, when: 'music.when.plague' })) });
   set('arena', t('music.group.arena'), GAME_CONFIG.battleMusic, {
@@ -282,6 +300,13 @@ export function musicCatalog() {
 
 const AMBIENT_SECONDS = 180; // a new ambient after this long (#252), not one for the whole colony
 const pickOne = (list, not = '') => { const on = list.filter(isTrackOn), choice = on.filter(id => id !== not); return choice[Math.floor(Math.random() * choice.length)] || on[0] || ''; }; // ('' with all switched off)
+
+/** @param {string} scene */
+function menuTrackForScene(scene) {
+  const sceneId = Object.prototype.hasOwnProperty.call(MENU_SCENE_MUSIC, scene) ? scene : 'hunt';
+  const preferred = MENU_SCENE_MUSIC[sceneId];
+  return isTrackOn(preferred) ? preferred : isTrackOn('menu') ? 'menu' : '';
+}
 
 // The day's tracks or the night's (#252: the night has its own; only Endless has nights)
 const nightMusic = () => game.gameMode === 'endless' && isNight();
@@ -353,14 +378,16 @@ export function musicMix() {
   if (musicPreview.id) return { [musicPreview.id]: 1 };
   const mix = pickedMix();
   delete mix[''];
-  if (!isTrackOn('menu')) delete mix.menu;
   return mix;
 }
 
 function pickedMix() {
   if (!audio.musicOn) return {};
-  const menuShows = game.gameMode === 'menu' || (!game.gameStarted && game.gameMode === 'endless');
-  if (menuShows) return { menu: 1 };
+  if (game.gameMode === 'menu') {
+    if (!isMenuUiHidden()) return isTrackOn('menu') ? { menu: 1 } : {};
+    return { [menuTrackForScene(game.menuScene)]: 1 };
+  }
+  if (!game.gameStarted && game.gameMode === 'endless') return isTrackOn('menu') ? { menu: 1 } : {};
   if (game.gameMode === 'editor') return { [ambientFor(getPlayerFaction())]: 0.6 };
   // (#326) a battle's own tracks for the time of day: a muster while placing and a clash in the fight
   if (game.gameMode === 'battle') { const fight = battle.phase === 'fight'; return { [battleTrack(fight)]: fight ? 1 : 0.8 }; }
