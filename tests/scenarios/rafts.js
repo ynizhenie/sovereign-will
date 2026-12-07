@@ -160,9 +160,29 @@ Object.assign(window.sim, (() => {
     const settler = makeSettler(701, home.x, home.y, { isPossessed: true });
     settlers.push(settler);
 
+    let boardingAnimated = false, disembarkingAnimated = false, passengerStayedCentered = true;
+    let previousTransition = null;
+    const observeTransitions = () => {
+      const trip = settler.raftTrip;
+      if (!trip || !['boarding', 'disembarking'].includes(trip.stage)) {
+        previousTransition = null;
+        return;
+      }
+      if (previousTransition && previousTransition.stage === trip.stage &&
+          Math.hypot(settler.x - previousTransition.x, settler.y - previousTransition.y) > 0.2) {
+        if (trip.stage === 'boarding' && !settler.onRaft) boardingAnimated = true;
+        if (trip.stage === 'disembarking' && !settler.onRaft) disembarkingAnimated = true;
+      }
+      previousTransition = { stage: trip.stage, x: settler.x, y: settler.y };
+      if (settler.onRaft && Math.hypot(settler.x - rafts[0].x, settler.y - rafts[0].y) > 0.2) {
+        passengerStayedCentered = false;
+      }
+    };
+
     orderPossessed(settler, far.x, far.y);
     let outboundOnRaft = false, outboundHeadingCorrect = false;
     run(25, { each: () => {
+      observeTransitions();
       if (settler.onRaft) {
         outboundOnRaft = true;
         const angleDelta = Math.atan2(Math.sin(settler.facing - rafts[0].angle), Math.cos(settler.facing - rafts[0].angle));
@@ -180,6 +200,7 @@ Object.assign(window.sim, (() => {
     orderPossessed(settler, home.x, home.y);
     let returnOnRaft = false, returnHeadingCorrect = false;
     run(25, { each: () => {
+      observeTransitions();
       if (settler.onRaft) {
         returnOnRaft = true;
         const angleDelta = Math.atan2(Math.sin(settler.facing - rafts[0].angle), Math.cos(settler.facing - rafts[0].angle));
@@ -195,7 +216,10 @@ Object.assign(window.sim, (() => {
       outboundOnRaft,
       outboundHeadingCorrect,
       returnOnRaft,
-      returnHeadingCorrect
+      returnHeadingCorrect,
+      boardingAnimated,
+      disembarkingAnimated,
+      passengerStayedCentered
     };
   }
 
@@ -270,6 +294,8 @@ Object.assign(window.sim, (() => {
     createDockRaft(dock);
     const settler = makeSettler(601, ...Object.values(tileCenter(8, 20)));
     settlers.push(settler);
+    const shorePalm = { ...tileCenter(19, 20), hp: 3, maxHp: 3, isGrowing: false, priority: 0, palm: true, coconutsReady: false };
+    trees.push(shorePalm);
     const tree = {
       ...tileCenter(22, 20), hp: 3, maxHp: 3, isGrowing: false, priority: marked ? 1 : 0,
       ...(kind === 'apple' ? { apple: true, applesReady: true } : { palm: true, coconutsReady: true }),
@@ -279,10 +305,18 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     invalidateAllPaths();
     let crossed = false;
-    run(150, { each: () => { if (settler.x > tileCenter(20, 20).x) crossed = true; } });
+    let disembarkedThroughPalm = false;
+    run(150, { each: () => {
+      if (settler.x > tileCenter(20, 20).x) crossed = true;
+      if (settler.raftTrip?.stage === 'disembarking' &&
+          Math.floor(settler.x / TILE_SIZE) === 19 && Math.floor(settler.y / TILE_SIZE) === 20) {
+        disembarkedThroughPalm = true;
+      }
+    } });
     setTerritoryEnabled(true);
     return {
       crossed,
+      disembarkedThroughPalm,
       fruitPicked: kind === 'apple' ? !tree.applesReady : !tree.coconutsReady,
       settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
       raftReturned: !!rafts[0] && !rafts[0].passenger && rafts[0].dock === dock &&

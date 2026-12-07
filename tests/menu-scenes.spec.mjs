@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 const opened = page => page.waitForFunction(() => document.getElementById('main-menu').classList.contains('lifted'));
 
-test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur behind the menu (#256)', async ({ page }) => {
+test('each menu scene works behind the menu, including the island raft route (#256)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
@@ -71,7 +71,217 @@ test('each scene: the hunt, fishing by a campfire, a fight, a farm; and no blur 
   const farmRun = await page.evaluate(() => { for (let f = 0; f < 60 * 30; f++) stepGame(1 / 60); return { planted: farmPlots.length + blueprints.filter(b => b.type === menuWorld.farmCrop).length, infiniteCropSeeds: stock[`${menuWorld.farmCrop}Seeds`] === Infinity }; });
   expect(farmRun.planted).toBeGreaterThan(0);
   expect(farmRun.infiniteCropSeeds).toBe(true);
+  const islands = await page.evaluate(() => {
+    enterMenuWorld('islands');
+    const first = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
+    const far = [Math.floor(game.berryBushes[1].x / TILE_SIZE), Math.floor(game.berryBushes[1].y / TILE_SIZE)];
+    const waterGrid = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
+    const minX = Math.min(...waterGrid.map(([x]) => x)), maxX = Math.max(...waterGrid.map(([x]) => x));
+    const minY = Math.min(...waterGrid.map(([, y]) => y)), maxY = Math.max(...waterGrid.map(([, y]) => y));
+    const sideOf = ([x, y]) => maxX - minX + 1 === 5
+      ? x < minX ? 'before' : x > maxX ? 'after' : 'water'
+      : y < minY ? 'before' : y > maxY ? 'after' : 'water';
+    const countsBySide = resources => resources.reduce((counts, resource) => {
+      const side = sideOf([Math.floor(resource.x / TILE_SIZE), Math.floor(resource.y / TILE_SIZE)]);
+      counts[side]++;
+      return counts;
+    }, { before: 0, after: 0, water: 0 });
+    const dock = game.buildings.find(building => building.type === 'dock');
+    const palms = game.trees.filter(tree => tree.palm);
+    const beachTiles = new Set(game.beachTiles.map(tile => `${tile.x},${tile.y}`));
+    return {
+      settlers: game.settlers.map(s => [s.role, !!s.backpack]),
+      buildings: game.buildings.map(b => b.type),
+      rafts: game.rafts.length,
+      dock: {
+        gx: Math.floor(dock.x / TILE_SIZE), gy: Math.floor(dock.y / TILE_SIZE),
+        waterGx: Math.floor(dock.pierWater.x / TILE_SIZE), waterGy: Math.floor(dock.pierWater.y / TILE_SIZE)
+      },
+      hall: [first[0], first[1]],
+      lakeBounds: { minX, maxX, minY, maxY },
+      berries: game.berryBushes.length,
+      grass: game.grassList.length,
+      palms: palms.length,
+      palmsOnBeach: palms.filter(tree => beachTiles.has(`${tree.x},${tree.y}`)).length,
+      resources: {
+        berries: countsBySide(game.berryBushes),
+        grass: countsBySide(game.grassList),
+        palms: countsBySide(palms),
+        pebbles: countsBySide(game.pebbles),
+        sticks: countsBySide(game.sticks)
+      },
+      scale: menuWorld.viewScale,
+      lake: { columns: maxX - minX + 1, rows: maxY - minY + 1, tiles: waterGrid.length },
+      straightShore: game.waterTiles.every(tile => tile.straightShore),
+      shoreSides: [first, far].map(sideOf),
+      beachCounts: [first, far].map(([cx, cy]) => game.beachTiles.filter(tile =>
+        Math.abs(Math.floor(tile.x / TILE_SIZE) - cx) <= 3 &&
+        Math.abs(Math.floor(tile.y / TILE_SIZE) - cy) <= 3
+      ).length)
+    };
+  });
+  expect(islands).toMatchObject({ settlers: [['worker', false]], buildings: ['dock'], rafts: 1 });
+  expect(islands.scale).toBe(1.6);
+  expect(islands.lake.columns).toBe(5);
+  expect(islands.lake.rows).toBeGreaterThan(5);
+  expect(islands.lake.tiles).toBe(islands.lake.columns * islands.lake.rows);
+  expect(islands.straightShore).toBe(true);
+  expect(islands.shoreSides).toEqual(['before', 'after']);
+  const dockGap = islands.lake.columns === 5
+    ? islands.lakeBounds.minX - islands.hall[0]
+    : islands.lakeBounds.minY - islands.hall[1];
+  const dockOffset = islands.lake.columns === 5
+    ? islands.dock.gy - Math.floor((islands.lakeBounds.minY + islands.lakeBounds.maxY + 1) / 2)
+    : islands.dock.gx - Math.floor((islands.lakeBounds.minX + islands.lakeBounds.maxX + 1) / 2);
+  expect(dockGap).toBe(3);
+  expect(Math.abs(dockOffset)).toBeGreaterThanOrEqual(1);
+  expect(Math.abs(dockOffset)).toBeLessThanOrEqual(2);
+  expect(Math.abs(islands.dock.gx - islands.dock.waterGx) + Math.abs(islands.dock.gy - islands.dock.waterGy)).toBe(1);
+  expect(islands.palms).toBeGreaterThanOrEqual(2);
+  expect(islands.palms).toBeLessThanOrEqual(4);
+  expect(islands.palmsOnBeach).toBe(islands.palms);
+  for (const resource of ['berries', 'palms', 'pebbles', 'sticks']) {
+    expect(islands.resources[resource].before + islands.resources[resource].after).toBeGreaterThanOrEqual(2);
+    expect(islands.resources[resource].before + islands.resources[resource].after).toBeLessThanOrEqual(4);
+    expect(islands.resources[resource].water).toBe(0);
+  }
+  expect(islands.resources.berries.before).toBe(0);
+  expect(islands.resources.berries.after).toBe(islands.berries);
+  expect(islands.resources.pebbles.before).toBe(islands.pebbles);
+  expect(islands.resources.sticks.before).toBe(islands.sticks);
+  expect(islands.resources.grass.before).toBeGreaterThanOrEqual(2);
+  expect(islands.resources.grass.before).toBeLessThanOrEqual(4);
+  expect(islands.resources.grass.after).toBeGreaterThanOrEqual(1);
+  expect(islands.resources.grass.after).toBeLessThanOrEqual(3);
+  expect(islands.beachCounts.every(count => count > 0)).toBe(true);
+  const resourceCounts = value => page.evaluate(value => {
+    const random = Math.random;
+    try {
+      Math.random = () => value;
+      enterMenuWorld('islands');
+      return {
+        berries: game.berryBushes.length, grass: game.grassList.length,
+        palms: game.trees.filter(tree => tree.palm).length, pebbles: game.pebbles.length, sticks: game.sticks.length
+      };
+    } finally { Math.random = random; }
+  }, value);
+  expect(await resourceCounts(0.1)).toEqual({ berries: 2, grass: 5, palms: 2, pebbles: 2, sticks: 2 });
+  expect(await resourceCounts(0.9)).toEqual({ berries: 4, grass: 11, palms: 4, pebbles: 4, sticks: 4 });
+  const dockSpots = value => page.evaluate(value => {
+    const random = Math.random;
+    try {
+      Math.random = () => value;
+      enterMenuWorld('islands');
+      const dock = game.buildings.find(building => building.type === 'dock');
+      return [Math.floor(dock.x / TILE_SIZE), Math.floor(dock.y / TILE_SIZE)];
+    } finally { Math.random = random; }
+  }, value);
+  expect(await dockSpots(0.1)).not.toEqual(await dockSpots(0.9));
   expect(errors).toEqual([]);
+});
+
+test('the island settler crosses by raft, gathers, and delivers to storage', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    enterMenuWorld('islands');
+    const settler = game.settlers[0];
+    let usedRaft = false;
+    let awaitingBoardingWithCargo = false;
+    let crossingWithCargo = false;
+    for (let frame = 0; frame < 60 * 90; frame++) {
+      stepGame(1 / 60);
+      const raft = game.rafts.find(candidate => candidate.passenger === settler);
+      usedRaft ||= !!raft;
+      if (raft && settler.carrying) {
+        awaitingBoardingWithCargo ||= !settler.onRaft;
+        crossingWithCargo ||= !!settler.onRaft;
+      }
+    }
+    return { usedRaft, awaitingBoardingWithCargo, crossingWithCargo, berries: game.foodMix.berries || 0, herbs: stock.herbs || 0 };
+  });
+  expect(result.usedRaft).toBe(true);
+  expect(result.awaitingBoardingWithCargo).toBe(true);
+  expect(result.crossingWithCargo).toBe(true);
+  expect(result.berries + result.herbs).toBeGreaterThan(0);
+});
+
+test('lake scene resources regrow twice as fast without changing other menu scenes', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    enterMenuWorld('islands');
+    scheduleRespawn('berry_bush');
+    const lakeDelay = game.pendingRespawns.at(-1).timer;
+    game.pendingRespawns.length = 0;
+    game.menuScene = 'hunt';
+    scheduleRespawn('berry_bush');
+    return { lakeDelay, otherSceneDelay: game.pendingRespawns.at(-1).timer };
+  });
+  expect(result.lakeDelay * 2).toBe(result.otherSceneDelay);
+});
+
+test('the island scene fits a narrow mobile viewport with both shores visible', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    const bounds = await page.evaluate(() => {
+      enterMenuWorld('islands');
+      const view = canvas.getBoundingClientRect(), scale = menuWorld.viewScale;
+      const centerX = view.left + view.width / 2, centerY = view.top + view.height / 2;
+      const points = [
+        { x: townHall.x, y: townHall.y, r: 35 },
+        ...game.buildings.filter(building => building.type === 'dock').map(({ x, y }) => ({ x, y, r: 20 })),
+        ...game.settlers.map(({ x, y }) => ({ x, y, r: 15 })),
+        ...game.berryBushes.map(({ x, y }) => ({ x, y, r: 14 })),
+        ...game.grassList.map(({ x, y }) => ({ x, y, r: 8 })),
+        ...game.pebbles.map(({ x, y }) => ({ x, y, r: 8 })),
+        ...game.sticks.map(({ x, y }) => ({ x, y, r: 8 })),
+        ...game.trees.filter(tree => tree.palm).map(({ x, y }) => ({ x, y, r: 20 }))
+      ];
+      const screenPoints = points.map(({ x, y, r }) => ({
+        left: centerX + (x - camera.x) * scale - r * scale,
+        right: centerX + (x - camera.x) * scale + r * scale,
+        top: centerY + (y - camera.y) * scale - r * scale,
+        bottom: centerY + (y - camera.y) * scale + r * scale
+      }));
+      const waterGrid = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
+      const minX = Math.min(...waterGrid.map(([x]) => x)), maxX = Math.max(...waterGrid.map(([x]) => x));
+      const minY = Math.min(...waterGrid.map(([, y]) => y)), maxY = Math.max(...waterGrid.map(([, y]) => y));
+      const hallGrid = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
+      const farGrid = [Math.floor(game.berryBushes[1].x / TILE_SIZE), Math.floor(game.berryBushes[1].y / TILE_SIZE)];
+      const verticalLake = maxX - minX + 1 === 5;
+      const sideOf = ([x, y]) => verticalLake
+        ? x < minX ? 'before' : x > maxX ? 'after' : 'water'
+        : y < minY ? 'before' : y > maxY ? 'after' : 'water';
+      return {
+        scale,
+        water: { columns: maxX - minX + 1, rows: maxY - minY + 1 },
+        shoreSides: [hallGrid, farGrid].map(sideOf),
+        bounds: {
+          left: Math.min(...screenPoints.map(point => point.left)),
+          right: Math.max(...screenPoints.map(point => point.right)),
+          top: Math.min(...screenPoints.map(point => point.top)),
+          bottom: Math.max(...screenPoints.map(point => point.bottom))
+        },
+        viewport: { left: view.left, right: view.right, top: view.top, bottom: view.bottom }
+      };
+    });
+    expect(bounds.scale).toBe(1.6);
+    if (viewport.width < viewport.height) {
+      expect(bounds.water.rows).toBe(5);
+      expect(bounds.water.columns).toBeGreaterThan(5);
+    } else {
+      expect(bounds.water.columns).toBe(5);
+      expect(bounds.water.rows).toBeGreaterThan(5);
+    }
+    expect(bounds.shoreSides).toEqual(['before', 'after']);
+    expect(bounds.bounds.left).toBeGreaterThanOrEqual(bounds.viewport.left);
+    expect(bounds.bounds.right).toBeLessThanOrEqual(bounds.viewport.right);
+    expect(bounds.bounds.top).toBeGreaterThanOrEqual(bounds.viewport.top);
+    expect(bounds.bounds.bottom).toBeLessThanOrEqual(bounds.viewport.bottom);
+  }
 });
 
 test('all menu scenes roll grassland or savanna and the farm remains unobstructed', async ({ page }) => {
@@ -116,7 +326,7 @@ test('all menu scenes roll grassland or savanna and the farm remains unobstructe
       }
     };
   });
-  for (const scene of ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard']) {
+  for (const scene of ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard', 'islands']) {
     expect(result.choices[scene]).toEqual(['grassland', 'savanna']);
   }
   expect(result.farm).toEqual({

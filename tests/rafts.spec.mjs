@@ -20,7 +20,13 @@ for (const kind of ['apple', 'coconut']) {
     test(`a worker gathers ${marked ? 'marked' : 'automatic'} ${kind} fruit across water by raft`, async ({ page }) => {
       const errors = await openGame(page);
       const result = await sim(page, 'fruitRaftCrossing', { kind, marked });
-      expect(result).toEqual({ crossed: true, fruitPicked: true, settlerReturned: true, raftReturned: true });
+      expect(result).toEqual({
+        crossed: true,
+        disembarkedThroughPalm: false,
+        fruitPicked: true,
+        settlerReturned: true,
+        raftReturned: true
+      });
       expect(errors).toEqual([]);
     });
   }
@@ -67,7 +73,10 @@ test('a possessed settler keeps control after crossing and can order a return cr
     outboundOnRaft: true,
     outboundHeadingCorrect: true,
     returnOnRaft: true,
-    returnHeadingCorrect: true
+    returnHeadingCorrect: true,
+    boardingAnimated: true,
+    disembarkingAnimated: true,
+    passengerStayedCentered: true
   });
   expect(errors).toEqual([]);
 });
