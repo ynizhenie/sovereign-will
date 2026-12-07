@@ -17,9 +17,9 @@
 // watch, and the scene changed there (#256).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, game, resetTileIndex, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera, canvas, fitCanvasToScreen, getBaseScale, mouse, onTap, screenPixelRatio, updateInputPos } from '../../engine/platform/index.js';
-import { isTileBlockedForEnemyStrict, moveEntityTowards } from '../../engine/movement/index.js';
+import { isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../engine/movement/index.js';
 import { applyFactionCosts, getPlayerFaction } from '../../domains/factions/index.js';
 import { isSpawnSpotFree } from '../../domains/economy/building/index.js';
 import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/colony/settlers/index.js';
@@ -469,7 +469,22 @@ function setDemonPatrolTarget(demon, fight) {
     [dx, dy] = DEMON_PATROL_OFFSETS[fight.patrolIndex];
     target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   }
+  // keep the target on a walkable tile so the demon does not pin itself into a tree, rock or wall
+  const g = getGridPos(target.x, target.y);
+  if (isTileBlockedForSettler(g.gx, g.gy)) target = freePatrolSpotNear(target.x, target.y);
   demon.patrolTarget = target;
+}
+
+// Find a walkable patrol spot near `x, y`, still inside the scene margin; fall back to the point itself.
+function freePatrolSpotNear(x, y, radius = 64) {
+  for (let r = TILE_SIZE; r <= radius; r += TILE_SIZE) {
+    for (let ang = 0; ang < Math.PI * 2; ang += Math.PI / 6) {
+      const px = x + Math.cos(ang) * r, py = y + Math.sin(ang) * r;
+      const gg = getGridPos(px, py);
+      if (!isTileBlockedForSettler(gg.gx, gg.gy)) return clampDemonScenePoint({ x: px, y: py }, DEMON_SCENE_MARGIN);
+    }
+  }
+  return { x, y };
 }
 
 function menuEdgeSpot() {
@@ -544,11 +559,13 @@ function clampDemonSceneUnits() {
   for (const unit of [...game.settlers, ...game.enemies]) {
     if (unit.hp <= 0 || ('menuStaged' in unit && unit.menuStaged)) continue;
     const point = clampDemonScenePoint(unit, DEMON_SCENE_MARGIN);
-    unit.x = point.x;
-    unit.y = point.y;
-    // and its way too: a path round a rock through the tiles past that line walked it into the edge every frame
-    // and back, for good (the fight never ended, and no next group came)
-    if (unit.path) unit.path = unit.path.map(step => ({ ...step, ...clampDemonScenePoint(step, DEMON_SCENE_MARGIN) }));
+    const moved = Math.hypot(point.x - unit.x, point.y - unit.y) > 1e-4;
+    if (moved) {
+      unit.x = point.x;
+      unit.y = point.y;
+    }
+    // only re-clamp the path when the unit was actually pushed back into the scene
+    if (moved && unit.path) unit.path = unit.path.map(step => ({ ...step, ...clampDemonScenePoint(step, DEMON_SCENE_MARGIN) }));
   }
 }
 
