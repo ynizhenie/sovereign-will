@@ -68,7 +68,7 @@ export function findTowerExit(tower, settler) {
         if (isTileBlockedForSettler(gx, gy) || getReachSteps(hallReach, gx, gy) === -1) continue;
         let turn = Math.abs(Math.atan2(dy, dx) - facing) % (Math.PI * 2);
         if (turn > Math.PI) turn = Math.PI * 2 - turn;
-        const score = turn + (dx !== 0 && dy !== 0 ? 0.5 : 0); // straight sides before corners
+        const score = turn + (dx !== 0 && dy !== 0 ? Math.PI / 2 : 0); // prefer a straight side to any corner
         if (score < bestScore) { bestScore = score; best = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 }; }
       }
     }
@@ -87,6 +87,27 @@ export function findTowerExit(tower, settler) {
   return { x: tower.x, y: tower.y };
 }
 
+function findTowerEntry(tower, settler) {
+  const centre = getGridPos(tower.x, tower.y);
+  const reach = getSettlerReach(settler, true);
+  for (let ring = 1; ring <= 4; ring++) {
+    const candidates = [];
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const gx = centre.gx + dx, gy = centre.gy + dy;
+        if (isTileBlockedForSettler(gx, gy) || getReachSteps(reach, gx, gy) === -1) continue;
+        candidates.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15, dx, dy });
+      }
+    }
+    candidates.sort((a, b) =>
+      Number(a.dx !== 0 && a.dy !== 0) - Number(b.dx !== 0 && b.dy !== 0) ||
+      Math.hypot(a.x - settler.x, a.y - settler.y) - Math.hypot(b.x - settler.x, b.y - settler.y));
+    if (candidates.length) return candidates[0];
+  }
+  return null;
+}
+
 export function releaseTowerGuard(settler) {
   const tower = settler.towerAssignment;
   if (!tower) return;
@@ -101,8 +122,18 @@ export function releaseTowerGuard(settler) {
 export function updateTowerGuard(settler, tower, dt) {
   // up from a free tile beside it that can be walked to (not from the side a wall is on)
   const distanceToTower = Math.hypot(tower.x - settler.x, tower.y - settler.y);
-  if (distanceToTower > 32) {
-    if (!settler.towerEntry || settler.towerEntry.tower !== tower) settler.towerEntry = { tower, ...findTowerExit(tower, settler) };
+  if (distanceToTower > 1) {
+    if (!settler.towerEntry || settler.towerEntry.tower !== tower) {
+      const point = findTowerEntry(tower, settler);
+      if (!point) {
+        tower.guards = tower.guards.filter(guard => guard !== settler);
+        settler.towerAssignment = null;
+        settler.towerEntry = null;
+        settler.towerRestUntil = game.pathTick + (tower.tower.restSeconds || 10) * 60;
+        return;
+      }
+      settler.towerEntry = { tower, x: point.x, y: point.y };
+    }
     const entry = settler.towerEntry;
     if (Math.hypot(entry.x - settler.x, entry.y - settler.y) > 8) {
       moveEntityTowards(settler, entry.x, entry.y, settler.speed, false, dt);

@@ -10,6 +10,17 @@ test('a backpack goes to a worker, never an archer, and is put on at the town ha
     .toMatchObject({ who: null, stored: 1 });
 });
 
+test('a settler can receive and return equipment at the town hall approach point', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'equipmentAtTownHall', {})).toEqual({
+    accepted: true,
+    toolGiven: true,
+    equipmentOrderCleared: true,
+    gearRemoved: true,
+    gearReturned: true
+  });
+});
+
 test('resource rewards on corpses are picked before ordinary work', async ({ page }) => {
   await openGame(page);
   const result = await sim(page, 'corpseResourcePriority', {});

@@ -12,7 +12,7 @@ import { addUnitExperience, damageSettler, faceTowards, getUnitAttackSpeedMultip
 import { fellTree, scheduleRespawn } from '../../economy/gathering/index.js';
 import { isShelter } from '../healing/index.js';
 import { enemyNecromancy } from '../../factions/undead/index.js';
-import { clampEntityToBounds, collidesWithBoxList, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { clampEntityToBounds, collidesWithBoxList, findPathAStar, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, meleeApproachPoint, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
 import { findTowerExit } from '../towers/index.js';
 import { playSound } from '../../../app/index.js';
@@ -600,19 +600,52 @@ function tickPlagueEnemy(en, dt) {
 // near it, it shoots from there, farther and over the walls, as the player's archers do from theirs. True
 // while it's on its way up or on it
 const PLATFORM_TILES = 12;
+function findEnemyPlatformEntry(en, tower) {
+  const centre = getGridPos(tower.x, tower.y);
+  for (let ring = 1; ring <= 4; ring++) {
+    const candidates = [];
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const gx = centre.gx + dx, gy = centre.gy + dy;
+        if (isTileBlockedForEnemyStrict(gx, gy)) continue;
+        candidates.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+      }
+    }
+    candidates.sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y));
+    for (const point of candidates) {
+      const path = findPathAStar(en.x, en.y, point.x, point.y, true);
+      if (path.reached) return point;
+    }
+  }
+  return null;
+}
+
 function enemyOnPlatform(en, enemyDef, dt) {
-  if (game.gameMode !== 'battle' || !game.settlers.length) { en.platform = null; return false; }
-  if (en.platform && !game.buildings.includes(en.platform)) en.platform = null;
+  if (game.gameMode !== 'battle' || !game.settlers.length) { en.platform = null; en.platformEntry = null; return false; }
+  if (en.platform && !game.buildings.includes(en.platform)) { en.platform = null; en.platformEntry = null; }
   if (!en.platform && game.pathTick < (en.platformRestUntil || 0)) return false; // (down a while ago with nothing in reach)
   if (!en.platform) {
     const taken = new Set(game.enemies.map(o => o.platform).filter(Boolean));
     en.platform = game.buildings.filter(b => b.type === 'watchtower' && b.side === 'red' && !taken.has(b) && Math.hypot(b.x - en.x, b.y - en.y) < PLATFORM_TILES * 30)
       .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0] || null;
+    en.platformEntry = null;
     if (!en.platform) return false;
   }
   const tower = /** @type {any} */ (en.platform);
-  if (Math.hypot(tower.x - en.x, tower.y - en.y) > 32) {
-    moveEntityTowards(en, tower.x, tower.y, en.speed, true, dt);
+  if (!en.platformEntry || en.platformEntry.tower !== tower) {
+    const point = findEnemyPlatformEntry(en, tower);
+    if (!point) {
+      en.platform = null;
+      en.platformEntry = null;
+      en.platformRestUntil = game.pathTick + (tower.tower.restSeconds || 10) * 60;
+      return false;
+    }
+    en.platformEntry = { tower, ...point };
+  }
+  const entry = en.platformEntry;
+  if (Math.hypot(tower.x - en.x, tower.y - en.y) > 1 && Math.hypot(entry.x - en.x, entry.y - en.y) > 8) {
+    moveEntityTowards(en, entry.x, entry.y, en.speed, true, dt);
     return true;
   }
   en.x = tower.x; en.y = tower.y;
@@ -625,7 +658,7 @@ function enemyOnPlatform(en, enemyDef, dt) {
     en.platformIdle = (en.platformIdle || 0) + dt;
     if (en.platformIdle > (tower.tower.idleSeconds || 4)) {
       const down = findTowerExit(tower, en);
-      Object.assign(en, { x: down.x, y: down.y, path: null, platformIdle: 0, platform: null, platformRestUntil: game.pathTick + (tower.tower.restSeconds || 10) * 60 });
+      Object.assign(en, { x: down.x, y: down.y, path: null, platformIdle: 0, platform: null, platformEntry: null, platformRestUntil: game.pathTick + (tower.tower.restSeconds || 10) * 60 });
       return false;
     }
     return true;

@@ -260,6 +260,7 @@
  * @property {number} [level]
  * @property {Object<string, number>} [progression] XP by skill track
  * @property {Building | null} [platform] (#326) the red side's platform it's going up, or shooting from
+ * @property {(Point & { tower: Building }) | null} [platformEntry] the reachable tile it climbs from
  * @property {number} [treatedAt]  (#326) the tick a medic last worked on it
  * @property {number} [necroTreatedAt] the tick a necromancer last healed it
  * @property {Object | null} [supportAnchor] the fighter this medic/necromancer follows

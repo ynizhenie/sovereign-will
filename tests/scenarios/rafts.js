@@ -250,5 +250,45 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, possessedRaftCrossing, raftCraftOrder };
+  function fruitRaftCrossing({ seed = 'fruit-raft-crossing', kind = 'apple', marked = false } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push({ ...tileCenter(gx, gy), isFishing: false });
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const settler = makeSettler(601, ...Object.values(tileCenter(8, 20)));
+    settlers.push(settler);
+    const tree = {
+      ...tileCenter(22, 20), hp: 3, maxHp: 3, isGrowing: false, priority: marked ? 1 : 0,
+      ...(kind === 'apple' ? { apple: true, applesReady: true } : { palm: true, coconutsReady: true }),
+      ...(marked ? { markIntent: kind === 'apple' ? 'apples' : 'coconuts' } : {})
+    };
+    trees.push(tree);
+    resetTileIndex();
+    invalidateAllPaths();
+    let crossed = false;
+    run(150, { each: () => { if (settler.x > tileCenter(20, 20).x) crossed = true; } });
+    setTerritoryEnabled(true);
+    return {
+      crossed,
+      fruitPicked: kind === 'apple' ? !tree.applesReady : !tree.coconutsReady,
+      settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
+      raftReturned: !!rafts[0] && !rafts[0].passenger && rafts[0].dock === dock &&
+        Math.hypot(rafts[0].x - dock.pierWater.x, rafts[0].y - dock.pierWater.y) < TILE_SIZE
+    };
+  }
+
+  return { autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, fruitRaftCrossing, possessedRaftCrossing, raftCraftOrder };
 })());

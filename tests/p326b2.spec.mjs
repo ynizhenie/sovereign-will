@@ -108,6 +108,24 @@ test('a red archer goes up its side\'s platform and shoots from it; the red go t
   expect(r).toEqual({ up: true, shot: true, through: true });
 });
 
+test('a red archer finds a reachable platform entrance when the nearest side is sealed', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.lineup = [];
+    put('b', 'watchtower', 28, 12);
+    for (const [gx, gy] of [[27, 11], [28, 10], [29, 11]]) put('b', 'wall_stone', gx, gy);
+    put('u', 'humans:bow', 28, 6);
+    put('u', 'humans:sword', 22, 12);
+    fight(15);
+    const enemy = enemies[0];
+    return {
+      onPlatform: !!enemy?.platform && Math.hypot(enemy.x - enemy.platform.x, enemy.y - enemy.platform.y) < 1,
+      shot: projectiles.some(projectile => projectile.fromEnemy && projectile.fromTower)
+    };
+  });
+  expect(result).toEqual({ onPlatform: true, shot: true });
+});
+
 test('archers on opposing platforms can hit each other', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {

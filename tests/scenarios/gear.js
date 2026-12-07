@@ -82,6 +82,29 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function equipmentAtTownHall({ seed = 'equipment-at-town-hall' } = {}) {
+    start(seed);
+    clearResources();
+    const settler = makeSettler(1, townHall.x + 150, townHall.y + 150);
+    settlers = [settler];
+    selectedSettler = settler;
+    game.armory = { 'tools:axe': 1 };
+    const accepted = giveStoredTo(settler, 'tools', 'axe');
+    const quiet = { each: () => { settler.hunger = 999; } };
+    run(20, quiet);
+    const toolGiven = settler.tool === 'axe' && !settler.targetEquipment;
+    putOnGear(settler, 'backpack');
+    orderGearOff('backpack', true);
+    run(20, quiet);
+    return {
+      accepted,
+      toolGiven,
+      equipmentOrderCleared: !settler.targetEquipment,
+      gearRemoved: !settler.backpack,
+      gearReturned: game.armory['gear:backpack'] === 1
+    };
+  }
+
   // A raider with a sword falls (its sword dropping whole): a worker picks the pile up, the sword goes into
   // the armory, and making a sword then takes it from there instead of the stock (#210)
   function lootToArmory({ seed = 'loot-armory' } = {}) {
@@ -272,5 +295,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff, equipmentOrdersAcrossWavePhases };
+  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff, equipmentAtTownHall, equipmentOrdersAcrossWavePhases };
 })());

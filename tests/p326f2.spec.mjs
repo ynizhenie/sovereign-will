@@ -108,6 +108,53 @@ test('up its platform an archer shoots with its own bow, a third farther; never 
   expect(errors).toEqual([]);
 });
 
+test('a player archer approaches its platform from a straight side, not a diagonal corner', async ({ page }) => {
+  await openBattle(page);
+  const entry = await page.evaluate(() => {
+    battle.lineup = [];
+    put('b', 'watchtower', 14, 12);
+    put('u', 'humans:bow', 10, 9);
+    put('u', 'humans:sword', 22, 12);
+    let offset = null;
+    fight(1, () => {
+      const archer = settlers.find(s => s.role === 'archer');
+      if (!archer?.towerEntry) return false;
+      const tower = getGridPos(archer.towerEntry.tower.x, archer.towerEntry.tower.y);
+      const approach = getGridPos(archer.towerEntry.x, archer.towerEntry.y);
+      offset = [approach.gx - tower.gx, approach.gy - tower.gy];
+      return true;
+    });
+    return offset;
+  });
+  expect(entry).not.toBeNull();
+  expect(Math.abs(entry[0]) + Math.abs(entry[1])).toBe(1);
+});
+
+test('a player archer reaches the entry tile before climbing when already close to the platform', async ({ page }) => {
+  await openBattle(page);
+  const approach = await page.evaluate(() => {
+    battle.lineup = [];
+    put('b', 'watchtower', 14, 12);
+    put('u', 'humans:bow', 13, 12);
+    put('u', 'humans:sword', 22, 12);
+    const archer = settlers.find(s => s.role === 'archer');
+    archer.y += 10;
+    let result = null;
+    fight(1, () => {
+      if (!archer.towerAssignment || !archer.towerEntry) return false;
+      result = {
+        towerDistance: Math.hypot(archer.x - archer.towerAssignment.x, archer.y - archer.towerAssignment.y),
+        entryDistance: Math.hypot(archer.x - archer.towerEntry.x, archer.y - archer.towerEntry.y)
+      };
+      return true;
+    });
+    return result;
+  });
+  expect(approach).not.toBeNull();
+  expect(approach.towerDistance).toBeGreaterThan(20);
+  expect(approach.entryDistance).toBeLessThan(10);
+});
+
 test('with no armour the armour track has None chosen (#326, 25)', async ({ page }) => {
   await openBattle(page);
   await page.evaluate(() => { battle.armor = false; renderBattlePanel(); });

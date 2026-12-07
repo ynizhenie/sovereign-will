@@ -312,7 +312,13 @@ export function pickFruitFrom(s, target, dt) {
   const fruit = getTreeFruitConfig(target);
   if (!fruit || !isTreeFruitReady(target)) return false;
   const spot = getResourceApproachPoint(s, target);
-  if (!spot) return false;
+  if (!spot) {
+    if (!canReachByRaft(s, target)) return false;
+    moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
+    s.pickProgress = 0;
+    s.patrolTarget = null;
+    return true;
+  }
   if (Math.hypot(spot.x - s.x, spot.y - s.y) > 10) {
     moveEntityTowards(s, spot.x, spot.y, s.speed, false, dt);
     s.pickProgress = 0;

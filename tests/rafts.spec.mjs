@@ -15,6 +15,17 @@ test('an idle worker uses a dock raft to gather on another island and returns it
   expect(errors).toEqual([]);
 });
 
+for (const kind of ['apple', 'coconut']) {
+  for (const marked of [false, true]) {
+    test(`a worker gathers ${marked ? 'marked' : 'automatic'} ${kind} fruit across water by raft`, async ({ page }) => {
+      const errors = await openGame(page);
+      const result = await sim(page, 'fruitRaftCrossing', { kind, marked });
+      expect(result).toEqual({ crossed: true, fruitPicked: true, settlerReturned: true, raftReturned: true });
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
 test('only the town hall shows hiring; rafts are ordered from the Craft menu, not the dock card', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'dockCardActions', {});
