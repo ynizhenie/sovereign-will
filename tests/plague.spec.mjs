@@ -78,10 +78,9 @@ test('Plague has its own seeded map preview and generator settings', async ({ pa
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute('role', 'button');
   const pointers = await page.evaluate(() => ({
-    preview: getComputedStyle(document.querySelector('[data-screen="plague"] [data-world-preview]')).cursor,
-    rangeOption: getComputedStyle(document.querySelector('[data-plague-range-mode]')).cursor
+    preview: getComputedStyle(document.querySelector('[data-screen="plague"] [data-world-preview]')).cursor
   }));
-  expect(pointers).toEqual({ preview: 'pointer', rangeOption: 'pointer' });
+  expect(pointers).toEqual({ preview: 'pointer' });
   await expect(page.locator('[data-screen="plague"]')).not.toContainText('Карта:');
   await expect(preview).toHaveAttribute('data-preview-kind', 'plague');
   await page.locator('#seed-input').fill('plague-preview-seed');
@@ -450,9 +449,12 @@ test('Plague groups level their enemies by group number', async ({ page }) => {
     const p = game.plague;
     return [10, 20, 30].map(groupNumber => {
       game.enemies = [];
+      p.groups = [];
+      p.groupCount = 1;
+      p.groupDelay = 0;
+      p.pendingGroupSpawns = [];
+      p.initialGroupSpawnTimer = 0;
       p.groupId = groupNumber - 1;
-      p.groupTimer = 1000;
-      p.groupSpawnQueue = [0];
       tickPlague(0);
       const spawned = game.enemies.filter(enemy => enemy.plagueGroupId === groupNumber);
       return { groupNumber, levels: [...new Set(spawned.map(enemy => enemy.level))] };
@@ -477,9 +479,12 @@ test('Plague groups can use crossbow presets', async ({ page }) => {
       Object.assign(presets.items.crossbow, { fromWave: 1, startWeight: 1, endWeight: 1 });
       presets.big.fromWave = Infinity;
       presets.pet.fromWave = Infinity;
+      game.plague.groups = [];
+      game.plague.groupCount = 1;
+      game.plague.groupDelay = 0;
+      game.plague.pendingGroupSpawns = [];
+      game.plague.initialGroupSpawnTimer = 0;
       game.plague.groupId = 0;
-      game.plague.groupTimer = 1000;
-      game.plague.groupSpawnQueue = [0];
       game.enemies = [];
       tickPlague(0);
       return game.enemies.map(enemy => enemy.weapon);
@@ -651,8 +656,11 @@ test('early Plague bands come in on standable ground away from the hero and use 
     const seen = [];
     for (let i = 0; i < 40; i++) {
       enemies.length = 0;
-      plague.groupTimer = 60; plague.bandCount = [1, 1];
-      plague.groupSpawnQueue = [0];
+      plague.groups = [];
+      plague.groupCount = 1;
+      plague.groupDelay = 0;
+      plague.pendingGroupSpawns = [];
+      plague.initialGroupSpawnTimer = 0;
       tickPlague(1 / 60);
       seen.push(enemies.map(en => ({ x: en.x, y: en.y, key: en.enemyKey, weapon: getEnemyDef(en).weapon })));
     }
@@ -742,31 +750,45 @@ test('Plague healers carry one medbag, fight unarmed, and leave unarmed corpses'
   expect(errors).toEqual([]);
 });
 
-test('Plague groups in the same batch spawn within a five-second jitter window', async ({ page }) => {
+test('Plague fills the configured group count and replaces cleared groups without a replacement delay', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  for (const [kind, value] of [['interval', 10], ['groups', 3]]) {
-    const box = page.locator(`[data-plague-range="${kind}"]`);
-    await box.locator('[data-plague-range-mode="custom"]').click(); // (the numbers show once Custom is picked)
-    await box.locator('input').nth(0).fill(String(value));
-    await box.locator('input').nth(1).fill(String(value));
-    await box.locator('input').nth(1).dispatchEvent('change');
-  }
+  await expect(page.locator('[data-plague-range]')).toHaveCount(0);
+  const groupCount = page.locator('#plague-group-count');
+  await expect(groupCount).toHaveValue('3');
+  await page.locator('[data-plague-choice="groupCount"][data-plague-value="custom"]').click();
+  await groupCount.fill('4');
+  await groupCount.dispatchEvent('change');
+  expect(await page.evaluate(() => plagueSettings.groupCount)).toBe(4);
+  await page.locator('[data-plague-choice="groupDelay"][data-plague-value="custom"]').click();
+  const groupDelay = page.locator('#plague-group-delay');
+  await groupDelay.fill('150');
+  await groupDelay.dispatchEvent('change');
+  expect(await page.evaluate(() => plagueSettings.groupDelay)).toBe(120);
+  await expect(groupDelay).toHaveAttribute('max', '120');
+  await groupDelay.fill('0');
+  await groupDelay.dispatchEvent('change');
+  await page.reload();
+  await page.evaluate(() => { showMenuScreen('home'); showMenuScreen('modes'); });
+  await page.click('#mode-plague');
+  await expect(page.locator('#plague-group-count')).toHaveValue('4');
+  await expect(page.locator('#plague-group-count')).toBeVisible();
+  await expect(page.locator('#plague-group-delay')).toHaveValue('0');
+  await expect(page.locator('#plague-group-delay')).toBeVisible();
   await page.click('#plague-play');
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.evaluate(() => { isPaused = true; });
-  const schedule = await page.evaluate(() => ({
-    interval: plague.bandInterval,
-    count: plague.groupSpawnQueue.length,
-    nominalTime: plague.groupTimer,
-    spawnTimes: [...plague.groupSpawnQueue]
-  }));
-  const offsets = schedule.spawnTimes.map(time => time - schedule.nominalTime);
-  expect(schedule.interval).toEqual([10, 10]);
-  expect(schedule.count).toBe(3);
-  expect(offsets.every(offset => offset >= -5 && offset <= 5)).toBe(true);
-  expect(new Set(schedule.spawnTimes).size).toBeGreaterThan(1);
+  const counts = await page.evaluate(() => {
+    plague.initialGroupSpawnTimer = 0;
+    plague.pendingGroupSpawns = [];
+    tickPlague(0);
+    const initial = plague.groups.length;
+    plague.groups[0].killed = plague.groups[0].size;
+    tickPlague(0);
+    return { target: plague.groupCount, initial, afterClearingOne: plague.groups.length };
+  });
+  expect(counts).toEqual({ target: 4, initial: 4, afterClearingOne: 4 });
   expect(errors).toEqual([]);
 });
 
@@ -780,9 +802,10 @@ test('Plague band size grows with level and caps at 30', async ({ page }) => {
     for (let i = 0; i < 120; i++) {
       enemies.length = 0;
       plague.groups.length = 0;
-      plague.groupTimer = 60;
-      plague.bandCount = [1, 1];
-      plague.groupSpawnQueue = [0];
+      plague.groupCount = 1;
+      plague.groupDelay = 0;
+      plague.pendingGroupSpawns = [];
+      plague.initialGroupSpawnTimer = 0;
       tickPlague(1 / 60);
       if (plague.groups.length) sizes.push(plague.groups[0].size);
     }
@@ -796,6 +819,15 @@ test('Plague band size grows with level and caps at 30', async ({ page }) => {
   expect(Math.min(...result.sizes)).toBeGreaterThanOrEqual(3);
   expect(Math.max(...result.sizes)).toBe(30);
   expect(errors).toEqual([]);
+});
+
+test('Plague adds one enemy group each configured number of levels, up to ten', async ({ page }) => {
+  await openGame(page);
+  const counts = await page.evaluate(async () => {
+    const { plagueTargetGroupCount } = await import('/js/modes/plague/plague.rules.js');
+    return [1, 6, 7, 14, 49, 100].map(level => plagueTargetGroupCount(level, 3, 7));
+  });
+  expect(counts).toEqual([3, 3, 4, 5, 10, 10]);
 });
 
 test('Plague enemy armor progresses by band level without player gear unlocks', async ({ page }) => {
@@ -1121,25 +1153,119 @@ test('Plague keeps its own sides, midday and clear weather; Endless\'s come back
   expect(errors).toEqual([]);
 });
 
-test('Plague menu: the ranges are two numbers, the standard ones to begin with, put the right way round (#404, 13)', async ({ page }) => {
+test('Plague group count is clamped and legacy spawn ranges are discarded', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => localStorage.setItem('sovereign-will-plagueChoices', JSON.stringify({
+    difficulty: 'hard',
+    interval: { custom: true, from: 5, to: 20 },
+    groups: { custom: true, from: 2, to: 8 }
+  })));
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('home'));
+  await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
+  await expect(page.locator('#plague-group-count')).toHaveValue('3');
+  await expect(page.locator('[data-plague-range]')).toHaveCount(0);
+  await expect(page.locator('#plague-group-growth-levels')).toHaveValue('7');
+  await page.locator('[data-plague-choice="groupCount"][data-plague-value="custom"]').click();
+  await page.locator('#plague-group-count').fill('40');
+  await page.locator('#plague-group-count').dispatchEvent('change');
+  await expect(page.locator('#plague-group-count')).toHaveValue('10');
+  expect(await page.evaluate(() => loadData('plagueChoices', {}).groupCount)).toBe(10);
+  expect(await page.evaluate(() => loadData('plagueChoices', {}).groupDelay)).toBe(10);
+  await page.locator('[data-plague-choice="groupGrowthLevels"][data-plague-value="custom"]').click();
+  await page.locator('#plague-group-growth-levels').fill('5');
+  await page.locator('#plague-group-growth-levels').dispatchEvent('change');
+  expect(await page.evaluate(() => loadData('plagueChoices', {}).groupGrowthLevels)).toBe(5);
+  expect(await page.evaluate(() => plagueSettings.difficulty)).toBe('hard');
+  await page.reload();
+  await page.evaluate(() => { showMenuScreen('home'); showMenuScreen('modes'); });
+  await page.click('#mode-plague');
+  await expect(page.locator('#plague-group-growth-levels')).toHaveValue('5');
+  await expect(page.locator('#plague-group-growth-levels')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Plague waits 5-15 seconds before the first groups appear', async ({ page }) => {
+  const errors = await openGame(page);
+  await startPlague(page);
+  const result = await page.evaluate(async () => {
+    const { restartPlagueGame } = await import('/js/modes/plague/plague.rules.js');
+    restartPlagueGame();
+    const delay = plague.initialGroupSpawnTimer;
+    isPaused = true;
+    tickPlague(delay - 0.01);
+    return { delay, groupsBeforeDelay: plague.groups.length };
+  });
+  expect(result.delay).toBeGreaterThanOrEqual(5);
+  expect(result.delay).toBeLessThanOrEqual(15);
+  expect(result.groupsBeforeDelay).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Plague fills the starting group count and delays each replacement separately', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-plague');
-  const box = page.locator('[data-plague-range="interval"]');
-  await expect(box.locator('.plague-range-fields')).toBeHidden();
-  await box.locator('[data-plague-range-mode="custom"]').click();
-  await expect(box.locator('.plague-range-fields')).toBeVisible();
-  const fieldsAlign = await box.locator('.plague-range-fields').evaluate(el => getComputedStyle(el).justifyContent);
-  expect(fieldsAlign).toBe('center');
-  expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['10', '30']);
-  await box.locator('input').nth(0).fill('20');
-  await box.locator('input').nth(1).fill('5'); // (the wrong way round: put right)
-  await box.locator('input').nth(1).dispatchEvent('change');
-  expect(await page.evaluate(() => ({ ...plagueSettings.interval }))).toEqual({ custom: true, from: 5, to: 20 });
-  expect(await box.locator('input').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(['5', '20']);
-  // the standard mode sets the standard range again
-  await box.locator('[data-plague-range-mode="standard"]').click();
-  expect(await page.evaluate(() => plagueSettings.interval.custom)).toBe(false);
+  await page.locator('[data-plague-choice="groupCount"][data-plague-value="custom"]').click();
+  await page.locator('#plague-group-count').fill('2');
+  await page.locator('#plague-group-count').dispatchEvent('change');
+  await page.locator('[data-plague-choice="groupDelay"][data-plague-value="custom"]').click();
+  await page.locator('#plague-group-delay').fill('5');
+  await page.locator('#plague-group-delay').dispatchEvent('change');
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    isPaused = true;
+    plague.groups = [];
+    enemies.length = 0;
+    plague.groupCount = 2;
+    plague.groupDelay = 5;
+    plague.pendingGroupSpawns = [];
+    plague.initialGroupSpawnTimer = 5;
+    tickPlague(0);
+  });
+  expect(await page.evaluate(() => plague.groups.length)).toBe(0);
+  await page.evaluate(() => tickPlague(4.9));
+  expect(await page.evaluate(() => plague.groups.length)).toBe(0);
+  await page.evaluate(() => tickPlague(0.2));
+  expect(await page.evaluate(() => plague.groups.length)).toBe(2);
+
+  await page.evaluate(() => {
+    plague.groups[0].killed = plague.groups[0].size;
+    tickPlague(0);
+  });
+  expect(await page.evaluate(() => ({
+    groups: plague.groups.length,
+    pending: plague.pendingGroupSpawns.map(spawn => spawn.timer)
+  }))).toEqual({ groups: 1, pending: [5] });
+  await page.evaluate(() => tickPlague(2));
+  await page.evaluate(() => {
+    plague.groups[0].killed = plague.groups[0].size;
+    tickPlague(0);
+  });
+  expect(await page.evaluate(() => ({
+    groups: plague.groups.length,
+    pending: plague.pendingGroupSpawns.map(spawn => spawn.timer)
+  }))).toEqual({ groups: 0, pending: [3, 5] });
+  await page.evaluate(() => tickPlague(3.1));
+  expect(await page.evaluate(() => ({
+    groups: plague.groups.length,
+    pending: plague.pendingGroupSpawns.map(spawn => spawn.timer)
+  }))).toEqual({ groups: 1, pending: [1.9] });
+  await page.evaluate(() => tickPlague(1.9));
+  expect(await page.evaluate(() => plague.groups.length)).toBe(2);
+
+  const grown = await page.evaluate(() => {
+    plague.groups = [];
+    enemies.length = 0;
+    plague.pendingGroupSpawns = [];
+    plague.groupCount = 2;
+    plague.upgrades = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`growth-${index}`, 1]));
+    plague.initialGroupSpawnTimer = 0;
+    tickPlague(0);
+    return { level: plagueLevel(), groups: plague.groups.length };
+  });
+  expect(grown).toEqual({ level: 7, groups: 3 });
   expect(errors).toEqual([]);
 });
 

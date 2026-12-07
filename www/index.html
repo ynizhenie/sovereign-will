@@ -341,21 +341,37 @@
           </div>
         </div>
         <div class="plague-spawn-settings">
-          <div class="plague-range wave-settings" data-plague-range="interval">
-            <div data-i18n="plague.groupInterval">Group spawn interval (seconds)</div>
-            <div class="wave-options plague-range-mode">
-              <button class="plague-range-option active" data-plague-range-mode="standard" data-i18n="menu.standard">Standard</button>
-              <button class="plague-range-option" data-plague-range-mode="custom" data-i18n="menu.custom">Custom</button>
+          <div class="wave-settings">
+            <div data-i18n="plague.groupsOnMap">Enemy groups on map:</div>
+            <div class="wave-options" id="plague-group-count-options">
+              <button class="wave-option" data-plague-choice="groupCount" data-plague-value="1">1</button>
+              <button class="wave-option" data-plague-choice="groupCount" data-plague-value="2">2</button>
+              <button class="wave-option active" data-plague-choice="groupCount" data-plague-value="3">3</button>
+              <button class="wave-option" data-plague-choice="groupCount" data-plague-value="5">5</button>
+              <button class="wave-option" data-plague-choice="groupCount" data-plague-value="custom" data-i18n="menu.custom">Custom</button>
             </div>
-            <div class="plague-range-fields"><input class="menu-number" type="number" min="3" max="60" step="1" value="10" /><span>–</span><input class="menu-number" type="number" min="3" max="60" step="1" value="30" /></div>
+            <input id="plague-group-count" class="menu-number" type="number" min="1" max="10" step="1" value="3" hidden />
           </div>
-          <div class="plague-range wave-settings" data-plague-range="groups">
-            <div data-i18n="plague.groupsPerSpawn">Groups per spawn</div>
-            <div class="wave-options plague-range-mode">
-              <button class="plague-range-option active" data-plague-range-mode="standard" data-i18n="menu.standard">Standard</button>
-              <button class="plague-range-option" data-plague-range-mode="custom" data-i18n="menu.custom">Custom</button>
+          <div class="wave-settings">
+            <div data-i18n="plague.groupSpawnDelay">Delay between groups (sec):</div>
+            <div class="wave-options" id="plague-group-delay-options">
+              <button class="wave-option" data-plague-choice="groupDelay" data-plague-value="0">0</button>
+              <button class="wave-option" data-plague-choice="groupDelay" data-plague-value="5">5</button>
+              <button class="wave-option active" data-plague-choice="groupDelay" data-plague-value="10">10</button>
+              <button class="wave-option" data-plague-choice="groupDelay" data-plague-value="20">20</button>
+              <button class="wave-option" data-plague-choice="groupDelay" data-plague-value="custom" data-i18n="menu.custom">Custom</button>
             </div>
-            <div class="plague-range-fields"><input class="menu-number" type="number" min="1" max="10" step="1" value="1" /><span>–</span><input class="menu-number" type="number" min="1" max="10" step="1" value="3" /></div>
+            <input id="plague-group-delay" class="menu-number" type="number" min="0" max="120" step="1" value="10" hidden />
+          </div>
+          <div class="wave-settings">
+            <div data-i18n="plague.groupGrowthLevels">Levels per extra group:</div>
+            <div class="wave-options" id="plague-group-growth-levels-options">
+              <button class="wave-option" data-plague-choice="groupGrowthLevels" data-plague-value="5">5</button>
+              <button class="wave-option active" data-plague-choice="groupGrowthLevels" data-plague-value="7">7</button>
+              <button class="wave-option" data-plague-choice="groupGrowthLevels" data-plague-value="10">10</button>
+              <button class="wave-option" data-plague-choice="groupGrowthLevels" data-plague-value="custom" data-i18n="menu.custom">Custom</button>
+            </div>
+            <input id="plague-group-growth-levels" class="menu-number" type="number" min="1" max="100" step="1" value="7" hidden />
           </div>
         </div>
         <div class="world-preview-row">
@@ -396,6 +412,77 @@
     <div class="main-menu-content" data-screen="settings" hidden>
         <button class="menu-back" data-back data-i18n="menu.back">[[back]] Back</button>
         <h1 data-i18n="menu.settings">Settings</h1>
+        <button id="open-settings-reset" class="menu-info-button settings-reset-open" data-i18n-title="settings.resetMenu" aria-label="Choose settings to reset"><i class="ic ic-settings"></i></button>
+    </div>
+    <div class="main-menu-content settings-reset-screen" data-screen="reset-settings" hidden>
+        <button id="settings-reset-back" class="menu-back" data-i18n="menu.back">[[back]] Back</button>
+        <h1 data-i18n="settings.resetTitle">Reset settings</h1>
+        <p data-i18n="settings.resetHint">Select the settings to restore to their defaults.</p>
+        <div class="reset-setting-row reset-all-option">
+            <span data-i18n="settings.resetAll">Select all</span>
+            <div id="reset-all-settings" class="wave-options switch reset-choice" data-reset-toggle="all" role="group" data-i18n-title="settings.resetAll" aria-label="Select all">
+                <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+            </div>
+        </div>
+        <div class="reset-settings-options">
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetGeneral">Game settings</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="settings" role="group" data-i18n-title="settings.resetGeneral" aria-label="Game settings">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetGenerator">Map generator</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="generator" role="group" data-i18n-title="settings.resetGenerator" aria-label="Map generator">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetEditor">Map editor</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="editor" role="group" data-i18n-title="settings.resetEditor" aria-label="Map editor">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetBattles">Battles</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="battles" role="group" data-i18n-title="settings.resetBattles" aria-label="Battles">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetPlague">Plague</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="plague" role="group" data-i18n-title="settings.resetPlague" aria-label="Plague">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+            <div class="reset-setting-row">
+                <span data-i18n="settings.resetEndless">Endless</span>
+                <div class="wave-options switch reset-choice" data-reset-toggle="endless" role="group" data-i18n-title="settings.resetEndless" aria-label="Endless">
+                    <button class="fps-option active" type="button" data-reset-value="off" data-i18n="menu.off">Off</button>
+                    <button class="fps-option" type="button" data-reset-value="on" data-i18n="menu.on">On</button>
+                </div>
+            </div>
+        </div>
+        <div class="reset-settings-actions">
+            <button id="cancel-settings-reset" class="menu-button" data-i18n="settings.resetCancel">Cancel</button>
+            <button id="apply-settings-reset" class="menu-button menu-button-primary" data-i18n="settings.resetAction" disabled>Reset selected</button>
+        </div>
+    </div>
+    <div id="settings-reset-confirmation" class="reset-confirm-overlay" hidden>
+        <section class="main-menu-content reset-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-reset-confirm-title">
+            <h2 id="settings-reset-confirm-title" data-i18n="settings.resetConfirmTitle">Confirm reset</h2>
+            <p data-i18n="settings.resetConfirm">Restore selected settings to defaults? Saved games, maps, and custom presets will not be deleted.</p>
+            <div class="reset-settings-actions">
+                <button id="cancel-settings-reset-confirm" class="menu-button" data-i18n="settings.resetCancel">Cancel</button>
+                <button id="confirm-settings-reset" class="menu-button menu-button-primary" data-i18n="settings.resetConfirmAction">Reset</button>
+            </div>
+        </section>
     </div>
     <div class="main-menu-content settings-drawer" data-drawer="general" hidden>
         <h2 data-i18n="settings.general">General</h2>

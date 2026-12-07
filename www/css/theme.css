@@ -43,7 +43,7 @@ html, body, button, input, select, textarea { font-family: var(--font); }
 
 /* ---- Planks: every button-like thing is a piece of wood; chosen ones are green with a glow */
 .btn, .menu-button, #play-button, .tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option,
-.difficulty-option, .cards-option, .fps-option, .faction-option, .plague-range-option, #seed-reroll, #seed-copy, #btn-generate-name,
+.difficulty-option, .cards-option, .fps-option, .faction-option, #seed-reroll, #seed-copy, #btn-generate-name,
 .item-row .item-name, .item-row .item-delete, .item-row .item-confirm, .item-row .item-cancel,
 .resources-grid div, .resource-group-members div {
   background: var(--plank) center / cover;
@@ -52,20 +52,19 @@ html, body, button, input, select, textarea { font-family: var(--font); }
   color: var(--text);
 }
 /* options and tabs not chosen are quieter */
-.tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option, .difficulty-option, .cards-option, .fps-option, .plague-range-option,
+.tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option, .difficulty-option, .cards-option, .fps-option,
 .faction-option { color: var(--text-dim); }
 [data-sheet="battle-settings"] .battle-size-option:not(.active) { color: #fff; }
 @media (hover: hover) {
   .tab-btn:not(:disabled):hover, .wave-option:not(:disabled):hover, .map-option:not(:disabled):hover,
   .battle-size-option:not(:disabled):hover, .map-source-option:not(:disabled):hover, .editor-size-option:not(:disabled):hover,
   .difficulty-option:not(:disabled):hover, .cards-option:not(:disabled):hover, .fps-option:not(:disabled):hover, .faction-option:not(:disabled):hover,
-  .plague-range-option:not(:disabled):hover { color: var(--text); }
   .btn:not(:disabled):hover, .menu-button:not(:disabled):hover { color: var(--text-bright); }
   /* the plank's own light, not a filter over the text too */
   button:not(:disabled):hover { filter: none; }
 }
 .btn.active, .tab-btn.active, .wave-option.active, .map-option.active, .battle-size-option.active, .map-source-option.active,
-.editor-size-option.active, .difficulty-option.active, .cards-option.active, .fps-option.active, .faction-option.active, .plague-range-option.active,
+.editor-size-option.active, .difficulty-option.active, .cards-option.active, .fps-option.active, .faction-option.active,
 .item-row .item-name.active, .resources-grid .resource-group.open, .menu-button-primary, #play-button, .mode-play-button {
   background: var(--plank-green) center / cover;
   border: none;
@@ -207,12 +206,12 @@ body.menu-world #main-menu { background: transparent; }
 /* A plank not chosen raised, not sunk: a light edge on top, a shadow under it, its words
    light (the dark plank and dim words read as a button already pressed); pressed, it goes down a little */
 html:root :is(.btn, .menu-button, .tab-btn, .wave-option, .map-option, .battle-size-option, .map-source-option, .editor-size-option,
-  .difficulty-option, .cards-option, .fps-option, .faction-option, .plague-range-option, #seed-reroll, #seed-copy, #btn-generate-name, .item-row .item-name,
+  .difficulty-option, .cards-option, .fps-option, .faction-option, #seed-reroll, #seed-copy, #btn-generate-name, .item-row .item-name,
   .item-row .item-delete, #dock .dock-btn):not(.active):not(.on):not(.menu-button-primary):not(#play-button):not(.mode-play-button) {
   background: linear-gradient(to bottom, rgba(255, 238, 200, 0.12), rgba(0, 0, 0, 0.16)), var(--plank) center / cover;
   box-shadow: inset 0 1px 0 rgba(255, 235, 190, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.45);
 }
-html:root :is(.btn, .menu-button, .tab-btn, .wave-option, .fps-option, .faction-option, .plague-range-option, #dock .dock-btn):not(:disabled):active { transform: translateY(1px); }
+html:root :is(.btn, .menu-button, .tab-btn, .wave-option, .fps-option, .faction-option, #dock .dock-btn):not(:disabled):active { transform: translateY(1px); }
 html:root .wave-options.segmented > button, html:root .wave-options.switch > button { background: transparent !important; box-shadow: none !important; }
 html:root .wave-options.segmented > button:not(.active) { color: #cfc8ad; }
 html:root .music-toggle.on, html:root .music-listen.on { background: var(--plank-green) center / cover; border-color: transparent; }

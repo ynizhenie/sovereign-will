@@ -163,6 +163,13 @@ export const ICONS = {
   // ---- Messages and controls
   no: c => { icLine(c, '#e74c3c', 5.5, [[8, 8], [24, 24]]); icLine(c, '#e74c3c', 5.5, [[24, 8], [8, 24]]); },
   close: c => { icLine(c, '#bdc3c7', 4.5, [[9, 9], [23, 23]]); icLine(c, '#bdc3c7', 4.5, [[23, 9], [9, 23]]); },
+  settings: c => {
+    for (const [y, x] of [[7, 11], [16, 21], [25, 14]]) {
+      icLine(c, '#ecf0f1', 2.5, [[4, y], [28, y]]);
+      icCircle(c, '#f1c40f', x, y, 3.2);
+      icCircle(c, '#1c1f26', x, y, 1.1);
+    }
+  },
   ok: c => { icRound(c, '#27ae60', 3, 3, 26, 26, 6); icLine(c, '#fff', 4, [[9, 16.5], [14, 21.5], [23, 11]]); },
   warn: c => {
     c.fillStyle = '#f1c40f'; c.beginPath(); c.moveTo(16, 3); c.lineTo(30, 28); c.lineTo(2, 28); c.closePath(); c.fill();

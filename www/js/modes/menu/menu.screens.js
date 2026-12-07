@@ -1,7 +1,7 @@
 // The main menu's screens: home, Endless setup and saves, settings (language, frame rates, sound, music), and the opening
 
 import { LANGUAGES } from '../../content/language/index.js';
-import { audio, currentLanguage, DEV_SETTINGS, GL, loadData, loadSetting, onTap, saveSetting, setAnimationFps, setLanguage, setMusicVolume, setRenderFps, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
+import { audio, currentLanguage, DEV_SETTINGS, GL, loadData, loadSetting, onTap, resetPreferences, saveSetting, setAnimationFps, setLanguage, setMusicVolume, setRenderFps, setSoundVolume, t, VSYNC } from '../../engine/platform/index.js';
 import { fpsCounter, isTrackOn, loop, musicCatalog, musicPreview, perf, previewTrack, setPerfMonitor, setTrackOn } from '../../app/index.js';
 import { dimGlide, flagHtml, iconHtml, showNotification } from '../../ui/index.js';
 import { areShadowsEnabled, setShadowsEnabled } from '../../domains/world/index.js';
@@ -220,6 +220,30 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 if (typeof addEventListener === 'function') addEventListener('resize', () => placeGlass());
 
+function syncResetSettingsControls() {
+  const groups = [...document.querySelectorAll('[data-reset-toggle]:not(#reset-all-settings)')];
+  const selected = groups.filter(toggle => toggle.querySelector('[data-reset-value="on"]')?.classList.contains('active'));
+  const all = /** @type {HTMLElement} */ (document.getElementById('reset-all-settings'));
+  const allOn = groups.length > 0 && selected.length === groups.length;
+  setResetSwitch(all, allOn);
+  all.classList.toggle('partial', selected.length > 0 && selected.length < groups.length);
+  /** @type {HTMLButtonElement} */ (document.getElementById('apply-settings-reset')).disabled = selected.length === 0;
+}
+
+/** @param {HTMLElement} toggle @param {boolean} enabled */
+function setResetSwitch(toggle, enabled) {
+  toggle.querySelectorAll('[data-reset-value]').forEach(button => {
+    const active = /** @type {HTMLElement} */ (button).dataset.resetValue === (enabled ? 'on' : 'off');
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+/** @param {string | undefined} group @returns {group is 'settings' | 'generator' | 'editor' | 'battles' | 'plague' | 'endless'} */
+function isResetGroup(group) {
+  return group === 'settings' || group === 'generator' || group === 'editor' || group === 'battles' || group === 'plague' || group === 'endless';
+}
+
 export function showMenuScreen(name) {
   mainMenu.classList.add('menu-ready');
   if (name === 'settings') consolidateSettings();
@@ -396,6 +420,76 @@ export function initMenuScreens() {
   onTap(document.getElementById('mode-endless'), () => openStart('endless'));
   onTap(document.getElementById('mode-plague'), () => openStart('plague'));
   onTap(document.getElementById('open-settings'), () => showMenuScreen('settings'));
+  onTap(document.getElementById('open-settings-reset'), () => {
+    document.querySelectorAll('[data-reset-toggle]').forEach(toggle => setResetSwitch(/** @type {HTMLElement} */ (toggle), false));
+    syncResetSettingsControls();
+    showMenuScreen('reset-settings');
+  });
+  onTap(document.getElementById('settings-reset-back'), () => showMenuScreen('settings'));
+  onTap(document.getElementById('cancel-settings-reset'), () => showMenuScreen('settings'));
+  const resetAll = /** @type {HTMLElement} */ (document.getElementById('reset-all-settings'));
+  const resetGroups = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-reset-toggle]:not(#reset-all-settings)'));
+  document.querySelectorAll('[data-reset-toggle] [data-reset-value]').forEach(option => onTap(/** @type {HTMLElement} */ (option), () => {
+    const target = /** @type {Element} */ (option).closest('[data-reset-toggle]');
+    if (!target) throw new Error('The reset switch is missing its group');
+    const toggle = /** @type {HTMLElement} */ (target);
+    const enabled = /** @type {HTMLElement} */ (option).dataset.resetValue === 'on';
+    setResetSwitch(toggle, enabled);
+    if (toggle === resetAll) resetGroups.forEach(group => setResetSwitch(group, enabled));
+    syncResetSettingsControls();
+  }));
+  resetGroups.forEach(toggle => {
+    toggle.removeAttribute('aria-checked');
+    const off = toggle.querySelector('[data-reset-value="off"]');
+    const on = toggle.querySelector('[data-reset-value="on"]');
+    if (!off || !on) throw new Error('A reset switch is missing an option');
+    off.setAttribute('aria-pressed', 'true');
+    on.setAttribute('aria-pressed', 'false');
+  });
+  /** @type {('settings' | 'generator' | 'editor' | 'battles' | 'plague' | 'endless')[]} */
+  let pendingResetGroups = [];
+  const confirmation = /** @type {HTMLElement} */ (document.getElementById('settings-reset-confirmation'));
+  const cancelConfirmation = () => {
+    confirmation.hidden = true;
+    pendingResetGroups = [];
+    /** @type {HTMLElement} */ (document.getElementById('apply-settings-reset')).focus();
+  };
+  onTap(document.getElementById('apply-settings-reset'), () => {
+    const groups = [...resetGroups]
+      .filter(toggle => toggle.querySelector('[data-reset-value="on"]')?.classList.contains('active'))
+      .map(toggle => toggle.dataset.resetToggle)
+      .filter(isResetGroup);
+    if (!groups.length) return;
+    pendingResetGroups = groups;
+    confirmation.hidden = false;
+    /** @type {HTMLElement} */ (document.getElementById('cancel-settings-reset-confirm')).focus();
+  });
+  onTap(document.getElementById('cancel-settings-reset-confirm'), cancelConfirmation);
+  confirmation.addEventListener('click', event => {
+    if (event.target === confirmation) cancelConfirmation();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.code !== 'Escape' || confirmation.hidden) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancelConfirmation();
+  }, true);
+  onTap(document.getElementById('confirm-settings-reset'), () => {
+    if (!pendingResetGroups.length) return;
+    confirmation.hidden = true;
+    if (!resetPreferences(pendingResetGroups)) {
+      pendingResetGroups = [];
+      showNotification(t('settings.resetError'), true);
+      return;
+    }
+    pendingResetGroups = [];
+    if (game.gameStarted) {
+      showNotification(t('settings.resetDeferred'), false);
+      showMenuScreen('settings');
+      return;
+    }
+    window.location.reload();
+  });
   // Sound's Advanced: the music player, a big screen of its own; its Back is to Settings with Sound open again
   onTap(document.getElementById('open-music-player'), () => showMenuScreen('music'));
   onTap(document.getElementById('music-back'), () => { showMenuScreen('settings'); setSettingsDrawer('sound'); });
@@ -444,6 +538,7 @@ export function initMenuScreens() {
         panel.animate([{ transform: `scale(${before / after})`, transformOrigin: origin }, { transform: 'none', transformOrigin: origin }],
           { duration: 260, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' });
       }
+
     }
   }));
   document.querySelectorAll('[data-mode-info]').forEach(button => onTap(button, () => {

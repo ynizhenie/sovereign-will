@@ -486,7 +486,7 @@
  * @property {boolean} traderEnabled
  * @property {boolean} plagueMode
  * @property {Object | null} plague
- * @property {{ difficulty: string, interval: { custom: boolean, from: number, to: number }, groups: { custom: boolean, from: number, to: number } }} [plagueSettings] (Plague) what was picked for this run
+ * @property {{ difficulty: string, groupCount: number, groupCountCustom?: boolean, groupDelay: number, groupDelayCustom?: boolean, groupGrowthLevels: number, groupGrowthLevelsCustom?: boolean }} [plagueSettings] (Plague) what was picked for this run
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
