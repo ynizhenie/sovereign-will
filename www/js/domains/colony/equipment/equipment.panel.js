@@ -13,7 +13,7 @@ import { stock } from '../storage/index.js';
 import { getPlayerFaction, isForPlayerFaction } from '../../factions/index.js';
 import { craftRecipe, giveStored, makeToStore, takeApartRecipe, takeApartStored } from './equipment.rules.js';
 import { craftPlace, findWorkplace, getCraftOrderCost } from './equipment.crafting.js';
-import { getDismantleableRaftCount, getRaftDismantleOrderCount, orderDockRaft, orderRaftDismantling } from '../../economy/building/index.js';
+import { getRaftDismantleOrderableCount, getRaftDismantleOrderCount, orderDockRaft, orderRaftDismantling } from '../../economy/building/index.js';
 
 export const CRAFT_KINDS = ['tools', 'weapons', 'gear', 'supplies', 'purchased'];
 const PLACES = ['hand', 'workshop', 'smithy', 'dock'];
@@ -160,7 +160,7 @@ let shown = '';
 export function updateCraftLists(force = false) {
   const built = Object.fromEntries(PLACES.map(place => [place, !!findWorkplace(place)]));
   const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built) +
-    `|${game.rafts.length}|${getRaftDismantleOrderCount()}|${getDismantleableRaftCount()}`;
+    `|${game.rafts.length}|${getRaftDismantleOrderCount()}|${getRaftDismantleOrderableCount()}`;
   if (!force && key === shown) return;
   shown = key;
   // (by hand is at the town hall, always there: only a workshop or a smithy can be not built yet)
@@ -184,7 +184,7 @@ export function updateCraftLists(force = false) {
     if (r.acts) {
       const recipe = r.recipe ? GAME_CONFIG.recipes[r.key.slice('recipes:'.length)] : null;
       const minToApart = recipe && recipe.disassemble ? Object.values(recipe.produces)[0] / (recipe.batches || 1) : 1;
-      r.acts.hidden = r.category === 'rafts' ? getDismantleableRaftCount() < 1 : stored < minToApart;
+      r.acts.hidden = r.category === 'rafts' ? getRaftDismantleOrderableCount() < 1 : stored < minToApart;
     }
   }
 }

@@ -189,6 +189,10 @@ function waterPath(routes, to) {
   return path.reverse();
 }
 
+function hasRaftDismantleOrder(raft) {
+  return game.craftOrders.some(order => order.category === 'rafts' && order.id === 'dismantle' && order.raft === raft);
+}
+
 function sourceFor(raft, reach) {
   const dock = game.buildings.includes(raft.dock) && raft.dock.type === 'dock' ? raft.dock : null;
   const water = waterByKey.get(tileKey(raft.x, raft.y)) ||
@@ -226,6 +230,7 @@ function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   let best = null;
   for (const raft of game.rafts) {
     if (preferredRaft && raft !== preferredRaft) continue;
+    if (!preferredRaft && hasRaftDismantleOrder(raft)) continue;
     if (raft.passenger && raft.passenger !== settler) continue;
     const source = sourceFor(raft, reach);
     if (!source) continue;
@@ -273,8 +278,15 @@ function targetIsOnDockLand(dock, target) {
   return getReachDistanceToResource(reach, target) !== Infinity;
 }
 
+function targetIsOnTripOriginLand(trip, target) {
+  indexLandComponents();
+  const origin = landComponentsNear(trip.originLand, true);
+  const destination = landComponentsNear(target, true);
+  return [...destination].some(component => origin.has(component));
+}
+
 export function canReachByRaft(settler, target) {
-  const availableRafts = game.rafts.filter(raft => !raft.passenger || raft.passenger === settler);
+  const availableRafts = game.rafts.filter(raft => (!raft.passenger || raft.passenger === settler) && !hasRaftDismantleOrder(raft));
   if (!availableRafts.length || !game.waterTiles.length) return false;
   indexWater();
   indexLandComponents();
@@ -301,10 +313,16 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   const previousTrip = settler.raftTrip;
   let plan = null;
   let returningHome = false;
-  if (!preferredRaft && previousTrip && previousTrip.stage === 'working' && !settler.isPossessed &&
-      targetIsOnDockLand(previousTrip.dock, { x: targetX, y: targetY })) {
+  const target = { x: targetX, y: targetY };
+  if (!preferredRaft && previousTrip && previousTrip.stage === 'working' && !settler.isPossessed) {
+    if (targetIsOnDockLand(previousTrip.dock, target)) {
       plan = planRaftDockReturn(settler, previousTrip.raft, previousTrip.dock, targetX, targetY);
       returningHome = !!plan;
+    }
+    if (!plan && targetIsOnTripOriginLand(previousTrip, target)) {
+      plan = planRaftTrip(settler, targetX, targetY, previousTrip.raft);
+      returningHome = !!plan;
+    }
   }
   if (!plan) plan = planRaftTrip(settler, targetX, targetY, preferredRaft);
   if (!plan) return false;
@@ -438,8 +456,11 @@ function finishTrip(settler, water, land) {
 function finishOutboundTrip(settler, trip) {
   const raft = trip.raft;
   raft.passenger = null;
-  if (trip.returningHome || settler.isPossessed || !game.buildings.includes(trip.dock)) {
+  if (trip.returningHome || settler.isPossessed) {
     settler.raftTrip = null;
+  } else if (!game.buildings.includes(trip.dock) || trip.dock.type !== 'dock') {
+    trip.stage = 'working';
+    trip.behaviour = null;
   } else if (targetIsOnDockLand(trip.dock, trip.target)) {
     const completedTrip = settler.raftTrip;
     returnRaftToDock(settler);

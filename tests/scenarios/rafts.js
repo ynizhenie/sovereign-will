@@ -111,7 +111,8 @@ Object.assign(window.sim, (() => {
     if (!raft) throw new Error('Failed to create a test raft');
     raft.x = tileCenter(18, 20).x;
     raft.y = tileCenter(18, 20).y;
-    buildings = buildings.filter(building => building !== dock);
+    removeBuilding(dock);
+    const warehouse = placeBuilding('warehouse', ...Object.values(tileCenter(25, 20)));
     const settler = makeSettler(801, ...Object.values(tileCenter(22, 20)), { tool: 'none' });
     settlers.push(settler);
     settler.targetEquipment = null;
@@ -126,13 +127,21 @@ Object.assign(window.sim, (() => {
     const woodBefore = stock.wood, ropeBefore = stock.rope;
     if (dismantleButton) dismantleButton.click();
     const queued = game.craftOrders.some(order => order.id === 'dismantle' && order.raft === raft);
-    run(500);
+    let dismantledAtRaft = false, carryingRefund = false;
+    run(500, { each: () => {
+      if (!carryingRefund && !rafts.includes(raft) && settler.carrying?.forCraftDelivery) {
+        carryingRefund = true;
+        dismantledAtRaft = Math.hypot(settler.x - raft.x, settler.y - raft.y) < 70;
+      }
+    } });
     setTerritoryEnabled(true);
     return {
       queued,
       dockDestroyed: !buildings.includes(dock),
       dismantled: !rafts.includes(raft),
-      broughtBack: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) <= 120,
+      dismantledAtRaft,
+      deliveredToWarehouse: Math.hypot(settler.x - warehouse.x, settler.y - warehouse.y) <= 120 &&
+        warehouse.store?.wood === 2 && warehouse.store?.rope === 1,
       woodRefunded: stock.wood === woodBefore + 2,
       ropeRefunded: stock.rope === ropeBefore + 1
     };
@@ -252,24 +261,35 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     invalidateAllPaths();
     let crossed = false;
-    let protectedRaft = false, dismantleRejected = false, checkedProtection = false;
+    let protectedRaft = false, dismantleOrderAvailable = false, dismantleQueued = false;
+    let dockRemoved = false, raftStayedWhileNeeded = false;
+    let returnTripStarted = false, checkedProtection = false;
     run(150, { each: () => {
       if (settler.x > tileCenter(20, 20).x) crossed = true;
       if (!checkedProtection && settler.raftTrip && settler.raftTrip.stage === 'working') {
         checkedProtection = true;
         protectedRaft = getDismantleableRaftCount() === 0;
-        dismantleRejected = !orderRaftDismantling();
+        removeBuilding(dock);
+        dockRemoved = !buildings.includes(dock) && !raft.dock && !settler.raftTrip.dock;
+        dismantleOrderAvailable = getRaftDismantleOrderableCount() === 1;
+        dismantleQueued = orderRaftDismantling();
+        raftStayedWhileNeeded = rafts.includes(raft) && isRaftNeededForSettlerReturn(raft);
       }
+      if (settler.raftTrip && settler.raftTrip.raft === raft &&
+          settler.raftTrip.stage !== 'working' && !settler.raftTrip.dock) returnTripStarted = true;
     } });
     setTerritoryEnabled(true);
     return {
       crossed,
       treeHarvested: !trees.includes(tree),
       settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
-      raftReturned: !!raft && !raft.passenger && raft.dock === dock &&
-        Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) < TILE_SIZE,
       protectedRaft,
-      dismantleRejected,
+      dockRemoved,
+      dismantleOrderAvailable,
+      dismantleQueued,
+      raftStayedWhileNeeded,
+      returnTripStarted,
+      raftDismantled: !rafts.includes(raft),
       raftCount: rafts.length
     };
   }
