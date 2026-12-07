@@ -486,7 +486,7 @@ export function resetTrader() {
 }
 
 export function tickTrader(dt) {
-  if (game.gameMode !== 'endless' || game.plagueMode || !game.gameStarted) return;
+  if (game.gameMode !== 'endless' || game.plagueMode || !game.gameStarted || !game.traderEnabled) return;
   if (!game.trader) {
     const nightId = Number.isFinite(game.nightId) ? game.nightId : 0;
     if (nightId < 1 || nightId <= (game.traderLastVisitNightId || 0) || !isMorning() ||

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers.mjs';
-import { openGame } from './helpers.mjs';
+import { openGame, started } from './helpers.mjs';
 
 test('Endless cards setting sits to the right of fog of war', async ({ page }) => {
   await openGame(page);
@@ -48,6 +48,51 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
 
   await page.locator('#endless-world-preview').click();
   await expect(page.locator('#generator-fields input[data-key="ironSpawners"].gen-value')).toHaveValue('12');
+});
+
+test('the Endless trader can be disabled and stays disabled after reload and game start', async ({ page }) => {
+  await openGame(page);
+  await expect(page.locator('[data-trader-enabled="true"]')).toHaveClass(/active/);
+  await page.locator('[data-trader-enabled="false"]').click();
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await expect(page.locator('[data-trader-enabled="false"]')).toHaveClass(/active/);
+
+  await page.locator('#play-button').click();
+  await started(page);
+  const result = await page.evaluate(() => {
+    const saved = JSON.parse(JSON.stringify(serializeGame()));
+    game.traderEnabled = true;
+    loadGame(saved);
+    game.nightId = 1;
+    game.dayTime = 0;
+    game.waveTimer = 600;
+    tickTrader(1 / 60);
+    return { enabled: game.traderEnabled, spawned: !!game.trader };
+  });
+  expect(result).toEqual({ enabled: false, spawned: false });
+});
+
+test('Endless weather can be disabled and stays off after reload, game start, and save loading', async ({ page }) => {
+  await openGame(page);
+  await expect(page.locator('[data-weather-enabled="true"]')).toHaveClass(/active/);
+  await page.locator('[data-weather-enabled="false"]').click();
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await expect(page.locator('[data-weather-enabled="false"]')).toHaveClass(/active/);
+
+  await page.locator('#play-button').click();
+  await started(page);
+  const result = await page.evaluate(() => {
+    game.weather = { kind: 'storm', level: 1, left: 30, wind: 1, windTo: 1, windAngle: 0, flash: 1 };
+    tickWeather(1 / 60);
+    const saved = JSON.parse(JSON.stringify(serializeGame()));
+    game.weatherEnabled = true;
+    loadGame(saved);
+    tickWeather(1 / 60);
+    return { enabled: game.weatherEnabled, weather: game.weather, visibleWeather: getWeather().kind, rain: rainLevel() };
+  });
+  expect(result).toEqual({ enabled: false, weather: null, visibleWeather: 'clear', rain: 0 });
 });
 
 test('Endless day/night cycle duration is adjustable and survives reload', async ({ page }) => {

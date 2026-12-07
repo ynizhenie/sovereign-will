@@ -134,8 +134,30 @@ test('sounds play where things happen on screen, not far off it, and not too oft
   await page.locator('#music-volume').fill('40');
   await page.locator('#sound-volume').fill('100');
   expect(await page.evaluate(() => [audio.musicOn, audio.musicVolume, loadSetting('musicVolume', ''), audio.soundOn])).toEqual([true, 0.4, '0.4', true]);
-  await expect(page.locator('#music-volume-value')).toHaveText('40');
+  await expect(page.locator('#music-volume-value')).toHaveValue('40');
+  await page.locator('#music-volume-value').fill('0');
+  await expect(page.locator('#music-volume')).toHaveValue('0');
+  expect(await page.evaluate(() => audio.musicOn)).toBe(false);
+  await page.locator('#sound-volume-value').fill('35');
+  await expect(page.locator('#sound-volume')).toHaveValue('35');
+  expect(await page.evaluate(() => audio.soundVolume)).toBe(0.35);
   expect(errors).toEqual([]);
+});
+
+test('volume number fields and percent signs stay inside the controls on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('settings'));
+  const fits = await page.evaluate(() => [...document.querySelectorAll('.volume-row')].map(row => {
+    const rowBox = row.getBoundingClientRect();
+    const volume = row.querySelector('.volume');
+    const volumeBox = volume.getBoundingClientRect();
+    const numberBox = volume.querySelector('.volume-value').getBoundingClientRect();
+    const unitBox = volume.querySelector('.volume-unit').getBoundingClientRect();
+    return numberBox.right <= volumeBox.right + 1 && unitBox.right <= volumeBox.right + 1 &&
+      volumeBox.right <= rowBox.right + 1 && rowBox.right <= innerWidth + 1;
+  }));
+  expect(fits).toEqual([true, true]);
 });
 
 test('every faction has five ambients and five battle tracks of its own, and as many for the night, and each plays, phrase after phrase (#198, #252)', async ({ page }) => {

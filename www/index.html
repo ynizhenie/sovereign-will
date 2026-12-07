@@ -185,6 +185,20 @@
                         <button class="cards-option" data-cards="on" data-i18n="menu.on">On</button>
                     </div>
                 </div>
+                <div>
+                    <div data-i18n="menu.trader">Trader:</div>
+                    <div class="wave-options" id="trader-options">
+                        <button class="wave-option trader-option" data-trader-enabled="false" data-i18n="menu.off">Off</button>
+                        <button class="wave-option trader-option active" data-trader-enabled="true" data-i18n="menu.on">On</button>
+                    </div>
+                </div>
+                <div>
+                    <div data-i18n="menu.weather">Weather:</div>
+                    <div class="wave-options" id="weather-options">
+                        <button class="wave-option weather-option" data-weather-enabled="false" data-i18n="menu.off">Off</button>
+                        <button class="wave-option weather-option active" data-weather-enabled="true" data-i18n="menu.on">On</button>
+                    </div>
+                </div>
             </div>
 
             <div class="wave-settings">
@@ -448,10 +462,8 @@
                 <div class="settings-note" id="vsync-note" hidden data-i18n="menu.vsyncRestart">Takes effect when the game is started again</div>
             </div>
 
-            <!-- a trial: the ground and nature drawn by the graphics card (on the next start), see engine/platform/gl.js;
-                 a developers' setting, shown with ?dev (DEV_SETTINGS) -->
-            <div class="wave-settings switch-row dev-setting" hidden>
-                <div data-i18n="menu.gl">WebGL (trial):</div>
+            <div class="wave-settings switch-row">
+                <div data-i18n="menu.gl">WebGL beta:</div>
                 <div class="wave-options switch">
                     <button class="fps-option" data-gl="off" data-i18n="menu.off">Off</button>
                     <button class="fps-option" data-gl="on" data-i18n="menu.on">On</button>
@@ -467,7 +479,6 @@
                 </div>
             </div>
 
-            <!-- what the frames take and where they drop, with a report to send (app/perfmon.js); a developers' setting -->
             <div class="wave-settings switch-row dev-setting" hidden>
                 <div data-i18n="menu.perfMonitor">Performance monitor:</div>
                 <div class="wave-options switch">
@@ -489,17 +500,25 @@
         <h2 data-i18n="settings.sound">Sound</h2>
             <!-- how loud, 0-100 (0: off) -->
             <div class="wave-settings volume-row">
-                <div data-i18n="menu.sound">Sound:</div>
-                <div class="volume"><input type="range" class="volume-slider" id="sound-volume" min="0" max="100" step="1"><span class="volume-value" id="sound-volume-value"></span></div>
+                <div id="sound-volume-label" data-i18n="menu.sound">Sound:</div>
+                <div class="volume">
+                    <input type="range" class="volume-slider" id="sound-volume" min="0" max="100" step="1" aria-labelledby="sound-volume-label">
+                    <input type="number" class="volume-value" id="sound-volume-value" min="0" max="100" step="1" inputmode="numeric" aria-labelledby="sound-volume-label">
+                    <span class="volume-unit">%</span>
+                </div>
             </div>
 
             <!-- how loud, 0-100 (0: off) -->
             <div class="wave-settings volume-row">
-                <div data-i18n="menu.music">Music:</div>
-                <div class="volume"><input type="range" class="volume-slider" id="music-volume" min="0" max="100" step="1"><span class="volume-value" id="music-volume-value"></span></div>
+                <div id="music-volume-label" data-i18n="menu.music">Music:</div>
+                <div class="volume">
+                    <input type="range" class="volume-slider" id="music-volume" min="0" max="100" step="1" aria-labelledby="music-volume-label">
+                    <input type="number" class="volume-value" id="music-volume-value" min="0" max="100" step="1" inputmode="numeric" aria-labelledby="music-volume-label">
+                    <span class="volume-unit">%</span>
+                </div>
             </div>
         <!-- the music's tracks one by one: a big screen of their own -->
-        <button id="open-music-player" class="menu-button settings-advanced" data-i18n="settings.advanced">Advanced</button>
+        <button id="open-music-player" class="menu-button settings-advanced" data-i18n="settings.musicPlayer">Music player</button>
     </div>
     <!-- (#326) the music player, from Sound's Advanced: a big screen of its own in the middle; each track its name, when
          it plays, a button to listen to it and a switch to turn it off. Back is to Settings with Sound open -->

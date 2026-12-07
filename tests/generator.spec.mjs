@@ -265,11 +265,26 @@ test('each continent shape produces its own seeded land outline', async ({ page 
       mapSettings = { cols: 128, rows: 128 };
       window.sim.start('same-shape-seed');
       const water = new Set(waterTiles.map(tile => `${tile.x},${tile.y}`));
+      const waterGrid = new Set(waterTiles.map(tile => {
+        const { gx, gy } = getGridPos(tile.x, tile.y);
+        return `${gx},${gy}`;
+      }));
+      const sand = new Set([...beachTiles, ...desertTiles].map(tile => {
+        const { gx, gy } = getGridPos(tile.x, tile.y);
+        return `${gx},${gy}`;
+      }));
+      const isolatedSand = [];
+      for (let gy = 1; gy < game.ROWS - 1; gy++) for (let gx = 1; gx < game.COLS - 1; gx++) {
+        const key = `${gx},${gy}`;
+        if (sand.has(key) && !waterGrid.has(key) &&
+            waterGrid.has(`${gx - 1},${gy}`) && waterGrid.has(`${gx + 1},${gy}`) &&
+            waterGrid.has(`${gx},${gy - 1}`) && waterGrid.has(`${gx},${gy + 1}`)) isolatedSand.push(key);
+      }
       let outline = '';
       for (let gy = 0; gy < 128; gy += 4) for (let gx = 0; gx < 128; gx += 4) {
         outline += water.has(`${gx * TILE_SIZE + 15},${gy * TILE_SIZE + 15}`) ? '0' : '1';
       }
-      results.push({ shape, outline, landShare: (128 * 128 - waterTiles.length) / (128 * 128) });
+      results.push({ shape, outline, landShare: (128 * 128 - waterTiles.length) / (128 * 128), isolatedSand });
     }
     GAME_CONFIG.continent.shape = 'classic';
     mapSettings = { cols: 40, rows: 40 };
@@ -277,6 +292,132 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   });
   expect(new Set(outlines.map(map => map.outline)).size).toBe(8);
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+  expect(outlines.map(map => map.isolatedSand)).toEqual(outlines.map(() => []));
+});
+
+test('the generated world preview removes isolated land tiles from its map grid', async ({ page }) => {
+  await openGame(page);
+  const isolatedLand = [];
+  for (const size of [128, 192, 256]) {
+    await page.locator(`[data-screen="endless"] [data-map-size="${size}"]`).click();
+    isolatedLand.push(...await page.evaluate(async size => {
+      const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+      const shapes = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago', 'crescent', 'star'];
+      const cols = size, rows = size;
+      return shapes.map(shape => {
+        renderWorldPreviews(`isolated-preview-${shape}`, shape, { shape, islands: 0.5 });
+        const canvas = document.querySelector('[data-screen="endless"] [data-world-preview]');
+        const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        const scale = Math.min((canvas.width - 1) / (cols - 1), (canvas.height - 1) / (rows - 1));
+        const left = (canvas.width - (cols - 1) * scale) / 2;
+        const top = (canvas.height - (rows - 1) * scale) / 2;
+        const land = new Uint8Array(cols * rows);
+        for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+          const x = Math.floor(left + gx * scale), y = Math.floor(top + gy * scale);
+          const offset = (y * canvas.width + x) * 4;
+          const isWater = data[offset] < 40 && data[offset + 1] < 90 && data[offset + 2] > data[offset + 1];
+          land[gy * cols + gx] = isWater ? 0 : 1;
+        }
+        const isolated = [];
+        for (let gy = 1; gy < rows - 1; gy++) for (let gx = 1; gx < cols - 1; gx++) {
+          const i = gy * cols + gx;
+          if (land[i] && !land[i - 1] && !land[i + 1] && !land[i - cols] && !land[i + cols])
+            isolated.push(`${gx},${gy}`);
+        }
+        return { size, shape, isolated };
+      });
+    }, size));
+  }
+  expect(isolatedLand.every(map => map.isolated.length === 0), JSON.stringify(isolatedLand)).toBe(true);
+});
+
+test('isolated land removal is a saved generator switch and is absent from Plague settings', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => localStorage.removeItem('generator-settings'));
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.locator('[data-screen="endless"] [data-map-size="192"]').click();
+  await page.click('#endless-world-preview');
+
+  const toggle = page.locator('#generator-fields [data-key="removeIsolatedLandCells"]');
+  await expect(page.locator('#generator-fields .generator-toggle-row > span')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(toggle).toHaveAttribute('role', 'switch');
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => ({
+    setting: GAME_CONFIG.continent.removeIsolatedLandCells,
+    saved: loadData('generator-settings').continent.removeIsolatedLandCells
+  }))).toEqual({ setting: false, saved: false });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+  const previewIslands = await page.evaluate(async () => {
+    showMenuScreen('endless');
+    GAME_CONFIG.continent.shape = 'lake';
+    GAME_CONFIG.continent.islands = 0.5;
+    const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+    renderWorldPreviews('isolated-preview-lake', 'lake', GAME_CONFIG.continent);
+    const canvas = document.querySelector('#endless-world-preview');
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const land = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < land.length; i++) {
+      const offset = i * 4;
+      const isWater = data[offset] < 40 && data[offset + 1] < 90 && data[offset + 2] > data[offset + 1];
+      land[i] = isWater ? 0 : 1;
+    }
+    let count = 0;
+    for (let y = 1; y < canvas.height - 1; y++) for (let x = 1; x < canvas.width - 1; x++) {
+      const i = y * canvas.width + x;
+      if (land[i] && !land[i - 1] && !land[i + 1] && !land[i - canvas.width] && !land[i + canvas.width]) count++;
+    }
+    return count;
+  });
+  expect(previewIslands).toBeGreaterThan(0);
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.click('#endless-world-preview');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+  await page.evaluate(async () => {
+    const { openGenerator } = await import('/js/modes/endless/endless.generator.js');
+    openGenerator('plague');
+  });
+  await expect(page.locator('#generator-fields [data-key="removeIsolatedLandCells"]')).toHaveCount(0);
+});
+
+test('disabling isolated land removal preserves isolated sand in generated maps', async ({ page }) => {
+  const errors = await openGame(page);
+  const isolatedSand = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'lake';
+    GAME_CONFIG.continent.removeIsolatedLandCells = false;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('same-shape-seed');
+    const water = new Set(game.waterTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const sand = new Set([...game.beachTiles, ...game.desertTiles].map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const isolated = [];
+    for (let gy = 1; gy < game.ROWS - 1; gy++) for (let gx = 1; gx < game.COLS - 1; gx++) {
+      const key = `${gx},${gy}`;
+      if (sand.has(key) && !water.has(key) &&
+          water.has(`${gx - 1},${gy}`) && water.has(`${gx + 1},${gy}`) &&
+          water.has(`${gx},${gy - 1}`) && water.has(`${gx},${gy + 1}`)) isolated.push(key);
+    }
+    return isolated;
+  });
+  expect(isolatedSand.length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });
 
 test('the great lake preview grows its seeded island with the island setting', async ({ page }) => {

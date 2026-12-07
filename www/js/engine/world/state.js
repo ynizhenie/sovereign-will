@@ -19,6 +19,7 @@ export const game = {
   loadingRenderFrame: 0,
   gameDifficulty: 'normal', // GAME_CONFIG.difficulty key, set from the menu
   cardMode: false,          // Endless with cards (#255, modes/endless/endless.cards.js), set from the menu
+  traderEnabled: true,
   plagueMode: false,
   plague: null,
   mapSettings: { cols: DEFAULT_MAP_TILES, rows: DEFAULT_MAP_TILES }, // set from the menu, used by resetGame
@@ -47,6 +48,7 @@ export const game = {
   armory: {},           // tools, weapons and gear in store, by '<category>:<id>' (loot, #210)
   coins: 0,
   traderSalePenalties: [],
+  weatherEnabled: true,
   // the things on the map (WORLD_LISTS)
   settlers: [],
   /** @type {import('./types.js').Trader | null} */

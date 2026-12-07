@@ -1,4 +1,4 @@
-import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland, removeIsolatedLandCells } from '../../engine/world/index.js';
 import { getPlagueMapSettings } from '../plague/index.js';
 import { createMountainMask, createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/index.js';
 
@@ -363,6 +363,30 @@ function worldPreviewViewport(cols, rows, width, height, padding = 0) {
   };
 }
 
+function removeIsolatedPreviewLandCells(land, cols, rows, viewport) {
+  const mapLand = new Uint8Array(cols * rows);
+  for (let gy = 0; gy < rows; gy++) {
+    const py = Math.floor(viewport.top + gy * viewport.scale);
+    for (let gx = 0; gx < cols; gx++) {
+      const px = Math.floor(viewport.left + gx * viewport.scale);
+      mapLand[gy * cols + gx] = land[py * SIZE + px];
+    }
+  }
+  const original = mapLand.slice();
+  removeIsolatedLandCells(mapLand, cols, rows);
+  const removed = new Uint8Array(mapLand.length);
+  for (let i = 0; i < mapLand.length; i++) removed[i] = original[i] && !mapLand[i] ? 1 : 0;
+  if (!removed.some(Boolean)) return;
+  for (let y = 0; y < SIZE; y++) {
+    const gy = Math.floor((y + 0.5 - viewport.top) / viewport.scale);
+    if (gy < 0 || gy >= rows) continue;
+    for (let x = 0; x < SIZE; x++) {
+      const gx = Math.floor((x + 0.5 - viewport.left) / viewport.scale);
+      if (gx >= 0 && gx < cols && removed[gy * cols + gx]) land[y * SIZE + x] = 0;
+    }
+  }
+}
+
 function drawEmptyEditorPreview(canvas, cols, rows) {
   const context = canvas.getContext('2d');
   if (!context) return;
@@ -563,6 +587,10 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
   }
   smoothLand(land, elevation);
   for (let i = 0; i < land.length; i++) if (islandMask[i]) land[i] = 1;
+  if (continent.removeIsolatedLandCells !== false) {
+    removeIsolatedLandCells(land, SIZE, SIZE);
+    removeIsolatedPreviewLandCells(land, cols, rows, viewport);
+  }
   const mainland = removeSmallBlobs(land, cols, rows, shape, islandAmount, islandMask);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -643,6 +671,13 @@ export function renderWorldPreviews(seedText, requestedShape, continent = {}) {
     const lakeNoise = shapeNoise(gx * scale * 3, gy * scale * 3);
     return isCentralContinentIsland(shape, islandX[i], islandY[i], islandAmount, lakeNoise, islandThreshold);
   });
+  const visibleLand = new Uint8Array(land.length);
+  for (let i = 0; i < land.length; i++) visibleLand[i] = land[i] && !lake[i] ? 1 : 0;
+  if (continent.removeIsolatedLandCells !== false) {
+    removeIsolatedLandCells(visibleLand, SIZE, SIZE);
+    removeIsolatedPreviewLandCells(visibleLand, cols, rows, viewport);
+  }
+  for (let i = 0; i < land.length; i++) if (land[i] && !lake[i] && !visibleLand[i]) land[i] = 0;
   const biomes = new Array(SIZE * SIZE);
   for (let i = 0; i < land.length; i++) {
     if (!land[i]) continue;

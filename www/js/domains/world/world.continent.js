@@ -6,7 +6,7 @@
 // with rock and ore near by. A smaller map is made as before (world.generator.js).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentIsland, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, resetTileIndex, townHall } from '../../engine/world/index.js';
+import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, game, getGridPos, isCentralContinentIsland, isCentralContinentLake, isContinentShape, rand, reachableLandFromMainland, removeIsolatedLandCells, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera } from '../../engine/platform/index.js';
 import { addMapResource } from '../economy/gathering/index.js';
 import { placeAppleTrees } from '../economy/farming/index.js';
@@ -152,6 +152,7 @@ export function* generateContinent() {
   }
   smoothMask(land, cols, rows, i => elevation[i] > -1); // (not into the sea round the edge)
   for (let i = 0; i < n; i++) if (islandMask[i]) land[i] = 1;
+  if (!game.plagueMode && config().removeIsolatedLandCells !== false) removeIsolatedLandCells(land, cols, rows);
   // Keep the main land mass for the starting area; the setting controls which detached islands survive.
   const mass = new Int32Array(n).fill(-1), sizes = [];
   for (let i = 0; i < n; i++) {

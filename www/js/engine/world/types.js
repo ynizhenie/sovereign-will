@@ -483,6 +483,7 @@
  * @property {boolean} isPaused
  * @property {string} gameDifficulty
  * @property {boolean} cardMode  Endless with cards (#255)
+ * @property {boolean} traderEnabled
  * @property {boolean} plagueMode
  * @property {Object | null} plague
  * @property {{ difficulty: string, interval: { custom: boolean, from: number, to: number }, groups: { custom: boolean, from: number, to: number } }} [plagueSettings] (Plague) what was picked for this run
@@ -511,6 +512,7 @@
  * @property {Trader | null} trader
  * @property {number} traderLastVisitNightId
  * @property {string[]} traderSalePenalties items with worse sale rates on the next visit
+ * @property {boolean} weatherEnabled
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings

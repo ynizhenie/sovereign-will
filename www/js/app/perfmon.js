@@ -10,7 +10,6 @@ import { DEV_SETTINGS, canvas, getViewScale, glReady, loadSetting, onTap, saveSe
 import { game } from '../engine/world/index.js';
 import { chunkPaintTotals } from '../domains/world/index.js';
 
-// (on again at the next start only with the developers' settings shown: hidden, it couldn't be turned off)
 export const perf = { on: DEV_SETTINGS && loadSetting('perfMonitor', 'off') === 'on' };
 
 const RING = 1200; // frames kept for the graph and the lows (ten seconds at 120 fps)

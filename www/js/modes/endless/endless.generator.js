@@ -19,7 +19,7 @@ const CONTINENT_BIOME_SHARE_KEYS = ['forest', 'savanna', 'desert', 'mountains', 
 const CONTINENT_BIOME_ORDER = ['grassland', ...CONTINENT_BIOME_SHARE_KEYS];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
-const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
+const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, removeIsolatedLandCells: GAME_CONFIG.continent.removeIsolatedLandCells !== false, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
 export const STANDARD_CONTINENT_SETTINGS = JSON.parse(JSON.stringify(continentSettings()));
 // GAME_CONFIG.map's a continent uses, in groups (the rest were the small maps' own, 27.10, 18)
 /** @type {[string, string[]][]} */
@@ -121,7 +121,13 @@ function renderContinentFields(container) {
     continentShapeField(),
     percentField(t('gen.c.margin'), () => C.margin, v => { C.margin = v; }, MAX_CONTINENT_MARGIN),
     percentField(t('gen.c.islands'), () => C.islands, v => { C.islands = v; }),
-    numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast)
+    numberField(t('gen.c.startCoast'), () => C.startCoast, v => { C.startCoast = v; }, GENERATOR_MAX.startCoast),
+    toggleField(t('gen.c.removeIsolatedLandCells'), 'removeIsolatedLandCells', () => C.removeIsolatedLandCells !== false, value => {
+      C.removeIsolatedLandCells = value;
+      rememberSettings();
+      updatePresetSelection();
+      renderWorldPreviews(document.getElementById('seed-input').value, C.shape, C);
+    })
   ]);
   const biomes = CONTINENT_BIOME_ORDER.map(key => key === 'grassland' ? {
     label: t('gen.group.grow.grassland'),
@@ -257,6 +263,30 @@ function numberField(label, get, set, max) {
     rememberSettings();
     renderGeneratorFields();
   }, 0, max, 1, '');
+}
+
+function toggleField(label, key, get, onChange) {
+  const row = document.createElement('div');
+  row.className = 'wave-settings switch-row generator-toggle-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const control = document.createElement('button');
+  control.type = 'button';
+  control.className = 'generator-land-switch';
+  control.setAttribute('role', 'switch');
+  control.setAttribute('aria-label', label);
+  control.dataset.key = key;
+  const update = () => {
+    const enabled = get();
+    control.setAttribute('aria-checked', String(enabled));
+  };
+  onTap(control, () => {
+    onChange(!get());
+    update();
+  });
+  update();
+  row.append(name, control);
+  return row;
 }
 
 function labelledNumber(label, value, onChange, min, max, step, unit) {
@@ -536,6 +566,7 @@ export function applyMapSettings(settings) {
   // the continent's: the Standard first, then the preset's (a preset from before keeps the continent as it is: Standard)
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
+  GAME_CONFIG.continent.removeIsolatedLandCells = wanted.removeIsolatedLandCells !== false;
   GAME_CONFIG.continent.startCoast = wanted.startCoast ?? STANDARD_CONTINENT_SETTINGS.startCoast;
   for (const biome of CONTINENT_BIOMES) {
     for (const kind of Object.keys(GAME_CONFIG.continent.grow[biome])) delete GAME_CONFIG.continent.grow[biome][kind];

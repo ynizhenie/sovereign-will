@@ -324,6 +324,12 @@ test('Settings are one page of groups; an On / Off setting is a switch the chose
   await openFresh(page);
   await page.evaluate(() => showMenuScreen('settings'));
   await expect(page.locator('.settings-category[data-category="graphics"]')).toBeAttached();
+  const background = await page.locator('[data-screen="settings"]').evaluate(el => ({
+    panel: getComputedStyle(el).backgroundColor,
+    shadow: getComputedStyle(el).boxShadow,
+    glass: document.getElementById('menu-glass').classList.contains('on')
+  }));
+  expect(background).toEqual({ panel: 'rgba(0, 0, 0, 0)', shadow: 'none', glass: true });
   const on = () => page.evaluate(() => areShadowsEnabled());
   expect(await on()).toBe(true);
   await page.click('[data-shadows="on"]'); // (the chosen half: flipped off)
@@ -336,6 +342,19 @@ test('Settings are one page of groups; an On / Off setting is a switch the chose
   await expect(page.locator('[data-screen="settings"]')).toBeVisible();
   await page.click('[data-screen="settings"] [data-back]');
   await expect(page.locator('[data-screen="settings"]')).toBeHidden();
+});
+
+test('WebGL is in Graphics settings; the performance monitor remains developer-only', async ({ page }) => {
+  await openFresh(page);
+  await page.evaluate(() => showMenuScreen('settings'));
+  await expect(page.locator('#open-hidden-settings')).toHaveCount(0);
+  await expect(page.locator('[data-screen="settings-advanced"]')).toHaveCount(0);
+  await expect(page.locator('.settings-category[data-category="graphics"] [data-gl="on"]')).toBeVisible();
+  await expect(page.locator('[data-perf-monitor="on"]')).toBeHidden();
+
+  await page.goto('/?dev');
+  await page.evaluate(() => showMenuScreen('settings'));
+  await expect(page.locator('[data-perf-monitor="on"]')).toBeVisible();
 });
 
 test('Esc goes back in the menu a screen at a time to the first one, where it does nothing', async ({ page }) => {

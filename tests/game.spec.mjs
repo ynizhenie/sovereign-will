@@ -101,12 +101,14 @@ test('home and pause menus fit at the largest interface size on short screens', 
       const homePanel = menu.querySelector('.main-menu-content[data-screen="home"]');
       const panel = homePanel.getBoundingClientRect();
       const fits = rect => rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      const expectedWidth = Math.min(420 * 1.45, innerWidth * 0.94);
       const buttons = [...homePanel.querySelectorAll('.menu-button')].filter(button => !button.hidden);
       const buttonRects = buttons.map(button => button.getBoundingClientRect());
       return {
         locked: getComputedStyle(menu).overflowY === 'hidden' && getComputedStyle(menu).touchAction === 'none',
         titleFits: fits(title),
         panelFits: fits(panel),
+        widthFits: panel.width <= expectedWidth + 1,
         buttonsFit: buttonRects.every(fits),
         buttonsVertical: getComputedStyle(homePanel).display === 'flex' &&
           getComputedStyle(homePanel).flexDirection === 'column' &&
@@ -117,6 +119,7 @@ test('home and pause menus fit at the largest interface size on short screens', 
       locked: true,
       titleFits: true,
       panelFits: true,
+      widthFits: true,
       buttonsFit: true,
       buttonsVertical: true
     });
@@ -145,6 +148,7 @@ test('home and pause menus fit at the largest interface size on short screens', 
       else panel.scrollTop = panel.scrollHeight;
       const rect = panel.getBoundingClientRect();
       const exit = document.getElementById('exit-to-menu-button').getBoundingClientRect();
+      const expectedWidth = Math.min(420 * 1.45, innerWidth * 0.94);
       const buttons = [...panel.querySelectorAll('.menu-button')].map(button => {
         const bounds = button.getBoundingClientRect();
         const label = document.createRange();
@@ -159,6 +163,7 @@ test('home and pause menus fit at the largest interface size on short screens', 
       });
       return {
         fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+        widthFits: !compact || rect.width <= expectedWidth + 1,
         buttonsVisible: compact ? buttons.every(button => button.visible && button.textFits) :
           exit.top >= rect.top && exit.bottom <= rect.bottom,
         scrollable: panel.scrollHeight > panel.clientHeight,
@@ -166,6 +171,7 @@ test('home and pause menus fit at the largest interface size on short screens', 
       };
     });
     expect(layout.fits, `pause panel at ${width}x${height}`).toBe(true);
+    expect(layout.widthFits, `pause width at ${width}x${height}`).toBe(true);
     expect(layout.buttonsVisible, `pause buttons at ${width}x${height}`).toBe(true);
     expect(layout.scrollable, `pause overflow at ${width}x${height}`).toBe(!layout.compact);
   }

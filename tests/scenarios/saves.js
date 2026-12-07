@@ -6,7 +6,8 @@ Object.assign(window.sim, (() => {
     settlers: settlers.map(s => [s.type, Math.round(s.x), Math.round(s.y), Math.round(s.hp), s.weapon, s.tool, s.carrying && s.carrying.type]),
     enemies: enemies.map(en => [en.enemyKey, Math.round(en.x), Math.round(en.y), Math.round(en.hp)]),
     stock: { ...stock }, waveNum, waveTimer: Math.round(waveTimer), buildings: buildings.map(b => [b.type, b.x, b.y, Math.round(b.hp)]),
-    trees: trees.length, rand: rand(), coins: game.coins, traderSalePenalties: [...game.traderSalePenalties]
+    trees: trees.length, rand: rand(), coins: game.coins, traderSalePenalties: [...game.traderSalePenalties],
+    traderEnabled: game.traderEnabled, weatherEnabled: game.weatherEnabled
   });
   // Loading rebuilds paths; allow a one-pixel difference in rounded settler positions.
   const sameProgress = (a, b) => {
@@ -21,6 +22,8 @@ Object.assign(window.sim, (() => {
   // different game, then the save loaded: the same game, pointers and all, and it goes on the same way
   function roundTrip({ seed = 'save-test' } = {}) {
     start(seed);
+    game.traderEnabled = false;
+    game.weatherEnabled = false;
     const originalPlayer = { ...sides.player };
     sides.player.faction = 'undead';
     const tower = placeBuilding('watchtower', nearHall(4, 0).x, nearHall(4, 0).y);
@@ -58,7 +61,9 @@ Object.assign(window.sim, (() => {
       pointers,
       sameAfterwards: sameProgress(goesOn, snapshot()),
       factionRestored,
-      salePenaltiesRestored: game.traderSalePenalties.includes('wood')
+      salePenaltiesRestored: game.traderSalePenalties.includes('wood'),
+      traderDisabledRestored: !game.traderEnabled,
+      weatherDisabledRestored: !game.weatherEnabled
     };
   }
 
@@ -74,11 +79,15 @@ Object.assign(window.sim, (() => {
     };
     const saved = JSON.parse(JSON.stringify(serializeGame()));
     delete saved.coins;
+    delete saved.world.traderEnabled;
+    delete saved.world.weatherEnabled;
     saved.stock.coins = 99;
     loadGame(saved);
     return {
       coins: game.coins,
       stockHasCoins: Object.prototype.hasOwnProperty.call(stock, 'coins'),
+      traderEnabledByDefault: game.traderEnabled,
+      weatherEnabledByDefault: game.weatherEnabled,
       offers: game.trader.offers.map(offer => ({ id: offer.id, cost: offer.cost, originalCost: offer.originalCost || null }))
     };
   }

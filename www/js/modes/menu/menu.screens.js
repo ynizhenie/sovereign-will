@@ -356,12 +356,12 @@ export const languageOptions = document.getElementById('language-options');
 export const markAudioOptions = () => {
   for (const [id, volume] of /** @type {[string, number][]} */ ([['sound', audio.soundVolume], ['music', audio.musicVolume]])) {
     const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`${id}-volume`));
-    if (!slider) continue;
+    const numberInput = /** @type {HTMLInputElement | null} */ (document.getElementById(`${id}-volume-value`));
+    if (!slider || !numberInput) continue;
     const value = Math.round(volume * 100);
     if (document.activeElement !== slider) slider.value = String(value);
+    if (document.activeElement !== numberInput) numberInput.value = String(value);
     slider.style.setProperty('--fill', `${value}%`);
-    const shown = document.getElementById(`${id}-volume-value`);
-    if (shown) shown.textContent = String(value);
   }
 };
 
@@ -566,7 +566,7 @@ export function initMenuScreens() {
     autosaveOn = enabled;
     markAutosave(autosaveOn);
   }));
-  // the developers' settings (WebGL, the performance monitor): hidden but with ?dev
+
   if (DEV_SETTINGS) document.querySelectorAll('.dev-setting').forEach(row => { /** @type {HTMLElement} */ (row).hidden = false; });
   // a trial: the ground and nature drawn by the graphics card (remembered, used from the next start)
   const markGl = value => document.querySelectorAll('[data-gl]').forEach(b => b.classList.toggle('active', b.dataset.gl === value));
@@ -622,7 +622,21 @@ export function initMenuScreens() {
   markLanguage();
   markAudioOptions();
   for (const [id, set] of /** @type {[string, (volume: number) => void][]} */ ([['sound', setSoundVolume], ['music', setMusicVolume]])) {
-    const slider = /** @type {HTMLInputElement} */ (document.getElementById(`${id}-volume`));
-    slider.addEventListener('input', () => { set(Number(slider.value) / 100); markAudioOptions(); });
+    const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`${id}-volume`));
+    const numberInput = /** @type {HTMLInputElement | null} */ (document.getElementById(`${id}-volume-value`));
+    if (!slider || !numberInput) throw new Error(`The ${id} volume controls are missing`);
+    const apply = () => { set(Number(slider.value) / 100); markAudioOptions(); };
+    slider.addEventListener('input', apply);
+    numberInput.addEventListener('input', () => {
+      if (numberInput.value === '') return;
+      slider.value = numberInput.value;
+      apply();
+    });
+    numberInput.addEventListener('change', () => {
+      if (numberInput.value === '') numberInput.value = slider.value;
+      else slider.value = numberInput.value;
+      numberInput.value = slider.value;
+      apply();
+    });
   }
 }

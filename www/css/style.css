@@ -914,6 +914,19 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .generator-fields h3 { margin: 8px 0 2px; font-size: 12px; font-weight: bold; color: #d4cfb6; }
 .generator-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .generator-field { display: flex; align-items: center; gap: 10px; color: #eee; }
+.generator-toggle-row { font-size: 13px; font-weight: normal; text-transform: none; }
+.generator-toggle-row > span { color: #fff; }
+.generator-toggle-row .generator-land-switch { position: relative; flex: none; width: 58px; height: 30px; margin-left: auto; padding: 0;
+  appearance: none; border: none; border-radius: 15px; background: #1e1f19;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: pointer; transition: background-color 0.25s ease; }
+.generator-toggle-row .generator-land-switch::after { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+  border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8e2, #d9cfae 70%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); content: ''; transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.generator-toggle-row .generator-land-switch[aria-checked="true"] { background: #4f7a3a;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 10px rgba(120, 190, 90, 0.35); }
+.generator-toggle-row .generator-land-switch[aria-checked="true"]::after { transform: translateX(28px); }
+.generator-toggle-row .generator-land-switch:focus-visible { outline: 2px solid #f1c40f; outline-offset: 3px; }
 .generator-field > span:first-child { flex: 0 0 40%; min-width: 0; }
 .generator-field > span:last-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: #d4cfb6; }
 .generator-field input[type="number"] { width: 64px; padding: 4px; background: #111318; border: 1px solid #353a46; border-radius: 4px; color: #fff; text-align: center; }
@@ -1851,9 +1864,12 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .settings-drawer .language-list { position: static; margin-top: 4px; box-shadow: none; }
 /* Settings' sound and music: how loud, a slider from 0 to 100, its part up to the knob filled */
 .wave-settings.volume-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
-.volume { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 190px; }
-.volume-value { min-width: 26px; text-align: right; font-size: 12px; color: #d4cfb6; font-variant-numeric: tabular-nums; }
-.volume-slider { -webkit-appearance: none; appearance: none; flex: 1; height: 8px; border-radius: 4px; cursor: pointer; margin: 0;
+.volume { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; max-width: 190px; }
+.volume-value { box-sizing: border-box; flex: 0 0 44px; width: 44px; min-width: 0; padding: 3px 2px;
+  background: #111318; border: 1px solid #353a46; border-radius: 4px; color: #e8c76a;
+  text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.volume-unit { flex: none; margin-left: -6px; color: #e8c76a; font-size: 12px; }
+.volume-slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 8px; border-radius: 4px; cursor: pointer; margin: 0;
   background: linear-gradient(to right, #6fa34f 0 var(--fill, 100%), #1e1f19 var(--fill, 100%) 100%);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); }
 .volume-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%;

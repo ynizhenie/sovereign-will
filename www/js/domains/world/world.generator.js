@@ -139,6 +139,47 @@ function ensureSandUnderResource(resource) {
   resetTileIndex();
 }
 
+function removeIsolatedSandCells() {
+  const keyOf = (gx, gy) => `${gx},${gy}`;
+  const waterByKey = new Map(game.waterTiles.map(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return [keyOf(gx, gy), tile];
+  }));
+  const sand = new Set([...game.beachTiles, ...game.desertTiles].map(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return keyOf(gx, gy);
+  }));
+  const isolated = [];
+  for (const key of sand) {
+    const [gx, gy] = key.split(',').map(Number);
+    if (gx <= 0 || gy <= 0 || gx >= game.COLS - 1 || gy >= game.ROWS - 1 ||
+        waterByKey.has(key) || isTileOccupied(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15)) continue;
+    const neighbours = [[gx - 1, gy], [gx + 1, gy], [gx, gy - 1], [gx, gy + 1]]
+      .map(([x, y]) => waterByKey.get(keyOf(x, y)));
+    if (neighbours.some(water => !water)) continue;
+    isolated.push({
+      key,
+      x: gx * TILE_SIZE + 15,
+      y: gy * TILE_SIZE + 15,
+      isOcean: neighbours.some(water => water.isOcean)
+    });
+  }
+  if (!isolated.length) return;
+  const removed = new Set(isolated.map(tile => tile.key));
+  const keepLand = tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return !removed.has(keyOf(gx, gy));
+  };
+  game.beachTiles = game.beachTiles.filter(keepLand);
+  game.desertTiles = game.desertTiles.filter(keepLand);
+  game.savannaTiles = game.savannaTiles.filter(keepLand);
+  game.waterTiles.push(...isolated.map(({ x, y, isOcean }) => ({
+    x, y, isOcean, isFishing: false, fishTimer: 0,
+    fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0
+  })));
+  resetTileIndex();
+}
+
 function pointTouchesWaterCorner({ x, y }) {
   const { gx, gy } = getGridPos(x, y);
   return touchesWaterCorner(gx, gy);
@@ -1635,6 +1676,7 @@ export function* generateMapSteps() {
     const editorMarkers = game.gameMode === 'editor';
     placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
     for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
+    if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
     return;
   } // (#299: a big map, a continent)
 
@@ -1741,6 +1783,7 @@ export function* generateMapSteps() {
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
   if (game.plagueMode) ensurePlagueEnemyPaths();
   if (!game.plagueMode) ensureWaterBorder();
+  if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
 }
 
 export function markStartingZoneResources() {

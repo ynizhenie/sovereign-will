@@ -19,6 +19,7 @@ const MAX_CLEAR_STREAK = 5, MAX_OTHER_STREAK = 2;
 /** @returns {typeof CLEAR} */
 export function getWeather() {
   if (game.gameMode === 'editor') return game.editorHideTimeAndWeather ? CLEAR : game.weather || CLEAR;
+  if (game.gameMode === 'endless' && !game.weatherEnabled) return CLEAR;
   return (game.gameMode === 'endless' || game.gameMode === 'battle') && game.weather ? game.weather : CLEAR;
 }
 
@@ -64,6 +65,7 @@ function pickKind(after, streak, c) {
 
 export function tickWeather(dt) {
   if (game.plagueMode) { game.weather = null; return; } // (#404: always clear)
+  if (game.gameMode === 'endless' && !game.weatherEnabled) { game.weather = null; return; }
   if (game.gameMode === 'battle' && game.weather) game.weather.left = Infinity; // (a battle's stands: its wind and lightning go on)
   else if (game.gameMode !== 'endless' || !game.gameStarted) return;
   const c = config();

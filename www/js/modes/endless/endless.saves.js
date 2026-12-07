@@ -100,6 +100,8 @@ export function serializeGame() {
   world.enemyCampCount = game.enemyCampCount;
   world.ruinCount = game.ruinCount;
   world.fogEnabled = game.fogEnabled;
+  world.traderEnabled = game.traderEnabled;
+  world.weatherEnabled = game.weatherEnabled;
   world.raidCampId = game.raidCampId;
   return {
     version: 1,
@@ -192,6 +194,8 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   game.enemyCampCount = data.world.enemyCampCount ?? game.enemyCampCount ?? 1;
   game.ruinCount = data.world.ruinCount ?? game.ruinCount ?? GAME_CONFIG.ruins.defaultCount;
   game.fogEnabled = data.world.fogEnabled !== false;
+  game.traderEnabled = data.world.traderEnabled !== false;
+  game.weatherEnabled = data.world.weatherEnabled !== false;
   game.raidCampId = data.world.raidCampId ?? game.enemyCamps[0]?.id ?? null;
   if (!data.world.logs) game.logs = []; // (a save from before #298)
   if (!data.world.weather) game.weather = null; // (#308)
