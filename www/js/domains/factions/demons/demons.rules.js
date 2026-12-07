@@ -1,4 +1,4 @@
-// The demons: portals in pairs, and the enemy's portals a wave comes through
+// The demons: portals connect to every portal on their own side
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { getFrontierTiles } from '../../world/index.js';
@@ -8,39 +8,45 @@ import { getEnemyFaction } from '../index.js';
 import { getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { getBaseRadius } from '../../conflict/combat/index.js';
 
-// The demons' portals: built in pairs, the 1st with the 2nd, the 3rd with the 4th... (#326) each side its own:
-// the red side's (b.side 'red') or the player's
+// Each side has its own portal network: red for the enemy, everything else for the player.
 export function getPortalPairs(side = 'green') {
   const portals = game.buildings.filter(b => b.type === 'portal' && !b.raidPortal && (b.side === 'red') === (side === 'red'));
   const pairs = [];
-  for (let i = 0; i + 1 < portals.length; i += 2) pairs.push([portals[i], portals[i + 1]], [portals[i + 1], portals[i]]);
+  for (let i = 0; i < portals.length; i++) {
+    for (let j = 0; j < portals.length; j++) {
+      if (i !== j) pairs.push([portals[i], portals[j]]);
+    }
+  }
   return pairs;
 }
 
-// A settler going somewhere a portal pair gets it to quicker: walks into the near portal and steps out of
-// the far one (next to it). Returns where to walk to instead, or null to go straight; true once stepped through.
+// Use the same-side portal route that saves the most distance. Returns where to walk, null to go straight,
+// or true once stepped through.
 export const PORTAL_SAVING = 90; // px the way through must save to be worth it
 
 export function takePortal(entity, targetX, targetY, side = 'green') {
   const direct = Math.hypot(targetX - entity.x, targetY - entity.y);
+  /** @type {{ near: { x: number, y: number }, exit: { x: number, y: number }, route: number, toNear: number } | null} */
+  let best = null;
   for (const [near, far] of getPortalPairs(side)) {
     const toNear = Math.hypot(near.x - entity.x, near.y - entity.y);
-    if (toNear + Math.hypot(targetX - far.x, targetY - far.y) + PORTAL_SAVING >= direct) continue;
-    if (toNear > 30) return near;
-    // through: out onto a free tile beside the far portal, on the side of where it's going
     const g = getGridPos(far.x, far.y);
-    const exits = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+    const exit = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]
       .filter(([dx, dy]) => !isTileBlockedForSettler(g.gx + dx, g.gy + dy))
-      .sort((a, b) => Math.hypot(targetX - (far.x + a[0] * TILE_SIZE), targetY - (far.y + a[1] * TILE_SIZE)) -
-        Math.hypot(targetX - (far.x + b[0] * TILE_SIZE), targetY - (far.y + b[1] * TILE_SIZE)));
-    if (!exits.length) continue;
-    entity.x = far.x + exits[0][0] * TILE_SIZE;
-    entity.y = far.y + exits[0][1] * TILE_SIZE;
-    entity.path = null;
-    entity.pathTarget = null;
-    return true;
+      .map(([dx, dy]) => ({ x: far.x + dx * TILE_SIZE, y: far.y + dy * TILE_SIZE }))
+      .sort((a, b) => Math.hypot(targetX - a.x, targetY - a.y) - Math.hypot(targetX - b.x, targetY - b.y))[0];
+    if (!exit) continue;
+    const route = toNear + Math.hypot(targetX - exit.x, targetY - exit.y);
+    if (route + PORTAL_SAVING >= direct || (best && route >= best.route)) continue;
+    best = { near, exit, route, toNear };
   }
-  return null;
+  if (!best) return null;
+  if (best.toNear > 30) return best.near;
+  entity.x = best.exit.x;
+  entity.y = best.exit.y;
+  entity.path = null;
+  entity.pathTarget = null;
+  return true;
 }
 
 /** @param {number} x @param {number} y @param {{ id: number } | null} [camp] */

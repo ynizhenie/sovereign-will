@@ -78,9 +78,16 @@ test('each menu scene works behind the menu, including the island raft route (#2
     const waterGrid = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
     const minX = Math.min(...waterGrid.map(([x]) => x)), maxX = Math.max(...waterGrid.map(([x]) => x));
     const minY = Math.min(...waterGrid.map(([, y]) => y)), maxY = Math.max(...waterGrid.map(([, y]) => y));
-    const sideOf = ([x, y]) => maxX - minX + 1 === 5
-      ? x < minX ? 'before' : x > maxX ? 'after' : 'water'
-      : y < minY ? 'before' : y > maxY ? 'after' : 'water';
+    const normal = maxX - minX + 1 === 5
+      ? [Math.sign(far[0] - first[0]), 0]
+      : maxY - minY + 1 === 5
+        ? [0, Math.sign(far[1] - first[1])]
+        : [Math.sign(far[0] - first[0]), Math.sign(far[1] - first[1])];
+    const project = ([x, y]) => x * normal[0] + y * normal[1];
+    const waterProjection = waterGrid.map(project);
+    const minProjection = Math.min(...waterProjection), maxProjection = Math.max(...waterProjection);
+    const sideOf = point => project(point) < minProjection ? 'before'
+      : project(point) > maxProjection ? 'after' : 'water';
     const countsBySide = resources => resources.reduce((counts, resource) => {
       const side = sideOf([Math.floor(resource.x / TILE_SIZE), Math.floor(resource.y / TILE_SIZE)]);
       counts[side]++;
@@ -98,7 +105,13 @@ test('each menu scene works behind the menu, including the island raft route (#2
         waterGx: Math.floor(dock.pierWater.x / TILE_SIZE), waterGy: Math.floor(dock.pierWater.y / TILE_SIZE)
       },
       hall: [first[0], first[1]],
-      lakeBounds: { minX, maxX, minY, maxY },
+      lakeNormal: normal,
+      dockGap: minProjection - project(first),
+      dockOffset: Math.abs(
+        ((Math.floor(dock.x / TILE_SIZE) - Math.round(game.COLS / 2)) * -normal[1] +
+          (Math.floor(dock.y / TILE_SIZE) - Math.round(game.ROWS / 2)) * normal[0]) /
+        (normal[0] ** 2 + normal[1] ** 2)
+      ),
       berries: game.berryBushes.length,
       grass: game.grassList.length,
       palms: palms.length,
@@ -111,7 +124,11 @@ test('each menu scene works behind the menu, including the island raft route (#2
         sticks: countsBySide(game.sticks)
       },
       scale: menuWorld.viewScale,
-      lake: { columns: maxX - minX + 1, rows: maxY - minY + 1, tiles: waterGrid.length },
+      lake: {
+        columns: maxX - minX + 1, rows: maxY - minY + 1,
+        layers: maxProjection - minProjection + 1,
+        tiles: waterGrid.length
+      },
       straightShore: game.waterTiles.every(tile => tile.straightShore),
       shoreSides: [first, far].map(sideOf),
       beachCounts: [first, far].map(([cx, cy]) => game.beachTiles.filter(tile =>
@@ -122,20 +139,20 @@ test('each menu scene works behind the menu, including the island raft route (#2
   });
   expect(islands).toMatchObject({ settlers: [['worker', false]], buildings: ['dock'], rafts: 1 });
   expect(islands.scale).toBe(1.6);
-  expect(islands.lake.columns).toBe(5);
-  expect(islands.lake.rows).toBeGreaterThan(5);
-  expect(islands.lake.tiles).toBe(islands.lake.columns * islands.lake.rows);
+  expect(islands.lake.layers).toBe(5);
+  if (islands.lakeNormal[0]) {
+    expect(islands.lake.columns).toBe(5);
+    expect(islands.lake.rows).toBeGreaterThan(5);
+  } else {
+    expect(islands.lake.rows).toBe(5);
+    expect(islands.lake.columns).toBeGreaterThan(5);
+  }
+  expect(islands.lake.tiles).toBeGreaterThan(islands.lake.layers * 5);
   expect(islands.straightShore).toBe(true);
   expect(islands.shoreSides).toEqual(['before', 'after']);
-  const dockGap = islands.lake.columns === 5
-    ? islands.lakeBounds.minX - islands.hall[0]
-    : islands.lakeBounds.minY - islands.hall[1];
-  const dockOffset = islands.lake.columns === 5
-    ? islands.dock.gy - Math.floor((islands.lakeBounds.minY + islands.lakeBounds.maxY + 1) / 2)
-    : islands.dock.gx - Math.floor((islands.lakeBounds.minX + islands.lakeBounds.maxX + 1) / 2);
-  expect(dockGap).toBe(3);
-  expect(Math.abs(dockOffset)).toBeGreaterThanOrEqual(1);
-  expect(Math.abs(dockOffset)).toBeLessThanOrEqual(2);
+  expect(islands.dockGap).toBe(3);
+  expect(islands.dockOffset).toBeGreaterThanOrEqual(1);
+  expect(islands.dockOffset).toBeLessThanOrEqual(2);
   expect(Math.abs(islands.dock.gx - islands.dock.waterGx) + Math.abs(islands.dock.gy - islands.dock.waterGy)).toBe(1);
   expect(islands.palms).toBeGreaterThanOrEqual(2);
   expect(islands.palms).toBeLessThanOrEqual(4);
@@ -206,6 +223,56 @@ test('the island settler crosses by raft, gathers, and delivers to storage', asy
   expect(result.berries + result.herbs).toBeGreaterThan(0);
 });
 
+test('the island lake chooses cardinal directions in landscape and vertical in portrait', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 720, height: 1280 }]) {
+    await page.setViewportSize(viewport);
+    const directions = await page.evaluate(() => {
+      const originalRandom = Math.random;
+      const rolls = innerWidth >= innerHeight
+        ? [0.01, 0.26, 0.51, 0.76]
+        : [0.1, 0.8];
+      try {
+        return rolls.map(roll => {
+          Math.random = () => roll;
+          enterMenuWorld('islands');
+          const water = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
+          const minX = Math.min(...water.map(([x]) => x)), maxX = Math.max(...water.map(([x]) => x));
+          const minY = Math.min(...water.map(([, y]) => y)), maxY = Math.max(...water.map(([, y]) => y));
+          const hall = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
+          const far = game.berryBushes.reduce((sum, bush) => [
+            sum[0] + bush.x / TILE_SIZE / game.berryBushes.length,
+            sum[1] + bush.y / TILE_SIZE / game.berryBushes.length
+          ], [0, 0]);
+          const direction = maxX - minX + 1 === 5
+            ? [Math.sign(far[0] - hall[0]), 0]
+            : [0, Math.sign(far[1] - hall[1])];
+          const hallCells = new Set([
+            `${hall[0] - 1},${hall[1] - 1}`, `${hall[0]},${hall[1] - 1}`,
+            `${hall[0] - 1},${hall[1]}`, `${hall[0]},${hall[1]}`
+          ]);
+          const resourceOverlaps = Object.entries(GAME_CONFIG.mapResources).flatMap(([kind, definition]) =>
+            (game[definition.list] || []).filter(resource =>
+              hallCells.has(`${Math.floor(resource.x / TILE_SIZE)},${Math.floor(resource.y / TILE_SIZE)}`)
+            ).map(() => kind)
+          );
+          return { direction, resourceOverlaps };
+        });
+      } finally {
+        Math.random = originalRandom;
+      }
+    });
+    const actual = new Set(directions.map(({ direction: [x, y] }) => `${x},${y}`));
+    expect(directions.every(({ resourceOverlaps }) => resourceOverlaps.length === 0)).toBe(true);
+    if (viewport.width >= viewport.height) {
+      expect(actual).toEqual(new Set(['1,0', '-1,0', '0,1', '0,-1']));
+    } else {
+      expect(actual).toEqual(new Set(['0,1', '0,-1']));
+    }
+  }
+});
+
 test('lake scene resources regrow twice as fast without changing other menu scenes', async ({ page }) => {
   await page.goto('/');
   await opened(page);
@@ -251,12 +318,20 @@ test('the island scene fits a narrow mobile viewport with both shores visible', 
       const minY = Math.min(...waterGrid.map(([, y]) => y)), maxY = Math.max(...waterGrid.map(([, y]) => y));
       const hallGrid = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
       const farGrid = [Math.floor(game.berryBushes[1].x / TILE_SIZE), Math.floor(game.berryBushes[1].y / TILE_SIZE)];
-      const verticalLake = maxX - minX + 1 === 5;
-      const sideOf = ([x, y]) => verticalLake
-        ? x < minX ? 'before' : x > maxX ? 'after' : 'water'
-        : y < minY ? 'before' : y > maxY ? 'after' : 'water';
+      const direction = maxX - minX + 1 === 5
+        ? [Math.sign(farGrid[0] - hallGrid[0]), 0]
+        : maxY - minY + 1 === 5
+          ? [0, Math.sign(farGrid[1] - hallGrid[1])]
+          : [Math.sign(farGrid[0] - hallGrid[0]), Math.sign(farGrid[1] - hallGrid[1])];
+      const project = ([x, y]) => x * direction[0] + y * direction[1];
+      const waterProjection = waterGrid.map(project);
+      const minProjection = Math.min(...waterProjection), maxProjection = Math.max(...waterProjection);
+      const sideOf = point => project(point) < minProjection ? 'before'
+        : project(point) > maxProjection ? 'after' : 'water';
       return {
         scale,
+        direction,
+        lakeLayers: maxProjection - minProjection + 1,
         water: { columns: maxX - minX + 1, rows: maxY - minY + 1 },
         shoreSides: [hallGrid, farGrid].map(sideOf),
         bounds: {
@@ -269,12 +344,21 @@ test('the island scene fits a narrow mobile viewport with both shores visible', 
       };
     });
     expect(bounds.scale).toBe(1.6);
+    expect(bounds.direction).not.toEqual([0, 0]);
     if (viewport.width < viewport.height) {
+      expect(bounds.direction[0]).toBe(0);
+      expect(Math.abs(bounds.direction[1])).toBe(1);
       expect(bounds.water.rows).toBe(5);
       expect(bounds.water.columns).toBeGreaterThan(5);
     } else {
-      expect(bounds.water.columns).toBe(5);
-      expect(bounds.water.rows).toBeGreaterThan(5);
+      expect(bounds.lakeLayers).toBe(5);
+      if (bounds.direction[0]) {
+        expect(bounds.water.columns).toBe(5);
+        expect(bounds.water.rows).toBeGreaterThan(5);
+      } else {
+        expect(bounds.water.rows).toBe(5);
+        expect(bounds.water.columns).toBeGreaterThan(5);
+      }
     }
     expect(bounds.shoreSides).toEqual(['before', 'after']);
     expect(bounds.bounds.left).toBeGreaterThanOrEqual(bounds.viewport.left);

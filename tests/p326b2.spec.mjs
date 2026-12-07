@@ -87,6 +87,43 @@ test('spikes: the other side\'s walked straight over, a side\'s own walked round
   expect(r.red).toBe(0);
 });
 
+test('all portals connect within their own side, not across the battle line', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    buildings.splice(0, buildings.length);
+    const half = game.WORLD_WIDTH / 2;
+    const y = Math.floor(game.ROWS / 2) * TILE_SIZE + 15;
+    const at = (side, fraction) => {
+      const x = side === 'green' ? half * fraction : half + half * fraction;
+      return { x: Math.floor(x / TILE_SIZE) * TILE_SIZE + 15, y };
+    };
+    for (const side of ['green', 'red']) {
+      for (const fraction of [0.08, 0.22, 0.52, 0.75]) {
+        buildings.push({ type: 'portal', side, ...at(side, fraction) });
+      }
+    }
+    const travel = (side, targetSide = side) => {
+      const source = buildings.find(portal => portal.side === side);
+      const entity = { x: source.x, y: source.y };
+      const target = at(targetSide, 0.92);
+      const result = takePortal(entity, target.x, target.y, side);
+      return { steppedThrough: result === true, onSameSide: (entity.x < half) === (side === 'green') };
+    };
+    return {
+      green: travel('green'),
+      red: travel('red'),
+      greenToRedTarget: travel('green', 'red'),
+      redToGreenTarget: travel('red', 'green')
+    };
+  });
+  expect(result).toEqual({
+    green: { steppedThrough: true, onSameSide: true },
+    red: { steppedThrough: true, onSameSide: true },
+    greenToRedTarget: { steppedThrough: true, onSameSide: true },
+    redToGreenTarget: { steppedThrough: true, onSameSide: true }
+  });
+});
+
 test('a red archer goes up its side\'s platform and shoots from it; the red go through their own portals (#326)', async ({ page }) => {
   await openBattle(page);
   const r = await page.evaluate(() => {

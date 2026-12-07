@@ -127,15 +127,26 @@ export function enterMenuWorld(scene = '') {
   // (#326) laid out over the whole screen, the menu's panel or not: the same at launch as by a hand-changed scene
   const v0 = toWorld(view.left, view.top), v1 = toWorld(view.right, view.bottom);
 
-  const lakeVertical = view.width >= view.height;
-  const lakeStart = Math.round((lakeVertical ? cols : rows) / 2) - Math.floor(MENU_LAKE_WIDTH_TILES / 2);
-  const lakeEnd = lakeStart + MENU_LAKE_WIDTH_TILES;
   const centreGrid = [Math.round(cols / 2), Math.round(rows / 2)];
+  const lakeDirections = view.width >= view.height
+    ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    : [[0, 1], [0, -1]];
+  const lakeDirection = sceneName === 'islands'
+    ? lakeDirections[Math.floor(Math.random() * lakeDirections.length)]
+    : [1, 0];
+  const lakeProjectionLimit = MENU_LAKE_WIDTH_TILES / 2;
+  const projectionPoint = (distance, sign) => [
+    centreGrid[0] + lakeDirection[0] * distance * sign,
+    centreGrid[1] + lakeDirection[1] * distance * sign
+  ];
   const lakeScene = sceneName === 'islands'
     ? {
-      vertical: lakeVertical,
-      first: lakeVertical ? [lakeStart - 3, centreGrid[1]] : [centreGrid[0], lakeStart - 3],
-      second: lakeVertical ? [lakeEnd + 1, centreGrid[1]] : [centreGrid[0], lakeEnd + 1]
+      center: centreGrid,
+      direction: lakeDirection,
+      tangent: [-lakeDirection[1], lakeDirection[0]],
+      first: projectionPoint(5, -1),
+      second: projectionPoint(4, 1),
+      homeShore: projectionPoint(3, -1)
     }
     : null;
   // The town hall is the anchor; the crossing scene puts it on the first shore.
@@ -166,10 +177,10 @@ export function enterMenuWorld(scene = '') {
 
   const lakeTiles = [];
   if (lakeScene) {
-    if (lakeScene.vertical) {
-      for (let gx = lakeStart; gx < lakeEnd; gx++) for (let gy = 0; gy < rows; gy++) lakeTiles.push([gx, gy]);
-    } else {
-      for (let gy = lakeStart; gy < lakeEnd; gy++) for (let gx = 0; gx < cols; gx++) lakeTiles.push([gx, gy]);
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      const projection = (gx - lakeScene.center[0]) * lakeScene.direction[0] +
+        (gy - lakeScene.center[1]) * lakeScene.direction[1];
+      if (Math.abs(projection) <= lakeProjectionLimit) lakeTiles.push([gx, gy]);
     }
   }
   const lakeTileKeys = new Set(lakeTiles.map(([gx, gy]) => `${gx},${gy}`));
@@ -209,12 +220,14 @@ export function enterMenuWorld(scene = '') {
       if (!lakeTileKeys.has(`${gx},${gy}`)) terrainTiles.push([gx, gy]);
     }
   }
-  const shorePoint = (across, depth) => lakeScene.vertical
-    ? [lakeScene.second[0] + depth, lakeScene.second[1] + across]
-    : [lakeScene.second[0] + across, lakeScene.second[1] + depth];
-  const homeShorePoint = (across, depth) => lakeScene.vertical
-    ? [lakeStart - 1 - depth, lakeScene.first[1] + across]
-    : [lakeScene.first[0] + across, lakeStart - 1 - depth];
+  const shorePoint = (across, depth) => [
+    lakeScene.second[0] + lakeScene.tangent[0] * across + lakeScene.direction[0] * depth,
+    lakeScene.second[1] + lakeScene.tangent[1] * across + lakeScene.direction[1] * depth
+  ];
+  const homeShorePoint = (across, depth) => [
+    lakeScene.homeShore[0] + lakeScene.tangent[0] * across - lakeScene.direction[0] * depth,
+    lakeScene.homeShore[1] + lakeScene.tangent[1] * across - lakeScene.direction[1] * depth
+  ];
   const dockAcross = lakeScene ? [-2, -1, 1, 2][Math.floor(Math.random() * 4)] : 0;
   const dockPosition = lakeScene && homeShorePoint(dockAcross, 0);
   const randomShorePoints = (point, slots, min, max, occupied = new Set()) => {
@@ -238,7 +251,16 @@ export function enterMenuWorld(scene = '') {
   };
   const farResourceSlots = [0, 1].flatMap(depth => [-2, -1, 0, 1, 2].map(across => [across, depth]));
   const farResourceSlotsUsed = new Set();
-  const homeResourceSlots = new Set([`${dockAcross},0`]);
+  const homeResourceSlots = new Set();
+  if (lakeScene) {
+    homeResourceSlots.add(`${dockAcross},0`);
+    for (const gx of [hg[0] - 1, hg[0]]) for (const gy of [hg[1] - 1, hg[1]]) {
+      const dx = gx - lakeScene.homeShore[0], dy = gy - lakeScene.homeShore[1];
+      const across = dx * lakeScene.tangent[0] + dy * lakeScene.tangent[1];
+      const depth = -(dx * lakeScene.direction[0] + dy * lakeScene.direction[1]);
+      homeResourceSlots.add(`${across},${depth}`);
+    }
+  }
   const homeSpreadSlots = [0, 1, 2].flatMap(depth =>
     [-3, -2, -1, 1, 2, 3].map(across => [across, depth]));
   const lakeResources = lakeScene ? {
@@ -328,7 +350,10 @@ export function enterMenuWorld(scene = '') {
     if (menuWorld.farmCrop === 'rice') stock.riceSeeds = Infinity;
     else stock.wheatSeeds = Infinity;
   } else if (sceneName === 'islands') {
-    const settlerPosition = lakeScene.vertical ? [hall[0], hall[1] + 45] : [hall[0] - 45, hall[1]];
+    const settlerPosition = [
+      hall[0] + lakeScene.tangent[0] * 45,
+      hall[1] + lakeScene.tangent[1] * 45
+    ];
     game.settlers = [Object.assign(createSettler('normal', 1, ...settlerPosition), { role: 'worker' })];
   }
   game.waveTimer = Infinity;
