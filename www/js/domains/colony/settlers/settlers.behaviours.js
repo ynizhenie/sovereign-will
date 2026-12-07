@@ -89,11 +89,15 @@ export function createSettlerTick(dt) {
   const waveEnemies = activeEnemies.filter(en => en.fromWave || en.waveSummoned);
   const pendingRaftEnemies = game.enemyRafts.some(raft => raft.units.some(enemy => enemy.hp > 0 && !enemy.prepWave));
   const waveEnemiesToFight = waveEnemies.filter(enemy => !enemy.summoned).length;
+  const hasWaveCombat = waveEnemies.some(enemy => enemy.hp > 0 && !enemy.prepWave) ||
+    (game.portalQueue || []).length > 0 || pendingRaftEnemies ||
+    (!game.wavePreparation && activeEnemyTents.some(tent => tent.summonsLeft > 0));
 
   return {
     dt,
     isWaveActive: activeEnemies.some(enemy => enemy.hp > 0 && !enemy.prepWave) || (game.portalQueue || []).length > 0 ||
       pendingRaftEnemies || (!game.wavePreparation && activeEnemyTents.length > 0), // active wave structures remain an active threat
+    hasWaveCombat,
     tents: game.buildings.filter(b => b.side !== 'red' && isShelter(b)), // tents or graves
     allResources,
     resourceSet,
@@ -118,6 +122,7 @@ export function createSettlerTick(dt) {
     raiseAssignments: new Set(),     // corpses a necromancer is raising (or a demon eating) this tick
     markedAssignments: new Map(),    // enemy the player pointed at -> soldiers going for it this tick
     meleeOn: new Map(),              // enemy -> settlers assigned melee approach slots this tick (#208)
+    meleeAngles: new Map(),          // enemy -> the shared angle of this tick's approach ring
     meleeFighting: new Map(),        // enemy -> settlers already in melee reach this tick
     blightAssignments: new Set(),    // marked tiles a necromancer is blighting this tick
     idleFarmer: null,                // the farmer farmerGathersGrass is finding grass for
@@ -330,6 +335,7 @@ function leaveColony(s, tick) {
 export const SETTLER_BEHAVIOURS = [
   leaveColony,
   playerControlled,
+  equip,
   raidOrders, // (a raid on an enemy camp, #255: the party...)
   restWhileRaid, // (...and the base resting)
   panic,
@@ -351,7 +357,6 @@ export const SETTLER_BEHAVIOURS = [
   craftItem,
   repairTownHall,
   repairBuilding,
-  equip,
   goEat,
   feedPet, // (#314: a hungry pet fed)
   foremanOrders,

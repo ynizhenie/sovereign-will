@@ -97,5 +97,23 @@ Object.assign(window.sim, (() => {
     return { hadOrder, walking, there: Math.hypot(s.x - spot.x, s.y - spot.y) < 10, done: !s.order, treeStands: trees.includes(tree) };
   }
 
-  return { possessAiOff: aiOff, possessChopAndDeliver: chopAndDeliver, possessAttack: attackOrder, possessBuild: buildOrder, possessMoveCancels: moveCancels };
+  function inaccessibleSameLand({ seed = 'possess-unreachable-land' } = {}) {
+    const s = setUp(seed, {});
+    const target = nearHall(8, 0);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx || dy) placeBuilding('wall_wood', target.x + dx * TILE_SIZE, target.y + dy * TILE_SIZE);
+      }
+    }
+    invalidateAllPaths();
+    const ordered = orderPossessed(s, target.x, target.y);
+    const reachable = getReachDistanceToResource(getSettlerReach(s), target) !== Infinity;
+    const continued = followOrder(s, { dt: 1 / 60 });
+    return { ordered, reachable, continued, note: notes[notes.length - 1] };
+  }
+
+  return {
+    possessAiOff: aiOff, possessChopAndDeliver: chopAndDeliver, possessAttack: attackOrder,
+    possessBuild: buildOrder, possessMoveCancels: moveCancels, possessInaccessibleSameLand: inaccessibleSameLand
+  };
 })());

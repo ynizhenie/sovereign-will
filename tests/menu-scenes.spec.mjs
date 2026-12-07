@@ -544,6 +544,49 @@ test('the menu demon drops butchering as soon as a new group attacks', async ({ 
   expect(result).toEqual({ fighting: true, butcherTarget: null, butcherTimer: 0, workKind: null });
 });
 
+test('the menu demon stops eating or butchering after a distant archer hits it', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    const runCase = mode => {
+      enterMenuWorld('demon');
+      const demon = settlers[0];
+      const corpse = { x: demon.x + 10, y: demon.y, radius: 11 };
+      game.corpses = [corpse];
+      if (mode === 'butcher') {
+        Object.assign(demon, { butcherTarget: corpse, butcherTimer: 1, working: 0.1, workKind: 'butcher' });
+      } else {
+        demon.hp = demon.maxHp - 10;
+        demon.eatTimer = 1;
+      }
+      const archer = createConfiguredEnemy({ x: demon.x + 220, y: demon.y }, 'raider_archer');
+      Object.assign(archer, { menuThreat: true, attackTarget: demon, speed: 0, damage: 0 });
+      game.enemies = [archer];
+      damageSettler(demon, 1, archer);
+      tickSettlers(1 / 60);
+      return {
+        fighting: demon.activity === 'fightEnemies',
+        corpseStillThere: game.corpses.includes(corpse),
+        butcherTarget: demon.butcherTarget || null,
+        butcherTimer: demon.butcherTimer || 0,
+        workKind: demon.workKind || null,
+        eatTimer: demon.eatTimer || 0
+      };
+    };
+    return { butchering: runCase('butcher'), eating: runCase('eat') };
+  });
+  expect(result).toEqual({
+    butchering: {
+      fighting: true, corpseStillThere: true,
+      butcherTarget: null, butcherTimer: 0, workKind: null, eatTimer: 0
+    },
+    eating: {
+      fighting: true, corpseStillThere: true,
+      butcherTarget: null, butcherTimer: 0, workKind: null, eatTimer: 0
+    }
+  });
+});
+
 test('the menu zombies target the nearest player character rather than the closer outpost', async ({ page }) => {
   await page.goto('/');
   await opened(page);

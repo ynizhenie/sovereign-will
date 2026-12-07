@@ -17,6 +17,39 @@ test('a wounded demon eats one out of a corpse pit (#250)', () => {
   expect(sim.demonEatFromPit({})).toEqual({ whole: true, leftInPit: 1 });
 });
 
+test('demons eat and butcher after their wave even if a distant unrelated enemy remains', () => {
+  expect(sim.demonCorpsesAfterWave({})).toEqual({ healed: true, butcheredWhileWounded: true, corpses: 0, meat: 6 });
+});
+
+test('demons retaliate against a distant archer instead of continuing corpse work', () => {
+  expect(sim.demonRetaliatesToDistantArcher({})).toEqual({
+    retaliated: true, corpseWork: false, corpseStillThere: true
+  });
+});
+
+test('only demon units in the demon faction process corpses', () => {
+  expect(sim.demonForeignUnitsIgnoreCorpses({})).toEqual({
+    humanFaction: { impHp: 20, beastHp: 20, rawMeat: 0 },
+    demonFaction: { corpseStillThere: true, rawMeat: 0 }
+  });
+});
+
+test('enemy demons and beasts heal fully by eating corpses when safe', () => {
+  expect(sim.demonEnemiesEatCorpses({})).toEqual({
+    impHealed: true, beastHealed: true, nonDemonUnhealed: true, corpses: 1
+  });
+});
+
+test('the player hellhound fully heals after devouring a corpse', () => {
+  expect(sim.demonPetHealsFromCorpse({})).toEqual({ healed: true, corpses: 0 });
+});
+
+test('demons eat undead corpses and butcher extras into food rot', () => {
+  expect(sim.demonUndeadCorpses({})).toEqual({
+    healed: true, corpses: 0, food: 6, rotFood: 6, rotResource: 0, rotIsFood: true
+  });
+});
+
 test('the den gives the demons room for 2 more; the sacrificial circle none, it\'s for sacrifices (#250)', () => {
   expect(sim.demonDen({})).toEqual({ circle: 0, den: 2 });
 });

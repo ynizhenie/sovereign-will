@@ -10,7 +10,6 @@ import { addResources, findNearestStorage, getFreeStock, goDeliver, isAtStorage,
 import { faceTowards, noteDay } from '../settlers/index.js';
 import { createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, isTileBlockedForSettler, moveEntityTowards, moveEntityTowardsFoot, moveEntityWithRaft } from '../../../engine/movement/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
-import { isDefenseAlert } from '../../conflict/combat/index.js';
 import { isLocked } from '../../../modes/endless/index.js';
 import { isForPlayerFaction } from '../../factions/index.js';
 import { hasToolFamily } from './equipment.rules.js';
@@ -155,8 +154,8 @@ export function orderCraft(category, id) {
 // it's made, and at it until it's done
 const archersOnce = onceThisTick();
 export function craftItem(s, tick) {
-  // a worker; a soldier or archer too between waves (a colony of soldiers still makes its things)
-  if (s.isPossessed || s.towerAssignment || (s.role !== 'worker' && (tick.isWaveActive || isDefenseAlert()))) return false;
+  // a worker; a soldier or archer too while no wave is actively fighting
+  if (s.isPossessed || s.towerAssignment || (s.role !== 'worker' && tick.isWaveActive)) return false;
   if (s.carrying?.forCraftDelivery) { goDeliver(s, tick); return true; }
   let order = game.craftOrders.find(o => o.crafter === s);
   if (order && order.category === 'rafts' && order.id === 'dismantle') return dismantleRaftForOrder(s, tick, order);
@@ -165,7 +164,7 @@ export function craftItem(s, tick) {
     if (s.carrying && !s.carrying.forFire) return false;
     // its own first; one for someone else only once that one's gone (#232: who it's for makes it)
     const canCraft = unit => !unit.isPossessed && !unit.towerAssignment && unit.role !== 'pet' &&
-      (unit.role === 'worker' || (!tick.isWaveActive && !isDefenseAlert()));
+      (unit.role === 'worker' || !tick.isWaveActive);
     const open = o => !o.crafter || !game.settlers.includes(o.crafter) || !canCraft(o.crafter);
     order = game.craftOrders.find(o => o.category === 'rafts' && o.id === 'dismantle' && !o.crafter &&
       game.rafts.includes(o.raft) && !o.raft.passenger && !isRaftNeededForSettlerReturn(o.raft) && !s.carrying);

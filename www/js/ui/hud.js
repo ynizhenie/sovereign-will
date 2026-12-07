@@ -406,7 +406,9 @@ export function renderResourceTiles() {
       // food, and what it's made of
       const resource = GAME_CONFIG.resources[members[0]];
       const row = line(resource.label, group.id, group.id, '', resource.id, resource.id);
-      for (const kind of Object.values(GAME_CONFIG[group.kinds])) chip(row, kind.icon, kind.label, `food-kind-${kind.id}-txt`);
+      for (const kind of Object.values(GAME_CONFIG[group.kinds]).filter(isForPlayerFaction)) {
+        chip(row, kind.icon, kind.label, `food-kind-${kind.id}-txt`);
+      }
       continue;
     }
     if (group.held) {

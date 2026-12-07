@@ -49,6 +49,172 @@ Object.assign(window.sim, (() => {
     return { whole: s.hp === s.maxHp, leftInPit: pit.corpses.length };
   }
 
+  // An unrelated surviving enemy should not keep the demon camp from tending corpses once its wave is over
+  function corpsesAfterWave({ seed = 'demon-corpses-after-wave' } = {}) {
+    asFactions('demons', 'humans', seed);
+    const small = corpseAt(nearHall(4, 3));
+    const big = corpseAt(nearHall(5, -2), true);
+    const soldierUnit = soldier(1, big);
+    const wounded = Object.assign(createSettler('imp', 2, small.x, small.y), { hp: 30 });
+    settlers = [soldierUnit, wounded];
+    corpses = [small, big];
+    const lingering = createConfiguredEnemy(nearHall(20, 20), 'raider');
+    lingering.speed = 0;
+    lingering.damage = 0;
+    enemies = [lingering];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    stock.rawMeat = 0;
+    let butcheredWhileWounded = false;
+    run(12, { each: () => {
+      calm();
+      if (wounded.hp < wounded.maxHp && soldierUnit.workKind === 'butcher') butcheredWhileWounded = true;
+    } });
+    const result = { healed: wounded.hp === wounded.maxHp, butcheredWhileWounded, corpses: corpses.length, meat: stock.rawMeat };
+    back();
+    return result;
+  }
+
+  // A distant enemy archer that hits a demon must interrupt corpse work, even outside the usual defense area
+  function retaliatesToDistantArcher({ seed = 'demon-distant-archer' } = {}) {
+    asFactions('demons', 'humans', seed);
+    const soldierUnit = soldier(1, nearHall(2, 2));
+    const corpse = corpseAt(nearHall(3, 3));
+    const archer = createConfiguredEnemy(nearHall(20, 2), 'raider_archer');
+    archer.speed = 0;
+    archer.damage = 0;
+    archer.fromWave = false;
+    settlers = [soldierUnit];
+    corpses = [corpse];
+    enemies = [archer];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    game.wavePreparation = null;
+    damageSettler(soldierUnit, 1, archer);
+    run(0.1, { each: calm });
+    const result = {
+      retaliated: soldierUnit.fightTarget === archer,
+      corpseWork: soldierUnit.workKind === 'butcher',
+      corpseStillThere: corpses.includes(corpse)
+    };
+    back();
+    return result;
+  }
+
+  // Old units left in a save after a faction switch must not keep demon-only corpse behavior
+  function foreignUnitsIgnoreCorpses({ seed = 'foreign-corpse-processing' } = {}) {
+    asFactions('humans', 'undead', `${seed}-humans`);
+    buildings = [];
+    const impAt = nearHall(3, 3), beastAt = nearHall(16, 3);
+    const imp = Object.assign(createSettler('imp', 1, impAt.x, impAt.y), { hp: 20 });
+    const beast = Object.assign(createSettler('beast', 2, beastAt.x, beastAt.y), { hp: 20, petHunger: 1 });
+    settlers = [imp, beast];
+    corpses = [corpseAt(impAt), corpseAt(beastAt)];
+    enemies = [];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    stock.rawMeat = stock.food = 0;
+    foodMix = {};
+    run(5, { each: calm });
+    const humanFaction = { impHp: imp.hp, beastHp: beast.hp, rawMeat: stock.rawMeat };
+
+    asFactions('demons', 'humans', `${seed}-demons`);
+    buildings = [];
+    const humanAt = nearHall(3, 3);
+    const humanSoldier = Object.assign(createSettler('normal', 3, humanAt.x, humanAt.y), { weapon: 'sword', role: 'soldier' });
+    const corpse = corpseAt(humanAt);
+    settlers = [humanSoldier];
+    corpses = [corpse];
+    enemies = [];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    stock.rawMeat = 0;
+    run(5, { each: calm });
+    const demonFaction = { corpseStillThere: corpses.includes(corpse), rawMeat: stock.rawMeat };
+    back();
+    return { humanFaction, demonFaction };
+  }
+
+  // Enemy demons and their beast recover fully on corpses
+  function enemyDemonsEatCorpses({ seed = 'enemy-demon-corpse-meal' } = {}) {
+    asFactions('humans', 'demons', seed);
+    game.wavePreparation = null;
+    const impAt = nearHall(8, 0), beastAt = nearHall(16, 0), raiderAt = nearHall(-8, 0), far = nearHall(-20, -20);
+    const imp = createConfiguredEnemy(impAt, 'demon_imp');
+    const beast = createConfiguredEnemy(beastAt, 'demon_beast');
+    const raider = createConfiguredEnemy(raiderAt, 'raider');
+    imp.hp = 10;
+    beast.hp = 20;
+    raider.hp = 10;
+    imp.speed = beast.speed = raider.speed = 0;
+    raider.damage = 0;
+    settlers = [createSettler('normal', 1, far.x, far.y)];
+    enemies = [imp, beast, raider];
+    corpses = [
+      { ...impAt, radius: 11, side: 'settler', kind: 'normal', age: 0 },
+      { ...beastAt, radius: 11, side: 'settler', kind: 'normal', age: 0 },
+      { ...raiderAt, radius: 11, side: 'settler', kind: 'normal', age: 0 }
+    ];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    run(4, { each: () => corpses.forEach(c => { c.age = 0; }) });
+    const result = {
+      impHealed: imp.hp === imp.maxHp,
+      beastHealed: beast.hp === beast.maxHp,
+      nonDemonUnhealed: raider.hp === 10,
+      corpses: corpses.length
+    };
+    back();
+    return result;
+  }
+
+  // The player's hellhound also heals fully after devouring a corpse
+  function playerHellhoundHeals({ seed = 'player-hellhound-corpse-meal' } = {}) {
+    asFactions('demons', 'humans', seed);
+    const spot = nearHall(3, 3);
+    const beast = Object.assign(createSettler('beast', 1, spot.x, spot.y), { hp: 10, petHunger: 1 });
+    settlers = [beast];
+    enemies = [];
+    corpses = [corpseAt(spot)];
+    run(4, { each: calm });
+    const result = { healed: beast.hp === beast.maxHp, corpses: corpses.length };
+    back();
+    return result;
+  }
+
+  // A wounded demon eats an undead corpse; an extra one becomes rot in the demon food stock
+  function eatAndButcherUndead({ seed = 'demon-undead-corpse' } = {}) {
+    asFactions('demons', 'undead', seed);
+    const small = Object.assign(corpseAt(nearHall(4, 3)), { kind: 'undead_zombie' });
+    const big = Object.assign(corpseAt(nearHall(5, -2), true), { kind: 'undead_big_zombie' });
+    const soldierUnit = soldier(1, big);
+    const wounded = Object.assign(createSettler('imp', 2, small.x, small.y), { hp: 30 });
+    settlers = [soldierUnit, wounded];
+    corpses = [small, big];
+    enemies = [];
+    enemyTents = [];
+    enemyRafts = [];
+    portalQueue = [];
+    stock.food = stock.rot = stock.rawMeat = 0;
+    foodMix = {};
+    run(12, { each: calm });
+    const result = {
+      healed: wounded.hp === wounded.maxHp,
+      corpses: corpses.length,
+      food: stock.food,
+      rotFood: foodMix.rot || 0,
+      rotResource: stock.rot,
+      rotIsFood: isFoodKind('rot')
+    };
+    back();
+    return result;
+  }
+
   // The den is the demons' home now (#250): room for 2 more; the circle is for sacrifices only
   function den({ seed = 'demon-den' } = {}) {
     asFactions('demons', 'humans', seed);
@@ -109,5 +275,11 @@ Object.assign(window.sim, (() => {
     return r;
   }
 
-  return { demonButcher: butcher, demonEatFromPit: eatFromPit, demonDen: den, demonPortalBatches: portalBatches, demonCage: cage };
+  return { demonButcher: butcher, demonEatFromPit: eatFromPit, demonCorpsesAfterWave: corpsesAfterWave,
+    demonRetaliatesToDistantArcher: retaliatesToDistantArcher,
+    demonForeignUnitsIgnoreCorpses: foreignUnitsIgnoreCorpses,
+    demonEnemiesEatCorpses: enemyDemonsEatCorpses,
+    demonPetHealsFromCorpse: playerHellhoundHeals,
+    demonUndeadCorpses: eatAndButcherUndead,
+    demonDen: den, demonPortalBatches: portalBatches, demonCage: cage };
 })());

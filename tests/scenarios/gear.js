@@ -50,6 +50,38 @@ Object.assign(window.sim, (() => {
     return { afterDisarm, armor: s.armor, maxHp: s.maxHp, ironBack: stock.iron };
   }
 
+  function equipmentOrdersAcrossWavePhases({ seed = 'equipment-wave-phases' } = {}) {
+    start(seed);
+    clearResources();
+    game.gameMode = 'endless';
+    const s = makeSettler(1, townHall.x, townHall.y, { weapon: 'sword', role: 'soldier' });
+    settlers = [s];
+    putOnGear(s, 'armor');
+    selectedSettler = s;
+
+    const preparingEnemy = createConfiguredEnemy({ x: townHall.x + 500, y: townHall.y }, 'raider');
+    Object.assign(preparingEnemy, { fromWave: true, prepWave: game.waveNum, speed: 0, damage: 0 });
+    enemies = [preparingEnemy];
+    game.wavePreparation = { wave: game.waveNum, stage: 'gather' };
+    waveTimer = 1;
+    orderGearOff('armor');
+    run(1 / 60, { holdWaves: false });
+    const preparation = { armor: s.armor, pending: !!s.targetEquipment };
+
+    game.wavePreparation = null;
+    const attacker = createConfiguredEnemy({ x: townHall.x + 20, y: townHall.y }, 'raider');
+    Object.assign(attacker, { fromWave: true, speed: 0, damage: 0 });
+    enemies = [attacker];
+    game.armory['weapons:bow'] = 1;
+    const accepted = giveStoredTo(s, 'weapons', 'bow');
+    damageSettler(s, 1, attacker);
+    run(1 / 60);
+    return {
+      preparation,
+      activeWave: { accepted, weapon: s.weapon, pending: !!s.targetEquipment, stored: game.armory['weapons:bow'] || 0 }
+    };
+  }
+
   // A raider with a sword falls (its sword dropping whole): a worker picks the pile up, the sword goes into
   // the armory, and making a sword then takes it from there instead of the stock (#210)
   function lootToArmory({ seed = 'loot-armory' } = {}) {
@@ -240,5 +272,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff };
+  return { craftAfterCrafterLeaves, craftTimes, crafting, lootToArmory, corpseResourcePriority, markedAllyItemLoot, orderGearFor, armorOff, equipmentOrdersAcrossWavePhases };
 })());

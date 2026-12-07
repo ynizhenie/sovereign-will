@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { getSettlerReach, getReachSteps, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, isBorderZone, rand, townHall } from '../../../engine/world/index.js';
 import { t } from '../../../engine/platform/index.js';
-import { addFood, addResources, getFreeStock, payCost, syncFoodMix } from '../storage/index.js';
+import { addFood, addResources, getFreeStock, isFoodKind, payCost, syncFoodMix } from '../storage/index.js';
 import { getPlayerFaction, sides } from '../../factions/index.js';
 
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -157,7 +157,7 @@ function sayTraderPhrase(trader) {
 /** @returns {import('../../../engine/world/types.js').Trader['offers']} */
 function makeOffers() {
   const undead = getPlayerFaction().id === 'undead';
-  const foodKinds = Object.keys(GAME_CONFIG.foodKinds);
+  const foodKinds = Object.keys(GAME_CONFIG.foodKinds).filter(isFoodKind);
   const food = foodKinds[Math.floor(rand() * foodKinds.length)];
   const foodAmount = randomInt(4, 6);
   const leatherAmount = randomInt(3, 5);

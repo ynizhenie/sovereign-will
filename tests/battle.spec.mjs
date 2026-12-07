@@ -56,6 +56,35 @@ test('battle can place katana fighters on either side', async ({ page }) => {
   await expect(page.locator('#battle-presets [data-preset="humans:katana"]')).toContainText('Катана');
 });
 
+test('battle units return to their placed level after each match', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const y = 10 * TILE_SIZE + 15;
+    setBattleLevel(2);
+    battle.preset = 'humans:sword';
+    battleTap(10 * TILE_SIZE + 15, y);
+    battleTap(30 * TILE_SIZE + 15, y);
+    const initialLevel = getUnitLevel(settlers[0]);
+    const finishRound = () => {
+      startBattleFight();
+      addUnitExperience(settlers[0], 100, 'melee');
+      const trainedLevel = getUnitLevel(settlers[0]);
+      enemies[0].hp = 0;
+      updateBattle(1 / 60);
+      updateBattle(5);
+      return { trainedLevel, resetLevel: getUnitLevel(settlers[0]) };
+    };
+    const first = finishRound();
+    const second = finishRound();
+    return { initialLevel, first, second };
+  });
+  expect(result).toEqual({
+    initialLevel: 2,
+    first: { trainedLevel: 3, resetLevel: 2 },
+    second: { trainedLevel: 3, resetLevel: 2 }
+  });
+});
+
 test('battle unit faction categories can be collapsed and stay collapsed after choosing another unit', async ({ page }) => {
   await openBattle(page);
   await showCategory(page, 'units');

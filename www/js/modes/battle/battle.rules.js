@@ -6,12 +6,37 @@ import { showNotification } from '../../ui/index.js';
 import { BATTLE_RESULT_SECONDS, battle, resetBattleUnits } from './battle.setup.js';
 import { renderBattlePanel, updateBattleTop } from './battle.panel.js';
 
+let fightStartProgression = null;
+
+function captureFightStartProgression() {
+  fightStartProgression = new Map(battle.lineup.filter(entry => !entry.building).map(entry => [entry, {
+    level: entry.level,
+    experience: entry.experience,
+    progression: entry.progression ? { ...entry.progression } : undefined
+  }]));
+}
+
+function restoreFightStartProgression() {
+  if (!fightStartProgression) return;
+  for (const [entry, initial] of fightStartProgression) {
+    if (!battle.lineup.includes(entry)) continue;
+    if (initial.level === undefined) delete entry.level;
+    else entry.level = initial.level;
+    if (initial.experience === undefined) delete entry.experience;
+    else entry.experience = initial.experience;
+    if (initial.progression) entry.progression = { ...initial.progression };
+    else delete entry.progression;
+  }
+  fightStartProgression = null;
+}
+
 // Stop a fight and put the line-up back as it was placed
 export function cancelBattleFight() {
   if (battle.phase !== 'fight' && battle.phase !== 'result') return;
   battle.phase = 'setup';
   battle.winner = null;
   battle.resultTimer = 0;
+  restoreFightStartProgression();
   game.settlers.forEach(s => { s.isPossessed = false; });
   resetBattleUnits(true);
   renderBattlePanel();
@@ -23,6 +48,7 @@ export function startBattleFight() {
     return;
   }
   for (const unit of [...game.settlers, ...game.enemies]) unit.battleAttackSpeed = 0.9 + rand() * 0.2;
+  captureFightStartProgression();
   battle.phase = 'fight';
   renderBattlePanel();
 }
@@ -46,6 +72,7 @@ export function updateBattle(dt) {
     if (battle.resultTimer <= 0) {
       battle.phase = 'setup';
       battle.winner = null;
+      restoreFightStartProgression();
       resetBattleUnits(true);
       renderBattlePanel();
     }

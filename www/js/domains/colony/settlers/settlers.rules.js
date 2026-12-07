@@ -247,7 +247,7 @@ export function damageSettler(settler, amount, attacker = null, attackerTrack = 
 
 // The enemy that hit this settler in the last few seconds, if it's still alive
 export function getRecentAttacker(settler) {
-  const recent = game.pathTick - (settler.lastAttackedTick || -Infinity) < 4 * 60;
+  const recent = game.pathTick - (settler.lastAttackedTick ?? -Infinity) < 4 * 60;
   return recent && game.enemies.includes(settler.lastAttacker) ? settler.lastAttacker : null;
 }
 

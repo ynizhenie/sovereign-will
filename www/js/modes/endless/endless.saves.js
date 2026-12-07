@@ -13,7 +13,7 @@ import { camera, clampCamera, exportFile, loadData, loadSetting, onTap, saveData
 import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
 import { normalizeTraderOffers } from '../../domains/colony/trader/index.js';
-import { sides } from '../../domains/factions/index.js';
+import { applyFactionCosts, sides } from '../../domains/factions/index.js';
 import { setPaused } from '../../app/index.js';
 import { exportFog, importFog, prewarmVisibleWorldChunks } from '../../domains/world/index.js';
 import { showMenuScreen } from '../menu/index.js';
@@ -246,6 +246,7 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   }
   game.playerGear = { armor: false, shield: false, ...data.playerGear }; // (older saves have none)
   game.armory = { ...data.armory };
+  applyFactionCosts();
   if (renderedFaction !== sides.player.faction) rebuildConfigHud();
   game.selectedSettler = null;
   game.defensePlan = null;

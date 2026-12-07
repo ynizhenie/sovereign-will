@@ -4,8 +4,9 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { getResourceIcon, showCostOnButton, showNotification } from '../../../ui/index.js';
 import { t } from '../../../engine/platform/index.js';
-import { game, getGridPos, rand, townHall } from '../../../engine/world/index.js';
+import { game, getGridPos, rand, TILE_SIZE, townHall } from '../../../engine/world/index.js';
 import { getReservedForBlueprints } from '../../economy/building/index.js';
+import { getPlayerFaction } from '../../factions/index.js';
 import { isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 
 // ---- The colony's stock: amount per resource id of GAME_CONFIG.resources, shared by the
@@ -72,13 +73,14 @@ export function getResourceAmount(resourceKey) {
 // ---- Food kinds (GAME_CONFIG.foodKinds): all Food, remembered by kind for the HUD
 
 export function isFoodKind(type) {
-  return !!GAME_CONFIG.foodKinds[type];
+  const kind = GAME_CONFIG.foodKinds[type];
+  return !!kind && (!kind.factions || kind.factions.includes(getPlayerFaction().id));
 }
 
 // Ready food of a kind into the stock
 // The start's food as a random mix of kinds
 export function mixStartFood() {
-  const kinds = Object.keys(GAME_CONFIG.foodKinds);
+  const kinds = Object.keys(GAME_CONFIG.foodKinds).filter(isFoodKind);
   game.foodMix = {};
   for (let i = 0; i < Math.floor(stock.food); i++) {
     const kind = kinds[Math.floor(rand() * kinds.length)];
@@ -96,7 +98,9 @@ export function addFood(kind, amount) {
 // Keep the kinds adding up to stock.food: food added without a kind goes, a piece at a time, to whichever
 // kind there's least of; food spent or eaten comes off the kinds in GAME_CONFIG.foodKinds order
 export function syncFoodMix() {
-  const kinds = Object.keys(GAME_CONFIG.foodKinds);
+  const allKinds = Object.keys(GAME_CONFIG.foodKinds);
+  const kinds = allKinds.filter(isFoodKind);
+  for (const kind of allKinds) if (!isFoodKind(kind)) delete game.foodMix[kind];
   let diff = stock.food - kinds.reduce((sum, k) => sum + (game.foodMix[k] || 0), 0);
   while (diff > 1e-9) {
     const least = kinds.reduce((a, b) => ((game.foodMix[b] || 0) < (game.foodMix[a] || 0) ? b : a));
@@ -193,30 +197,29 @@ export function hasRoomToCarry(s) {
 }
 
 export function getTownHallApproachPoint(settler) {
-  let dx = settler.x - townHall.x;
-  let dy = settler.y - townHall.y;
-  let distance = Math.hypot(dx, dy);
-  if (distance === 0) {
-    dx = 1;
-    dy = 0;
-    distance = 1;
-  }
-  let approachDistance = townHall.radius + settler.radius - 1;
-  // the side facing the settler, or the nearest side round from it that's free to stand on: spikes or a
-  // wall against the hall there and it would walk onto them
-  const angle = Math.atan2(dy, dx);
-  for (let turn = 0; turn <= 12; turn++) {
-    for (const sign of turn ? [1, -1] : [1]) {
-      const a = angle + sign * turn * Math.PI / 12;
-      const p = { x: townHall.x + Math.cos(a) * approachDistance, y: townHall.y + Math.sin(a) * approachDistance };
-      const g = getGridPos(p.x, p.y);
-      if (!isTileBlockedForSettler(g.gx, g.gy) || turn === 12) return p;
+  const hall = getGridPos(townHall.x, townHall.y);
+  const maxRing = Math.ceil((townHall.radius + 12) / TILE_SIZE) + 3;
+  for (let ring = 0; ring <= maxRing; ring++) {
+    let bestPoint = null;
+    let bestDistance = Infinity;
+    for (let gy = hall.gy - ring; gy <= hall.gy + ring; gy++) {
+      for (let gx = hall.gx - ring; gx <= hall.gx + ring; gx++) {
+        if (Math.max(Math.abs(gx - hall.gx), Math.abs(gy - hall.gy)) !== ring ||
+            isTileBlockedForSettler(gx, gy)) continue;
+        const point = { x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 };
+        const distance = Math.hypot(point.x - settler.x, point.y - settler.y);
+        if (distance < bestDistance) {
+          bestPoint = point;
+          bestDistance = distance;
+        }
+      }
     }
+    if (bestPoint) return bestPoint;
   }
-  return { x: townHall.x + (dx / distance) * approachDistance, y: townHall.y + (dy / distance) * approachDistance };
+  return null;
 }
 
 export function moveSettlerToTownHall(settler, speed, dt) {
-  let approachPoint = getTownHallApproachPoint(settler);
-  moveEntityTowards(settler, approachPoint.x, approachPoint.y, speed, false, dt);
+  const approachPoint = getTownHallApproachPoint(settler);
+  if (approachPoint) moveEntityTowards(settler, approachPoint.x, approachPoint.y, speed, false, dt);
 }

@@ -236,13 +236,13 @@ function unitHit(definition) {
 export function enemyBuildingAttack(definition) {
   const unit = enemyPlayerUnit(definition);
   const kind = GAME_CONFIG.settlerTypes[unit.type] || GAME_CONFIG.settlerTypes.normal;
-  if (kind.bite) return { damage: kind.bite.damage, cooldown: kind.bite.cooldown };
+  if (kind.bite) return { damage: kind.bite.damage, cooldown: kind.bite.cooldown, range: null };
   const weapon = getDefinition('weapons', unit.weapon) || GAME_CONFIG.weapons.fist;
   const stats = definition.ranged ? weapon.dagger : weapon.combat;
-  if (!stats) return { damage: 0, cooldown: 1 };
+  if (!stats) return { damage: 0, cooldown: 1, range: 0 };
   const tool = unit.tool ? getDefinition('tools', unit.tool) : null;
   const damage = unit.weapon === 'fist' && tool && tool.combatDamage != null ? tool.combatDamage : stats.damage;
-  return { damage: damage * kind.damageMultiplier, cooldown: stats.cooldown };
+  return { damage: damage * kind.damageMultiplier, cooldown: stats.cooldown, range: stats.range };
 }
 
 // (#255) Every enemy is exactly the player's own unit of its kind: its kind's speed, the damage in a

@@ -688,6 +688,25 @@ test('ore density changed in the generator shapes the next map; Standard puts it
   }))).toEqual({ iron: 30, coal: 30 });
 });
 
+test('seed WTVM-29UA generates reachable ore outside the town hall buffer', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('WTVM-29UA');
+    const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
+    const ores = [...ironOres, ...coalOres];
+    return {
+      iron: ironOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      coal: coalOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      oreInBuffer: ores.some(ore => isWithinTownHallResourceBuffer(ore.x, ore.y)),
+      spawnerInBuffer: naturalRocks.some(rock => rock.oreSpawner &&
+        isWithinTownHallResourceBuffer(rock.x, rock.y))
+    };
+  });
+  expect(result).toEqual({ iron: true, coal: true, oreInBuffer: false, spawnerInBuffer: false });
+  expect(errors).toEqual([]);
+});
+
 test('old saved ore settings migrate to the current percentage scale', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');

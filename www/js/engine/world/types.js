@@ -7,6 +7,10 @@
  */
 
 /**
+ * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, fishTimer?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
+ */
+
+/**
  * A visiting merchant. Its boat path and offers are part of the saved world so a visit resumes consistently.
  * @typedef {Object} Trader
  * @property {number} x
@@ -208,6 +212,9 @@
  * @property {number} [petHunger]   a pet's hunger (#314): 1 and more, hungry
  * @property {boolean} [petHungry]
  * @property {number} [petSleep]    a pet's sleep, seconds left
+ * @property {boolean} [petHealing] a dog or beast sleeping to recover health
+ * @property {Object | null} [petHealHome] the shelter or town hall it rests beside
+ * @property {Point | null} [petHealSpot] its reserved place to sleep
  * @property {boolean} [petFollowing] a pet closing the last distance to its keeper
  * @property {number} [ghostGone]   a ghost gone after flying into an enemy, seconds till it's back
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
@@ -521,13 +528,13 @@
  * @property {Object[]} blightZones
  * @property {boolean} [battleBlight]  (#326) a battle on blighted ground
  * @property {Object[]} naturalRocks
- * @property {Object[]} waterTiles
+ * @property {WaterTile[]} waterTiles
  * @property {number} [fishCount] fish remaining in this shoal
  * @property {number} [fishRegrowTimer] seconds until another fish returns
  * @property {Object[]} desertTiles
  * @property {Object | null} desertRegion
  * @property {Object[]} savannaTiles
- * @property {Object[]} beachTiles
+ * @property {Point[]} beachTiles
  * @property {Object[]} sticks
  * @property {Object[]} pebbles
  * @property {Object[]} logs

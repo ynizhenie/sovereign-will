@@ -19,13 +19,25 @@ test('the shield button equips a melee soldier; taking its weapon off keeps the 
     window.sim.run(20); // it walks to the town hall for it
     const out = { archer: !!settlers[0].shield, soldier: !!settlers[1].shield, wood: stock.wood, iron: stock.iron };
     selectedSettler = settlers[1];
+    recentNotifications.length = 0;
     disarmSettler('weapon');
+    const disarmNotice = recentNotifications.at(-1);
     window.sim.run(15); // back to the town hall from wherever the making took it (#211)
     const afterDisarm = { weapon: settlers[1].weapon, shield: !!settlers[1].shield };
     orderGearOff('shield');
     window.sim.run(15);
-    return { ...out, afterDisarm, shieldOff: !settlers[1].shield, ironBack: stock.iron };
+    recentNotifications.length = 0;
+    game.armory['weapons:sword'] = 1;
+    selectedSettler = settlers[1];
+    craftWeapon('sword');
+    return {
+      ...out, afterDisarm, shieldOff: !settlers[1].shield, ironBack: stock.iron,
+      disarmNotice, weaponNotice: recentNotifications.at(-1)
+    };
   });
-  expect(r).toMatchObject({ archer: false, soldier: true, wood: 4, iron: 3, afterDisarm: { weapon: 'fist', shield: true }, shieldOff: true, ironBack: 5 });
+  expect(r).toMatchObject({
+    archer: false, soldier: true, wood: 4, iron: 3, afterDisarm: { weapon: 'fist', shield: true }, shieldOff: true, ironBack: 5,
+    disarmNotice: '[[ok]] Заказано снятие оружия', weaponNotice: '[[ok]] Оружие выдано (Меч)'
+  });
   await expect.poll(() => iconText(page, '#btn-shield')).toEqual(['[[shield]] Щит 6[[wood]] 2[[iron]]']);
 });

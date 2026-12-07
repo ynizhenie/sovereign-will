@@ -140,6 +140,27 @@ function giveChoiceBonus(settler, choice) {
   return item;
 }
 
+export function fellTree(resource, fromX, fromY) {
+  const def = GAME_CONFIG.mapResources.tree;
+  const two = def.fellInTwo;
+  if (!two || resource.fallen) return false;
+  Object.assign(resource, {
+    fallen: true,
+    fallAt: game.pathTick,
+    fallAngle: Math.atan2(resource.y - fromY, resource.x - fromX),
+    applesReady: false,
+    coconutsReady: false
+  });
+  markTreesChanged();
+  resource.hp = def.hp * two.logHp;
+  resource.maxHp = def.hp * two.logHp;
+  resource.harvestProgress = 0;
+  resource.stump = { x: resource.x, y: resource.y + 10 };
+  game.stumps.push(resource.stump);
+  playSound('collapse', resource);
+  return true;
+}
+
 // A resource is done: the settler gets what it yields (more off a fertilised plot, #201), it's removed,
 // and queued to grow back if it does
 export function finishHarvest(settler, resource, kind) {
@@ -163,13 +184,7 @@ export function finishHarvest(settler, resource, kind) {
   // grows again (anywhere); (#298) nothing in hand yet: the log is cut up next
   const two = def.fellInTwo;
   if (two && !resource.fallen) {
-    Object.assign(resource, { fallen: true, fallAt: game.pathTick, fallAngle: Math.atan2(resource.y - settler.y, resource.x - settler.x), applesReady: false, coconutsReady: false });
-    markTreesChanged();
-    resource.hp = def.hp * two.logHp;
-    resource.maxHp = def.hp * two.logHp; // (the lying log has its own bar, from empty: a little of it to cut up)
-    resource.harvestProgress = 0;
-    resource.stump = { x: resource.x, y: resource.y + 10 };
-    game.stumps.push(resource.stump);
+    fellTree(resource, settler.x, settler.y);
     const fellBonus = resource.apple ? GAME_CONFIG.appleTrees.fellBonusChance :
       resource.palm ? GAME_CONFIG.coconutTrees.fellBonusChance : def.bonusChance;
     const fellBonusTypes = new Set();
@@ -183,7 +198,6 @@ export function finishHarvest(settler, resource, kind) {
     const choiceBonus = giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
     if (choiceBonus) fellBonusTypes.add(choiceBonus);
     if (fellBonusTypes.size) addCarryLoad(settler, fellBonusTypes.size);
-    playSound('collapse', resource);
     return;
   }
   // (#298) the log cut up: its pieces lie along where it fell, each its share of the wood, to be carried off

@@ -1,20 +1,56 @@
-// The demons' camp (#250): what's done with the bodies. Corpses go into corpse pits, where they keep (up to
-// `holds` a pit); with the pits full and nobody wounded to eat them, soldiers cut them up for raw meat after
-// a wave. At a wave's end a soldier catches a badly wounded enemy and carries it to a free cage, to be eaten
-// later; one left there too long dies, a corpse. A wounded demon eats from a pit or a cage as from a corpse
-// lying about (eatCorpse).
+// The demons' camp (#250): what's done with the bodies. Wounded demons reserve one corpse each to eat;
+// soldiers put the rest in corpse pits first, then cut them up for raw meat. At a wave's end a soldier
+// catches a badly wounded enemy and carries it to a free cage, to be eaten later; one left there too long
+// dies, a corpse. A wounded demon eats from a pit or a cage as from a corpse lying about (eatCorpse).
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { game, getGridPos } from '../../../engine/world/index.js';
 import { getReachSteps, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
-import { faceTowards, hasPlayerOrderFor } from '../../colony/settlers/index.js';
+import { faceTowards, getRecentAttacker, hasPlayerOrderFor } from '../../colony/settlers/index.js';
 import { giveResourceToSettler } from '../../colony/storage/index.js';
 import { getPlayerFaction } from '../index.js';
 import { playSound } from '../../../app/index.js';
 
 const camp = () => GAME_CONFIG.demonCamp;
 const isDemons = () => getPlayerFaction().id === 'demons';
-const isFighter = s => (s.role === 'soldier' || s.role === 'archer') && !s.isPossessed && !s.towerAssignment;
+const isDemonUnit = s => GAME_CONFIG.factions.demons.units.includes(s.type);
+const isFighter = s => isDemonUnit(s) && (s.role === 'soldier' || s.role === 'archer') && !s.isPossessed && !s.towerAssignment;
+const isUndeadCorpse = corpse => {
+  const kind = corpse.side === 'enemy' ? corpse.enemyKey || corpse.kind : corpse.kind;
+  const undead = GAME_CONFIG.factions.undead;
+  return undead.units.includes(kind) || undead.enemies.includes(kind);
+};
+export function canHandleCorpses(s, tick) {
+  return !tick.hasWaveCombat && !getRecentAttacker(s) && !game.enemies.some(en => en.hp > 0 &&
+    !(en.ancientStoneGolem && !en.golemActive) &&
+    (!en.campGuard || (game.raidActive && en.campId === game.raidCampId)) &&
+    Math.hypot(en.x - s.x, en.y - s.y) < 120);
+}
+export function reserveCorpseMeals(tick) {
+  if (tick.demonCorpseMeals) return tick.demonCorpseMeals;
+  const reservations = new Map();
+  const reserved = new Set();
+  const meals = [...game.corpses, ...campMeals()];
+  for (const settler of game.settlers) {
+    if (settler.hp <= 0 || settler.hp >= settler.maxHp || settler.isPossessed || settler.leaving || settler.sacrificeAt ||
+      !(getDefinition('settlerTypes', settler.type) || {}).eatsCorpses) continue;
+    const reach = getSettlerReach(settler);
+    let best = null, bestDistance = Infinity;
+    for (const meal of meals) {
+      const source = meal.corpse || meal;
+      if (reserved.has(source)) continue;
+      if (!meal.take) {
+        const grid = getGridPos(meal.x, meal.y);
+        if (getReachSteps(reach, grid.gx, grid.gy) < 0) continue;
+      }
+      const distance = Math.hypot(meal.x - settler.x, meal.y - settler.y);
+      if (distance < bestDistance) { best = source; bestDistance = distance; }
+    }
+    if (best) { reservations.set(settler, best); reserved.add(best); }
+  }
+  tick.demonCorpseMeals = reservations;
+  return reservations;
+}
 function cancelButchering(s) {
   s.butcherTarget = null;
   if (s.butcherTimer !== undefined) s.butcherTimer = 0;
@@ -97,10 +133,12 @@ export function carryCaptive(s, tick) {
 
 // ---- The corpses after a wave
 
-// Between waves, with no demon wounded (they'd eat them), a soldier carries a corpse lying about into a
-// corpse pit with room; with none, it cuts it up for raw meat, carried home
+// Between waves, soldiers put unreserved corpses into pits with room first; otherwise they cut them up for meat.
 export function tendCorpses(s, tick) {
-  if (!isDemons() || !isFighter(s) || tick.isWaveActive) { cancelButchering(s); return false; }
+  if (!isDemons()) { cancelButchering(s); return false; }
+  const mealReservations = reserveCorpseMeals(tick);
+  const reservedMeals = new Set(mealReservations.values());
+  if (!isFighter(s) || mealReservations.has(s) || !canHandleCorpses(s, tick)) { cancelButchering(s); return false; }
   const load = s.carrying && s.carrying.type === 'corpse' && s.carrying.forPit ? s.carrying : null;
   if (load) {
     const pit = load.forPit;
@@ -112,14 +150,13 @@ export function tendCorpses(s, tick) {
     return true;
   }
   if (s.carrying || hasPlayerOrderFor(s, tick)) return false; // (an order of the player's first, #279)
-  const wounded = game.settlers.some(o => (getDefinition('settlerTypes', o.type) || {}).eatsCorpses && o.hp < o.maxHp);
-  if (wounded) { cancelButchering(s); return false; } // (theirs to eat)
-  let corpse = s.butcherTarget && game.corpses.includes(s.butcherTarget) ? s.butcherTarget : null;
+  let corpse = s.butcherTarget && game.corpses.includes(s.butcherTarget) && !reservedMeals.has(s.butcherTarget) ? s.butcherTarget : null;
   if (!corpse) {
-    corpse = game.corpses.filter(c => !tick.raiseAssignments.has(c) && reachable(s, c)).sort((a, b) => near(a, s) - near(b, s))[0] || null;
+    corpse = game.corpses.filter(c => !reservedMeals.has(c) && !tick.raiseAssignments.has(c) && reachable(s, c))
+      .sort((a, b) => near(a, s) - near(b, s))[0] || null;
   }
   s.butcherTarget = corpse;
-  if (!corpse) return false;
+  if (!corpse) { cancelButchering(s); return false; }
   tick.raiseAssignments.add(corpse);
   s.patrolTarget = null;
   if (near(corpse, s) > 16) { moveEntityTowards(s, corpse.x, corpse.y, s.speed, false, tick.dt); s.butcherTimer = 0; return true; }
@@ -138,7 +175,8 @@ export function tendCorpses(s, tick) {
   if (s.butcherTimer < camp().butcherSeconds) return true;
   s.butcherTimer = 0;
   game.corpses.splice(game.corpses.indexOf(corpse), 1);
-  giveResourceToSettler(s, 'rawMeat', corpse.big ? camp().bigMeat : camp().meat);
+  const meat = corpse.big ? camp().bigMeat : camp().meat;
+  giveResourceToSettler(s, isUndeadCorpse(corpse) ? 'rot' : 'rawMeat', meat);
   playSound('butcher', s);
   if (s.carrying) s.carrying.loads = 99; // (straight home with it)
   s.butcherTarget = null;
@@ -148,7 +186,13 @@ export function tendCorpses(s, tick) {
 // For eatCorpse: a pit with a corpse in it, or a cage with someone in it, as somewhere to eat; take() eats it
 export function campMeals() {
   return [
-    ...pits().filter(p => (p.corpses || []).length).map(p => ({ x: p.x, y: p.y, take: () => { (p.corpses || []).shift(); } })),
-    ...cages().filter(c => c.captive).map(c => ({ x: c.x, y: c.y, take: () => { c.captive = null; } }))
+    ...pits().flatMap(p => (p.corpses || []).map(corpse => ({
+      x: p.x, y: p.y, corpse,
+      take: () => { const i = (p.corpses || []).indexOf(corpse); if (i >= 0) p.corpses.splice(i, 1); }
+    }))),
+    ...cages().filter(c => c.captive).map(c => {
+      const captive = c.captive;
+      return { x: c.x, y: c.y, corpse: captive, take: () => { if (c.captive === captive) c.captive = null; } };
+    })
   ];
 }

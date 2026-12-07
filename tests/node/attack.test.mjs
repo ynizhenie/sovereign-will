@@ -139,6 +139,15 @@ test('a closer melee enemy stays the target after a distant archer attacks', asy
   expect(await sim.closestMeleeTargetAfterRangedHit()).toEqual({ closest: true });
 });
 
+test('an enemy swings while felling a tree and the tree enters its fall animation', async () => {
+  const result = await sim.enemyBreaksTreeWithAnimation();
+  expect(result.treeFell).toBe(true);
+  expect(result.fallAt).toBeGreaterThanOrEqual(0);
+  expect(result.stumpAdded).toBe(true);
+  expect(result.enemySwinging).toBe(true);
+  expect(result.treeRemainsDuringFall).toBe(true);
+});
+
 test('ranged units of both sides use dagger damage when breaking structures', async () => {
   const result = await sim.rangedUnitsUseDaggersOnStructures();
   expect(result.playerResults).toEqual([

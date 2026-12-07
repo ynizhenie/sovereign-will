@@ -335,7 +335,8 @@ function searchArrays() {
 export function findGridPath(startG, endG, targetX, targetY, options) {
   const maxNodes = options.maxNodes || Infinity;
   if (startG.gx === endG.gx && startG.gy === endG.gy) {
-    return { path: [{ x: targetX, y: targetY }], isBlockedPath: options.isBlockedPath, looked: 0 };
+    const reached = !options.isBlocked(startG.gx, startG.gy);
+    return { path: reached ? [{ x: targetX, y: targetY }] : [], isBlockedPath: options.isBlockedPath, looked: 0, reached };
   }
   const cols = game.COLS, rows = game.ROWS, a = searchArrays(), id = searchId;
   const isBlocked = (gx, gy) => {
@@ -383,11 +384,11 @@ export function findGridPath(startG, endG, targetX, targetY, options) {
   const blocksCorner = options.blocksDiagonalCorner || isBlocked;
   const startIndex = startG.gy * cols + startG.gx, endIndex = endG.gy * cols + endG.gx;
   // (a start off the map: searched as before, from nothing)
-  if (!inMap(startG.gx, startG.gy)) return { path: [], isBlockedPath: options.isBlockedPath, looked: 0 };
+  if (!inMap(startG.gx, startG.gy)) return { path: [], isBlockedPath: options.isBlockedPath, looked: 0, reached: false };
   a.g[startIndex] = 0; a.seen[startIndex] = id; a.from[startIndex] = -1;
   push(startIndex, estimate(startG.gx, startG.gy));
   let found = false;
-  // (#322) the tile of those looked at that came nearest the end, for a search that gives up (see maxNodes)
+  // The closest reached tile is the fallback when the budget runs out or no route exists.
   let best = startIndex, bestEstimate = estimate(startG.gx, startG.gy), looked = 0;
 
   // no step cap: with the heap a failed search over the whole 40x40 map is still cheap,
@@ -399,7 +400,7 @@ export function findGridPath(startG, endG, targetX, targetY, options) {
     if (current === endIndex) { found = true; break; }
     a.closed[current] = id;
     // (#322) a search for a way that isn't there (the end walled in, on an island, past water) looked at every tile it could reach before it said
-    // so: a fifth of a second on a big map, on every try. Past maxNodes it takes the way to the nearest it came instead, and goes there
+    // so: a fifth of a second on a big map, on every try. Past maxNodes it takes the way to the nearest it came instead.
     if (++looked > maxNodes) break;
     const toEnd = estimate(cx, cy);
     if (toEnd < bestEstimate) { bestEstimate = toEnd; best = current; }
@@ -423,14 +424,14 @@ export function findGridPath(startG, endG, targetX, targetY, options) {
   }
 
   const path = [];
-  const partial = !found && looked > maxNodes && best !== startIndex;
+  const partial = !found && best !== startIndex;
   for (let i = found ? endIndex : partial ? best : -1; i !== -1; i = a.from[i]) {
     const gx = i % cols;
     path.push({ x: gx * TILE_SIZE + 15, y: (i - gx) / cols * TILE_SIZE + 15 });
   }
   path.reverse();
   if (path.length > 0 && !partial) path.push({ x: targetX, y: targetY });
-  return { path, isBlockedPath: options.isBlockedPath, looked };
+  return { path, isBlockedPath: options.isBlockedPath, looked, reached: found };
 }
 
 // Enemies' way to their target: one search that weighs going round against breaking through, in
@@ -500,34 +501,35 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
   endG.gx = Math.max(0, Math.min(game.COLS - 1, endG.gx));
   endG.gy = Math.max(0, Math.min(game.ROWS - 1, endG.gy));
 
-  if (startG.gx === endG.gx && startG.gy === endG.gy) {
-    return { path: [{ x: targetX, y: targetY }], isBlockedPath: false };
-  }
-
   const isBlocked = isEnemy
     ? (gx, gy) => isTileBlockedForEnemyStrict(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy)
     : (gx, gy) => isTileBlockedForSettler(gx, gy, allowBattleBorder) || extraBlocked?.(gx, gy);
 
+  if (startG.gx === endG.gx && startG.gy === endG.gy && !isBlocked(endG.gx, endG.gy)) {
+    return { path: [{ x: targetX, y: targetY }], isBlockedPath: false, reached: true };
+  }
+
   if (isBlocked(endG.gx, endG.gy)) {
-    const blockedBattleBorder = game.gameMode === 'battle' && !allowBattleBorder && isBorderZone(endG.gx, endG.gy);
     let neighbors = [
       {gx: endG.gx+1, gy: endG.gy}, {gx: endG.gx-1, gy: endG.gy},
       {gx: endG.gx, gy: endG.gy+1}, {gx: endG.gx, gy: endG.gy-1}
     ];
     let bestN = null;
-    let minD = Infinity;
+    let minD = Infinity, minStartD = Infinity;
     for (let n of neighbors) {
       if (!isBlocked(n.gx, n.gy)) {
-        let d = Math.hypot(n.gx - startG.gx, n.gy - startG.gy);
-        if (d < minD) { minD = d; bestN = n; }
+        const x = n.gx * TILE_SIZE + 15, y = n.gy * TILE_SIZE + 15;
+        const d = Math.hypot(x - targetX, y - targetY);
+        const startD = Math.hypot(n.gx - startG.gx, n.gy - startG.gy);
+        if (d < minD - 1e-6 || (Math.abs(d - minD) < 1e-6 && startD < minStartD)) {
+          minD = d; minStartD = startD; bestN = n;
+        }
       }
     }
     if (bestN) {
       endG = bestN;
-      if (blockedBattleBorder) {
-        pathTargetX = bestN.gx * TILE_SIZE + 15;
-        pathTargetY = bestN.gy * TILE_SIZE + 15;
-      }
+      pathTargetX = bestN.gx * TILE_SIZE + 15;
+      pathTargetY = bestN.gy * TILE_SIZE + 15;
     }
   }
 
@@ -537,12 +539,15 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
     isBlockedPath: false,
     maxNodes: Math.min(maxNodes || (isEnemy ? ENEMY_MAX_NODES : SETTLER_MAX_NODES), isEnemy ? ENEMY_MAX_NODES : SETTLER_MAX_NODES)
   });
-  if (isEnemy && result.path.length === 0) return findPathAStarPermissive(startX, startY, targetX, targetY, false, null, allowBattleBorder, extraBlocked);
+  if (isEnemy && !result.reached) {
+    const through = findPathAStarPermissive(startX, startY, targetX, targetY, false, null, allowBattleBorder, extraBlocked);
+    if (through.reached || through.cost < pathCost(result.path)) return through;
+  }
   // a long way round (to a far door): breaking through may be quicker; whichever costs less. (#326) Tried once
   // the way round is more than BREAK_DETOUR tiles longer than the straight way
   const dx = Math.abs(endG.gx - startG.gx), dy = Math.abs(endG.gy - startG.gy);
   const straight = Math.max(dx, dy) + 0.41 * Math.min(dx, dy);
-  const roundabout = result.path.length === 0 || pathCost(result.path) > straight + BREAK_DETOUR;
+  const roundabout = !result.reached || result.path.length === 0 || pathCost(result.path) > straight + BREAK_DETOUR;
   if (isEnemy && roundabout) {
     const through = findPathAStarPermissive(startX, startY, targetX, targetY, true, null, allowBattleBorder, extraBlocked);
     if (through.path.length > 0 && through.cost < pathCost(result.path)) return through;
@@ -550,12 +555,12 @@ export function findPathAStar(startX, startY, targetX, targetY, isEnemy = false,
   // (#326) the player's too, through the enemy's buildings (a battle's red half, a raid's camp)
   if (!isEnemy && roundabout && (getTileIndex().redBuildings.size > 0 || getTileIndex().redDoors.size > 0)) {
     const through = findSettlerPathThrough(startG, endG, pathTargetX, pathTargetY, allowBattleBorder, extraBlocked);
-    if (through.path.length > 0 && (result.path.length === 0 || through.cost < pathCost(result.path))) return through;
+    if (through.path.length > 0 && (through.reached || !result.reached || through.cost < pathCost(result.path))) return through;
   }
   return result;
 }
 
-const BREAK_DETOUR = 3;
+const BREAK_DETOUR = 4;
 // (#322) how many tiles a search looks at at most. A way that isn't there (walled in, across water, in a rock
 // maze) had the search go over every tile it could reach before it said so: 90 ms on a big map — a step, and
 // every frame of a fifth of a second dropped. Past the cap it takes the way to the nearest it came instead

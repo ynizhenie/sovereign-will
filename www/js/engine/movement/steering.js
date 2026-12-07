@@ -321,16 +321,17 @@ function enemyResourceEscapeStep(entity, targetX, targetY, speed, bodyRadius, ex
 }
 
 function enemyObstacleStep(entity, targetX, targetY, speed, bodyRadius, extraBlocked) {
-  let best = null, bestDistance = Infinity;
+  let best = null, bestDistance = Math.hypot(targetX - entity.x, targetY - entity.y);
   for (let i = 0; i < 16; i++) {
     const angle = i * Math.PI / 8;
     const x = Math.cos(angle) * speed, y = Math.sin(angle) * speed;
     const nextX = entity.x + x, nextY = entity.y + y, next = getGridPos(nextX, nextY);
     if ((extraBlocked && extraBlocked(next.gx, next.gy)) ||
+        collidesWithEnemyNaturalResource(nextX, nextY, bodyRadius) ||
         collidesWithWall(nextX, nextY, bodyRadius, true, !!entity.panic) ||
         collidesWithWater(nextX, nextY, bodyRadius)) continue;
     const distance = Math.hypot(targetX - nextX, targetY - nextY);
-    if (distance < bestDistance) { bestDistance = distance; best = { x, y }; }
+    if (distance < bestDistance - 1e-6) { bestDistance = distance; best = { x, y }; }
   }
   if (!best) return false;
   entity.x += best.x;
@@ -357,7 +358,7 @@ function pathBlockedAhead(entity) {
   return false;
 }
 
-// One step to the path's next node: eased for an enemy, steered round other settlers for a settler, and
+// One step to the path's next node: eased for an enemy, steered round other settlers outside a fight, and
 // round what it would walk into
 /** @param {((gx: number, gy: number) => boolean) | null} [extraBlocked] */
 function stepAlongPath(entity, targetX, targetY, speed, isEnemy, bodyRadius, smooth = false, extraBlocked = null) {
@@ -379,9 +380,18 @@ function stepAlongPath(entity, targetX, targetY, speed, isEnemy, bodyRadius, smo
       // at, a wall): it stays beside it then, never stuck inside
       if (!isEnemy) {
         const t = getGridPos(targetX, targetY);
-        if (!isTileBlockedForSettler(t.gx, t.gy, !!entity.panic)) {
+        const targetBlocked = isTileBlockedForSettler(t.gx, t.gy, !!entity.panic) ||
+          (extraBlocked && extraBlocked(t.gx, t.gy));
+        if (!targetBlocked) {
           entity.x = targetX;
           entity.y = targetY;
+        } else {
+          const n = getGridPos(nextNode.x, nextNode.y);
+          if (!isTileBlockedForSettler(n.gx, n.gy, !!entity.panic) &&
+              !(extraBlocked && extraBlocked(n.gx, n.gy))) {
+            entity.x = nextNode.x;
+            entity.y = nextNode.y;
+          }
         }
       }
       return;
@@ -392,12 +402,13 @@ function stepAlongPath(entity, targetX, targetY, speed, isEnemy, bodyRadius, smo
     let vx = (dx / dist) * speed;
     let vy = (dy / dist) * speed;
 
+    const fightingEnemy = entity.fightTarget && entity.fightTarget.hp > 0;
     if (isEnemy || smooth) {
       entity.moveVx = (entity.moveVx || 0) * 0.8 + vx * 0.2;
       entity.moveVy = (entity.moveVy || 0) * 0.8 + vy * 0.2;
       vx = entity.moveVx;
       vy = entity.moveVy;
-    } else {
+    } else if (!fightingEnemy) {
       let avoidance = getSettlerAvoidance(entity);
       vx += avoidance.x * speed * 0.8;
       vy += avoidance.y * speed * 0.8;

@@ -62,7 +62,7 @@ export const resourcesConfig = {
   foodKinds: {
     berries: { id: 'berries', icon: 'berries' }, apples: { id: 'apples', icon: 'apples' }, coconuts: { id: 'coconuts', icon: 'coconuts' },
     bread: { id: 'bread', icon: 'bread' }, cookedFish: { id: 'cookedFish', icon: 'cookedFish' }, cookedMeat: { id: 'cookedMeat', icon: 'cookedMeat' },
-    cookedRice: { id: 'cookedRice', icon: 'cookedRice' }
+    cookedRice: { id: 'cookedRice', icon: 'cookedRice' }, rot: { id: 'rot', icon: 'rot', factions: ['demons'] }
   },
 
   // ---- Colony

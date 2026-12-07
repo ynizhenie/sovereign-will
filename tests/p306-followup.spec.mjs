@@ -69,6 +69,29 @@ test('marked fishing spots show moving fish, deplete when caught, and replenish 
   expect(errors).toEqual([]);
 });
 
+test('a fisher catches fish from the adjacent shore even when the water center is over 32px away', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    const { makeSettler } = window.sim.helpers;
+    const { getGridPos, TILE_SIZE } = await import('/js/engine/world/index.js');
+    const { isWaterReachable } = await import('/js/domains/world/world.generator.js');
+    const spot = game.waterTiles.find(isWaterReachable);
+    if (!spot) throw new Error('No reachable water tile is available for the fishing test');
+    const fisher = makeSettler(902, spot.x - 3, spot.y - TILE_SIZE - 4, { tool: 'rod', bait: true });
+    spot.fishCount = 1;
+    const distance = Math.hypot(spot.x - fisher.x, spot.y - fisher.y);
+    const fisherTile = getGridPos(fisher.x, fisher.y), spotTile = getGridPos(spot.x, spot.y);
+    const adjacent = Math.abs(fisherTile.gx - spotTile.gx) + Math.abs(fisherTile.gy - spotTile.gy) === 1;
+    fishAt(fisher, spot, GAME_CONFIG.fishing.seconds);
+    return { distance, adjacent, fishCount: spot.fishCount };
+  });
+  expect(result.distance).toBeGreaterThan(32);
+  expect(result.adjacent).toBe(true);
+  expect(result.fishCount).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('a marked fishing spot does not tint other fish shoals yellow', async ({ page }) => {
   const errors = await openGame(page);
   const styles = await page.evaluate(() => {

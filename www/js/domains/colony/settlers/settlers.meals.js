@@ -5,14 +5,14 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game } from '../../../engine/world/index.js';
-import { findNearestStorage, isAtStorage, stock, walkToStorage } from '../storage/index.js';
+import { findNearestStorage, isAtStorage, isFoodKind, stock, walkToStorage } from '../storage/index.js';
 import { isDefenseAlert } from '../../conflict/combat/index.js';
 import { eatMeal, isBigBody } from './settlers.rules.js';
 import { says } from './settlers.voices.js';
 
 // The kind of food most in the stock, to be seen eating it
 function foodLook() {
-  const kinds = Object.entries(game.foodMix || {}).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]);
+  const kinds = Object.entries(game.foodMix || {}).filter(([kind, n]) => isFoodKind(kind) && n >= 1).sort((a, b) => b[1] - a[1]);
   const kind = kinds.length ? GAME_CONFIG.foodKinds[kinds[0][0]] : null;
   return kind ? kind.icon : 'food';
 }
