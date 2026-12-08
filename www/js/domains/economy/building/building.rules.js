@@ -43,7 +43,8 @@ export function isTileOccupied(x, y) {
 export function isSpawnSpotFree(x, y) {
   if (isTileOccupied(x, y)) return false;
   const near = p => Math.hypot(p.x - x, p.y - y) < 22;
-  return !game.corpses.some(near) && !game.settlers.some(near) && !game.enemies.some(near) && !(game.enemyTents || []).some(near);
+  return !game.corpses.some(near) && !game.settlers.some(near) && !game.enemies.some(near) &&
+    !(game.enemyTents || []).some(near) && !(game.enemyTentBlueprints || []).some(near);
 }
 
 export function isBuildLocationAllowed(x, y) {

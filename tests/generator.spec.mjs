@@ -941,6 +941,18 @@ test('seed WTVM-29UA generates reachable ore outside the town hall buffer', asyn
   expect(errors).toEqual([]);
 });
 
+test('ore respawn skips wave tent and grave construction sites', async ({ page }) => {
+  await openGame(page);
+  const canRespawnAtSite = await page.evaluate(() => {
+    window.sim.start('ore-a');
+    const spawner = getOreSpawners('iron')[0];
+    const spot = getOreSpotsAround(spawner, getOreSpawnerRadius())[0];
+    game.enemyTentBlueprints.push({ x: spot.x, y: spot.y });
+    return getOreSpotsAround(spawner, getOreSpawnerRadius()).some(p => p.x === spot.x && p.y === spot.y);
+  });
+  expect(canRespawnAtSite).toBe(false);
+});
+
 test('old saved ore settings migrate to the current percentage scale', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');

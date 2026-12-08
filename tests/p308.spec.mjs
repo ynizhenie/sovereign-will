@@ -124,6 +124,89 @@ test('starting wind varies, favors a light breeze, and reaches menu scenes', asy
   expect(result).toMatchObject({ mostlyLight: true, variedDirections: true, menuStartsWithWind: true, menuWindMoves: true, menuStaysClear: true });
 });
 
+test('heavy wind cannot make rain streaks rise', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  const streaksFall = await page.evaluate(() => {
+    const previous = { mode: game.gameMode, weather };
+    game.gameMode = 'battle';
+    weather = { ...weather, kind: 'storm', level: 1, wind: 20, windAngle: Math.PI / 2, flash: 0 };
+    const segments = [];
+    let startY;
+    const moveTo = ctx.moveTo, lineTo = ctx.lineTo;
+    ctx.moveTo = function (x, y) { startY = y; return moveTo.call(this, x, y); };
+    ctx.lineTo = function (x, y) { segments.push(y - startY); return lineTo.call(this, x, y); };
+    try { drawWeatherScreen(); } finally {
+      ctx.moveTo = moveTo;
+      ctx.lineTo = lineTo;
+      game.gameMode = previous.mode;
+      weather = previous.weather;
+    }
+    return segments.length > 0 && segments.every(length => length > 0);
+  });
+  expect(streaksFall).toBe(true);
+});
+
+test('wind leaves start in the crown and settle below the tree', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    window.sim.start('wind-leaf-settle');
+    const previous = { mode: game.gameMode, paused: isPaused, weather, trees: game.trees };
+    game.gameMode = 'battle';
+    isPaused = true;
+    weather = { ...weather, kind: 'storm', level: 1, wind: 1.2, windAngle: 0, flash: 0 };
+    const view = getViewRect(60), time = animationTime();
+    let canopy = null, grounded = null;
+    for (let x = Math.floor((view.x0 + view.x1) / 2) - 150; x <= (view.x0 + view.x1) / 2 + 150; x += 3) {
+      for (let y = Math.floor((view.y0 + view.y1) / 2) - 150; y <= (view.y0 + view.y1) / 2 + 150; y += 3) {
+        const seed = tileVariantHash(Math.round(x), Math.round(y));
+        const interval = 7 + (seed % 31) / 10, phase = ((seed >>> 8) / 0x1000000) * interval;
+        const age = (time + phase) % interval, sourceOffset = (seed >>> 4) % 25 - 12;
+        if (!canopy && age < 0.06 && Math.abs(sourceOffset) <= 5) canopy = { x, y };
+        if (!grounded && age > 3 && age < interval - 1) grounded = { x, y };
+        if (canopy && grounded) break;
+      }
+      if (canopy && grounded) break;
+    }
+
+    const positions = [];
+    let capture = false;
+    const translate = ctx.translate;
+    ctx.translate = function (x, y) {
+      if (capture) positions.push({ x, y });
+      return translate.call(this, x, y);
+    };
+    const drawLeaf = () => {
+      positions.length = 0;
+      capture = true;
+      try { drawWindLeaves(); } finally { capture = false; }
+      return positions[0] || null;
+    };
+    try {
+      if (!canopy || !grounded) return { foundBoth: false };
+      game.trees = [{ ...canopy, isGrowing: false, fallen: false }];
+      const onCanopy = drawLeaf();
+      game.trees = [{ ...grounded, isGrowing: false, fallen: false }];
+      const first = drawLeaf();
+      await new Promise(resolve => setTimeout(resolve, 550));
+      const second = drawLeaf();
+      return {
+        foundBoth: true,
+        startsInCrown: !!onCanopy && Math.abs(onCanopy.x - canopy.x) < 10,
+        landsBelowTrunk: !!first && first.y > grounded.y + 13,
+        restsInPlace: !!first && !!second && Math.hypot(first.x - second.x, first.y - second.y) < 0.1
+      };
+    } finally {
+      ctx.translate = translate;
+      game.gameMode = previous.mode;
+      isPaused = previous.paused;
+      weather = previous.weather;
+      game.trees = previous.trees;
+    }
+  });
+  expect(result).toEqual({ foundBoth: true, startsInCrown: true, landsBelowTrunk: true, restsInPlace: true });
+});
+
 test('fog drifts and changes shape as a mottled pale veil (#308)', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

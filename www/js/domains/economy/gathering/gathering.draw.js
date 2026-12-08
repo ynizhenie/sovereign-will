@@ -388,24 +388,26 @@ export function drawWindLeaves() {
   forEachInRect(game.trees, view.x0, view.y0, view.x1, view.y1, tree => {
     if (drawn >= 60 || !standing(tree)) return;
     const seed = tileVariantHash(Math.round(tree.x), Math.round(tree.y));
-    const interval = (5.5 + (seed % 17) / 10) / (0.45 + wind);
+    const fallDuration = 2.3;
+    const interval = 7 + (seed % 31) / 10;
     const phase = ((seed >>> 8) / 0x1000000) * interval;
     const age = (time + phase) % interval;
-    if (age > 2.3) return;
     const palm = !!tree.palm, savanna = thingAt(game.savannaTiles, tree.x, tree.y);
     const colors = palm ? ['#6f963e', '#93ac4d'] : savanna ? ['#9b914c', '#b0a65e'] :
       tree.apple ? ['#6b9148', '#91a85a', '#b6a65b'] : ['#527f3d', '#75994c', '#a0a95a'];
     const color = colors[(seed >>> 16) % colors.length];
-    const side = windX === 0 ? (seed & 1 ? 1 : -1) : Math.sign(windX);
-    const sourceX = tree.x + side * (palm ? 21 : 18) + ((seed >>> 4) % 5) - 2;
+    const fallingAge = Math.min(age, fallDuration);
+    const sourceX = tree.x + (seed >>> 4) % 25 - 12;
     const sourceY = tree.y - (palm ? 12 : savanna ? 11 : 15) + ((seed >>> 10) % 5) - 2;
-    const x = sourceX + windX * wind * age * 10 + Math.sin(age * 3 + seed) * 2;
-    const y = sourceY + windY * wind * age * 5 + age * (5 + wind * 3);
-    const alpha = Math.min(1, (2.3 - age) * 0.65);
+    const fallProgress = fallingAge / fallDuration;
+    const groundY = tree.y + (palm ? 20 : 16);
+    const x = sourceX + windX * wind * fallingAge * 10 + Math.sin(fallingAge * 3 + seed) * 2;
+    const y = sourceY + (groundY - sourceY) * fallProgress + windY * wind * fallingAge * 4 * (1 - fallProgress);
+    const alpha = Math.min(1, (interval - age) * 2);
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.translate(x, y);
-    ctx.rotate(Math.atan2(windY, windX) + age * (palm ? 1.8 : 2.5));
+    ctx.rotate(Math.atan2(windY, windX) + fallingAge * (palm ? 1.8 : 2.5));
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.ellipse(0, 0, palm ? 4 : 2.8, palm ? 0.9 : 1.8, 0, 0, Math.PI * 2);
