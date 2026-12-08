@@ -29,6 +29,44 @@ test('enemy melee fighters take separate positions instead of shoving one anothe
   expect(errors).toEqual([]);
 });
 
+test('both sides choose an open melee approach when the preferred attack tile is blocked', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const { clearResources, tileCenter } = window.sim.helpers;
+    clearResources();
+    game.gameMode = 'battle';
+    game.buildings = [];
+    game.enemyTents = [];
+
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = { x: (hall.gx + 8) * TILE_SIZE + 15, y: hall.gy * TILE_SIZE + 15 };
+    const radius = 30;
+    const preferred = meleeApproachPoint(target, 0, 0, radius);
+    const preferredGrid = getGridPos(preferred.x, preferred.y);
+    boulders.push({ ...tileCenter(preferredGrid.gx, preferredGrid.gy), hp: 4 });
+    resetTileIndex();
+
+    const playerPoint = meleeApproachPoint(target, 0, 0, radius, false);
+    const enemyPoint = meleeApproachPoint(target, 0, 0, radius, true);
+    const playerGrid = getGridPos(playerPoint.x, playerPoint.y);
+    const enemyGrid = getGridPos(enemyPoint.x, enemyPoint.y);
+    const distance = point => Math.hypot(point.x - target.x, point.y - target.y);
+    return {
+      preferredBlocked: isTileBlockedForSettler(preferredGrid.gx, preferredGrid.gy),
+      playerBlocked: isTileBlockedForSettler(playerGrid.gx, playerGrid.gy),
+      enemyBlocked: isTileBlockedForEnemyStrict(enemyGrid.gx, enemyGrid.gy),
+      playerDistance: distance(playerPoint),
+      enemyDistance: distance(enemyPoint)
+    };
+  });
+  expect(result.preferredBlocked).toBe(true);
+  expect(result.playerBlocked).toBe(false);
+  expect(result.enemyBlocked).toBe(false);
+  expect(result.playerDistance).toBeCloseTo(30, 5);
+  expect(result.enemyDistance).toBeCloseTo(30, 5);
+  expect(errors).toEqual([]);
+});
+
 test('a player fighter does not steer away from allies while closing on an enemy', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

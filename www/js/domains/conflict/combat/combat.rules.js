@@ -5,7 +5,7 @@ import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { game, getGridPos, getTileIndex, isDoor, onceThisTick, rand, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
 import { armorOf, getWeaponStats, helmetOf, isArrowWeapon, isCrossbowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, speakGolemActivation, startSwing } from '../../colony/settlers/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler } from '../../../engine/movement/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { woundBoar } from '../../economy/hunting/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
 import { territoryRadiusToward, tileVariantHash } from '../../world/index.js';
@@ -427,10 +427,23 @@ export function damageEnemy(en, amount) {
 // a normal settler's drawn radius plus a normal enemy's: what melee `approach` distances are set for
 export const NORMAL_BODIES = 21;
 
-/** @param {{x: number, y: number}} target @param {number} baseAngle @param {number} slot @param {number} radius */
-export function meleeApproachPoint(target, baseAngle, slot, radius) {
+/** @param {{x: number, y: number}} target @param {number} baseAngle @param {number} slot @param {number} radius @param {boolean} [isEnemy] */
+export function meleeApproachPoint(target, baseAngle, slot, radius, isEnemy = false) {
   const angle = baseAngle + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 0.9;
-  return { x: target.x + Math.cos(angle) * radius, y: target.y + Math.sin(angle) * radius };
+  const at = angle => ({ x: target.x + Math.cos(angle) * radius, y: target.y + Math.sin(angle) * radius });
+  const preferred = at(angle);
+  const blocked = point => {
+    const { gx, gy } = getGridPos(point.x, point.y);
+    return isEnemy ? isTileBlockedForEnemyStrict(gx, gy) : isTileBlockedForSettler(gx, gy);
+  };
+  if (!blocked(preferred)) return preferred;
+  for (let step = 1; step <= 8; step++) {
+    for (const direction of slot % 2 ? [1, -1] : [-1, 1]) {
+      const alternate = at(angle + direction * step * Math.PI / 8);
+      if (!blocked(alternate)) return alternate;
+    }
+  }
+  return preferred;
 }
 
 // ---- Pre-wave deployment

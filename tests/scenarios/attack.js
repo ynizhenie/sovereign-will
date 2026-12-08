@@ -330,7 +330,7 @@ Object.assign(window.sim, (() => {
     clearResources();
     const hall = getGridPos(townHall.x, townHall.y);
     const center = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
-    const start = center(hall.gx + 6, hall.gy), target = center(hall.gx + 11, hall.gy);
+    const startPos = center(hall.gx + 6, hall.gy), target = center(hall.gx + 11, hall.gy);
     const wallAt = center(hall.gx + 7, hall.gy);
     const makeWall = (point, side) => {
       const wall = createBuildingBlueprint('wall_wood', point.x, point.y);
@@ -340,10 +340,10 @@ Object.assign(window.sim, (() => {
     const route = (walls, isEnemy) => {
       game.buildings = walls;
       resetTileIndex();
-      return findPathAStar(start.x, start.y, target.x, target.y, isEnemy);
+      return findPathAStar(startPos.x, startPos.y, target.x, target.y, isEnemy);
     };
     const attackWall = (walls, path, wall) => {
-      const settler = makeSettler(1, start.x, start.y, { weapon: 'sword', role: 'soldier', speed: 0 });
+      const settler = makeSettler(1, startPos.x, startPos.y, { weapon: 'sword', role: 'soldier', speed: 0 });
       const enemy = createConfiguredEnemy(target, 'raider');
       enemy.fromWave = true;
       game.buildings = walls; game.settlers = [settler]; game.enemies = [enemy];
@@ -377,7 +377,7 @@ Object.assign(window.sim, (() => {
       longEnemyWalls.push(makeWall(point, 'blue'));
     }
     const longPlayerPath = route(longPlayerWalls, false), longEnemyPath = route(longEnemyWalls, true);
-    const longDetour = attackWall(longPlayerWalls, longPlayerPath, longPlayerWalls.find(wall => wall.y === start.y));
+    const longDetour = attackWall(longPlayerWalls, longPlayerPath, longPlayerWalls.find(wall => wall.y === startPos.y));
     return {
       shortDetour: { playerBlocked: shortDetour.pathBlocked, enemyBlocked: shortEnemyPath.isBlockedPath, wallDamaged: shortDetour.damaged },
       boundaryDetour: { playerBlocked: boundaryPlayerPath.isBlockedPath, enemyBlocked: boundaryEnemyPath.isBlockedPath },

@@ -431,7 +431,7 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       // A collision at the edge of a slot can leave a fighter just outside attack reach.
       const slotRadius = Math.max(bodyDistance + 2, reach - 4);
       meleeSlotTarget = meleeApproachPoint(
-        targetEnemy, tick.meleeAngles.get(targetEnemy), slot, slotRadius
+        targetEnemy, tick.meleeAngles.get(targetEnemy), slot, slotRadius, false
       );
     }
     if (inReach) {

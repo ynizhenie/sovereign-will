@@ -468,7 +468,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     const bodyDistance = targetRadius + en.radius;
     const slotRadius = Math.max(bodyDistance, Math.min(attackRange - 1, bodyDistance + 8));
     if (meleePathClear) {
-      meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius);
+      meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius, true);
       moveTarget = meleeSlotTarget;
     }
   }
