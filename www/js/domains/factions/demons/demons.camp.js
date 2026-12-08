@@ -188,7 +188,7 @@ export function campMeals() {
   return [
     ...pits().flatMap(p => (p.corpses || []).map(corpse => ({
       x: p.x, y: p.y, corpse,
-      take: () => { const i = (p.corpses || []).indexOf(corpse); if (i >= 0) p.corpses.splice(i, 1); }
+      take: () => { const corpses = p.corpses; if (!corpses) return; const i = corpses.indexOf(corpse); if (i >= 0) corpses.splice(i, 1); }
     }))),
     ...cages().filter(c => c.captive).map(c => {
       const captive = c.captive;

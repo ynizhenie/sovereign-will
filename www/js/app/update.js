@@ -7,6 +7,7 @@ import { refreshAffordability, updateUI } from '../ui/index.js';
 import { removeDeadEnemies, tickEnemies, tickEnemyRafts, tickEnemyTents, tickPortalWave, tickScouts, tickWaveTimer } from '../domains/conflict/waves/index.js';
 import { updatePendingRespawns } from '../domains/economy/gathering/index.js';
 import { tickDaytime, tickFog, tickPaths, tickWeather } from '../domains/world/index.js';
+import { separateSettlersFromEnemies } from '../engine/movement/index.js';
 import { tickMenuScene } from '../modes/menu/index.js';
 import { growCrops } from '../domains/economy/farming/index.js';
 import { fadeClearedBlight, makeBonesAndRot, raiseOnBlight, tickLanterns, updateTemporaryZombies } from '../domains/factions/undead/index.js';
@@ -82,6 +83,7 @@ export function update(dt, hud = true) {
   tickEnemies(dt);
   perfMark('enemies');
 
+  if (!game.plagueMode) separateSettlersFromEnemies();
   perfMark('collisions');
   for (const unit of game.settlers) tickAnimation(unit, dt);
   ageBloodAndDung(dt);

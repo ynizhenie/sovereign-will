@@ -1139,7 +1139,9 @@ function moveWaveBuildSiteNearBuilder(enemy) {
   delete enemy.tentBuildTarget;
   const nearby = getNearbyEnemyTentSite(enemy);
   enemy.muster = rally;
-  if (nearby && Math.hypot(nearby.x - enemy.x, nearby.y - enemy.y) <= GAME_CONFIG.enemyTents.buildDistance) {
+  if (nearby && Math.hypot(nearby.x - enemy.x, nearby.y - enemy.y) <= GAME_CONFIG.enemyTents.buildDistance &&
+      (!rally || Math.hypot(nearby.x - rally.x, nearby.y - rally.y) <=
+        Math.hypot(site.x - rally.x, site.y - rally.y) + GAME_CONFIG.enemyTents.buildDistance)) {
     nearby.builder = enemy;
     nearby.waveActive = true;
     enemy.tentBuildTarget = nearby;

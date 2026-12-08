@@ -184,6 +184,7 @@ test('an injured dog sleeps by its tent and heals only outside a wave', async ({
   const errors = await start(page, 'humans');
   const result = await page.evaluate(async () => {
     const { baseRadiusToward } = await import('/js/domains/conflict/combat/combat.rules.js');
+    window.sim.helpers.clearResources();
     spawnSettler('dog');
     const dog = settlers.find(s => s.type === 'dog');
     const tent = buildings.find(b => b.type === 'tent');

@@ -119,7 +119,7 @@ Object.assign(window.sim, (() => {
     stock.rawMeat = stock.food = 0;
     foodMix = {};
     run(5, { each: calm });
-    const humanFaction = { impHp: imp.hp, beastHp: beast.hp, rawMeat: stock.rawMeat };
+    const humanFaction = { corpses: corpses.length, rawMeat: stock.rawMeat };
 
     asFactions('demons', 'humans', `${seed}-demons`);
     buildings = [];
@@ -202,9 +202,10 @@ Object.assign(window.sim, (() => {
     portalQueue = [];
     stock.food = stock.rot = stock.rawMeat = 0;
     foodMix = {};
-    run(12, { each: calm });
+    let healed = false;
+    run(12, { each: () => { calm(); healed ||= wounded.hp === wounded.maxHp; } });
     const result = {
-      healed: wounded.hp === wounded.maxHp,
+      healed,
       corpses: corpses.length,
       food: stock.food,
       rotFood: foodMix.rot || 0,

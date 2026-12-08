@@ -69,9 +69,9 @@ function renderOffers() {
     const itemLabel = item.label || offer.itemId;
     const available = offer.remaining > 0;
     const affordable = canTrade(offer);
-    const discount = offer.originalCost && offer.discountPercent > 0;
-    const cost = discount
-      ? `${escapeHtml(t('trader.cost'))}: <del>${richText(formatCost(offer.originalCost))}</del> <span class="trader-discount">-${escapeHtml(String(offer.discountPercent))}%</span> <strong>${richText(formatCost(offer.cost))}</strong>`
+    const percent = offer.discountPercent ?? 0;
+    const cost = offer.originalCost && percent > 0
+      ? `${escapeHtml(t('trader.cost'))}: <del>${richText(formatCost(offer.originalCost))}</del> <span class="trader-discount">-${escapeHtml(String(percent))}%</span> <strong>${richText(formatCost(offer.cost))}</strong>`
       : `${escapeHtml(t('trader.cost'))}: ${richText(formatCost(offer.cost))}`;
     return `<article class="trader-offer">
       <div class="trader-offer-item">${iconHtml(item.icon)}<span>${escapeHtml(itemLabel)} ×${offer.amount}</span></div>
@@ -109,7 +109,7 @@ export function initTraderUI(pauseHandler) {
     const sellButton = /** @type {HTMLButtonElement | null} */ (target.closest('[data-trader-sell]'));
     if (sellButton && !sellButton.disabled) {
       const offerId = sellButton.dataset.traderSell;
-      if (sellTraderGoods(offerId)) {
+      if (offerId && sellTraderGoods(offerId)) {
         renderOffers();
         updateCraftLists();
         updateUI();

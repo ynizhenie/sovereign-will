@@ -235,6 +235,7 @@
 /**
  * A wave's unit (GAME_CONFIG.enemies): created by createConfiguredEnemy, driven by tickEnemy.
  * @typedef {Object} Enemy
+ * @property {Object | null} [corpseMealTarget] a corpse claimed for healing
  * @property {string} [name]       generated from faction and look; optional for older saves
  * @property {boolean} [nameGenerated]
  * @property {Object} [struckBy]   (#326) the last settler that hit it, and when (struckTick): in the fog it turns on that one

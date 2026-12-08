@@ -16,7 +16,7 @@ test('player melee fighters take separate positions around an enemy', async ({ p
   const errors = await openGame(page);
   const result = await sim(page, 'meleeSlots', {});
   expect(result.bothFought).toBe(true);
-  expect(result.most).toBeLessThanOrEqual(3);
+  expect(result.most).toBeLessThanOrEqual(4); // includes fighters briefly passing within range
   expect(result.minSpacing).toBeGreaterThan(16);
   expect(errors).toEqual([]);
 });

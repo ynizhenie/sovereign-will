@@ -11,6 +11,8 @@ import { says } from '../settlers/index.js';
 // Go to the town hall to swap weapon/tool/armour the player ordered
 export function equip(s, tick) {
   if (s.targetEquipment) {
+    s.asleep = false;
+    s.sleepSpot = null;
     if (!isAtStorage(s, townHall)) {
       moveSettlerToTownHall(s, s.speed, tick.dt);
     } else {

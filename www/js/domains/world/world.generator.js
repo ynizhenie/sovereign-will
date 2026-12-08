@@ -161,7 +161,7 @@ function removeIsolatedSandCells() {
       key,
       x: gx * TILE_SIZE + 15,
       y: gy * TILE_SIZE + 15,
-      isOcean: neighbours.some(water => water.isOcean)
+      isOcean: neighbours.some(water => water?.isOcean)
     });
   }
   if (!isolated.length) return;

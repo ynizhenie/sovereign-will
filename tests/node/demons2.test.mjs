@@ -29,7 +29,7 @@ test('demons retaliate against a distant archer instead of continuing corpse wor
 
 test('only demon units in the demon faction process corpses', () => {
   expect(sim.demonForeignUnitsIgnoreCorpses({})).toEqual({
-    humanFaction: { impHp: 20, beastHp: 20, rawMeat: 0 },
+    humanFaction: { corpses: 2, rawMeat: 0 },
     demonFaction: { corpseStillThere: true, rawMeat: 0 }
   });
 });

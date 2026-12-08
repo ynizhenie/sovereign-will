@@ -28,7 +28,7 @@ test('undead unarmed presets spawn in pairs; humans and demons have no unarmed w
       waveNum = 1; enemies = []; enemyTents = []; enemyTentBlueprints = [];
       startNextWave();
       return [...enemies, ...enemyRafts.flatMap(raft => raft.units)]
-        .map(enemy => ({ weapon: enemy.weapon, tool: enemy.tool || null }));
+        .map(enemy => ({ weapon: enemy.weapon, tool: getEnemyDef(enemy).necromancer ? 'necro_staff' : enemy.tool || null }));
     };
     const result = {
       humans: firstWave('humans'),

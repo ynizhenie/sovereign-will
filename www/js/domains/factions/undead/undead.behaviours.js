@@ -325,7 +325,7 @@ export function corpsesToGraves(s, tick) {
     const grave = load.forGrave;
     if (!game.buildings.includes(grave)) { game.corpses.push(Object.assign(load.corpse, { x: s.x, y: s.y })); s.carrying = null; return false; }
     s.patrolTarget = null;
-    if (Math.hypot(grave.x - s.x, grave.y - s.y) > 26) { moveEntityTowards(s, grave.x, grave.y, s.speed * GAME_CONFIG.corpseHaul.speed, false, tick.dt); return true; }
+    if (Math.hypot(grave.x - s.x, grave.y - s.y) > TILE_SIZE) { moveEntityTowards(s, grave.x, grave.y, s.speed * GAME_CONFIG.corpseHaul.speed, false, tick.dt); return true; }
     const n = game.corpses.filter(k => byGrave(k, grave)).length;
     game.corpses.push(Object.assign(load.corpse, { x: grave.x + (n % 2 ? 10 : -10), y: grave.y + 12 }));
     s.carrying = null;

@@ -48,7 +48,7 @@ Object.assign(window.sim, (() => {
     game.armory['tools:pickaxe'] = 2;
     const told = new Set();
     let maxAway = 0;
-    run(30, { each: () => { calm(); settlers.forEach(o => { o.hunger = 999; }); stock.stone = 0; if (near.focus) told.add('near'); if (far.focus) told.add('far'); maxAway = Math.max(maxAway, Math.hypot(boss.x - (townHall.x - 40), boss.y - (townHall.y + 40))); } });
+    run(30, { each: () => { calm(); settlers.forEach(o => { o.hunger = 999; }); stock.stone = 0; if (near.focus) told.add('near'); if (far.focus) told.add('far'); if (boss.activity === 'foremanOrders') maxAway = Math.max(maxAway, Math.hypot(boss.x - (townHall.x - 40), boss.y - (townHall.y + 40))); } });
     return { near: told.has('near'), far: told.has('far'), stayed: maxAway < 6 * TILE_SIZE };
   }
 

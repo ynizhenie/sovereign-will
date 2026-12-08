@@ -127,7 +127,7 @@ Object.assign(window.sim, (() => {
     enemies = [melee, archer];
     damageSettler(soldier, 1, archer);
     fightEnemies(soldier, createSettlerTick(1 / 60));
-    return { closest: soldier.meleeApproachTarget === melee };
+    return { closest: soldier.fightTarget === melee };
   }
 
   function campProtection({ seed = 'camp-protection' } = {}) {
@@ -176,7 +176,7 @@ Object.assign(window.sim, (() => {
     const hitInRange = wall.hp < 1000;
 
     const archer = makeSettler(2, townHall.x + 120, townHall.y + 120, {
-      weapon: 'bow', role: 'archer', quiver: true, arrows: 8, speed: 0
+      weapon: 'bow', role: 'archer', quiver: true, arrows: 0, speed: 0
     });
     const archerEnemy = createConfiguredEnemy({ x: archer.x + 400, y: archer.y }, 'raider');
     archerEnemy.hp = archerEnemy.maxHp = 1e5;
@@ -191,6 +191,7 @@ Object.assign(window.sim, (() => {
     archerWall.x = archer.x + daggerRange - 1;
     resetTileIndex();
     archer.path = [{ x: archerWall.x, y: archerWall.y }];
+    archer.isBlockedPath = true;
     archer.attackCooldown = 0;
     engageEnemy(archer, createSettlerTick(1 / 60), archerEnemy, null, 1 / 60);
     return { noHitOutOfRange, hitInRange, archerNoHitOutOfRange, archerHitInRange: archerWall.hp < 1000 };
@@ -464,6 +465,7 @@ Object.assign(window.sim, (() => {
       const wall = { type: 'wall_wood', x: townHall.x + 180, y: townHall.y, hp: 1000, maxHp: 1000 };
       buildings.push(wall);
       const enemy = createConfiguredEnemy({ x: wall.x + 25, y: wall.y }, key);
+      enemy.arrows = 0;
       enemy.speed = 0;
       enemy.isBlockedPath = true;
       enemies = [enemy];

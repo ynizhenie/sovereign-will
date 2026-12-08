@@ -129,7 +129,19 @@ export function enterMenuWorld(scene = '') {
   const spr = screenPixelRatio;
   const sceneName = menuWorld.scene;
   const view = canvas.getBoundingClientRect();
+  const lakeDirections = view.width >= view.height
+    ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    : [[0, 1], [0, -1]];
+  const lakeDirection = sceneName === 'islands'
+    ? lakeDirections[Math.floor(Math.random() * lakeDirections.length)]
+    : [1, 0];
   menuWorld.viewScale = MENU_WORLD.cssScale;
+  if (sceneName === 'islands') {
+    const along = lakeDirection[0] ? view.width : view.height;
+    const across = lakeDirection[0] ? view.height : view.width;
+    // The hall sits five tiles from the lake centre; shore resources extend three tiles across.
+    menuWorld.viewScale = Math.min(menuWorld.viewScale, along / (13 * TILE_SIZE), across / (9 * TILE_SIZE));
+  }
   const viewW = canvas.width / spr / menuWorld.viewScale, viewH = canvas.height / spr / menuWorld.viewScale;
   // the view and a margin, the border zone well off the screen
   const cols = Math.max(20, Math.ceil(viewW / TILE_SIZE) + 2 * BORDER_MARGIN + 4);
@@ -144,25 +156,21 @@ export function enterMenuWorld(scene = '') {
   const v0 = toWorld(view.left, view.top), v1 = toWorld(view.right, view.bottom);
 
   const centreGrid = [Math.round(cols / 2), Math.round(rows / 2)];
-  const lakeDirections = view.width >= view.height
-    ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
-    : [[0, 1], [0, -1]];
-  const lakeDirection = sceneName === 'islands'
-    ? lakeDirections[Math.floor(Math.random() * lakeDirections.length)]
-    : [1, 0];
   const lakeProjectionLimit = MENU_LAKE_WIDTH_TILES / 2;
   const projectionPoint = (distance, sign) => [
     centreGrid[0] + lakeDirection[0] * distance * sign,
     centreGrid[1] + lakeDirection[1] * distance * sign
   ];
+  const lakeTangent = [-lakeDirection[1], lakeDirection[0]];
+  const farShore = projectionPoint(4, 1);
+  const homeShore = projectionPoint(3, -1);
   const lakeScene = sceneName === 'islands'
     ? {
       center: centreGrid,
       direction: lakeDirection,
-      tangent: [-lakeDirection[1], lakeDirection[0]],
+      tangent: lakeTangent,
       first: projectionPoint(5, -1),
-      second: projectionPoint(4, 1),
-      homeShore: projectionPoint(3, -1)
+      homeShore
     }
     : null;
   // The town hall is the anchor; the crossing scene puts it on the first shore.
@@ -240,15 +248,14 @@ export function enterMenuWorld(scene = '') {
     }
   }
   const shorePoint = (across, depth) => [
-    lakeScene.second[0] + lakeScene.tangent[0] * across + lakeScene.direction[0] * depth,
-    lakeScene.second[1] + lakeScene.tangent[1] * across + lakeScene.direction[1] * depth
+    farShore[0] + lakeTangent[0] * across + lakeDirection[0] * depth,
+    farShore[1] + lakeTangent[1] * across + lakeDirection[1] * depth
   ];
   const homeShorePoint = (across, depth) => [
-    lakeScene.homeShore[0] + lakeScene.tangent[0] * across - lakeScene.direction[0] * depth,
-    lakeScene.homeShore[1] + lakeScene.tangent[1] * across - lakeScene.direction[1] * depth
+    homeShore[0] + lakeTangent[0] * across - lakeDirection[0] * depth,
+    homeShore[1] + lakeTangent[1] * across - lakeDirection[1] * depth
   ];
   const dockAcross = lakeScene ? [-2, -1, 1, 2][Math.floor(Math.random() * 4)] : 0;
-  const dockPosition = lakeScene && homeShorePoint(dockAcross, 0);
   const randomShorePoints = (point, slots, min, max, occupied = new Set()) => {
     const choices = slots.filter(([across, depth]) => !occupied.has(`${across},${depth}`));
     for (let i = choices.length - 1; i > 0; i--) {
@@ -325,7 +332,7 @@ export function enterMenuWorld(scene = '') {
   if (lakeScene) {
     map.palms = lakePalms;
     map.water = lakeTiles;
-    map.buildings.push(['dock', ...dockPosition]);
+    map.buildings.push(['dock', ...homeShorePoint(dockAcross, 0)]);
   }
   // what each scene stands on, round the hall
   if (sceneName === 'fishing') {
@@ -389,7 +396,7 @@ export function enterMenuWorld(scene = '') {
     game.settlers = [Object.assign(createSettler('normal', 1, hall[0] + 45, hall[1]), { tool: 'hoe', backpack: true, wateringCan: true })];
     if (menuWorld.farmCrop === 'rice') stock.riceSeeds = Infinity;
     else stock.wheatSeeds = Infinity;
-  } else if (sceneName === 'islands') {
+  } else if (lakeScene) {
     const settlerPosition = [
       hall[0] + lakeScene.tangent[0] * 45,
       hall[1] + lakeScene.tangent[1] * 45
@@ -697,10 +704,9 @@ function setDemonPatrolTarget(demon, fight) {
     target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   }
   const reach = getSettlerReach(demon);
-  target = reachablePatrolSpot(target, demon, reach) ||
+  demon.patrolTarget = reachablePatrolSpot(target, demon, reach) ||
     freePatrolSpotNear(target.x, target.y, demon, reach) ||
     freePatrolSpotNear(demon.x, demon.y, demon, reach, 150);
-  demon.patrolTarget = target;
 }
 
 function reachablePatrolSpot(point, demon, reach) {

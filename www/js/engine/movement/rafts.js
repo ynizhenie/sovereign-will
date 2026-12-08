@@ -237,10 +237,11 @@ function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     const component = waterComponents.get(tileKey(source.water.x, source.water.y));
     if (!component) continue;
     const routes = waterPathsFrom(source.water);
+    if (!routes) continue;
     let shore = null;
     for (const water of game.waterTiles) {
       if (waterComponents.get(tileKey(water.x, water.y)) !== component) continue;
-      const waterSteps = routes && routes.distance.get(tileKey(water.x, water.y));
+      const waterSteps = routes.distance.get(tileKey(water.x, water.y));
       if (waterSteps === undefined) continue;
       const land = getLandApproach(water, targetReach);
       if (!land) continue;
@@ -600,8 +601,9 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
 
 function nearestWater(point) {
   indexWater();
+  const empty = /** @type {import('../world/types.js').WaterTile | null} */ (null);
   return game.waterTiles.reduce((best, tile) =>
-    (!best || Math.hypot(tile.x - point.x, tile.y - point.y) < Math.hypot(best.x - point.x, best.y - point.y) ? tile : best), null);
+    (!best || Math.hypot(tile.x - point.x, tile.y - point.y) < Math.hypot(best.x - point.x, best.y - point.y) ? tile : best), empty);
 }
 
 export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, walkOnLand) {

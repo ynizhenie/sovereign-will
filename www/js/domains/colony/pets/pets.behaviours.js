@@ -85,6 +85,13 @@ function tickBeast(s, tick, kind) {
   if (s.petHealing && (foe || tick.isWaveActive)) {
     s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
   }
+  if (!foe && kind === 'beast' && s.petHungry && getPlayerFaction().id === 'demons') {
+    const corpse = nearest(game.corpses.filter(co => Math.hypot(co.x - s.x, co.y - s.y) < 12 * TILE_SIZE && !co.raising), s);
+    if (corpse) {
+      s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
+      if (devour(s, corpse, tick)) return 'petDevour';
+    }
+  }
   if (s.hp < s.maxHp && !foe && !tick.isWaveActive) {
     const recovery = sleepToHeal(s, tick, kind);
     if (recovery) return recovery;
@@ -100,11 +107,6 @@ function tickBeast(s, tick, kind) {
     if (Math.hypot(foe.x - s.x, foe.y - s.y) > bite.approach + foe.radius) moveEntityTowards(s, foe.x, foe.y, speed, false, tick.dt);
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
-  }
-  // a beast, hungry: a corpse
-  if (kind === 'beast' && s.petHungry) {
-    const corpse = nearest(game.corpses.filter(co => Math.hypot(co.x - s.x, co.y - s.y) < 12 * TILE_SIZE && !co.raising), s);
-    if (corpse && devour(s, corpse, tick)) return 'petDevour';
   }
   // a dog: a boar hidden in the grass, flushed out (the hunters see it and go after it)
   if (kind === 'dog' && !s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
@@ -163,6 +165,7 @@ function petSleepAssignment(s, kind) {
     return spot;
   };
   const homeType = kind === 'dog' ? 'tent' : 'demon_den';
+  /** @type {(import('../../../engine/world/types.js').Building | import('../../../engine/world/types.js').TownHall)[]} */
   const homes = game.buildings.filter(b => b.side !== 'red' && b.type === homeType && insideBase(b.x, b.y))
     .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
   homes.push(townHall);
@@ -201,7 +204,8 @@ function sleepToHeal(s, tick, kind) {
     return 'petHeal';
   }
   if (s.petSleep <= 0) s.petSleep = config().sleepSeconds[1];
-  const healing = getDefinition('buildings', assignment.home.type)?.healPerSecond || GAME_CONFIG.daytime.sleepHealPerSecond;
+  const shelter = 'type' in assignment.home ? getDefinition('buildings', assignment.home.type) : null;
+  const healing = shelter?.healPerSecond || GAME_CONFIG.daytime.sleepHealPerSecond;
   s.hp = Math.min(s.maxHp, s.hp + healing * tick.dt);
   s.petSleep = Math.max(0, s.petSleep - tick.dt);
   if (s.hp >= s.maxHp) {

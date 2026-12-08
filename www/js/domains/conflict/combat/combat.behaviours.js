@@ -150,6 +150,10 @@ export function strikeBack(s, tick) {
   // (another only if it's a tile nearer: two shooting from about as far, it keeps to the one it's after)
   if (target !== attacker && (nearestDistance >= attackerDistance - TILE_SIZE ||
       (!isRangedWeapon(s.weapon) && meleeFull(target, tick)))) target = attacker;
+  if (s.fightTarget !== target && game.gameMode === 'battle') {
+    s.moveVx = 0;
+    s.moveVy = 0;
+  }
   s.fightTarget = target;
   return engageEnemy(s, tick, target, target === attacker ? attacker : null, tick.dt);
 }
@@ -164,6 +168,7 @@ export function fightEnemies(s, tick) {
       .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
     if (target) {
       s.patrolTarget = null;
+      s.fightTarget = target;
       return engageEnemy(s, tick, target, target, dt);
     }
   }
@@ -367,7 +372,12 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       game.pathTick - (s.lastAttackedTick ?? -Infinity) < 90
   );
   const closeDagger = daggerTriggered && !s.towerAssignment;
-  if (closeDagger && !wasCloseDagger) s.attackCooldown = 0;
+  if (closeDagger && !wasCloseDagger) {
+    s.attackCooldown = 0;
+    s.path = null;
+    s.pathTarget = null;
+    s.isBlockedPath = false;
+  }
   s.closeDaggerActive = closeDagger;
   if (s.towerAssignment) s.daggerTarget = null;
   const emptyQuiverDagger = usesDagger(s); // (#326: out of arrows, a dagger: melee)
@@ -437,14 +447,14 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
       if (meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
-        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt);
+        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
       }
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
     } else if (breakWhatsInTheWay(s)) {
       // (#326) the enemy's wall or door in its way, broken through
     } else if (meleeSlotTarget) {
       // in melee each takes a side of its own round the enemy (#208)
-      moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt);
+      moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
     } else {
       moveEntityTowards(s, targetEnemy.x, targetEnemy.y, s.speed, false, dt);
     }

@@ -124,6 +124,7 @@ function campGuardTarget(en) {
 
 /** @typedef {import('../../../engine/world/types.js').Settler} Settler */
 /** @typedef {import('../../../engine/world/types.js').TownHall} TownHall */
+/** @typedef {import('../../../engine/world/types.js').Trader} Trader */
 /** @typedef {import('../../../engine/world/types.js').Enemy & { healTarget?: import('../../../engine/world/types.js').Enemy | null }} EnemyWithHealTarget */
 
 // An enemy medic (#203) follows one wounded ally at a time and heals at close range. True while it heals.

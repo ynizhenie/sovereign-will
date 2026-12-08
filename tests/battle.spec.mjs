@@ -1644,7 +1644,7 @@ test('battle melee fighters do not count approaching allies toward the melee lim
     startBattleFight();
     update(1 / 60);
     return {
-      targets: settlers.map(settler => settler.meleeApproachTarget?.enemyKey),
+      targets: settlers.map(settler => settler.fightTarget?.enemyKey),
       meleeCloser: settlers.every(settler =>
         Math.hypot(melee.x - settler.x, melee.y - settler.y) <
         Math.hypot(archer.x - settler.x, archer.y - settler.y))
@@ -1669,7 +1669,7 @@ test('battle melee fighters do not chase a distant archer over a nearer attacker
     damageSettler(settler, 1, archer);
     update(1 / 60);
     return {
-      target: settler.meleeApproachTarget?.enemyKey,
+      target: settler.fightTarget?.enemyKey,
       meleeCloser: Math.hypot(melee.x - settler.x, melee.y - settler.y) <
         Math.hypot(archer.x - settler.x, archer.y - settler.y)
     };
@@ -1747,20 +1747,27 @@ test('melee units do not recoil while closing on a large enemy', async ({ page }
     target.trapped = true;
     startBattleFight();
     const previous = settlers.map(s => ({ x: s.x, y: s.y }));
-    let reversals = 0;
+    const reachedMelee = new Set();
+    let reversals = 0, maxStepRatio = 0;
     for (let frame = 0; frame < 60 * 18 && battle.phase === 'fight'; frame++) {
       update(1 / 60);
       settlers.forEach((unit, i) => {
         const vx = unit.x - previous[i].x, vy = unit.y - previous[i].y;
         const progress = vx * (target.x - unit.x) + vy * (target.y - unit.y);
-        if (progress < -0.5) reversals++;
+        if (!reachedMelee.has(unit) && progress < -0.5) reversals++;
+        const weaponRange = getWeaponStats(unit, 'combat').range;
+        const meleeReach = unit.visualRadius + target.radius + Math.max(6, weaponRange - TILE_SIZE);
+        if (Math.hypot(unit.x - target.x, unit.y - target.y) <= meleeReach) reachedMelee.add(unit);
+        maxStepRatio = Math.max(maxStepRatio, Math.hypot(vx, vy) / (unit.speed * GAME_CONFIG.movementScale));
         previous[i] = { x: unit.x, y: unit.y };
       });
     }
-    return { reversals, assigned: settlers.filter(unit => unit.fightTarget === target).length };
+    return { reversals, maxStepRatio, reached: reachedMelee.size, assigned: settlers.filter(unit => unit.fightTarget === target).length };
   });
   expect(movement.assigned).toBe(5);
+  expect(movement.reached).toBe(5);
   expect(movement.reversals).toBe(0);
+  expect(movement.maxStepRatio).toBeLessThanOrEqual(1.01);
 });
 
 test('melee fighters do not recoil when paths are replanned toward moving enemies', async ({ page }) => {

@@ -30,7 +30,6 @@ Object.assign(window.sim, (() => {
     const archer = makeSettler(900, townHall.x - 40, townHall.y + 40, { weapon: 'bow', role: 'archer', quiver: true, arrows: 12 });
     settlers.push(archer);
     stock.wood = 77;
-    game.coins = 26;
     game.traderSalePenalties = ['wood'];
     run(15, { holdWaves: false });
     tower.guards = [archer]; archer.towerAssignment = tower; // pointers both ways, as the save is made

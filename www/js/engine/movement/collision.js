@@ -1,7 +1,7 @@
 // Bodies and what stops them: walls, water, natural obstacles, and the map's edge
 
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, getTileIndex, townHall } from '../world/index.js';
-import { forEachSettlerNear } from './neighbours.js';
+import { forEachEnemyNear, forEachSettlerNear, refreshMovingBuckets } from './neighbours.js';
 
 export function collidesWithBoxList(x, y, radius, objects, halfSize) {
   return objects.some(object => {
@@ -141,6 +141,55 @@ export function getSettlerAvoidance(entity) {
 
 export function collidesWithEnemyNaturalResource(x, y, radius) {
   return collidesWithTiles(x, y, radius, [['trees', 14], ['solids', 14]]);
+}
+
+export function separateSettlersFromEnemies() {
+  if (!game.enemies.length || !game.settlers.length) return;
+  for (let round = 0; round < 4; round++) {
+    if (!separateSettlersFromEnemiesOnce()) return;
+  }
+}
+
+function separateSettlersFromEnemiesOnce() {
+  refreshMovingBuckets();
+  let maxEnemyRadius = 0;
+  for (const en of game.enemies) maxEnemyRadius = Math.max(maxEnemyRadius, en.radius || 0);
+  let moved = false;
+  for (const s of game.settlers) {
+    if (s.towerAssignment || s.ghostly) continue; // up in a watchtower; (#314) a ghost: through everyone
+    const sRadius = s.visualRadius || s.radius;
+    forEachEnemyNear(s.x, s.y, sRadius + maxEnemyRadius, en => {
+      if (en.ghostly) return;
+      let dx = s.x - en.x, dy = s.y - en.y;
+      const reach = sRadius + en.radius;
+      if (Math.abs(dx) >= reach || Math.abs(dy) >= reach) return;
+      let dist = Math.hypot(dx, dy);
+      const overlap = reach - dist;
+      if (overlap <= 0) return;
+      if (dist === 0) { dx = 1; dy = 0; dist = 1; }
+      const nx = dx / dist, ny = dy / dist;
+      const canMove = (unit, share, sign) => !collidesWithWall(unit.x + sign * nx * overlap * share, unit.y + sign * ny * overlap * share, Math.min(unit.radius, 13));
+      let settlerShare = 0.5, enemyShare = 0.5;
+      if (!canMove(s, 0.5, 1)) { settlerShare = 0; enemyShare = canMove(en, 1, -1) ? 1 : 0; }
+      else if (!canMove(en, 0.5, -1)) { enemyShare = 0; settlerShare = canMove(s, 1, 1) ? 1 : 0; }
+      if (!settlerShare && !enemyShare) {
+        // Both are pinned along the line between them. Make room along the wall instead.
+        const step = Math.min(overlap, 5);
+        for (const sign of [-1, 1]) {
+          const x = en.x - ny * step * sign, y = en.y + nx * step * sign;
+          if (collidesWithWall(x, y, Math.min(en.radius, 13), true)) continue;
+          en.x = x; en.y = y;
+          moved = true;
+          return;
+        }
+        return;
+      }
+      s.x += nx * overlap * settlerShare; s.y += ny * overlap * settlerShare;
+      en.x -= nx * overlap * enemyShare; en.y -= ny * overlap * enemyShare;
+      moved = true;
+    });
+  }
+  return moved;
 }
 
 // In the world; (#326) in a battle, off the red strip round the field too, but for one fleeing in a panic

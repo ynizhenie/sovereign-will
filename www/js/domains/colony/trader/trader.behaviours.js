@@ -215,8 +215,9 @@ export function normalizeTraderOffers(trader) {
   for (const offer of trader.offers) {
     const price = PURCHASE_PRICES[offer.id];
     if (!price) continue;
-    if (offer.discountPercent > 0) {
-      const discounted = discountedPrice(price, offer.discountPercent);
+    const percent = offer.discountPercent ?? 0;
+    if (percent > 0) {
+      const discounted = discountedPrice(price, percent);
       if (discounted.percent > 0) {
         offer.cost = discounted.cost;
         offer.originalCost = discounted.originalCost;
@@ -284,7 +285,7 @@ function faceNearestSettler(trader, dt) {
   let nearest = null;
   let nearestDistance = Infinity;
   for (const settler of game.settlers) {
-    if (settler.hp <= 0 || settler.leaving || settler.leftColony || settler.ghostGone > 0) continue;
+    if (settler.hp <= 0 || settler.leaving || settler.leftColony || (settler.ghostGone ?? 0) > 0) continue;
     const dx = settler.x - trader.x, dy = settler.y - trader.y;
     const distance = dx * dx + dy * dy;
     if (distance < nearestDistance) {

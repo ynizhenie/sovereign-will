@@ -103,7 +103,8 @@ test('all portals connect within their own side, not across the battle line', as
       }
     }
     const travel = (side, targetSide = side) => {
-      const source = buildings.find(portal => portal.side === side);
+      const own = buildings.filter(portal => portal.side === side);
+      const source = side === 'red' && targetSide === 'green' ? own.at(-1) : own[0];
       const entity = { x: source.x, y: source.y };
       const target = at(targetSide, 0.92);
       const result = takePortal(entity, target.x, target.y, side);
@@ -152,13 +153,16 @@ test('a red archer finds a reachable platform entrance when the nearest side is 
     put('b', 'watchtower', 28, 12);
     for (const [gx, gy] of [[27, 11], [28, 10], [29, 11]]) put('b', 'wall_stone', gx, gy);
     put('u', 'humans:bow', 28, 6);
-    put('u', 'humans:sword', 22, 12);
-    fight(15);
-    const enemy = enemies[0];
-    return {
-      onPlatform: !!enemy?.platform && Math.hypot(enemy.x - enemy.platform.x, enemy.y - enemy.platform.y) < 1,
-      shot: projectiles.some(projectile => projectile.fromEnemy && projectile.fromTower)
-    };
+    put('u', 'humans:sword', 18, 12);
+    settlers[0].hp = settlers[0].maxHp = 1_000_000;
+    let onPlatform = false, shot = false;
+    fight(15, () => {
+      const enemy = enemies[0];
+      onPlatform ||= !!enemy?.platform && Math.hypot(enemy.x - enemy.platform.x, enemy.y - enemy.platform.y) < 1;
+      shot ||= projectiles.some(projectile => projectile.fromEnemy && projectile.fromTower);
+      return onPlatform && shot;
+    });
+    return { onPlatform, shot };
   });
   expect(result).toEqual({ onPlatform: true, shot: true });
 });
