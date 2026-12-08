@@ -8,7 +8,7 @@ import { drawIcon, getResourceIconName } from '../../../ui/index.js';
 import { game } from '../../../engine/world/index.js';
 import { armorOf, isCrossbowWeapon, isRangedWeapon, isSpearWeapon, isSwordWeapon, usesDagger } from '../equipment/index.js';
 import { drawHeadTexture, lookOf } from './settlers.looks.js';
-import { castShadow, drawShadowPath, getDarkness, getSun, MIN_SHADOW_ALPHA } from '../../world/index.js';
+import { castShadow, drawShadowPath, drawWindFlame, getDarkness, getSun, MIN_SHADOW_ALPHA } from '../../world/index.js';
 import { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
 import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
@@ -363,29 +363,30 @@ function drawCarriedInHands(s) {
 // A torch held up in its hand (#257), drawn round the unit's centre (after translate), its flame flickering.
 // (#298) From its hand (where drawFigure puts it at rest), its stick up and a little out: it hung in the air
 // out in front of it
-export function drawHandTorch(facing, r) {
+export function drawHandTorch(facing, r, unit = null) {
   const f = facing || 0, grip = gripAt(r);
-  const hx = Math.cos(f) * grip.x - Math.sin(f) * grip.y, hy = Math.sin(f) * grip.x + Math.cos(f) * grip.y;
+  const hand = unit ? handAt(unit, r) : {
+    x: Math.cos(f) * grip.x - Math.sin(f) * grip.y,
+    y: Math.sin(f) * grip.x + Math.cos(f) * grip.y
+  };
+  const hx = hand.x, hy = hand.y;
   const tx = hx + Math.cos(f) * 3, ty = hy - 9;
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(hx, hy + 2); ctx.lineTo(tx, ty); ctx.stroke();
-  const fx = tx, fy = ty - 3, k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
-  ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(fx, fy - 2, 3 * k, 4.5 * k, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(fx, fy - 1.5, 1.5 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+  drawWindFlame(tx, ty - 5, 0.75, r);
 }
 
-// A torch put to its side for a fight (#279): hung at its belt on the other side, angled down, still lit
+// A torch put low at its side for a fight (#279), clear of the hands on the weapon.
 export function drawSideTorch(facing, r) {
-  const f = (facing || 0) + 1.9, x = Math.cos(f) * (r - 2), y = Math.sin(f) * (r - 2);
+  const f = (facing || 0) + 1.9, x = Math.cos(f) * (r - 2), y = Math.max(Math.abs(Math.sin(f)) * (r - 2), r * 0.85);
   ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 2.2;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 7); ctx.stroke();
-  const k = 1 + Math.sin(animationTimeMs() / 90 + r) * 0.15;
-  ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 2, 2.2 * k, 3.4 * k, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x - 0.5, y - 1.6, 1.1 * k, 1.8 * k, 0, 0, Math.PI * 2); ctx.fill();
+  drawWindFlame(x - 0.5, y - 2, 0.58, r);
 }
 
 export function torchAtSide(unit, hasTorch = !!unit.torchInHand, hasHeldItem = unit.weapon !== 'fist' || unit.tool !== 'none') {
-  return hasTorch && ((game.pathTick - (unit.struckAt ?? -1e9) < 150 && hasHeldItem) || (unit.working || 0) > 0);
+  const fighting = (unit.swingT || 0) > 0 || game.pathTick - (unit.struckAt ?? -1e9) < 150;
+  return hasTorch && ((fighting && hasHeldItem) || (unit.working || 0) > 0);
 }
 
 // Asleep (#257): a few z's drifting up off it
@@ -1097,7 +1098,7 @@ export function drawSettlers(only = null, bare = false) {
       if (workTool) { ctx.save(); applyHeldItemPose(s); drawWorkTool(workTool, k); ctx.restore(); }
       // a berry in its hand as it draws it back from the bush (#279)
       if (picking && Math.sin(game.pathTick * 0.3) < -0.3) { ctx.save(); applyHeldItemPose(s); ctx.fillStyle = '#5b6ee1'; ctx.beginPath(); ctx.arc(1, 0, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-      if (torchHeld && !s.asleep) drawHandTorch(s.facing, s.visualRadius);
+      if (torchHeld && !s.asleep) drawHandTorch(s.facing, s.visualRadius, s);
       else if (torchAside && !s.asleep) drawSideTorch(s.facing, s.visualRadius);
       if (food && s.eating) { drawIcon(ctx, s.eating.icon, food.x, food.y - 2, 9); if (food.bite > 0.95) { ctx.fillStyle = '#d4a373'; ctx.fillRect(food.x + 3, food.y + 3, 2, 2); } }
     };

@@ -1,9 +1,9 @@
 // Weather (#308), Endless only: clear, rain, fog or a storm, one after another (GAME_CONFIG.weather), each
-// coming on and going off gradually (`level`). The wind blows all the while, stronger in rain and a storm,
-// all but still in fog; its strength and way drift. Grass and wheat sway with it. Rain falls slanting with the
-// wind, rings on the water; it waters the crops and makes the fires burn their fuel faster. Fog drifts over
-// everything. A storm is rain with a strong wind, lightning flashing now and then and thunder after. By day
-// the air shimmers over the desert, and the water's surface moves (zoomed in).
+// coming on and going off gradually (`level`). The wind can be calm or gust, and its direction turns slowly;
+// rain and storms strengthen it while fog stills it. Grass, crops, trees, bushes and flames sway with it.
+// Rain falls slanting with the wind, rings on the water; it waters the crops and makes the fires burn their fuel faster. Fog drifts and
+// reshapes over everything. A storm is rain with a strong wind, lightning flashing now and then and thunder
+// after. By day the air shimmers over the desert, and the water's surface moves (zoomed in).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { forEachInRect, game, rand, TILE_SIZE, worldEpoch } from '../../engine/world/index.js';
@@ -12,22 +12,28 @@ import { playSound } from '../../app/index.js';
 import { getSun } from './world.daytime.js';
 
 const config = () => GAME_CONFIG.weather;
-/** @type {{ kind: string, level: number, left: number, streak: number, wind: number, windTo: number, windAngle: number, flash: number, thunderIn: number, nextBolt: number, bolt: { x: number, seed: number } | null }} */
-const CLEAR = { kind: 'clear', level: 0, left: 0, streak: 1, wind: 0.3, windTo: 0.3, windAngle: 0, flash: 0, thunderIn: -1, nextBolt: 0, bolt: null };
+/** @type {{ kind: string, level: number, left: number, streak: number, wind: number, windTo: number, windAngle: number, windAngleTo: number, windTurnIn: number, windSpeedIn: number, flash: number, thunderIn: number, nextBolt: number, bolt: { x: number, seed: number } | null, menuWind?: boolean }} */
+const CLEAR = { kind: 'clear', level: 0, left: 0, streak: 1, wind: 0, windTo: 0, windAngle: 0, windAngleTo: 0, windTurnIn: 0, windSpeedIn: 0, flash: 0, thunderIn: -1, nextBolt: 0, bolt: null };
 const MAX_CLEAR_STREAK = 5, MAX_OTHER_STREAK = 2;
 
 /** @returns {typeof CLEAR} */
 export function getWeather() {
+  if (game.gameMode === 'menu') return game.weather?.menuWind ? game.weather : CLEAR;
   if (game.gameMode === 'editor') return game.editorHideTimeAndWeather ? CLEAR : game.weather || CLEAR;
   if (game.gameMode === 'endless' && !game.weatherEnabled) return CLEAR;
   return (game.gameMode === 'endless' || game.gameMode === 'battle') && game.weather ? game.weather : CLEAR;
+}
+
+function startingWind(lo, hi) {
+  return lo + (hi - lo) * rand() ** 2.5;
 }
 
 // (#326) A battle's weather, picked in its settings: that kind all through the fight (null: clear)
 export function setStandingWeather(kind) {
   if (kind === 'clear' || !config().wind[kind]) { game.weather = null; return; }
   const [lo, hi] = config().wind[kind];
-  game.weather = { ...CLEAR, kind, level: 1, left: Infinity, wind: (lo + hi) / 2, windTo: (lo + hi) / 2 };
+  const angle = rand() * Math.PI * 2, wind = startingWind(lo, hi);
+  game.weather = { ...CLEAR, kind, level: 1, left: Infinity, wind, windTo: wind, windAngle: angle, windAngleTo: angle, windTurnIn: 30 + rand() * 40, windSpeedIn: 12 + rand() * 18 };
 }
 
 export function setStartingWeather(kind) {
@@ -35,8 +41,15 @@ export function setStartingWeather(kind) {
   const startingKind = c.wind[kind] ? kind : 'clear';
   const [lo, hi] = c.wind[startingKind];
   const left = duration(startingKind, c);
-  const wind = (lo + hi) / 2;
-  game.weather = { ...CLEAR, kind: startingKind, level: startingKind === 'clear' ? 0 : 1, left, streak: 1, wind, windTo: wind };
+  const wind = startingWind(lo, hi);
+  const angle = rand() * Math.PI * 2;
+  game.weather = { ...CLEAR, kind: startingKind, level: startingKind === 'clear' ? 0 : 1, left, streak: 1, wind, windTo: wind, windAngle: angle, windAngleTo: angle, windTurnIn: 30 + rand() * 40, windSpeedIn: 12 + rand() * 18 };
+}
+
+export function setMenuWind() {
+  const [lo, hi] = config().wind.clear;
+  const wind = startingWind(lo, hi), angle = rand() * Math.PI * 2;
+  game.weather = { ...CLEAR, left: Infinity, wind, windTo: wind, windAngle: angle, windAngleTo: angle, windTurnIn: 30 + rand() * 40, windSpeedIn: 12 + rand() * 18, menuWind: true };
 }
 // rain falling now, 0..1 (a storm is rain too)
 export const rainLevel = () => { const w = getWeather(); return w.kind === 'rain' || w.kind === 'storm' ? w.level : 0; };
@@ -64,6 +77,11 @@ function pickKind(after, streak, c) {
 }
 
 export function tickWeather(dt) {
+  if (game.gameMode === 'menu') {
+    if (!game.weather?.menuWind) setMenuWind();
+    tickWind(game.weather, dt, 'clear');
+    return;
+  }
   if (game.plagueMode) { game.weather = null; return; } // (#404: always clear)
   if (game.gameMode === 'endless' && !game.weatherEnabled) { game.weather = null; return; }
   if (game.gameMode === 'battle' && game.weather) game.weather.left = Infinity; // (a battle's stands: its wind and lightning go on)
@@ -71,6 +89,7 @@ export function tickWeather(dt) {
   const c = config();
   if (!game.weather) game.weather = { ...CLEAR, left: duration('clear', c) };
   const w = game.weather;
+  const kindBefore = w.kind;
   w.left -= dt;
   if (w.left <= 0) {
     const previousKind = w.kind, previousStreak = Math.max(1, w.streak || 1);
@@ -82,11 +101,7 @@ export function tickWeather(dt) {
   // coming on at the start, going off at the end
   const goal = w.kind === 'clear' ? 0 : w.left > c.fade ? 1 : 0;
   w.level += Math.sign(goal - w.level) * Math.min(Math.abs(goal - w.level), dt / c.fade);
-  // the wind: towards the weather's strength, now and then a new aim within it; its way drifting
-  const [lo, hi] = c.wind[w.kind] || c.wind.clear;
-  if (rand() < dt * 0.15) w.windTo = lo + rand() * (hi - lo);
-  w.wind += (w.windTo - w.wind) * Math.min(1, dt * 0.3);
-  w.windAngle = (w.windAngle || 0) + (rand() - 0.5) * dt * 0.1;
+  tickWind(w, dt, w.kind, kindBefore);
   // a storm's lightning, and its thunder a moment after
   w.flash = Math.max(0, (w.flash || 0) - dt * 2.5);
   if (w.kind === 'storm' && w.level > 0.6) {
@@ -101,20 +116,60 @@ export function tickWeather(dt) {
   if (w.thunderIn > 0) { w.thunderIn -= dt; if (w.thunderIn <= 0) playSound('thunder'); }
 }
 
-// How far a stalk (of height h) at (x, y) leans with the wind now, in px: sideways along the wind's way
-export function windSway(x, y, h, time = animationTime()) {
-  const w = getWeather(), t = time;
-  const gust = 0.6 + 0.4 * Math.sin(t * 0.7 + x * 0.004);
-  const s = w.wind * gust * (Math.sin(t * 2.4 + x * 0.05 + y * 0.03) * 0.5 + 0.7);
-  // (a wind up or down the screen still bends them a little sideways)
-  const side = Math.cos(w.windAngle || 0), lean = Math.abs(side) < 0.45 ? (side < 0 ? -0.45 : 0.45) : side;
-  return lean * s * h * 0.35;
+function tickWind(w, dt, kind, kindBefore = kind) {
+  const c = config(), [lo, hi] = c.wind[kind] || c.wind.clear;
+  if (kind !== kindBefore) w.windSpeedIn = 0;
+  w.windSpeedIn = Math.max(0, (Number.isFinite(w.windSpeedIn) ? w.windSpeedIn : 0) - dt);
+  if (w.windSpeedIn <= 0) {
+    w.windTo = rand() < 0.16 ? 0 : lo + rand() * (hi - lo);
+    w.windSpeedIn = 16 + rand() * 24;
+  }
+  const speed = Number.isFinite(w.wind) ? w.wind : 0;
+  w.wind = speed + ((Number.isFinite(w.windTo) ? w.windTo : 0) - speed) * Math.min(1, dt * 0.08);
+  w.windTurnIn = Math.max(0, (Number.isFinite(w.windTurnIn) ? w.windTurnIn : 0) - dt);
+  if (!Number.isFinite(w.windAngle)) w.windAngle = 0;
+  if (!Number.isFinite(w.windAngleTo)) w.windAngleTo = w.windAngle;
+  if (w.windTurnIn <= 0) {
+    w.windAngleTo = rand() * Math.PI * 2;
+    w.windTurnIn = 35 + rand() * 55;
+  }
+  const angleDelta = Math.atan2(Math.sin(w.windAngleTo - w.windAngle), Math.cos(w.windAngleTo - w.windAngle));
+  w.windAngle = Math.atan2(Math.sin(w.windAngle + angleDelta * Math.min(1, dt * 0.08)), Math.cos(w.windAngle + angleDelta * Math.min(1, dt * 0.08)));
 }
 
-// The wind as windSway has it: how strong, and which way it leans things (for what sways on the graphics card's canvas)
+// A point's wind displacement, in px. Its animation clock honors the user's animation-FPS setting.
+export function windVector(x, y, h, time = animationTime()) {
+  const w = getWeather(), t = time;
+  const gust = 0.6 + 0.4 * Math.sin(t * 0.7 + x * 0.004);
+  const speed = Number.isFinite(w.wind) ? w.wind : 0;
+  const s = speed * gust * (Math.sin(t * 2.4 + x * 0.05 + y * 0.03) * 0.5 + 0.7);
+  const angle = Number.isFinite(w.windAngle) ? w.windAngle : 0, distance = s * h * 0.35;
+  return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance * 0.22 };
+}
+
+// Horizontal displacement retained for callers that only draw sideways sway.
+export const windSway = (x, y, h, time = animationTime()) => windVector(x, y, h, time).x;
+
+// The wind's speed and direction, shared by nature, weather, and the graphics card.
 export function windNow() {
-  const w = getWeather(), side = Math.cos(w.windAngle || 0);
-  return { wind: w.wind, lean: Math.abs(side) < 0.45 ? (side < 0 ? -0.45 : 0.45) : side };
+  const w = getWeather(), angle = Number.isFinite(w.windAngle) ? w.windAngle : 0;
+  return { wind: Number.isFinite(w.wind) ? w.wind : 0, x: Math.cos(angle), y: Math.sin(angle) };
+}
+
+// A flame trails slightly in the wind; the shared animation clock keeps carried and fixed torches in step.
+export function drawWindFlame(x, y, scale = 1, phase = 0) {
+  const { wind, x: windX, y: windY } = windNow(), time = animationTime();
+  const flicker = Math.sin(time * 10 + phase) * 0.5 + Math.sin(time * 6.7 + phase * 1.7) * 0.25;
+  const lean = windX * wind * 0.22 + windY * wind * 0.05 + flicker * 0.035;
+  const centerX = x + windX * wind * (2 + flicker * 0.4) * scale;
+  const centerY = y + windY * wind * 0.8 * scale;
+  const k = 1 + flicker * 0.08 + wind * 0.025;
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.rotate(lean);
+  ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(0, 0, 4 * k * scale, 6 * k * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(0, 1 * scale, 2 * k * scale, 3 * k * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 // The water's wavelets on the graphics card's canvas (the trial): the water round the screen in groups of GROUP x GROUP tiles,
@@ -123,7 +178,7 @@ export function windNow() {
 const GROUP = 16, MAX_GROUPS = 240;
 /** @type {{ world: number, list: any[] | null, length: number, first: any, last: any, seen: Map<string, number>, frame: number }} */
 const waveState = { world: -1, list: null, length: -1, first: undefined, last: undefined, seen: new Map(), frame: 0 };
-function keepWavesOnCard(x0, y0, x1, y1, time, half) {
+function keepWavesOnCard(x0, y0, x1, y1, time, half, wind, windX, windY) {
   const water = game.waterTiles, w = waveState;
   if (w.world !== worldEpoch() || w.list !== water || w.length !== water.length || w.first !== water[0] || w.last !== water[water.length - 1]) {
     glWaveDropAll();
@@ -149,7 +204,7 @@ function keepWavesOnCard(x0, y0, x1, y1, time, half) {
   if (w.seen.size > MAX_GROUPS) {
     for (const [key, frame] of [...w.seen].sort((a, b) => a[1] - b[1]).slice(0, w.seen.size - MAX_GROUPS)) { glWaveGroup(key, []); w.seen.delete(key); }
   }
-  glWaves(true, time, half);
+  glWaves(true, time, half, wind, windX, windY);
 }
 
 // ---- On screen
@@ -169,14 +224,15 @@ export function drawWeatherWorld() {
     const WAVES = 6, waves = Array.from({ length: WAVES }, () => new Path2D());
     const sparse = scale < 1.2;
     // (with the trial on the wavelets are kept on the graphics card's canvas and move there: only the rain's rings are drawn here)
-    const onCard = glReady();
-    if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse);
+    const onCard = glReady(), weather = getWeather(), wind = Number.isFinite(weather.wind) ? weather.wind : 0;
+    const windX = Math.cos(weather.windAngle || 0), windY = Math.sin(weather.windAngle || 0);
+    if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse, wind, windX, windY);
     if (!onCard || rain > 0.05) for (const tile of seen(game.waterTiles)) {
       const h = (tile.x * 73856093) ^ (tile.y * 19349663);
       if ((lowDetail || sparse) && (h & 1)) continue;
       // a light wavelet drifting across it
       const p = ((t * 0.25 + (h & 255) / 255) % 1);
-      const wx = tile.x - 12 + p * 20, wy = tile.y - 6 + ((h >>> 8) % 12);
+      const wx = tile.x - 12 + p * (14 + windX * wind * 10), wy = tile.y - 6 + ((h >>> 8) % 12) + p * windY * wind * 10;
       const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
       if (!onCard) { path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy); }
       // rain's rings, each spreading and fading
@@ -211,9 +267,10 @@ export function drawWeatherWorld() {
   if (w.kind === 'fog' && w.level > 0) {
     ctx.fillStyle = `rgba(194, 207, 216, ${0.1 * w.level})`;
     ctx.fillRect(camera.x - halfW, camera.y - halfH, halfW * 2, halfH * 2);
-    const tile = 900, drift = t * w.wind * 8, texture = fogTexture();
-    const offsetX = ((drift + Math.sin(t * 0.025) * 90) % tile + tile) % tile;
-    const offsetY = ((Math.cos(t * 0.018) * 45) % tile + tile) % tile;
+    const tile = 900, texture = fogTexture(t), wind = Number.isFinite(w.wind) ? w.wind : 0;
+    const windX = Math.cos(w.windAngle || 0), windY = Math.sin(w.windAngle || 0);
+    const offsetX = ((t * windX * wind * 40 + Math.sin(t * 0.04) * 70) % tile + tile) % tile;
+    const offsetY = ((t * windY * wind * 40 + Math.cos(t * 0.03) * 45) % tile + tile) % tile;
     const x0 = camera.x - halfW, x1 = camera.x + halfW;
     const y0 = camera.y - halfH, y1 = camera.y + halfH;
     ctx.save();
@@ -230,39 +287,51 @@ export function drawWeatherWorld() {
 // A seamless cloudy alpha texture: broad value-noise shapes replace the repeated circular fog banks.
 /** @type {HTMLCanvasElement | null} */
 let fogTextureCanvas = null;
-function fogTexture() {
+let fogTextureFrame = -1;
+/** @param {number} time */
+function fogTexture(time) {
+  const frame = Math.floor(time * 2);
+  if (fogTextureCanvas && frame === fogTextureFrame) return fogTextureCanvas;
+  const size = 128;
   if (!fogTextureCanvas) {
-    const size = 128, canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const c = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-    const hash = (x, y, salt) => {
-      let h = Math.imul(x + salt, 374761393) + Math.imul(y - salt, 668265263);
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      return (h ^ (h >>> 16)) >>> 0;
-    };
-    const smooth = t => t * t * (3 - 2 * t);
-    const noise = (x, y, cells, salt) => {
-      const px = x * cells, py = y * cells, ix = Math.floor(px), iy = Math.floor(py);
-      const fx = smooth(px - ix), fy = smooth(py - iy), wrap = (n, m) => (n % m + m) % m;
-      const sample = (sx, sy) => hash(wrap(sx, cells), wrap(sy, cells), salt) / 0xffffffff;
-      const top = sample(ix, iy) * (1 - fx) + sample(ix + 1, iy) * fx;
-      const bottom = sample(ix, iy + 1) * (1 - fx) + sample(ix + 1, iy + 1) * fx;
-      return top * (1 - fy) + bottom * fy;
-    };
-    const image = c.createImageData(size, size);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const u = x / (size - 1), v = y / (size - 1);
-        const value = noise(u, v, 2, 17) * 0.56 + noise(u, v, 4, 43) * 0.29 + noise(u, v, 8, 91) * 0.15;
-        const cloud = Math.max(0, Math.min(1, (value - 0.42) / 0.28));
-        const alpha = Math.round(smooth(cloud) * 210);
-        const i = (y * size + x) * 4;
-        image.data[i] = 205; image.data[i + 1] = 216; image.data[i + 2] = 222; image.data[i + 3] = alpha;
-      }
-    }
-    c.putImageData(image, 0, 0);
-    fogTextureCanvas = canvas;
+    fogTextureCanvas = document.createElement('canvas');
+    fogTextureCanvas.width = fogTextureCanvas.height = size;
   }
+  fogTextureFrame = frame;
+  const c = /** @type {CanvasRenderingContext2D} */ (fogTextureCanvas.getContext('2d'));
+  const hash = (x, y, salt) => {
+    let h = Math.imul(x + salt, 374761393) + Math.imul(y - salt, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
+  };
+  const smooth = t => t * t * (3 - 2 * t);
+  const noise = (x, y, cells, salt) => {
+    const px = x * cells, py = y * cells, ix = Math.floor(px), iy = Math.floor(py);
+    const fx = smooth(px - ix), fy = smooth(py - iy), wrap = (n, m) => (n % m + m) % m;
+    const sample = (sx, sy) => hash(wrap(sx, cells), wrap(sy, cells), salt) / 0xffffffff;
+    const top = sample(ix, iy) * (1 - fx) + sample(ix + 1, iy) * fx;
+    const bottom = sample(ix, iy + 1) * (1 - fx) + sample(ix + 1, iy + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  };
+  const noiseAt = (u, v, shape) => {
+    const seed = shape * 997;
+    return noise(u, v, 2, 17 + seed) * 0.56 +
+      noise(u, v, 4, 43 + seed) * 0.29 +
+      noise(u, v, 8, 91 + seed) * 0.15;
+  };
+  const phase = time / 24, shape = Math.floor(phase), morph = smooth(phase - shape);
+  const image = c.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / (size - 1), v = y / (size - 1);
+      const value = noiseAt(u, v, shape) * (1 - morph) + noiseAt(u, v, shape + 1) * morph;
+      const cloud = Math.max(0, Math.min(1, (value - 0.42) / 0.28));
+      const alpha = Math.round(smooth(cloud) * 210);
+      const i = (y * size + x) * 4;
+      image.data[i] = 205; image.data[i + 1] = 216; image.data[i + 2] = 222; image.data[i + 3] = alpha;
+    }
+  }
+  c.putImageData(image, 0, 0);
   return fogTextureCanvas;
 }
 
@@ -276,7 +345,9 @@ export function drawWeatherScreen() {
     // (#326) a light dimming and not many streaks, in two depths: far ones short, thin and faint, near ones
     // longer and brighter; each a little different in speed, so the rain doesn't march
     ctx.fillStyle = `rgba(20, 30, 45, ${0.06 * rain * (w.kind === 'storm' ? 1.5 : 1)})`; ctx.fillRect(0, 0, W, H);
-    const slant = Math.cos(w.windAngle || 0) * w.wind * 0.6, storm = w.kind === 'storm';
+    const wind = Number.isFinite(w.wind) ? w.wind : 0;
+    const windX = Math.cos(w.windAngle || 0) * wind, windY = Math.sin(w.windAngle || 0) * wind;
+    const slant = windX * 0.6, fall = 1 - windY * 0.12, storm = w.kind === 'storm';
     const layers = [
       { n: storm ? 44 : 28, len: H * 0.022, speed: 1.1, alpha: 0.16, width: Math.max(0.8, W / 1800), salt: 1 },
       { n: storm ? 20 : 11, len: H * 0.05, speed: 1.7, alpha: 0.3, width: Math.max(1, W / 1100), salt: 7 }
@@ -288,9 +359,9 @@ export function drawWeatherScreen() {
       for (let i = 0; i < count; i++) {
         const k = i * salt + salt * 31;
         const sx = ((k * 7919) % 1000) / 1000, sp = speed * (0.85 + ((k * 104729) % 100) / 330);
-        const y = ((t * sp + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
+        const y = ((t * sp * fall + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
         const x = (sx * (W + H * 0.5) - H * 0.25 + slant * y) % (W + 40);
-        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len);
+        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len * fall);
       }
       ctx.stroke();
     }
@@ -299,10 +370,12 @@ export function drawWeatherScreen() {
     ctx.fillStyle = `rgba(235, 240, 255, ${0.5 * w.flash * w.flash})`; ctx.fillRect(0, 0, W, H);
     if (w.bolt && w.flash > 0.5) {
       // a jagged bolt down from the top
+      const wind = Number.isFinite(w.wind) ? w.wind : 0;
+      const windX = Math.cos(w.windAngle || 0) * wind, windY = Math.sin(w.windAngle || 0) * wind;
       let x = w.bolt.x * W, y = 0, s = w.bolt.seed;
       ctx.strokeStyle = `rgba(255, 255, 255, ${w.flash})`; ctx.lineWidth = Math.max(2, W / 500);
       ctx.beginPath(); ctx.moveTo(x, y);
-      while (y < H * 0.6) { s = (s * 1103515245 + 12345) & 0x7fffffff; x += ((s % 100) - 50) * W / 2000; y += H * 0.05; ctx.lineTo(x, y); }
+      while (y < H * 0.6) { s = (s * 1103515245 + 12345) & 0x7fffffff; x += ((s % 100) - 50) * W / 2000 + windX * W * 0.002; y += H * 0.05 * (1 + windY * 0.03); ctx.lineTo(x, y); }
       ctx.stroke();
     }
   }

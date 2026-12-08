@@ -28,7 +28,7 @@ import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/co
 import { putOnGear } from '../../domains/colony/equipment/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
 import { addMapResource } from '../../domains/economy/gathering/index.js';
-import { placeBeaches } from '../../domains/world/index.js';
+import { placeBeaches, setMenuWind } from '../../domains/world/index.js';
 import { createConfiguredEnemy } from '../../domains/conflict/waves/index.js';
 import { prewarmMenuScene, resetGame } from '../../app/index.js';
 
@@ -358,6 +358,7 @@ export function enterMenuWorld(scene = '') {
   game.foodMix = {};
   game.gameMode = 'menu';
   game.menuScene = sceneName;
+  setMenuWind();
   const outpostScene = sceneName === 'fight' || sceneName === 'demon';
   townHall.hp = townHall.maxHp = outpostScene ? MENU_OUTPOST_HP : Infinity;
   applyFactionCosts(); // (#326) use the scene's faction, not the Endless settings used to build the map

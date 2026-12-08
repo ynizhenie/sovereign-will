@@ -38,6 +38,7 @@ export function update(dt, hud = true) {
   game.pathTick++;
 
   if (game.gameMode === 'menu') {
+    tickWeather(dt);
     if (game.menuScene === 'fishing') updatePendingRespawns(dt);
     updateMenuScene(dt);
     perfMark('menu scene');

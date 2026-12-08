@@ -2,8 +2,8 @@
 // different from the next of its kind (by where it stands: tileVariantHash), so a forest isn't one tree
 // stamped over and over
 
-import { ctx } from '../../../engine/platform/index.js';
-import { castShadow, drawShadowPath, tileVariantHash, windSway } from '../../world/index.js';
+import { animationTime, ctx } from '../../../engine/platform/index.js';
+import { castShadow, drawShadowPath, tileVariantHash, windSway, windVector } from '../../world/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
 import { drawStoneWall } from '../building/index.js';
@@ -535,17 +535,18 @@ export function drawPebblesArt(pe) {
 // to grain heads
 export function drawFarmPlotArt(f) {
   const x = f.x, y = f.y, g = Math.max(0, Math.min(100, f.growth || 0)) / 100;
-  const rice = f.crop === 'rice';
+  const rice = f.crop === 'rice', time = animationTime();
   pen().fillStyle = f.watered ? '#4a3020' : '#5c4033'; pen().fillRect(x - 13, y - 13, 26, 26);
   pen().strokeStyle = 'rgba(0, 0, 0, 0.3)'; pen().lineWidth = 1;
   for (let k = -9; k <= 9; k += 6) { pen().beginPath(); pen().moveTo(x - 12, y + k); pen().lineTo(x + 12, y + k); pen().stroke(); }
   const ripe = g >= 1;
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
-      const sx = x - 9 + col * 6, sy = y - 8 + row * 6, tall = 2 + 7 * g, sway = windSway(sx, sy, tall); // (in the wind, #308)
+      const sx = x - 9 + col * 6, sy = y - 8 + row * 6, tall = 2 + 7 * g, bend = windVector(sx, sy, tall, time);
+      const headX = sx + bend.x, headY = sy + 2 - tall + bend.y; // (in the wind, #308)
       if (rice) {
         pen().strokeStyle = ripe ? '#5e8a3c' : g > 0.6 ? '#85b957' : '#39a868'; pen().lineWidth = 1.1;
-        pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + sway * 0.3, sy + 2 - tall * 0.6, sx + sway, sy + 2 - tall); pen().stroke();
+        pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY); pen().stroke();
         if (g > 0.2) {
           for (const side of [-1, 1]) {
             pen().beginPath(); pen().moveTo(sx, sy + 2);
@@ -553,7 +554,6 @@ export function drawFarmPlotArt(f) {
           }
         }
         if (ripe) {
-          const headX = sx + sway, headY = sy + 2 - tall;
           pen().strokeStyle = '#5e8a3c'; pen().beginPath(); pen().moveTo(headX, headY);
           pen().quadraticCurveTo(headX + 1.5, headY + 0.5, headX + 1.8, headY + 3); pen().stroke();
           pen().fillStyle = '#7fae48';
@@ -564,8 +564,8 @@ export function drawFarmPlotArt(f) {
         continue;
       }
       pen().strokeStyle = ripe ? '#d4ac0d' : g > 0.6 ? '#9acd32' : '#2ecc71'; pen().lineWidth = 1.2;
-      pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + sway * 0.3, sy + 2 - tall * 0.6, sx + sway, sy + 2 - tall); pen().stroke();
-      if (ripe || g > 0.6) { pen().fillStyle = ripe ? '#f4d03f' : '#c5e384'; pen().beginPath(); pen().ellipse(sx + sway, sy + 1 - tall, 1.4, 2.6, sway * 0.08, 0, Math.PI * 2); pen().fill(); }
+      pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY); pen().stroke();
+      if (ripe || g > 0.6) { pen().fillStyle = ripe ? '#f4d03f' : '#c5e384'; pen().beginPath(); pen().ellipse(headX, headY - 1, 1.4, 2.6, bend.x * 0.08, 0, Math.PI * 2); pen().fill(); }
     }
   }
   if (f.fertilized) {

@@ -34,6 +34,10 @@ let bands = [];
 let keptLayers = [];
 /** @type {Map<object, any>[]} */
 const keptSprites = [new Map(), new Map()];
+/** @type {Map<object, { sprite: any, x: number, y: number, w: number, h: number, sx: number, sy: number, strength: number }>} */
+const windSprites = new Map();
+/** @type {{ x0: number, y0: number, x1: number, y1: number } | null} */
+let windView = null;
 let band = 0;
 
 export const glReady = () => ready;
@@ -84,24 +88,35 @@ export function glCamera(scale, x, y) {
   for (const layer of keptLayers) { layer.scale.set(scale); layer.position.set(x, y); }
   swayLayer.scale.set(scale); swayLayer.position.set(x, y);
   wavesLayer.scale.set(scale); wavesLayer.position.set(x, y);
+  windView = { x0: -x / scale - 64, y0: -y / scale - 64, x1: (app.renderer.width - x) / scale + 64, y1: (app.renderer.height - y) / scale + 64 };
   cullGroups(scale, x, y);
 }
 // A thing's picture kept on the card (layer 0: the small things, 1: the trees), with its top left at (x, y) in the world,
 // w by h world units; among its layer's, those with a greater z lie over those with a lesser. Said again: changed
-/** @param {number} layer @param {object} thing @param {HTMLCanvasElement} picture @param {number} x @param {number} y @param {number} w @param {number} h @param {number} z */
-export function glKeep(layer, thing, picture, x, y, w, h, z) {
+/** @param {number} layer @param {object} thing @param {HTMLCanvasElement} picture @param {number} x @param {number} y @param {number} w @param {number} h @param {number} z @param {number} [sway] */
+export function glKeep(layer, thing, picture, x, y, w, h, z, sway = 0) {
   let sprite = keptSprites[layer].get(thing);
   if (!sprite) { sprite = new PIXI.Sprite(); keptSprites[layer].set(thing, sprite); keptLayers[layer].addChild(sprite); }
   sprite.texture = sheetTexture(picture);
-  sprite.position.set(x, y);
-  sprite.scale.set(w / picture.width, h / picture.height);
+  const sx = w / picture.width, sy = h / picture.height;
+  sprite.scale.set(sx, sy);
   sprite.zIndex = z;
+  if (sway) {
+    sprite.anchor.set(0.5, 1);
+    sprite.position.set(x + w / 2, y + h);
+    windSprites.set(thing, { sprite, x: x + w / 2, y: y + h, w, h, sx, sy, strength: sway });
+  } else {
+    sprite.anchor.set(0, 0);
+    sprite.position.set(x, y);
+    windSprites.delete(thing);
+  }
 }
 /** @param {number} layer @param {object} thing */
 export function glDrop(layer, thing) {
   const sprite = keptSprites[layer].get(thing);
   if (!sprite) return;
   keptSprites[layer].delete(thing);
+  windSprites.delete(thing);
   sprite.destroy();
 }
 // how many groups of tufts and of wavelets are kept (for the tests)
@@ -115,6 +130,7 @@ export const glPoolStats = () => pools.map((pool, b) => ({
 }));
 export function glDropAll() {
   for (let layer = 0; layer < keptSprites.length; layer++) { for (const sprite of keptSprites[layer].values()) sprite.destroy(); keptSprites[layer].clear(); }
+  windSprites.clear();
 }
 // which frame this is (for what's worked out once a frame by those who draw here)
 let frames = 0;
@@ -192,14 +208,15 @@ function sheetTexture(picture) {
 // The picture laid on the screen with its top left at (x, y), w by h canvas px; lean: sheared sideways by that much of its
 // height, round the line `base` (px down it) — a tuft in the wind
 /** @param {HTMLCanvasElement} picture @param {number} x @param {number} y @param {number} w @param {number} h */
-export function glSprite(picture, x, y, w, h, lean = 0, base = 0) {
+export function glSprite(picture, x, y, w, h, lean = 0, base = 0, leanY = 0) {
   const sprite = next(), sx = w / picture.width, sy = h / picture.height;
   sprite.texture = sheetTexture(picture);
-  if (lean) {
-    // (x' = x + lean * (y - base): a shear; PixiJS has it as a skew and a scale down the picture)
-    sprite.skew.set(Math.atan(lean * sx / sy), 0);
-    sprite.scale.set(sx, sy * Math.hypot(1, lean * sx / sy));
-    sprite.position.set(x - lean * base, y);
+  if (lean || leanY) {
+    // Both bends are anchored at the foot; PixiJS represents the sideways one as a skew.
+    const heightScale = 1 + leanY, ratio = lean * sx / (sy * heightScale);
+    sprite.skew.set(Math.atan(ratio), 0);
+    sprite.scale.set(sx, sy * heightScale * Math.hypot(1, ratio));
+    sprite.position.set(x - lean * base, y - leanY * base);
   } else {
     sprite.skew.set(0, 0);
     sprite.scale.set(sx, sy);
@@ -231,7 +248,7 @@ let swayLayer = null;
 const swayGroups = new Map();
 /** @type {Map<any, any>} */
 const swayShaders = new Map(); // (one for each sheet of pictures)
-const swayUniforms = { uTime: { value: 0, type: 'f32' }, uWind: { value: 0, type: 'f32' }, uLean: { value: 0, type: 'f32' } };
+const swayUniforms = { uTime: { value: 0, type: 'f32' }, uWind: { value: 0, type: 'f32' }, uWindX: { value: 1, type: 'f32' }, uWindY: { value: 0, type: 'f32' } };
 const SWAY_VERTEX = `
 in vec2 aPosition;
 in vec2 aUV;
@@ -242,11 +259,13 @@ uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
 uniform float uTime;
 uniform float uWind;
-uniform float uLean;
+uniform float uWindX;
+uniform float uWindY;
 void main() {
   float gust = 0.6 + 0.4 * sin(uTime * 0.7 + aFoot.x * 0.004);
   float s = uWind * gust * (sin(uTime * 2.4 + aFoot.x * 0.05 + aFoot.y * 0.03) * 0.5 + 0.7);
-  vec2 at = vec2(aPosition.x + uLean * s * 0.35 * (aFoot.y + 7.0 - aPosition.y), aPosition.y);
+  float height = aFoot.y + 7.0 - aPosition.y;
+  vec2 at = aPosition + vec2(uWindX * s * 0.35, uWindY * s * 0.35 * 0.22) * height;
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((mvp * vec3(at, 1.0)).xy, 0.0, 1.0);
   vUV = aUV;
@@ -293,10 +312,22 @@ export function glSwayDropAll() {
   for (const meshes of swayGroups.values()) for (const mesh of meshes) mesh.destroy();
   swayGroups.clear();
 }
-// The wind now: the time (seconds), how strong it blows, and which way it leans things (-1..1)
-/** @param {number} time @param {number} wind @param {number} lean */
-export function glWind(time, wind, lean) {
-  for (const shader of swayShaders.values()) { const u = shader.resources.sway.uniforms; u.uTime = time; u.uWind = wind; u.uLean = lean; }
+// The wind now: the animation clock, its strength, and its direction.
+/** @param {number} time @param {number} wind @param {number} windX @param {number} windY */
+export function glWind(time, wind, windX, windY) {
+  for (const shader of swayShaders.values()) {
+    const u = shader.resources.sway.uniforms;
+    u.uTime = time; u.uWind = wind; u.uWindX = windX; u.uWindY = windY;
+  }
+  for (const item of windSprites.values()) {
+    const { sprite, x, y, w, h, sx, sy, strength } = item;
+    if (windView && (x + w / 2 < windView.x0 || x - w / 2 > windView.x1 || y < windView.y0 || y - h > windView.y1)) continue;
+    const gust = 0.6 + 0.4 * Math.sin(time * 0.7 + x * 0.004);
+    const s = wind * gust * (Math.sin(time * 2.4 + x * 0.05 + y * 0.03) * 0.5 + 0.7);
+    const dx = windX * s * h * 0.35 * strength, dy = windY * s * h * 0.35 * 0.22 * strength;
+    sprite.rotation = dx / h;
+    sprite.scale.set(sx, sy * (1 + dy / h));
+  }
 }
 
 // ---- The water's wavelets, kept on the card in groups: each a little white stroke that drifts across its tile and fades in
@@ -307,7 +338,10 @@ let wavesLayer = null;
 const waveGroups = new Map();
 /** @type {any} */
 let waveShader = null;
-const waveUniforms = { uTime: { value: 0, type: 'f32' }, uHalf: { value: 0, type: 'f32' } };
+const waveUniforms = {
+  uTime: { value: 0, type: 'f32' }, uHalf: { value: 0, type: 'f32' },
+  uWind: { value: 0, type: 'f32' }, uWindX: { value: 1, type: 'f32' }, uWindY: { value: 0, type: 'f32' }
+};
 const WAVE_VERTEX = `
 in vec2 aPosition;
 in vec2 aUV;
@@ -319,9 +353,12 @@ uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
 uniform float uTime;
 uniform float uHalf;
+uniform float uWind;
+uniform float uWindX;
+uniform float uWindY;
 void main() {
   float p = fract(uTime * 0.25 + aPhase.x);
-  vec2 at = vec2(aPosition.x + p * 20.0, aPosition.y);
+  vec2 at = aPosition + p * vec2(14.0 + uWindX * uWind * 10.0, uWindY * uWind * 10.0);
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((mvp * vec3(at, 1.0)).xy, 0.0, 1.0);
   // (six steps of brightness as it fades in and out; every other one not shown when the view isn't close)
@@ -371,10 +408,13 @@ export function glWaveGroup(key, waves) {
 }
 export function glWaveDropAll() { for (const mesh of waveGroups.values()) mesh.destroy(); waveGroups.clear(); }
 // The wavelets this frame: shown or not, the time (seconds), and whether only every other one shows
-/** @param {boolean} shown @param {number} time @param {boolean} half */
-export function glWaves(shown, time, half) {
+/** @param {boolean} shown @param {number} time @param {boolean} half @param {number} [wind] @param {number} [windX] @param {number} [windY] */
+export function glWaves(shown, time, half, wind = 0, windX = 1, windY = 0) {
   wavesLayer.visible = shown;
-  if (waveShader) { const u = waveShader.resources.waves.uniforms; u.uTime = time; u.uHalf = half ? 1 : 0; }
+  if (waveShader) {
+    const u = waveShader.resources.waves.uniforms;
+    u.uTime = time; u.uHalf = half ? 1 : 0; u.uWind = wind; u.uWindX = windX; u.uWindY = windY;
+  }
 }
 
 // ---- A whole layer painted on a canvas of its own each frame (the shadows): laid over what's on the card so far, see-through

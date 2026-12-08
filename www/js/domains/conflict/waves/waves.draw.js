@@ -193,8 +193,7 @@ export function drawEnemy(en) {
         drawWeaponBlood(en, (en.swingT || 0) > 0 && en.swingWeapon ? en.swingWeapon : en.weapon);
       }
       ctx.restore();
-      if (torchHeld) drawHandTorch(en.facing, en.radius);
-      else if (torchAside) drawSideTorch(en.facing, en.radius);
+      if (torchHeld) drawHandTorch(en.facing, en.radius, en);
     };
     const onItsBack = () => {
       if ((en.arrows || 0) > 0) { ctx.save(); ctx.translate(-Math.cos(en.facing || 0) * en.radius * 0.55, -Math.sin(en.facing || 0) * en.radius * 0.55); ctx.rotate((en.facing || 0) + Math.PI / 2); drawQuiver(0, en.arrows || 0); ctx.restore(); } // (on its back, turned with it, #251)
@@ -225,6 +224,7 @@ export function drawEnemy(en) {
     const key = `${simple ? 1 : 0}|${en.enemyKey}|${en.ancientStoneGolem ? 1 : 0}|${en.golemVariant || 0}|${en.weapon}|${en.armor}|${en.helmet}|${en.shield ? 1 : 0}|${en.asleep ? 1 : 0}|${en.torch ? 1 : 0}|`
       + `${en.captain ? 1 : 0}|${healing ? 1 : 0}|${building ? 1 : 0}|${(en.arrows || 0) > 0 ? 1 : 0}|${facingStep(en.facing)}`;
     drawUnitPicture(en, key, figure);
+    if (!simple && !en.asleep && torchAside) at(() => drawSideTorch(en.facing, en.radius));
     if (en.asleep && !en.ancientStoneGolem) drawSleepZs(en.x + en.radius, en.y - en.radius);
     if ((en.burning || 0) > 0) drawBurning(en.x, en.y, en.radius);
     drawHealSparks(en); // (#326)

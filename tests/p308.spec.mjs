@@ -65,27 +65,100 @@ test('weather spells use their duration ranges and consecutive limits', async ({
   expect(result.maxStorm).toBeLessThanOrEqual(2);
 });
 
-test('fog renders as a mottled pale veil rather than round banks (#308)', async ({ page }) => {
+test('wind turns gradually, can calm, and follows the Endless weather setting', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    const old = { mode: game.gameMode, enabled: game.weatherEnabled, weather };
+    game.gameMode = 'battle';
+    game.weatherEnabled = true;
+    weather = { ...weather, kind: 'rain', level: 1, left: 100, wind: 0.6, windTo: 0.6, windAngle: 0, windAngleTo: Math.PI / 2, windTurnIn: 20, windSpeedIn: 20 };
+    tickWeather(1);
+    const angle = weather.windAngle;
+    weather.windAngle = 0;
+    const east = windVector(30, 40, 20, 1).x;
+    weather.windAngle = Math.PI;
+    const west = windVector(30, 40, 20, 1).x;
+    weather.wind = 1; weather.windTo = 0; weather.windSpeedIn = 10;
+    tickWeather(1);
+    const calming = weather.wind > 0 && weather.wind < 1;
+    game.gameMode = 'endless';
+    game.weatherEnabled = false;
+    const disabledWind = windNow().wind;
+    game.gameMode = old.mode;
+    game.weatherEnabled = old.enabled;
+    weather = old.weather;
+    return { smoothTurn: angle > 0 && angle < Math.PI / 2, direction: east > 0 && west < 0, calming, disabledWind };
+  });
+  expect(result).toMatchObject({ smoothTurn: true, direction: true, calming: true, disabledWind: 0 });
+});
+
+test('starting wind varies, favors a light breeze, and reaches menu scenes', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    const old = { mode: game.gameMode, weather };
+    const starts = [];
+    for (let i = 0; i < 24; i++) {
+      setStartingWeather('clear');
+      starts.push({ speed: weather.wind, direction: weather.windAngle });
+    }
+    game.gameMode = 'menu';
+    setMenuWind();
+    const menuStart = windNow().wind;
+    weather.wind = 0;
+    weather.windTo = 0.4;
+    weather.windSpeedIn = 10;
+    tickWeather(1);
+    const menuWindMoves = windNow().wind > 0;
+    const menuStaysClear = getWeather().kind === 'clear' && rainLevel() === 0;
+    game.gameMode = old.mode;
+    weather = old.weather;
+    return {
+      mostlyLight: starts.filter(start => start.speed < 0.285).length > starts.length / 2,
+      variedDirections: new Set(starts.map(start => Math.round(start.direction * 100))).size > 1,
+      menuStartsWithWind: menuStart > 0,
+      menuWindMoves,
+      menuStaysClear
+    };
+  });
+  expect(result).toMatchObject({ mostlyLight: true, variedDirections: true, menuStartsWithWind: true, menuWindMoves: true, menuStaysClear: true });
+});
+
+test('fog drifts and changes shape as a mottled pale veil (#308)', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
-  const texture = await page.evaluate(() => {
+  const texture = await page.evaluate(async () => {
     weather = { ...weather, kind: 'fog', level: 1, wind: 0.3 };
     isPaused = true;
-    let alpha = null;
-    const draw = ctx.drawImage;
-    ctx.drawImage = function (...args) {
-      const source = args[0];
-      if (source.width === 128 && source.height === 128 && args[3] === 900 && args[4] === 900) {
-        alpha = source.getContext('2d').getImageData(0, 0, 128, 128).data.filter((_, i) => i % 4 === 3);
-      }
-      return draw.apply(this, args);
+    const sample = () => {
+      let alpha = null;
+      const positions = [];
+      const draw = ctx.drawImage;
+      ctx.drawImage = function (...args) {
+        const source = args[0];
+        if (source.width === 128 && source.height === 128 && args[3] === 900 && args[4] === 900) {
+          if (alpha === null) alpha = source.getContext('2d').getImageData(0, 0, 128, 128).data.filter((_, i) => i % 4 === 3);
+          positions.push([args[1], args[2]]);
+        }
+        return draw.apply(this, args);
+      };
+      try { render(); } finally { ctx.drawImage = draw; }
+      return { alpha, positions };
     };
-    try { render(); } finally { ctx.drawImage = draw; }
-    if (!alpha) return null;
-    const values = new Set(alpha);
-    return { clear: alpha.some(value => value === 0), covered: alpha.some(value => value > 0), shades: values.size };
+    const first = sample();
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const second = sample();
+    if (!first.alpha || !second.alpha) return null;
+    const values = new Set(first.alpha);
+    return {
+      clear: first.alpha.some(value => value === 0),
+      covered: first.alpha.some(value => value > 0),
+      shades: values.size,
+      moved: first.positions[0][0] !== second.positions[0][0] || first.positions[0][1] !== second.positions[0][1],
+      reshaped: first.alpha.some((value, index) => value !== second.alpha[index])
+    };
   });
-  expect(texture).toMatchObject({ clear: true, covered: true });
+  expect(texture).toMatchObject({ clear: true, covered: true, moved: true, reshaped: true });
   expect(texture.shades).toBeGreaterThan(8);
   expect(errors).toEqual([]);
 });

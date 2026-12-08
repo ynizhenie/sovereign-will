@@ -302,3 +302,24 @@ test('a battle\'s settings: night and rain are only to look at; blight is unavai
   expect(await page.evaluate(() => [getWeather().kind, getDayPhase()])).toEqual(['clear', 'morning']);
   expect(errors).toEqual([]);
 });
+
+test('enemy hand torches line up with the holding hand and move aside during a swing', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const enemy = { enemyKey: 'raider', weapon: 'sword', facing: Math.PI, radius: 11, visualRadius: 11, torch: true };
+    const originalMoveTo = ctx.moveTo, points = [];
+    ctx.moveTo = function (x, y) { points.push([x, y]); return originalMoveTo.call(this, x, y); };
+    try {
+      drawHandTorch(enemy.facing, enemy.radius, enemy);
+      drawSideTorch(enemy.facing, enemy.radius);
+    }
+    finally { ctx.moveTo = originalMoveTo; }
+    enemy.swingT = 0.3;
+    return {
+      handMatchesFacing: points[0][1] > 0,
+      fightingTorchStaysLow: points[1][1] > 0,
+      movesAsideDuringSwing: torchAtSide(enemy, true, true)
+    };
+  });
+  expect(result).toEqual({ handMatchesFacing: true, fightingTorchStaysLow: true, movesAsideDuringSwing: true });
+});

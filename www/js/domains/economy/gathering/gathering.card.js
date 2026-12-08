@@ -47,16 +47,16 @@ function releaseNatureCache() {
 
 registerWorldResetter(releaseNatureCache);
 
-function keep(layer, kind, o, z) {
+function keep(layer, kind, o, z, sway = 0) {
   const c = pictureOf(kind, o, state.res), [x0, y0] = pictureBox(kind), res = state.res;
-  glKeep(layer, o, c, o.x + x0 - 1 / res, o.y + y0 - 1 / res, c.width / res, c.height / res, z);
+  glKeep(layer, o, c, o.x + x0 - 1 / res, o.y + y0 - 1 / res, c.width / res, c.height / res, z, sway);
 }
 
 // A tree as it is now: kept with its picture, or (growing, felled) not
 function lookAtTree(t) {
   if (standing(t)) {
     const look = lookOf(t);
-    if (state.looks.get(t) !== look) { keep(1, 'tree', t, t.y); state.looks.set(t, look); }
+    if (state.looks.get(t) !== look) { keep(1, 'tree', t, t.y, 0.22); state.looks.set(t, look); }
     state.loose.delete(t);
   } else {
     if (state.looks.has(t)) { glDrop(1, t); state.looks.delete(t); }
@@ -84,7 +84,7 @@ export function keepNatureOnCard() {
     state.world = worldEpoch(); state.res = res;
   }
   SMALL.forEach(([kind, listOf], n) => {
-    changes(state.small[n], listOf(), o => keep(0, kind, o, n * 1e7 + o.y), o => glDrop(0, o));
+    changes(state.small[n], listOf(), o => keep(0, kind, o, n * 1e7 + o.y, kind === 'bush' ? 0.3 : 0), o => glDrop(0, o));
   });
   if (changes(state.trees, game.trees, lookAtTree, t => { glDrop(1, t); state.looks.delete(t); state.loose.delete(t); })) {
     state.turn = game.trees.slice(); state.at = 0;
@@ -105,7 +105,7 @@ export function keepNatureOnCard() {
     }
   }
   const wind = windNow();
-  glWind(animationTime(), wind.wind, wind.lean);
+  glWind(animationTime(), wind.wind, wind.x, wind.y);
   for (let i = 0; i < LOOK_AT_A_FRAME && state.turn.length; i++) {
     if (state.at >= state.turn.length) state.at = 0;
     lookAtTree(state.turn[state.at++]);
