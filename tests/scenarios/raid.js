@@ -101,9 +101,11 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  function raidOutcome({ win = true, seed = 'raid-test', faction = 'humans' } = {}) {
+  function raidOutcome({ win = true, seed = 'raid-test', faction = 'humans', traderEnabled = true } = {}) {
     const previousFaction = sides.player.faction;
+    const previousTraderEnabled = game.traderEnabled;
     sides.player.faction = faction;
+    game.traderEnabled = traderEnabled;
     const state = intoCamp({ seed, soldiers: win ? 8 : 2 });
     sides.player.faction = faction;
     const party = raid.raiders.slice();
@@ -122,6 +124,7 @@ Object.assign(window.sim, (() => {
       notice: recentNotifications.slice(notificationStart).find(note => note.includes('Лагерь разгромлен')) || ''
     };
     sides.player.faction = previousFaction;
+    game.traderEnabled = previousTraderEnabled;
     return { state, result, ended: raid.phase === null, campDestroyed: enemyCampDestroyed, reward };
   }
 

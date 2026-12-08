@@ -443,15 +443,17 @@ export function* generateContinent() {
       const [kind] = entries.find(([, chance]) => (chosen -= chance) < 0) || entries[entries.length - 1];
       const { x, y } = tile(gx, gy);
       if (kind === 'boar') {
-        if (!inStartTerritory(gx, gy)) game.boars.push({ x, y, hp: boar.hp, maxHp: boar.hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y });
+        if (!inStartTerritory(gx, gy) || config().guaranteedStartBoars === false) {
+          game.boars.push({ x, y, hp: boar.hp, maxHp: boar.hp, priority: 0, wanderTimer: rand() * 4, wanderInterval: 3 + rand() * 3, targetX: x, targetY: y });
+        }
       } else if (kind === 'palm') {
         Object.assign(addMapResource('tree', x, y), { palm: true });
       } else addMapResource(kind, x, y);
     }
   }
 
-  // Keep the starting territory at a predictable 3–5 boars, independent of the biome rolls above.
-  const startBoarCount = startingBoarCount();
+  // Keep the starting territory at a predictable 3–5 boars unless the generator setting disables them.
+  const startBoarCount = config().guaranteedStartBoars === false ? 0 : startingBoarCount();
   const startBoarSpots = [];
   for (let gy = Math.ceil(hall.gy - startHalf); gy < hall.gy + startHalf; gy++) {
     for (let gx = Math.ceil(hall.gx - startHalf); gx < hall.gx + startHalf; gx++) {

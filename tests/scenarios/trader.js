@@ -262,10 +262,13 @@ Object.assign(window.sim, (() => {
 
   function currencyAndSoulsInExpandedPanel({ seed = 'currency-resource-panel' } = {}) {
     const previousFaction = sides.player.faction;
+    const previousTraderEnabled = game.traderEnabled;
     document.body.classList.add('resources-open');
     const inspect = faction => {
       sides.player.faction = faction;
       start(`${seed}-${faction}`);
+      game.gameMode = 'endless';
+      game.traderEnabled = true;
       game.coins = 17;
       stock.souls = 4;
       updateUI();
@@ -277,11 +280,18 @@ Object.assign(window.sim, (() => {
       game.coins = 0;
       stock.souls = 0;
       updateUI();
+      const coinsVisibleWhenEnabled = !!coins && !coins.closest('.res-chip').hidden;
+      game.traderEnabled = false;
+      updateUI();
+      const coinsHiddenWhenTraderDisabled = !!coins && coins.closest('.res-chip').hidden;
+      game.traderEnabled = true;
+      updateUI();
       return {
         populated,
         undeadCategoryResources,
         coinsAtZero: coins?.textContent,
-        coinsVisibleAtZero: !!coins && !coins.closest('.res-chip').hidden,
+        coinsVisibleAtZero: coinsVisibleWhenEnabled,
+        coinsHiddenWhenTraderDisabled,
         soulsAtZero: souls?.textContent,
         soulsVisibleAtZero: !!souls && !souls.closest('.res-chip').hidden,
         coinsInTopCategory: coins?.closest('.res-line') === document.querySelector('#resources-hud > .res-line:first-child'),
@@ -293,6 +303,8 @@ Object.assign(window.sim, (() => {
     const topStripIds = [...document.querySelectorAll('#resource-strip b')].map(element => element.id);
     document.body.classList.remove('resources-open');
     sides.player.faction = previousFaction;
+    game.traderEnabled = previousTraderEnabled;
+    updateUI();
     return { human, undead, topStripIds };
   }
 

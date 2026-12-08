@@ -17,6 +17,8 @@ import { isSelectedCardVisible, isSelectedNameEditing } from './selected-card-st
 export function updateUI() {
   updateWave();
   updateResourcePanel(); // (#279)
+  const coinsChip = document.getElementById(resourceHudId('coins'))?.closest('.res-chip');
+  if (coinsChip) coinsChip.hidden = game.gameMode === 'endless' && game.traderEnabled === false;
   renderBuildingCard();
   updateCraftLists();
   updateUnitsTab(); // (#326, 27.10, 7)

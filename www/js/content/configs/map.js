@@ -135,7 +135,7 @@ export const mapConfig = {
   // grassland, as far from the sea as startCoast tiles at least, rock and ore within startNear. grow: the chance
   // of each thing on each biome's tile (the foot of the mountains its own)
   // nearBase (#326): how many of each small thing on top of the rest within nearBaseTiles of the hall
-  continent: { from: 96, shape: 'classic', removeIsolatedLandCells: true, margin: 0.07, islands: 0.35, mountains: 0.07, desert: 0.16, savanna: 0.18, forest: 0.3, lakes: 0.025, startCoast: 14, startNear: 24,
+  continent: { from: 96, shape: 'classic', removeIsolatedLandCells: true, guaranteedStartOre: true, guaranteedStartBoars: true, guaranteedStartRuin: true, margin: 0.07, islands: 0.35, mountains: 0.07, desert: 0.16, savanna: 0.18, forest: 0.3, lakes: 0.025, startCoast: 14, startNear: 24,
     nearBase: { grass: 16, berry_bush: 8, stick: 15, pebble: 14 }, nearBaseTiles: 16,
     grow: {
       grassland: { tree: 0.015, grass: 0.014, berry_bush: 0.005, stick: 0.009, pebble: 0.006, boulder: 0.01, boar: 0.0025 },

@@ -39,6 +39,99 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
   ]);
 });
 
+test('guaranteed ore and boars in the player area can be disabled and are saved', async ({ page }) => {
+  await openGame(page);
+  await page.click('#endless-world-preview');
+  const ore = page.locator('#generator-fields [data-key="guaranteedStartOre"]');
+  const boars = page.locator('#generator-fields [data-key="guaranteedStartBoars"]');
+  const ruin = page.locator('#generator-fields [data-key="guaranteedStartRuin"]');
+  await expect(ore).toHaveAttribute('aria-checked', 'true');
+  await expect(boars).toHaveAttribute('aria-checked', 'true');
+  await expect(ruin).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields > .gen-card').last()).toHaveAttribute('data-card', 'start-area');
+  await ore.click();
+  await boars.click();
+  await ruin.click();
+  expect(await page.evaluate(() => {
+    const saved = loadData('generator-settings', {});
+    return {
+      ore: GAME_CONFIG.continent.guaranteedStartOre,
+      boars: GAME_CONFIG.continent.guaranteedStartBoars,
+      ruin: GAME_CONFIG.continent.guaranteedStartRuin,
+      savedOre: saved.continent.guaranteedStartOre,
+      savedBoars: saved.continent.guaranteedStartBoars,
+      savedRuin: saved.continent.guaranteedStartRuin
+    };
+  })).toEqual({ ore: false, boars: false, ruin: false, savedOre: false, savedBoars: false, savedRuin: false });
+
+  expect(await page.evaluate(async () => {
+    for (const table of Object.values(GAME_CONFIG.continent.grow)) {
+      if (Object.hasOwn(table, 'boar')) table.boar = 0;
+    }
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('generator-start-guarantees-off');
+    const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+    const inStart = resource => {
+      const { gx, gy } = getGridPos(resource.x, resource.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < hall.gx + half &&
+        gy >= Math.ceil(hall.gy - half) && gy < hall.gy + half;
+    };
+    const startingBoars = game.boars.filter(boar => !boar.isCarcass && inStart(boar)).length;
+    game.naturalRocks = [];
+    const { placeOreSpawners } = await import('/js/domains/world/world.generator.js');
+    placeOreSpawners('iron', 1);
+    return { startingBoars, fallbackIronSpawners: game.naturalRocks.filter(rock => rock.oreSpawner === 'iron').length };
+  })).toEqual({ startingBoars: 0, fallbackIronSpawners: 0 });
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.click('#endless-world-preview');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('#preset-standard').click();
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('disabling guaranteed start boars still allows biome-generated boars in the player area', async ({ page }) => {
+  await openGame(page);
+  const count = await page.evaluate(() => {
+    GAME_CONFIG.continent.guaranteedStartBoars = false;
+    for (const biome of ['grassland', 'forest', 'savanna', 'foothills']) {
+      const table = GAME_CONFIG.continent.grow[biome];
+      for (const key of Object.keys(table)) table[key] = 0;
+      table.boar = 0.1;
+    }
+    mapSettings = { cols: 96, rows: 96 };
+    window.sim.start('biome-boars-in-start-area');
+    const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+    return game.boars.filter(boar => {
+      const { gx, gy } = getGridPos(boar.x, boar.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < hall.gx + half &&
+        gy >= Math.ceil(hall.gy - half) && gy < hall.gy + half;
+    }).length;
+  });
+  expect(count).toBeGreaterThan(0);
+});
+
+test('disabling guaranteed start ruins still places the requested number of ruins', async ({ page }) => {
+  const errors = await openGame(page);
+  const count = await page.evaluate(async () => {
+    GAME_CONFIG.continent.guaranteedStartRuin = false;
+    game.gameMode = 'editor';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('random-ruin-count');
+    game.editorRuins = [];
+    const { placeEditorRuins } = await import('/js/domains/world/world.generator.js');
+    placeEditorRuins(1);
+    return game.editorRuins.length;
+  });
+  expect(count).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test('biome sliders redistribute to 100%; nature sliders remain independent chances', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
@@ -1138,6 +1231,29 @@ test('territory boar respawns stay local after more than ten regrowths', async (
   expect(result).toEqual({ respawns: 12, allInTerritory: true, allMarked: true });
 });
 
+test('disabling guaranteed start boars stops targeted territory respawns', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { BOAR_LIMIT } = await import('/js/engine/world/index.js');
+    game.gameMode = 'endless';
+    game.mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('territory-boar-respawn-disabled');
+    GAME_CONFIG.continent.guaranteedStartBoars = false;
+    game.boars = Array.from({ length: BOAR_LIMIT }, (_, index) => ({
+      x: (index + 2) * TILE_SIZE + 15, y: 2 * TILE_SIZE + 15, hp: 1, maxHp: 1
+    }));
+    game.territoryBoarRespawnsPending = 2;
+    game.boarRespawnTimer = 0;
+    tickBoarRespawn(1 / 60);
+    return {
+      local: game.boars.filter(boar => inTerritory(boar.x, boar.y)).length,
+      count: game.boars.length,
+      pending: game.territoryBoarRespawnsPending
+    };
+  });
+  expect(result).toEqual({ local: 0, count: 5, pending: 0 });
+});
+
 test('a boar killed outside the territory respawns anywhere on the map without the starting-count cap', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
@@ -1450,6 +1566,16 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
   expect(cacheOutcomes.some(outcome => outcome.equipment && !outcome.valuables)).toBe(true);
   expect(cacheOutcomes.some(outcome => !outcome.equipment && outcome.valuables)).toBe(true);
   expect(cacheOutcomes.some(outcome => outcome.equipment && outcome.valuables)).toBe(true);
+  const coinlessCaches = await page.evaluate(() => {
+    game.gameMode = 'endless';
+    game.traderEnabled = false;
+    game.ruinCount = GAME_CONFIG.ruins.defaultCount;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ruins-without-trader');
+    const caches = loot.filter(cache => cache.ruinCache);
+    return { hasCaches: caches.length > 0, noCoins: caches.every(cache => !Object.hasOwn(cache.yield, 'coins')) };
+  });
+  expect(coinlessCaches).toEqual({ hasCaches: true, noCoins: true });
 });
 
 test('editor ruin markers have their own limit and persist in saved maps', async ({ page }) => {

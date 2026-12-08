@@ -64,7 +64,8 @@ test('a water-forced starting ruin creates an irregular one-tile island in the c
     const generation = generateMapSteps();
     for (let i = 0; i < 6; i++) generation.next();
 
-    Object.assign(GAME_CONFIG.continent, { desert: 0, savanna: 0, forest: 0, mountains: 0 });
+    Object.assign(GAME_CONFIG.continent, { desert: 0, savanna: 0, forest: 1, mountains: 0 });
+    GAME_CONFIG.continent.grow.forest.tree = 1;
     game.buildings = [];
     game.blueprints = [];
     game.enemyTents = [];
@@ -79,6 +80,7 @@ test('a water-forced starting ruin creates an irregular one-tile island in the c
     game.corpses = [];
     game.enemies = [];
     game.settlers = [];
+    game.trees = [];
     game.desertTiles = [];
     game.savannaTiles = [];
     game.beachTiles = [];
@@ -126,13 +128,22 @@ test('a water-forced starting ruin creates an irregular one-tile island in the c
       const { gx, gy } = getGridPos(tile.x, tile.y);
       return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1;
     });
+    const beachTiles = new Set(game.beachTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const treesOnBeach = game.trees.filter(tree => {
+      const { gx, gy } = getGridPos(tree.x, tree.y);
+      return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1 &&
+        beachTiles.has(`${gx},${gy}`) && !tree.palm;
+    }).length;
     const savannaOnIsland = game.savannaTiles.some(tile => {
       const { gx, gy } = getGridPos(tile.x, tile.y);
       return gx >= ruinX0 - 1 && gx <= ruinX1 && gy >= ruinY0 - 1 && gy <= ruinY1;
     });
     return {
       waterInRuin, fringeLandCount, fringeCellCount: fringe.size, beachNearRuin,
-      desertOnIsland, savannaOnIsland, golem: game.enemies.some(enemy => enemy.ruinId === wall.ruinId)
+      desertOnIsland, savannaOnIsland, treesOnBeach, golem: game.enemies.some(enemy => enemy.ruinId === wall.ruinId)
     };
   });
   expect(result.waterInRuin).toBe(false);
@@ -141,6 +152,7 @@ test('a water-forced starting ruin creates an irregular one-tile island in the c
   expect(result.beachNearRuin).toBe(true);
   expect(result.desertOnIsland).toBe(false);
   expect(result.savannaOnIsland).toBe(false);
+  expect(result.treesOnBeach).toBe(0);
   expect(result.golem).toBe(true);
   expect(errors).toEqual([]);
 });

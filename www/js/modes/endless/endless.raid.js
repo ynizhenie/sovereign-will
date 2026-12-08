@@ -1438,7 +1438,9 @@ export function leaveCamp(won) {
   if (raid.won) {
     const c = config(), scale = 1 + c.rewardPerDefender * raid.defenders;
     const reward = Object.fromEntries(Object.entries(c.reward).map(([k, v]) => [k, Math.round(v * scale)]));
-    reward.coins = c.coinsReward.min + Math.floor(rand() * (c.coinsReward.max - c.coinsReward.min + 1));
+    if (game.traderEnabled !== false) {
+      reward.coins = c.coinsReward.min + Math.floor(rand() * (c.coinsReward.max - c.coinsReward.min + 1));
+    }
     if (!getPlayerFaction().eats) {
       if (getPlayerFaction().id === 'undead') reward.rot = (reward.rot || 0) + (reward.food || 0);
       delete reward.food;

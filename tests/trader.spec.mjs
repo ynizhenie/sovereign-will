@@ -173,6 +173,7 @@ test('coins and undead souls appear in the expanded resource panel, not the top 
     populated: { coins: '17' },
     coinsAtZero: '0',
     coinsVisibleAtZero: true,
+    coinsHiddenWhenTraderDisabled: true,
     coinsInTopCategory: true
   });
   expect(result.undead).toMatchObject({
@@ -180,6 +181,7 @@ test('coins and undead souls appear in the expanded resource panel, not the top 
     undeadCategoryResources: ['resource-bones-txt', 'resource-rot-txt'],
     coinsAtZero: '0',
     coinsVisibleAtZero: true,
+    coinsHiddenWhenTraderDisabled: true,
     soulsAtZero: '0',
     soulsVisibleAtZero: true,
     coinsInTopCategory: true,

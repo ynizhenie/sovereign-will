@@ -222,7 +222,10 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   for (const id of Object.keys(stock)) stock[id] = 0;
   Object.assign(stock, data.stock || {});
   delete stock.coins;
-  game.coins = Number.isFinite(Number(data.coins)) ? Math.max(0, Math.floor(Number(data.coins))) : 0;
+  game.coins = game.traderEnabled && Number.isFinite(Number(data.coins)) ? Math.max(0, Math.floor(Number(data.coins))) : 0;
+  if (!game.traderEnabled) {
+    for (const cache of game.loot) if (cache.ruinCache && cache.yield) delete cache.yield.coins;
+  }
   game.traderSalePenalties = Array.isArray(data.traderSalePenalties)
     ? data.traderSalePenalties.filter(id => typeof id === 'string') : [];
   ({ waveTimer: game.waveTimer, waveNum: game.waveNum, waveInterval: game.waveInterval, boarRespawnTimer: game.boarRespawnTimer, territoryBoarRespawnsPending: game.territoryBoarRespawnsPending, pathTick: game.pathTick } = data.clocks);

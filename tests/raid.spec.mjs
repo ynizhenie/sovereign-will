@@ -178,6 +178,14 @@ test('defeating the camp garrison clears the camp and ends the raid successfully
   expect(errors).toEqual([]);
 });
 
+test('raids give no coins when the trader is disabled', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await sim(page, 'raidOutcome', { win: true, traderEnabled: false });
+  expect(r.reward.coins).toBe(0);
+  expect(r.reward.notice).not.toContain('{{coins:');
+  expect(errors).toEqual([]);
+});
+
 test('undead receive rot instead of food for defeating an enemy camp', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'raidOutcome', { win: true, faction: 'undead' });

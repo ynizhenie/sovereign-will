@@ -19,7 +19,16 @@ const CONTINENT_BIOME_SHARE_KEYS = ['forest', 'savanna', 'desert', 'mountains', 
 const CONTINENT_BIOME_ORDER = ['grassland', ...CONTINENT_BIOME_SHARE_KEYS];
 const MAX_CONTINENT_MARGIN = 0.3; // leave enough interior for the starting area
 export const CONTINENT_BIOMES = ['grassland', 'forest', 'savanna', 'desert', 'foothills', 'beach'];
-const continentSettings = () => ({ shape: GAME_CONFIG.continent.shape, removeIsolatedLandCells: GAME_CONFIG.continent.removeIsolatedLandCells !== false, ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])), startCoast: GAME_CONFIG.continent.startCoast, grow: GAME_CONFIG.continent.grow });
+const continentSettings = () => ({
+  shape: GAME_CONFIG.continent.shape,
+  removeIsolatedLandCells: GAME_CONFIG.continent.removeIsolatedLandCells !== false,
+  guaranteedStartOre: GAME_CONFIG.continent.guaranteedStartOre !== false,
+  guaranteedStartBoars: GAME_CONFIG.continent.guaranteedStartBoars !== false,
+  guaranteedStartRuin: GAME_CONFIG.continent.guaranteedStartRuin !== false,
+  ...Object.fromEntries(CONTINENT_SHARE_KEYS.map(k => [k, GAME_CONFIG.continent[k]])),
+  startCoast: GAME_CONFIG.continent.startCoast,
+  grow: GAME_CONFIG.continent.grow
+});
 export const STANDARD_CONTINENT_SETTINGS = JSON.parse(JSON.stringify(continentSettings()));
 // GAME_CONFIG.map's a continent uses, in groups (the rest were the small maps' own, 27.10, 18)
 /** @type {[string, string[]][]} */
@@ -78,6 +87,23 @@ export function renderGeneratorFields() {
   for (const [group, keys] of GENERATOR_GROUPS) {
     grid(card(container, group, t(`gen.group.${group}`)), keys.filter(k => k in GAME_CONFIG.map).map(key => generatorField(key)));
   }
+  grid(card(container, 'start-area', t('gen.group.startArea')), [
+    toggleField(t('gen.c.guaranteedStartOre'), 'guaranteedStartOre', () => GAME_CONFIG.continent.guaranteedStartOre !== false, value => {
+      GAME_CONFIG.continent.guaranteedStartOre = value;
+      rememberSettings();
+      updatePresetSelection();
+    }),
+    toggleField(t('gen.c.guaranteedStartBoars'), 'guaranteedStartBoars', () => GAME_CONFIG.continent.guaranteedStartBoars !== false, value => {
+      GAME_CONFIG.continent.guaranteedStartBoars = value;
+      rememberSettings();
+      updatePresetSelection();
+    }),
+    toggleField(t('gen.c.guaranteedStartRuin'), 'guaranteedStartRuin', () => GAME_CONFIG.continent.guaranteedStartRuin !== false, value => {
+      GAME_CONFIG.continent.guaranteedStartRuin = value;
+      rememberSettings();
+      updatePresetSelection();
+    })
+  ]);
   syncContinentShapePickers();
   renderWorldPreviews(document.getElementById('seed-input').value, GAME_CONFIG.continent.shape, GAME_CONFIG.continent);
   updatePresetSelection();
@@ -567,6 +593,9 @@ export function applyMapSettings(settings) {
   const wanted = JSON.parse(JSON.stringify(continent || STANDARD_CONTINENT_SETTINGS));
   for (const key of CONTINENT_SHARE_KEYS) GAME_CONFIG.continent[key] = wanted[key] ?? STANDARD_CONTINENT_SETTINGS[key];
   GAME_CONFIG.continent.removeIsolatedLandCells = wanted.removeIsolatedLandCells !== false;
+  GAME_CONFIG.continent.guaranteedStartOre = wanted.guaranteedStartOre !== false;
+  GAME_CONFIG.continent.guaranteedStartBoars = wanted.guaranteedStartBoars !== false;
+  GAME_CONFIG.continent.guaranteedStartRuin = wanted.guaranteedStartRuin !== false;
   GAME_CONFIG.continent.startCoast = wanted.startCoast ?? STANDARD_CONTINENT_SETTINGS.startCoast;
   for (const biome of CONTINENT_BIOMES) {
     for (const kind of Object.keys(GAME_CONFIG.continent.grow[biome])) delete GAME_CONFIG.continent.grow[biome][kind];

@@ -45,6 +45,14 @@ export const MENU_WORLD = {
 const DEMON_SCENE_MARGIN = 40;
 const DEMON_PATROL_OFFSETS = [[-140, 0], [-100, -100], [0, -140], [100, -100], [140, 0], [100, 100], [0, 140], [-100, 100]];
 const MENU_LAKE_WIDTH_TILES = 5;
+const MENU_ISLAND_RESOURCE_KINDS = ['berry_bush', 'grass'];
+let islandFarSlots = [];
+let islandFarSlotKeys = new Set();
+let islandWasCarrying = false;
+let islandCarryLoads = 0;
+let islandDeliveredSinceRefill = 0;
+let islandRefillThreshold = 1;
+let islandResourceCount = 0;
 
 export const MENU_SCENES = ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard', 'islands'];
 
@@ -94,6 +102,13 @@ export function isMenuWorld() {
 // Make the world and show it behind the menu: the scene it had (the screen's size changed), `scene`, or a new
 // one at random
 export function enterMenuWorld(scene = '') {
+  islandFarSlots = [];
+  islandFarSlotKeys = new Set();
+  islandWasCarrying = false;
+  islandCarryLoads = 0;
+  islandDeliveredSinceRefill = 0;
+  islandRefillThreshold = 1;
+  islandResourceCount = 0;
   const wasMenuWorld = isMenuWorld();
   const previousScene = menuWorld.scene;
   if (scene) menuWorld.scene = scene;
@@ -159,8 +174,11 @@ export function enterMenuWorld(scene = '') {
   const hg = [hall[0] / TILE_SIZE, hall[1] / TILE_SIZE]; // the hall stands on tiles hg-1..hg
 
   const taken = new Set();
+  const tileInView = (gx, gy) =>
+    gx * TILE_SIZE >= v0.x && (gx + 1) * TILE_SIZE <= v1.x &&
+    gy * TILE_SIZE >= v0.y && (gy + 1) * TILE_SIZE <= v1.y;
   const tileFree = (gx, gy) => !taken.has(`${gx},${gy}`) &&
-    gx * TILE_SIZE >= v0.x && (gx + 1) * TILE_SIZE <= v1.x && gy * TILE_SIZE >= v0.y && (gy + 1) * TILE_SIZE <= v1.y;
+    tileInView(gx, gy);
   // round the hall: nothing within 2 tiles of it
   for (let gy = hg[1] - 3; gy <= hg[1] + 2; gy++) for (let gx = hg[0] - 3; gx <= hg[0] + 2; gx++) taken.add(`${gx},${gy}`);
   // the rest on free tiles of the screen
@@ -250,7 +268,6 @@ export function enterMenuWorld(scene = '') {
     for (const [across, depth] of selected) occupied.add(`${across},${depth}`);
     return selected.map(([across, depth]) => point(across, depth));
   };
-  const farResourceSlots = [0, 1].flatMap(depth => [-2, -1, 0, 1, 2].map(across => [across, depth]));
   const farResourceSlotsUsed = new Set();
   const homeResourceSlots = new Set();
   if (lakeScene) {
@@ -262,26 +279,45 @@ export function enterMenuWorld(scene = '') {
       homeResourceSlots.add(`${across},${depth}`);
     }
   }
-  const homeSpreadSlots = [0, 1, 2].flatMap(depth =>
-    [-3, -2, -1, 1, 2, 3].map(across => [across, depth]));
+  const onScreen = ([gx, gy]) =>
+    gx * TILE_SIZE + 15 >= v0.x + 25 && gx * TILE_SIZE + 15 <= v1.x - 25 &&
+    gy * TILE_SIZE + 15 >= v0.y + 25 && gy * TILE_SIZE + 15 <= v1.y - 25;
+  const inView = (point, slots) => slots.filter(([across, depth]) => onScreen(point(across, depth)));
+  const visibleFarResourceSlots = [];
+  const visibleHomeSlots = [];
+  const visibleAllFarSlots = [];
+  if (lakeScene) {
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      if (!tileInView(gx, gy)) continue;
+      const dx = gx - lakeScene.center[0], dy = gy - lakeScene.center[1];
+      const projection = dx * lakeScene.direction[0] + dy * lakeScene.direction[1];
+      const across = dx * lakeScene.tangent[0] + dy * lakeScene.tangent[1];
+      if (projection >= 4) {
+        visibleFarResourceSlots.push([across, projection - 4]);
+        visibleAllFarSlots.push([gx, gy]);
+      } else if (projection <= -4 && tileFree(gx, gy)) {
+        visibleHomeSlots.push([across, -3 - projection]);
+      }
+    }
+  }
+  islandFarSlots = visibleAllFarSlots;
+  islandFarSlotKeys = new Set(islandFarSlots.map(([gx, gy]) => `${gx},${gy}`));
   const lakeResources = lakeScene ? {
-    berry_bush: randomShorePoints(shorePoint, farResourceSlots, 2, 4, farResourceSlotsUsed),
-    grass: [
-      ...randomShorePoints(shorePoint, farResourceSlots, 1, 3, farResourceSlotsUsed),
-      ...randomShorePoints(homeShorePoint, homeSpreadSlots.filter(([, depth]) => depth > 0), 2, 4, homeResourceSlots)
-    ],
-    pebble: randomShorePoints(homeShorePoint, homeSpreadSlots.filter(([, depth]) => depth < 2), 2, 4, homeResourceSlots),
-    stick: randomShorePoints(homeShorePoint, homeSpreadSlots.filter(([, depth]) => depth > 0), 2, 4, homeResourceSlots)
+    berry_bush: randomShorePoints(shorePoint, visibleFarResourceSlots, 2, 4, farResourceSlotsUsed),
+    grass: randomShorePoints(shorePoint, visibleFarResourceSlots, 1, 3, farResourceSlotsUsed)
   } : null;
+  const homeTrees = lakeScene
+    ? randomShorePoints(homeShorePoint, visibleHomeSlots, 2, 4, homeResourceSlots)
+    : [];
   const lakePalms = lakeScene
-    ? randomShorePoints(shorePoint, [[-2, -1], [-1, -1], [1, -1], [2, -1]], 2, 4)
+    ? randomShorePoints(shorePoint, inView(shorePoint, [-3, -2, -1, 1, 2, 3].map(across => [across, -1])), 2, 4)
     : [];
   /** @type {any} */
   const map = {
     menuScene: true, cols, rows, hall,
     ...(menuWorld.terrain === 'savanna' ? { savanna: terrainTiles } : {}),
     resources: lakeScene
-      ? { ...lakeResources, tree: lakePalms }
+      ? { ...lakeResources, tree: [...lakePalms, ...homeTrees] }
       : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass) },
     boars: sceneName === 'hunt' ? some(MENU_WORLD.boars) : [],
     buildings: [], water: []
@@ -310,7 +346,9 @@ export function enterMenuWorld(scene = '') {
     }
     placeBeaches();
   }
-  clearShoreResources(!!lakeScene);
+  clearShoreResources();
+  islandResourceCount = lakeScene ? game.berryBushes.length + game.grassList.length : 0;
+  islandRefillThreshold = Math.max(1, islandResourceCount);
   if (!lakeScene) placeMenuPalms();
   else resetTileIndex();
   const dock = lakeScene && game.buildings.find(building => building.type === 'dock');
@@ -376,7 +414,7 @@ function pickMenuSideColors() {
   menuWorld.enemyColor = colors[Math.floor(Math.random() * colors.length)];
 }
 
-function clearShoreResources(keepMenuLakeResources = false) {
+function clearShoreResources() {
   const water = new Set(game.waterTiles.map(tile => `${tile.x},${tile.y}`));
   const sand = new Set([...game.desertTiles, ...game.beachTiles].map(tile => `${tile.x},${tile.y}`));
   const allowedOnSand = new Set(['natural_rock', 'cactus', 'boulder', 'pebble']);
@@ -385,9 +423,63 @@ function clearShoreResources(keepMenuLakeResources = false) {
     if (!Array.isArray(resources)) continue;
     game[definition.list] = resources.filter(resource => {
       const key = `${resource.x},${resource.y}`;
-      const menuLakeResource = keepMenuLakeResources && ['berry_bush', 'grass', 'stick'].includes(kind);
-      return !water.has(key) && (!sand.has(key) || allowedOnSand.has(kind) || menuLakeResource || (kind === 'tree' && resource.palm));
+      return !water.has(key) && (!sand.has(key) || allowedOnSand.has(kind) || (kind === 'tree' && resource.palm));
     });
+  }
+}
+
+function clearIslandRespawn(pending, index) {
+  if (pending.stump) {
+    const stumpIndex = game.stumps.indexOf(pending.stump);
+    if (stumpIndex !== -1) game.stumps.splice(stumpIndex, 1);
+  }
+  game.pendingRespawns.splice(index, 1);
+}
+
+function freeIslandFarSlots() {
+  const beachKeys = new Set([...game.beachTiles, ...game.desertTiles].map(tile => `${tile.x},${tile.y}`));
+  return islandFarSlots.filter(([gx, gy]) => {
+    const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+    return !beachKeys.has(`${x},${y}`) && isSpawnSpotFree(x, y) &&
+      !game.stumps.some(stump => stump.x === x && stump.y === y);
+  });
+}
+
+function spawnIslandFarResource(kind) {
+  const availableSlots = freeIslandFarSlots();
+  if (!availableSlots.length) return false;
+  const [gx, gy] = availableSlots[Math.floor(Math.random() * availableSlots.length)];
+  const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+  addMapResource(kind, x, y);
+  resetTileIndex();
+  return true;
+}
+
+function updateIslandRespawns(dt) {
+  for (let i = game.pendingRespawns.length - 1; i >= 0; i--) {
+    const pending = game.pendingRespawns[i];
+    if (!islandFarSlotKeys.has(`${Math.floor(pending.nearX / TILE_SIZE)},${Math.floor(pending.nearY / TILE_SIZE)}`)) continue;
+    pending.timer -= dt;
+    if (pending.timer > 0) continue;
+    if (!MENU_ISLAND_RESOURCE_KINDS.includes(pending.type) || !spawnIslandFarResource(pending.type)) {
+      pending.timer = 1;
+      continue;
+    }
+    clearIslandRespawn(pending, i);
+  }
+}
+
+function refillIslandResources() {
+  for (let i = game.pendingRespawns.length - 1; i >= 0; i--) {
+    const pending = game.pendingRespawns[i];
+    if (islandFarSlotKeys.has(`${Math.floor(pending.nearX / TILE_SIZE)},${Math.floor(pending.nearY / TILE_SIZE)}`)) {
+      clearIslandRespawn(pending, i);
+    }
+  }
+  const currentCount = game.berryBushes.length + game.grassList.length;
+  for (let missing = islandResourceCount - currentCount; missing > 0; missing--) {
+    const kind = MENU_ISLAND_RESOURCE_KINDS[Math.floor(Math.random() * MENU_ISLAND_RESOURCE_KINDS.length)];
+    if (!spawnIslandFarResource(kind)) break;
   }
 }
 
@@ -486,6 +578,20 @@ export function tickMenuScene(dt) {
   menuWorld.stockAge += dt;
   const canRestock = menuWorld.stockAge >= MENU_STOCK_START_DELAY;
   game.settlers.forEach(s => { s.hunger = 999; });
+  if (menuWorld.scene === 'islands') {
+    updateIslandRespawns(dt);
+    const carrying = game.settlers[0]?.carrying;
+    if (carrying) islandCarryLoads = Math.max(1, carrying.loads || 1);
+    if (islandWasCarrying && !carrying) {
+      islandDeliveredSinceRefill += islandCarryLoads;
+      if (islandDeliveredSinceRefill >= islandRefillThreshold) {
+        islandDeliveredSinceRefill %= islandRefillThreshold;
+        refillIslandResources();
+      }
+      islandCarryLoads = 0;
+    }
+    islandWasCarrying = !!carrying;
+  }
   if (menuWorld.scene === 'demon') {
     tickDemonMenuFight(dt);
     clampDemonSceneUnits();

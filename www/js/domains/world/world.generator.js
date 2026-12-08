@@ -340,7 +340,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     };
     // a reachable rock source in the start zone first; further sources stay at least six tiles apart
     const startingCount = getOreSpawners(kind).filter(startsAtBase).length;
-    const forceStart = n === 0;
+    const forceStart = n === 0 && GAME_CONFIG.continent.guaranteedStartOre !== false;
     const forceOutside = n > 0;
     const candidates = game.naturalRocks.filter(r => !r.oreSpawner && !pointTouchesWaterCorner(r) &&
       !isWithinTownHallResourceBuffer(r.x, r.y) &&
@@ -350,14 +350,14 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     const close = forceStart && nearStart ? candidates.filter(r => Math.hypot(r.x - nearStart.x, r.y - nearStart.y) <= nearStart.r) : [];
     const from = close.length ? close : candidates;
     let spawner = from.length ? from[Math.floor(rand() * from.length)] : null;
-    if (!spawner && placeRockOutcrop(forceStart)) {
+    if (!spawner && (n > 0 || GAME_CONFIG.continent.guaranteedStartOre !== false) && placeRockOutcrop(forceStart)) {
       spawner = forceStart ? game.naturalRocks.at(-1) : game.naturalRocks.filter(r =>
         !r.oreSpawner && !startsAtBase(r) && !pointTouchesWaterCorner(r) &&
         !near[Math.floor(r.y / TILE_SIZE) * game.COLS + Math.floor(r.x / TILE_SIZE)]).at(-1);
     }
     const spots = spawner ? generatedOreSpots(spawner, radius) : [];
     let reachable = spots.filter(s => isOreSpotExposed(s, reach));
-    if (!reachable.length && (!big || forceStart)) {
+    if (!reachable.length && (!big || forceStart) && GAME_CONFIG.continent.guaranteedStartOre !== false) {
       if (spawner) keepAway(spawner);
       if (placeRockOutcrop(startingCount === 0)) {
         spawner = game.naturalRocks[game.naturalRocks.length - 1];
@@ -1056,7 +1056,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
   count = Math.max(0, Math.min(maxRuins, Math.floor(Number(count) || 0)));
   if (markers === null && count === 0) return;
-  const extraCount = markers === null ? count - 1 : 0;
+  const guaranteedStartRuin = GAME_CONFIG.continent.guaranteedStartRuin !== false;
+  const extraCount = markers === null ? count - (guaranteedStartRuin ? 1 : 0) : 0;
   const sites = [], hall = getGridPos(townHall.x, townHall.y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
   const startZone = {
@@ -1184,16 +1185,15 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     };
     for (const [key, [gx, gy]] of cells) {
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      const onBeach = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) =>
+        thingAt(game.waterTiles, (gx + dx) * TILE_SIZE + 15, (gy + dy) * TILE_SIZE + 15));
+      if (onBeach) game.beachTiles.push({ x, y });
       if (wasWater.has(key)) {
         const biome = chooseBiome();
         if (biome === 'desert') game.desertTiles.push({ x, y });
         else if (biome === 'savanna') game.savannaTiles.push({ x, y });
-        else if (biome === 'mountains' && !core.has(key) && !touchesWaterCorner(gx, gy)) addMapResource('natural_rock', x, y);
-        else if (biome === 'forest' && !core.has(key) && rand() < (C.grow.forest.tree || 0)) addMapResource('tree', x, y);
-      }
-      if ([[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) =>
-        thingAt(game.waterTiles, (gx + dx) * TILE_SIZE + 15, (gy + dy) * TILE_SIZE + 15))) {
-        game.beachTiles.push({ x, y });
+        else if (biome === 'mountains' && !onBeach && !core.has(key) && !touchesWaterCorner(gx, gy)) addMapResource('natural_rock', x, y);
+        else if (biome === 'forest' && !onBeach && !core.has(key) && rand() < (C.grow.forest.tree || 0)) addMapResource('tree', x, y);
       }
     }
   };
@@ -1309,7 +1309,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
         if (rand() < 0.5) dropEquipment = true;
         else dropValuables = true;
       }
-      const yieldContents = { coins: roll(lootConfig.coins) };
+      const yieldContents = {};
+      if (game.gameMode !== 'endless' || game.traderEnabled !== false) yieldContents.coins = roll(lootConfig.coins);
       if (dropValuables) {
         const finds = lootConfig.valuables.slice();
         const findCount = Math.min(finds.length, roll(lootConfig.valuableTypeCount));
@@ -1393,14 +1394,14 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const maxStartY = Math.min(game.ROWS - BORDER_MARGIN - startLayout.height - 1, territoryMaxY - startLayout.height);
   // (no room for it, a map too small or the start land all water or rock: no ruin there, rather than no game)
   const startingSites = [];
-  if (minStartX <= maxStartX && minStartY <= maxStartY) for (let gy = minStartY; gy <= maxStartY; gy++) {
+  if (guaranteedStartRuin && minStartX <= maxStartX && minStartY <= maxStartY) for (let gy = minStartY; gy <= maxStartY; gy++) {
     for (let gx = minStartX; gx <= maxStartX; gx++) {
       if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
       const site = validSite(gx, gy, startLayout);
       if (site) startingSites.push(site);
     }
   }
-  if (!startingSites.length && minStartX <= maxStartX && minStartY <= maxStartY) {
+  if (guaranteedStartRuin && !startingSites.length && minStartX <= maxStartX && minStartY <= maxStartY) {
     for (let gy = minStartY; gy <= maxStartY; gy++) {
       for (let gx = minStartX; gx <= maxStartX; gx++) {
         if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
@@ -1411,7 +1412,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   }
   const freeStartingSites = startingSites.filter(isFree);
   const options = freeStartingSites.length ? freeStartingSites : startingSites;
-  const startSite = options.length ? options[Math.floor(rand() * options.length)] : null;
+  const startSite = guaranteedStartRuin && options.length ? options[Math.floor(rand() * options.length)] : null;
   const plannedSites = [];
   if (startSite) {
     sites.push(startSite);
@@ -1814,6 +1815,7 @@ export function startingBoarCount() {
 }
 
 function placeStartingBoars() {
+  if (GAME_CONFIG.continent.guaranteedStartBoars === false) return;
   const target = startingBoarCount(), half = GAME_CONFIG.territory.startTiles / 2;
   const inStart = boar => {
     const gx = Math.floor(boar.x / TILE_SIZE), gy = Math.floor(boar.y / TILE_SIZE);

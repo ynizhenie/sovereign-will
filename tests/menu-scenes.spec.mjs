@@ -93,6 +93,20 @@ test('each menu scene works behind the menu, including the island raft route (#2
       counts[side]++;
       return counts;
     }, { before: 0, after: 0, water: 0 });
+    const kindsBySide = side => Object.entries(GAME_CONFIG.mapResources).flatMap(([kind, definition]) =>
+      (game[definition.list] || []).filter(resource =>
+        sideOf([Math.floor(resource.x / TILE_SIZE), Math.floor(resource.y / TILE_SIZE)]) === side
+      ).map(() => kind)
+    ).filter((kind, index, kinds) => kinds.indexOf(kind) === index).sort();
+    const sandTiles = new Set([...game.beachTiles, ...game.desertTiles].map(tile => `${tile.x},${tile.y}`));
+    const beachViolations = Object.entries(GAME_CONFIG.mapResources).flatMap(([kind, definition]) =>
+      (game[definition.list] || []).filter(resource => {
+        const key = `${resource.x},${resource.y}`;
+        return sandTiles.has(key) &&
+          !['natural_rock', 'cactus', 'boulder', 'pebble'].includes(kind) &&
+          !(kind === 'tree' && resource.palm);
+      }).map(() => kind)
+    );
     const dock = game.buildings.find(building => building.type === 'dock');
     const palms = game.trees.filter(tree => tree.palm);
     const beachTiles = new Set(game.beachTiles.map(tile => `${tile.x},${tile.y}`));
@@ -121,8 +135,12 @@ test('each menu scene works behind the menu, including the island raft route (#2
         grass: countsBySide(game.grassList),
         palms: countsBySide(palms),
         pebbles: countsBySide(game.pebbles),
+        trees: countsBySide(game.trees.filter(tree => !tree.palm)),
         sticks: countsBySide(game.sticks)
       },
+      homeKinds: kindsBySide('before'),
+      farKinds: kindsBySide('after'),
+      beachViolations,
       scale: menuWorld.viewScale,
       lake: {
         columns: maxX - minX + 1, rows: maxY - minY + 1,
@@ -157,19 +175,23 @@ test('each menu scene works behind the menu, including the island raft route (#2
   expect(islands.palms).toBeGreaterThanOrEqual(2);
   expect(islands.palms).toBeLessThanOrEqual(4);
   expect(islands.palmsOnBeach).toBe(islands.palms);
-  for (const resource of ['berries', 'palms', 'pebbles', 'sticks']) {
+  for (const resource of ['berries', 'palms', 'trees']) {
     expect(islands.resources[resource].before + islands.resources[resource].after).toBeGreaterThanOrEqual(2);
     expect(islands.resources[resource].before + islands.resources[resource].after).toBeLessThanOrEqual(4);
     expect(islands.resources[resource].water).toBe(0);
   }
   expect(islands.resources.berries.before).toBe(0);
   expect(islands.resources.berries.after).toBe(islands.berries);
-  expect(islands.resources.pebbles.before).toBe(islands.pebbles);
-  expect(islands.resources.sticks.before).toBe(islands.sticks);
-  expect(islands.resources.grass.before).toBeGreaterThanOrEqual(2);
-  expect(islands.resources.grass.before).toBeLessThanOrEqual(4);
+  expect(islands.resources.pebbles.before + islands.resources.pebbles.after).toBe(0);
+  expect(islands.resources.trees.before).toBeGreaterThanOrEqual(2);
+  expect(islands.resources.trees.after).toBe(0);
+  expect(islands.resources.grass.before).toBe(0);
   expect(islands.resources.grass.after).toBeGreaterThanOrEqual(1);
   expect(islands.resources.grass.after).toBeLessThanOrEqual(3);
+  expect(islands.resources.sticks.before + islands.resources.sticks.after).toBe(0);
+  expect(islands.homeKinds).toEqual(['tree']);
+  expect(islands.farKinds).toEqual(['berry_bush', 'grass', 'tree']);
+  expect(islands.beachViolations).toEqual([]);
   expect(islands.beachCounts.every(count => count > 0)).toBe(true);
   const resourceCounts = value => page.evaluate(value => {
     const random = Math.random;
@@ -178,12 +200,13 @@ test('each menu scene works behind the menu, including the island raft route (#2
       enterMenuWorld('islands');
       return {
         berries: game.berryBushes.length, grass: game.grassList.length,
-        palms: game.trees.filter(tree => tree.palm).length, pebbles: game.pebbles.length, sticks: game.sticks.length
+        palms: game.trees.filter(tree => tree.palm).length, pebbles: game.pebbles.length,
+        trees: game.trees.filter(tree => !tree.palm).length, sticks: game.sticks.length
       };
     } finally { Math.random = random; }
   }, value);
-  expect(await resourceCounts(0.1)).toEqual({ berries: 2, grass: 5, palms: 2, pebbles: 2, sticks: 2 });
-  expect(await resourceCounts(0.9)).toEqual({ berries: 4, grass: 11, palms: 4, pebbles: 4, sticks: 4 });
+  expect(await resourceCounts(0.1)).toEqual({ berries: 2, grass: 1, palms: 2, pebbles: 0, trees: 2, sticks: 0 });
+  expect(await resourceCounts(0.9)).toEqual({ berries: 4, grass: 3, palms: 4, pebbles: 0, trees: 4, sticks: 0 });
   const dockSpots = value => page.evaluate(value => {
     const random = Math.random;
     try {
@@ -197,15 +220,77 @@ test('each menu scene works behind the menu, including the island raft route (#2
   expect(errors).toEqual([]);
 });
 
+test('island resources can spawn across the full visible land on both shores', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const extents = await page.evaluate(() => {
+    const originalRandom = Math.random;
+    const result = { homeAcross: 0, homeDepth: 0, farAcross: 0, farDepth: 0 };
+    try {
+      for (let seed = 1; seed <= 12; seed++) {
+        let state = seed;
+        Math.random = () => {
+          state = (state * 1664525 + 1013904223) >>> 0;
+          return state / 4294967296;
+        };
+        enterMenuWorld('islands');
+        const water = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
+        const axis = Math.max(...water.map(([x]) => x)) - Math.min(...water.map(([x]) => x)) + 1 === 5
+          ? [1, 0] : [0, 1];
+        const hall = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
+        const firstBerry = [Math.floor(game.berryBushes[0].x / TILE_SIZE), Math.floor(game.berryBushes[0].y / TILE_SIZE)];
+        const farSign = Math.sign((firstBerry[0] - hall[0]) * axis[0] + (firstBerry[1] - hall[1]) * axis[1]);
+        const normal = [axis[0] * farSign, axis[1] * farSign];
+        const tangent = [-normal[1], normal[0]];
+        const project = ([x, y], direction) => x * direction[0] + y * direction[1];
+        const center = [Math.round(game.COLS / 2), Math.round(game.ROWS / 2)];
+        const waterProjection = water.map(point => project(point, normal));
+        const minWater = Math.min(...waterProjection), maxWater = Math.max(...waterProjection);
+        const measure = (resources, side) => resources.forEach(resource => {
+          const point = [Math.floor(resource.x / TILE_SIZE), Math.floor(resource.y / TILE_SIZE)];
+          const across = Math.abs(project(point, tangent) - project(center, tangent));
+          const depth = side === 'home' ? minWater - project(point, normal) : project(point, normal) - maxWater;
+          result[`${side}Across`] = Math.max(result[`${side}Across`], across);
+          result[`${side}Depth`] = Math.max(result[`${side}Depth`], depth);
+        });
+        measure(game.trees.filter(tree => !tree.palm), 'home');
+        measure([...game.berryBushes, ...game.grassList], 'far');
+      }
+    } finally { Math.random = originalRandom; }
+    return result;
+  });
+  expect(extents.homeAcross).toBeGreaterThan(3);
+  expect(extents.homeDepth).toBeGreaterThan(3);
+  expect(extents.farAcross).toBeGreaterThan(3);
+  expect(extents.farDepth).toBeGreaterThan(4);
+});
+
 test('the island settler crosses by raft, gathers, and delivers to storage', async ({ page }) => {
   await page.goto('/');
   await opened(page);
   const result = await page.evaluate(() => {
     enterMenuWorld('islands');
     const settler = game.settlers[0];
+    const waterGrid = game.waterTiles.map(tile => [Math.floor(tile.x / TILE_SIZE), Math.floor(tile.y / TILE_SIZE)]);
+    const normal = Math.max(...waterGrid.map(([x]) => x)) - Math.min(...waterGrid.map(([x]) => x)) + 1 === 5
+      ? [1, 0] : [0, 1];
+    const hall = [Math.floor(townHall.x / TILE_SIZE), Math.floor(townHall.y / TILE_SIZE)];
+    const firstBerry = [Math.floor(game.berryBushes[0].x / TILE_SIZE), Math.floor(game.berryBushes[0].y / TILE_SIZE)];
+    const farSign = Math.sign((firstBerry[0] - hall[0]) * normal[0] + (firstBerry[1] - hall[1]) * normal[1]);
+    const isFar = resource => ((Math.floor(resource.x / TILE_SIZE) - hall[0]) * normal[0] +
+      (Math.floor(resource.y / TILE_SIZE) - hall[1]) * normal[1]) * farSign > 0;
+    const availableResources = () => ['berry_bush', 'grass'].flatMap(kind => {
+      const list = game[GAME_CONFIG.mapResources[kind].list] || [];
+      return list.filter(isFar).map(resource => ({ kind, resource }));
+    });
+    const initialResources = new Set(availableResources().map(({ resource }) => resource));
+    const view = canvas.getBoundingClientRect();
     let usedRaft = false;
     let awaitingBoardingWithCargo = false;
     let crossingWithCargo = false;
+    let replacementKind = null;
+    let replacementVisible = false;
+    let replacementOnBeach = false;
     for (let frame = 0; frame < 60 * 90; frame++) {
       stepGame(1 / 60);
       const raft = game.rafts.find(candidate => candidate.passenger === settler);
@@ -214,12 +299,28 @@ test('the island settler crosses by raft, gathers, and delivers to storage', asy
         awaitingBoardingWithCargo ||= !settler.onRaft;
         crossingWithCargo ||= !!settler.onRaft;
       }
+      const replacement = availableResources().find(({ resource }) => !initialResources.has(resource));
+      if (replacement) {
+        replacementKind = replacement.kind;
+        const x = view.left + view.width / 2 + (replacement.resource.x - camera.x) * menuWorld.viewScale;
+        const y = view.top + view.height / 2 + (replacement.resource.y - camera.y) * menuWorld.viewScale;
+        replacementVisible = x >= view.left && x <= view.right && y >= view.top && y <= view.bottom;
+        replacementOnBeach = game.beachTiles.some(tile =>
+          tile.x === replacement.resource.x && tile.y === replacement.resource.y
+        );
+      }
     }
-    return { usedRaft, awaitingBoardingWithCargo, crossingWithCargo, berries: game.foodMix.berries || 0, herbs: stock.herbs || 0 };
+    return {
+      usedRaft, awaitingBoardingWithCargo, crossingWithCargo, replacementKind, replacementVisible, replacementOnBeach,
+      berries: game.foodMix.berries || 0, herbs: stock.herbs || 0
+    };
   });
   expect(result.usedRaft).toBe(true);
   expect(result.awaitingBoardingWithCargo).toBe(true);
   expect(result.crossingWithCargo).toBe(true);
+  expect(['berry_bush', 'grass']).toContain(result.replacementKind);
+  expect(result.replacementVisible).toBe(true);
+  expect(result.replacementOnBeach).toBe(false);
   expect(result.berries + result.herbs).toBeGreaterThan(0);
 });
 
@@ -315,19 +416,68 @@ test('the island lake chooses cardinal directions in landscape and vertical in p
   }
 });
 
-test('lake scene resources regrow twice as fast without changing other menu scenes', async ({ page }) => {
+test('lake scene regrowth runs twice as fast on a free far-shore tile', async ({ page }) => {
   await page.goto('/');
   await opened(page);
   const result = await page.evaluate(() => {
     enterMenuWorld('islands');
-    scheduleRespawn('berry_bush');
+    const harvested = game.berryBushes.pop();
+    scheduleRespawn('berry_bush', harvested.x, harvested.y);
     const lakeDelay = game.pendingRespawns.at(-1).timer;
+    const countBefore = game.berryBushes.length + game.grassList.length;
+    tickMenuScene(lakeDelay - 0.1);
+    const countBeforeRespawn = game.berryBushes.length + game.grassList.length;
+    tickMenuScene(0.2);
+    const countAfterRespawn = game.berryBushes.length + game.grassList.length;
     game.pendingRespawns.length = 0;
     game.menuScene = 'hunt';
     scheduleRespawn('berry_bush');
-    return { lakeDelay, otherSceneDelay: game.pendingRespawns.at(-1).timer };
+    return { lakeDelay, otherSceneDelay: game.pendingRespawns.at(-1).timer, countBefore, countBeforeRespawn, countAfterRespawn };
   });
   expect(result.lakeDelay * 2).toBe(result.otherSceneDelay);
+  expect(result.countBeforeRespawn).toBe(result.countBefore - 1);
+  expect(result.countAfterRespawn).toBe(result.countBefore);
+});
+
+test('far-shore resources refill after all are collected', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(() => {
+    enterMenuWorld('islands');
+    const resourceCount = () => game.berryBushes.length + game.grassList.length;
+    const initialCount = resourceCount();
+    const threshold = Math.max(1, initialCount);
+    for (let i = 0; i < threshold; i++) {
+      const kind = game.berryBushes.length ? 'berry_bush' : 'grass';
+      const list = game[GAME_CONFIG.mapResources[kind].list];
+      const harvested = list.shift();
+      scheduleRespawn(kind, harvested.x, harvested.y);
+    }
+    const afterHarvests = resourceCount();
+    for (let i = 0; i < threshold - 1; i++) {
+      game.settlers[0].carrying = { type: 'berries', amount: 2, loads: 1 };
+      tickMenuScene(0);
+      game.settlers[0].carrying = null;
+      tickMenuScene(0);
+    }
+    const beforeThreshold = resourceCount();
+    game.settlers[0].carrying = { type: 'berries', amount: 2, loads: 1 };
+    tickMenuScene(0);
+    game.settlers[0].carrying = null;
+    tickMenuScene(0);
+    const beaches = new Set(game.beachTiles.map(tile => `${tile.x},${tile.y}`));
+    const replenished = [...game.berryBushes, ...game.grassList];
+    return {
+      initialCount, threshold, afterHarvests, beforeThreshold, finalCount: resourceCount(),
+      pending: game.pendingRespawns.length,
+      noBeachResources: replenished.every(resource => !beaches.has(`${resource.x},${resource.y}`))
+    };
+  });
+  expect(result.afterHarvests).toBe(result.initialCount - result.threshold);
+  expect(result.beforeThreshold).toBe(result.afterHarvests);
+  expect(result.finalCount).toBe(result.initialCount);
+  expect(result.pending).toBe(0);
+  expect(result.noBeachResources).toBe(true);
 });
 
 test('the island scene fits a narrow mobile viewport with both shores visible', async ({ page }) => {
