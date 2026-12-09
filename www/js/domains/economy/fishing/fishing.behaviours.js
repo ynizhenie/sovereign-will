@@ -1,9 +1,9 @@
-// Fishers fetch bait, fish at the marked spots, collect worms
+// Fishers fetch bait, fish in the marked zones, collect worms
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game, getGridPos } from '../../../engine/world/index.js';
 import { addCarryLoad, findNearestStorage, giveResourceToSettler, isAtStorage, walkToStorage } from '../../colony/storage/index.js';
-import { moveEntityTowards } from '../../../engine/movement/index.js';
+import { canReachByRaft, getRaftApproachPoint, getResourceApproachPoint, moveEntityTowards } from '../../../engine/movement/index.js';
 import { isInSafeArea } from '../../conflict/combat/index.js';
 import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, noteDay } from '../../colony/settlers/index.js';
 import { corpseHasWorms, getFishingBait, takeFishingBait } from './fishing.rules.js';
@@ -19,12 +19,13 @@ export function fetchBait(s, dt) {
   return true;
 }
 
-// Fishers with a rod fish at a spot the player marked; every catch uses one seed as bait,
+// Fishers with a rod fish at a zone the player marked; every catch uses one seed as bait,
 // picked up at the town hall. No seeds, no fishing.
 export function fish(s, tick) {
   if (!canGather(s, tick) || s.role !== 'worker' || s.tool !== 'rod') return false;
   const dt = tick.dt;
-  let fishSpot = tick.activeWaterSpots[tick.assignedFishersCount];
+  const availableSpots = tick.activeWaterSpots.filter(w => (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0);
+  let fishSpot = availableSpots[tick.assignedFishersCount];
   if (fishSpot && !s.bait && !getFishingBait()) fishSpot = null;
   if (fishSpot && !s.bait) {
     tick.assignedFishersCount++;
@@ -34,24 +35,34 @@ export function fish(s, tick) {
   }
   if (fishSpot) {
     tick.assignedFishersCount++;
-    fishAt(s, fishSpot, dt);
-    return true;
+    return fishAt(s, fishSpot, dt);
   }
   return false;
 }
 
-// Walk to a fishing spot and fish there (the settler has bait)
+// Walk to a fishing zone and fish there (the settler has bait)
 export function fishAt(s, fishSpot, dt) {
   const fisherTile = getGridPos(s.x, s.y), spotTile = getGridPos(fishSpot.x, fishSpot.y);
   const tileDistance = Math.abs(fisherTile.gx - spotTile.gx) + Math.abs(fisherTile.gy - spotTile.gy);
-  if (tileDistance > 1) {
-    moveEntityTowards(s, fishSpot.x, fishSpot.y, s.speed, false, dt);
+  const landApproach = getResourceApproachPoint(s, fishSpot);
+  const raftApproach = landApproach || getRaftApproachPoint(s, fishSpot);
+  const approachByRaft = !landApproach && raftApproach && canReachByRaft(s, raftApproach);
+  const fishFromRaft = !landApproach && !approachByRaft && canReachByRaft(s, fishSpot);
+  const approach = landApproach || (approachByRaft && raftApproach) || (fishFromRaft && fishSpot);
+  if (!approach) {
+    s.patrolTarget = null;
+    return false;
+  }
+  if (tileDistance > 1 || (s.onRaft && !fishFromRaft)) {
+    moveEntityTowards(s, approach.x, approach.y, s.speed, false, dt);
   } else {
-    if (!(fishSpot.fishCount > 0)) {
+    const fishCount = fishSpot.fishCount ?? GAME_CONFIG.fishing.fishCapacity;
+    if (!(fishCount > 0)) {
       fishSpot.fishTimer = 0;
       s.patrolTarget = null;
-      return;
+      return true;
     }
+    fishSpot.fishActiveTick = game.pathTick;
     fishSpot.fishTimer = (fishSpot.fishTimer || 0) + dt * getUnitWorkSpeedMultiplier(s, 'fishing');
     s.working = 0.1;
     faceTowards(s, fishSpot.x, fishSpot.y);
@@ -62,11 +73,12 @@ export function fishAt(s, fishSpot, dt) {
       addUnitExperience(s, 1, 'fishing');
       addCarryLoad(s);
       s.bait = false;
-      fishSpot.fishCount--;
+      fishSpot.fishCount = fishCount - 1;
       fishSpot.fishTimer = 0;
     }
   }
   s.patrolTarget = null;
+  return true;
 }
 
 // ---- Worms

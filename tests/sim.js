@@ -350,7 +350,7 @@ window.sim = (() => {
     return { went, archerHurt: archer.hp < archer.maxHp || !enemies.includes(archer) };
   }
 
-  // A fisher with a rod and a marked fishing spot; counts catches against the seeds in stock
+  // A fisher with a rod and a marked fishing zone; counts catches against the seeds in stock
   function fishing({ seed = 'fishing-test', seeds, seedKind = 'wheatSeeds', seconds = 90 }) {
     start(seed);
     // nearest reachable water to the town hall

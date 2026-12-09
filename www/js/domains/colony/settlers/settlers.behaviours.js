@@ -15,7 +15,7 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getGridPos, listStamp, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { deliverCarrying, deliverWhenNothingToDo, hasRoomToCarry, haulPiles, haulPilesFirst, moveSettlerToTownHall } from '../storage/index.js';
 import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deliverToSmelter, findDoorBlockers, isBaseSealed, isTileOccupied, repairBuilding, repairTownHall, supplySmelter } from '../../economy/building/index.js';
-import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isNight, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
+import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isNight, isVisible, reliefZoneSpot } from '../../world/index.js';
 import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked, updateMarkedResourceAccess } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
 import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
@@ -36,7 +36,7 @@ import { goEat } from './settlers.meals.js';
 import { isPet, petKindOf } from './settlers.rules.js';
 import { tauntOnSight } from './settlers.voices.js';
 import { feedPet, tickPet } from '../pets/index.js';
-import { escortSettler, fetchNightTorch, lightTorches, nightReach, nightTravelPace, returnNightTorch, sleepAtNight } from './settlers.night.js';
+import { escortSettler, fetchNightTorch, lightTorches, nightReach, nightTravelPace, onWatch, returnNightTorch, sleepAtNight } from './settlers.night.js';
 import { captainArms, captainOrders, foremanOrders } from './settlers.commanders.js';
 import { baitTrap } from '../../economy/hunting/index.js';
 import { raidOrders, restWhileRaid } from '../../../modes/endless/index.js';
@@ -139,9 +139,9 @@ export function createSettlerTick(dt) {
   };
 }
 
-// Only player-marked fishing spots are worked; they may be anywhere outside an enemy camp.
+// Only player-marked fishing zones are worked; they may be anywhere outside an enemy camp.
 function fishingSpots() {
-  return getFishingSpots().filter(w => !inEnemyTerritory(w.x, w.y) && isWaterReachable(w) &&
+  return getFishingSpots().filter(w => !inEnemyTerritory(w.x, w.y) &&
     !game.buildings.some(b => b.x === w.x && b.y === w.y));
 }
 
@@ -411,6 +411,9 @@ export const SETTLER_BEHAVIOURS = [
 // bringing it what it needs; the rest (cooking, firewood, gathering what wasn't marked...) waits for the day
 const NIGHT_ORDER_ONLY = new Set([playerControlled, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
   fetchNightTorch, escortSettler, returnNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
+const NIGHT_WATCH_ONLY = new Set([leaveColony, playerControlled, raidOrders, restWhileRaid, panic, followCommand, shelterFromEnemy,
+  strikeBack, escortSettler, followMaster, returnNightTorch, sleepAtNight, fetchNightTorch, deliverMaterials, deliverCarrying,
+  carryCaptive, restockQuiver, guardTower, holdPost, fightEnemies, breakOutOfSealedBase, clearEnemyTents, build, cook, patrol]);
 
 // (#322) A settler at its everyday work (gathering, hauling, building, strolling) in a calm colony goes on with it
 // for a few ticks without being offered everything above it again: it looks at the whole list only every
@@ -506,8 +509,10 @@ export function tickSettlers(dt) {
       if (last(s, tick)) { took(s, last); return; }
     }
     s.isIdle = false;
+    const onNightWatch = onWatch(s);
     for (const behaviour of SETTLER_BEHAVIOURS) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
+      if (onNightWatch && !NIGHT_WATCH_ONLY.has(behaviour)) continue;
       if (s.nightResting && behaviour !== deliverCarrying && behaviour !== deliverMaterials) continue;
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }

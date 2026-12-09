@@ -7,7 +7,7 @@
  */
 
 /**
- * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, straightShore?: boolean, fishTimer?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
+ * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, straightShore?: boolean, fishTimer?: number, fishActiveTick?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
  */
 
 /**

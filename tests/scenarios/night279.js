@@ -277,6 +277,34 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  async function nightMarkedBoarWakesSoldierOutsideTorchRange({ seed = 'night-marked-boar-wakes-soldier' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    boars.length = 0;
+    stock.torches = 0;
+    const watch = makeSettler(9130, townHall.x + 280, townHall.y + 20, { weapon: 'sword', role: 'soldier' });
+    const hunter = makeSettler(9131, townHall.x + 300, townHall.y + 20, { weapon: 'sword', role: 'soldier' });
+    const boar = { x: townHall.x + 305, y: townHall.y + 20, hp: 100, maxHp: 100, priority: 1, nightOrderBlocked: true };
+    settlers.push(watch, hunter);
+    boars.push(boar);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    const { nightReach } = await import('/js/domains/colony/settlers/index.js');
+    let hunterWoke = false;
+    step(3, () => {
+      if (!hunter.asleep && hunter.drowsy && hunter.markTarget === boar) hunterWoke = true;
+    });
+    const range = nightReach(hunter, boar);
+    return {
+      outsideTorchRange: range !== Infinity && Math.hypot(boar.x - townHall.x, boar.y - townHall.y) > range,
+      hunterWoke,
+      boarMarkedAvailable: !boar.nightOrderBlocked,
+      boarHurt: boar.hp < boar.maxHp,
+      watcherDidNotHunt: watch.huntingBoar !== boar
+    };
+  }
+
   function nightTorchReturnsWhenOrderEnds({ seed = 'night-torch-return' } = {}) {
     start(seed); clearResources();
     settlers.length = 0;
@@ -420,5 +448,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

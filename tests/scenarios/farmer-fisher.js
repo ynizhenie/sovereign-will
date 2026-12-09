@@ -26,7 +26,7 @@ Object.assign(window.sim, (() => {
     return { watered: farmPlots.filter(f => f.watered).length, growth: farmPlots.map(f => Math.round(f.growth)) };
   }
 
-  // A fisher, a fishing spot, and corpses at various ages; no seeds or grain in stock
+  // A fisher, a marked fishing zone, and corpses at various ages; no seeds or grain in stock
   function worms({ seed = 'worms-test', seconds = 40 }) {
     start(seed);
     clearResources();

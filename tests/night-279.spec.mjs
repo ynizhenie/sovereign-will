@@ -70,6 +70,18 @@ test('a marked night order wakes an available sleeping soldier for escort', asyn
   expect(errors).toEqual([]);
 });
 
+test('a marked boar wakes an available soldier to hunt outside torch range', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightMarkedBoarWakesSoldierOutsideTorchRange', {})).toEqual({
+    outsideTorchRange: true,
+    hunterWoke: true,
+    boarMarkedAvailable: true,
+    boarHurt: true,
+    watcherDidNotHunt: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a worker returns its borrowed torch to its source after finishing the night order', async ({ page }) => {
   const errors = await openGame(page);
   expect(await sim(page, 'nightTorchReturnsWhenOrderEnds', {})).toEqual({

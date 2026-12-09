@@ -76,6 +76,15 @@ test('a soldier waits for an occupied raft before hunting a remote boar', async 
   expect(errors).toEqual([]);
 });
 
+test('a settler walks to a target on its current island instead of boarding the raft again', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'raftWorkerDoesNotReboardOnSameIsland', {})).toEqual({
+    targetOutsideColonyPath: true,
+    didNotReboard: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('only the town hall shows hiring; rafts are ordered from the Craft menu, not the dock card', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'dockCardActions', {});
@@ -174,6 +183,45 @@ test('a lost raft becomes a marked, harvestable wreck that needs an axe and leav
     axeOrderAccepted: true,
     tookTime: true,
     harvested: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a fishing zone works from a raft when placed in open water', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'fishingZoneByRaft', { shore: false })).toEqual({
+    waterClickDidNotMark: true,
+    zoneToolAvailable: true,
+    zoneMarked: true,
+    zoneRemainsAfterOrdinaryClick: true,
+    zoneRemovedFromZonesTab: true,
+    fished: true,
+    fishedOnRaft: true,
+    crossed: false
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a fisher disembarks on a remote shore to fish from land', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'fishingZoneByRaft', { shore: true })).toEqual({
+    waterClickDidNotMark: true,
+    zoneToolAvailable: true,
+    zoneMarked: true,
+    zoneRemainsAfterOrdinaryClick: true,
+    zoneRemovedFromZonesTab: true,
+    fished: true,
+    fishedOnRaft: false,
+    crossed: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a marked resource with no reachable landing can be harvested from a raft', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'markedResourceHarvestedFromRaft', {})).toEqual({
+    workedOnRaft: true,
+    treeFelled: true
   });
   expect(errors).toEqual([]);
 });

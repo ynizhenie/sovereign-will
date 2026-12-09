@@ -1,8 +1,8 @@
 // The ground: grass, water, rock, desert and ore, each joining its own kind
 
-import { drawIcon } from '../../ui/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getTileIndex, listStamp, registerWorldResetter, townHall, worldEpoch } from '../../engine/world/index.js';
 import { animationTimeMs, camera, canvas, ctx, getViewRect, getViewScale, glChunk, glForgetChunk, glReady, viewOrigin } from '../../engine/platform/index.js';
+import { isTabShown } from '../../ui/index.js';
 import { drawHarvestProgress } from '../economy/gathering/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { isContinentMap } from './world.continent.js';
@@ -1233,13 +1233,13 @@ export function paintRockShadows(g, x0, y0, x1, y1, sun) {
 }
 
 // (#322) Zoomed out, where the tiles are in the pictures, a frame went through every water tile on the screen to find the few with a fish
-// or a fishing spot. The tiles that may have a fish are found from the list of the water once, till the list changes (they never
-// move); the fishing spots (the player puts and takes them) are looked for among the water every few ticks, a flag read each, not worked out
+// or a fishing-zone tile. The tiles that may have a fish are found from the list of the water once, till the list changes (they never
+// move); the marked zone tiles (the player puts and takes them) are looked for among the water every few ticks, a flag read each, not worked out
 /** @type {{ lists: any[], list: any[] }} */
 let fishy = { lists: [], list: [] };
 /** @type {{ version: number, epoch: number, list: any[], acc: any[], at: number }} */
 let spots = { version: -1, epoch: -1, list: [], acc: [], at: 0 };
-// a fishing spot marked or taken off (the player's tap): looked for at once; others set from elsewhere are found within a second
+// a fishing zone marked or taken off (the player's tap): looked for at once; others set from elsewhere are found within a second
 let fishingVersion = 0;
 export function markFishingChanged() { fishingVersion++; }
 // a sine from a table (a fish's swimming: a thousand of them a frame, a hundred-odd times a second)
@@ -1280,10 +1280,11 @@ function fishingSpots() {
 
 export function getFishingSpots() { return fishingSpots(); }
 
-// Water, and the fishing spots marked on it
+// Water, and the fishing zones marked on it
 export function drawWater(terrain) {
   // (#306) zoomed out a fish is under a pixel: the shoals are drawn only when there's room to see them
   const scale = getViewScale(), fishShown = scale >= 0.45;
+  const fishingZonesShown = isTabShown('tab-farming');
   // (#322) fewer of them the farther out: every 14th water tile's, every 28th's... no more than the eye can tell apart; one clock read a frame, not one a fish
   const fishEvery = scale >= 0.9 ? 7 : scale >= 0.6 ? 14 : 28, clock = animationTimeMs() / 850;
   ctx.fillStyle = 'rgba(18, 67, 91, 0.82)';
@@ -1309,14 +1310,18 @@ export function drawWater(terrain) {
       ctx.moveTo(fx - 3 * f, fy); ctx.lineTo(fx - 6 * f, fy - 2); ctx.lineTo(fx - 6 * f, fy + 2); ctx.closePath();
       ctx.fill();
     }
-    if (w.isFishing) {
-      ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 3;
-      ctx.strokeRect(w.x - 14, w.y - 14, 28, 28);
-      drawIcon(ctx, 'rod', w.x, w.y, 18);
+    if (w.isFishing && fishingZonesShown) {
+      ctx.fillStyle = 'rgba(241, 196, 15, 0.14)';
+      ctx.fillRect(w.x - TILE_SIZE / 2, w.y - TILE_SIZE / 2, TILE_SIZE, TILE_SIZE);
+      ctx.strokeStyle = 'rgba(241, 196, 15, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(w.x - TILE_SIZE / 2 + 1.5, w.y - TILE_SIZE / 2 + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
+    }
+    if (w.isFishing && w.fishTimer > 0 && w.fishActiveTick === game.pathTick) {
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillRect(w.x - 14, w.y - 22, 28, 4);
       ctx.fillStyle = '#f1c40f';
-      ctx.fillRect(w.x - 13, w.y - 21, 26 * Math.min(1, (w.fishTimer || 0) / 3), 2);
+      ctx.fillRect(w.x - 13, w.y - 21, 26 * Math.min(1, w.fishTimer / GAME_CONFIG.fishing.seconds), 2);
       ctx.strokeStyle = '#2c3e50'; ctx.lineWidth = 1;
       ctx.strokeRect(w.x - 14, w.y - 22, 28, 4);
     }

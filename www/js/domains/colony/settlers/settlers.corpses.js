@@ -4,7 +4,7 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, getTileIndex, onceThisTick, townHall } from '../../../engine/world/index.js';
-import { getFrontier, isOutskirts } from '../../world/index.js';
+import { getFrontier, isNight, isOutskirts } from '../../world/index.js';
 import { getReachSteps, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { baseRadiusToward, getBaseRadius } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
@@ -20,7 +20,7 @@ const corpseTakersOnce = onceThisTick();
 const corpseTakers = () => corpseTakersOnce(() => new Map(game.settlers.filter(o => o.corpseTarget).map(o => [o.corpseTarget, o])));
 const markedForOrdersOnce = onceThisTick();
 const markedForOrders = tick => markedForOrdersOnce(() => tick.markedResources.filter(r =>
-  (r.priority || 0) > 0 && !r.nightOrderBlocked && !r.unreachableOrderBlocked
+  (r.priority || 0) > 0 && (!r.nightOrderBlocked || (isNight() && game.boars.includes(r))) && !r.unreachableOrderBlocked
 ));
 
 // Where the corpses go: past the base's edge (corpseHeapTiles out, farther if that's taken) on ground a

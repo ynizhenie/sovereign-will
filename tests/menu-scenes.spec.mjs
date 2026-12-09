@@ -29,6 +29,7 @@ test('each menu scene works behind the menu, including the island raft route (#2
     return {
       settlers: settlers.map(s => [s.weapon, s.tool, !!s.shield, s.armor || null, !!s.backpack, !!s.wateringCan]),
       buildings: buildings.map(b => b.type), water: waterTiles.length, fishing: waterTiles.filter(w => w.isFishing).length, zones: farmZones.length, boars: boars.length,
+      grass: game.grassList.length,
       beaches: game.beachTiles.length, palms: game.trees.filter(tree => tree.palm).length,
       terrain: { biome: menuWorld.terrain, desert: game.desertTiles.length, savanna: game.savannaTiles.length, total: game.COLS * game.ROWS },
       farmCrop: menuWorld.farmCrop, zoneCrops: [...new Set(farmZones.map(zone => zone.crop))],
@@ -42,7 +43,8 @@ test('each menu scene works behind the menu, including the island raft route (#2
   expect(['grassland', 'savanna']).toContain(hunt.terrain.biome);
   expect(hunt.terrain.desert).toBe(0);
   const fishing = await scene('fishing');
-  expect(fishing).toMatchObject({ settlers: [['fist', 'rod', false, null, false, false], ['fist', 'none', false, null, false, false]], buildings: ['campfire'], water: 4, fishing: 1, boars: 0, shoreViolations: [] });
+  expect(fishing).toMatchObject({ settlers: [['fist', 'rod', false, null, false, false], ['fist', 'none', false, null, false, false]], buildings: ['campfire'], water: 4, fishing: 4, boars: 0, shoreViolations: [] });
+  expect(fishing.grass).toBeGreaterThan(7);
   expect(fishing.beaches).toBeGreaterThan(0);
   expect(fishing.palms).toBeGreaterThan(0);
   expect(await scene('fight')).toMatchObject({ settlers: [['sword', 'none', true, null, false, false], ['sword', 'none', true, null, false, false], ['fist', 'medbag', false, 'iron', false, false]], shoreViolations: [] });

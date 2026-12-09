@@ -7,7 +7,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, townHall } from '../../../engine/world/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, returnRaftToDock, someEnemyNear } from '../../../engine/movement/index.js';
 import { fetchFromStorage, findNearestStorage, getFreeStock, isAtStorage, moveSettlerToTownHall, stock, storeInto, takeStock, walkToStorage } from '../storage/index.js';
 import { baseRadiusToward, isDefenseAlert } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
@@ -253,12 +253,20 @@ function nightCrew(tick) {
   const take = (x, y, need) => {
     const pick = free.filter(o => !crew.has(o) && fits(o, need))
       .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    if (pick) crew.add(pick);
+    if (pick) {
+      crew.add(pick);
+      return true;
+    }
+    return false;
   };
   for (const bp of game.blueprints) take(bp.x, bp.y, null);
   for (const r of tick.markedResources) {
-    if (!((r.priority || 0) > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) continue;
-    if (game.boars.includes(r)) { take(r.x, r.y, 'boar'); continue; }
+    const markedBoar = game.boars.includes(r);
+    if (!((r.priority || 0) > 0) || (r.nightOrderBlocked && !markedBoar) || r.unreachableOrderBlocked) continue;
+    if (markedBoar) {
+      if (take(r.x, r.y, 'boar')) delete r.nightOrderBlocked;
+      continue;
+    }
     const def = GAME_CONFIG.mapResources[tick.resourceKind.get(r)];
     take(r.x, r.y, def ? def.tool || null : null);
   }

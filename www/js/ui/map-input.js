@@ -2,12 +2,12 @@
 
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
 import { cameraDragMoved, canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
-import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHall } from '../engine/world/index.js';
+import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, townHall } from '../engine/world/index.js';
 import { canReachByRaft, getReachDistanceToResource, getReachSteps, getSettlerReach } from '../engine/movement/index.js';
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
 import { craftRecipe } from '../domains/colony/equipment/index.js';
-import { inEnemyTerritory, inTerritory, isWaterReachable, markFishingChanged, toggleZone } from '../domains/world/index.js';
+import { inEnemyTerritory, inTerritory, isWaterReachable, toggleZone } from '../domains/world/index.js';
 import { showNotification } from './toasts.js';
 import { escapeHtml, iconHtml } from './icons.js';
 import { closeOverlays, closeSheet, hidePlacing, showPlacing } from './sheets.js';
@@ -16,6 +16,7 @@ import { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './se
 import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, orderSelectedResource, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
 import { getHarvestableResources, getMapResourceKind, hasMine, setResourcePriority, updateMarkedResourceAccessNow } from '../domains/economy/gathering/index.js';
 import { toggleFarmZone } from '../domains/economy/farming/index.js';
+import { toggleFishingZone } from '../domains/economy/fishing/index.js';
 import { toggleBlightZone } from '../domains/factions/undead/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
 import { isDefeated, isLocked, isPlacingRaidPortal, raid, raidTap } from '../modes/endless/index.js';
@@ -91,6 +92,12 @@ export function handleCanvasClick() {
   // Farming tab: paint (or clear) farm zone tiles
   if (game.buildMode.startsWith('zone_')) {
     const kind = game.buildMode.slice('zone_'.length);
+    if (kind === 'fishing') {
+      if (inEnemyTerritory(tile.gx, tile.gy)) { showNotification(t('mark.enemyTerritory'), true); return; }
+      if (!toggleFishingZone(tile.gx, tile.gy)) showNotification(t('zone.fishingBadTile'), true);
+      return;
+    }
+    if (kind === 'clear') toggleFishingZone(tile.gx, tile.gy, true);
     if (isBorderZone(tile.gxIdx, tile.gyIdx)) return;
     // (#299) only on the base's land (taking one off: anywhere)
     if (kind !== 'clear' && !inTerritory(tile.gx, tile.gy)) { showNotification(t('build.outside'), true); return; }
@@ -143,6 +150,7 @@ function hasMapTileAccess({ gxIdx, gyIdx, gx, gy }, adjacent) {
 
 function isZoneMarked(kind, x, y) {
   if (kind === 'blight') return game.blightZones.some(zone => zone.x === x && zone.y === y);
+  if (kind === 'fishing') return game.waterTiles.some(water => water.x === x && water.y === y && water.isFishing);
   if (kind === 'relief' || kind === 'post' || kind === 'path') {
     return game[`${kind}Zones`].some(zone => zone.x === x && zone.y === y);
   }
@@ -311,7 +319,7 @@ function enemyTapped() {
   return true;
 }
 
-// Point mode on the map: a fishing spot, or a resource marked "work here" (again: unmark). One kind of
+// Point mode on the map: a resource marked "work here" (again: unmark). One kind of
 // mark, no levels (the 1-2-3 levels were confusing, #232)
 function markTapped() {
   // (#326) settlers picked and the ground tapped (nothing on it to mark): they go there and hold it
@@ -321,15 +329,7 @@ function markTapped() {
     return;
   }
   if (inEnemyTerritory(mouse.x, mouse.y)) {
-    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22) || thingAt(game.waterTiles, Math.floor(mouse.x / TILE_SIZE) * TILE_SIZE + 15, Math.floor(mouse.y / TILE_SIZE) * TILE_SIZE + 15)) showNotification(t('mark.enemyTerritory'), true);
-    return;
-  }
-  let clickedWater = game.waterTiles.find(w => Math.hypot(mouse.x - w.x, mouse.y - w.y) < 18);
-  if (clickedWater) {
-    if (isWaterReachable(clickedWater)) {
-      clickedWater.isFishing = !clickedWater.isFishing;
-      markFishingChanged();
-    }
+    if (getHarvestableResources().some(r => Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22)) showNotification(t('mark.enemyTerritory'), true);
     return;
   }
 

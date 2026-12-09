@@ -325,7 +325,7 @@ export function enterMenuWorld(scene = '') {
     ...(menuWorld.terrain === 'savanna' ? { savanna: terrainTiles } : {}),
     resources: lakeScene
       ? { ...lakeResources, tree: [...lakePalms, ...homeTrees] }
-      : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass) },
+      : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass * (sceneName === 'fishing' ? 2 : 1)) },
     boars: sceneName === 'hunt' ? some(MENU_WORLD.boars) : [],
     buildings: [], water: []
   };
@@ -377,7 +377,7 @@ export function enterMenuWorld(scene = '') {
     Object.assign(soldier, { weapon: 'spear', role: 'soldier' });
     game.settlers = [soldier];
   } else if (sceneName === 'fishing') {
-    for (const w of game.waterTiles) w.isFishing = w === game.waterTiles[0];
+    for (const w of game.waterTiles) w.isFishing = true;
     game.settlers = [Object.assign(createSettler('normal', 1, hall[0] + 45, hall[1]), { tool: 'rod' }), createSettler('normal', 2, hall[0] - 45, hall[1] + 20)];
   } else if (sceneName === 'fight') {
     menuWorld.fight = { next: 2, gap: 5, down: 0 };

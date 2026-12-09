@@ -45,6 +45,27 @@ test('a settler sleeps rather than doing ordinary work when no sleep spot is rea
   expect(errors).toEqual([]);
 });
 
+test('a soldier on night watch does not leave the post to gather ordinary resources', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'soldierOnWatchDoesNotGather', {})).toEqual({
+    guardOnWatch: true,
+    restingGuardAsleep: true,
+    treeUntouched: true,
+    guardNotGathering: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a settler with a backpack delivers a partial load before going to sleep at night', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'settlerWithBackpackDeliversPartialLoadBeforeSleeping', {})).toEqual({
+    delivered: true,
+    asleep: true,
+    noLongerRestingAwake: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a stone golem elsewhere on the map does not keep settlers awake at night', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {

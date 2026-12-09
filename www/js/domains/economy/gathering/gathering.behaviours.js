@@ -1,13 +1,13 @@
 // Workers gather: pick a resource (the player's marks first), walk to it, work it with the right tool
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, game, getTileIndex, onceThisTick, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
+import { TILE_SIZE, game, getGridPos, getTileIndex, onceThisTick, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
 import { addUnitExperience, damageSettler, faceTowards, findEscort, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
 import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
 import { addCarryLoad, getFreeStock, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isNight, isVisible, ORE_KINDS } from '../../world/index.js';
-import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear, waterTileAt } from '../../../engine/movement/index.js';
 import { isInSafeArea, TENT_ASSAULT_FIGHT_DISTANCE } from '../../conflict/combat/index.js';
 import { huntBoar } from '../hunting/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
@@ -21,6 +21,23 @@ const isCorpseResourceLoot = resource => resource.corpseDropAge !== undefined &&
   Object.values(resource.yield || {}).some(amount => amount > 0);
 
 const freeHandsForFruitOnce = onceThisTick();
+
+function raftWaterApproach(settler, resource, ignorePassenger = false) {
+  const { gx, gy } = getGridPos(resource.x, resource.y);
+  let best = null, bestDistance = Infinity;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const water = waterTileAt((gx + dx) * TILE_SIZE + TILE_SIZE / 2, (gy + dy) * TILE_SIZE + TILE_SIZE / 2);
+    if (!water || !canReachByRaft(settler, water, ignorePassenger)) continue;
+    const distance = Math.hypot(water.x - settler.x, water.y - settler.y);
+    if (distance < bestDistance) { best = water; bestDistance = distance; }
+  }
+  return best;
+}
+
+function canResourceBeReachedByRaft(settler, resource, ignorePassenger = false) {
+  return canReachByRaft(settler, resource, ignorePassenger) ||
+    !!raftWaterApproach(settler, resource, ignorePassenger);
+}
 
 // Can this settler work this resource with what it has in hand?
 export function canSettlerHarvest(s, r, tick) {
@@ -137,7 +154,7 @@ let markedAccessCache = { tick: -Infinity, epoch: -1, tileSignature: -1, marks: 
 function refreshMarkedResourceAccess(resource) {
   const colonyExists = game.settlers.some(settler => settler.hp > 0 && !settler.leaving);
   const walking = colonyExists && getReachDistanceToResource(getSettlerReach(townHall, true), resource) !== Infinity;
-  const byRaft = colonyExists && !walking && canReachByRaft(townHall, resource, true);
+  const byRaft = colonyExists && !walking && canResourceBeReachedByRaft(townHall, resource, true);
   if (walking) {
     delete resource.unreachableOrderBlocked;
     delete resource.raftRequired;
@@ -191,21 +208,27 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
         ? 1000 + Math.hypot(approach.x - s.x, approach.y - s.y) / TILE_SIZE
         : walking;
     }
-    const byRaft = canReachByRaft(s, resource);
+    const byRaft = canResourceBeReachedByRaft(s, resource);
     return byRaft ? 1000 + Math.hypot(resource.x - s.x, resource.y - s.y) / TILE_SIZE : Infinity;
   };
   // at night with no torch, nothing past the base (#257)
   const nightLimited = nightReach(s) !== Infinity;
+  const canHuntMarkedBoarAtNight = resource =>
+    resource.priority > 0 && game.boars.includes(resource) &&
+    (s.role === 'soldier' || s.role === 'archer') && !s.towerAssignment;
   const withinNight = r => {
+    if (canHuntMarkedBoarAtNight(r)) return true;
     const night = nightReach(s, r);
     return night === Infinity || Math.hypot(r.x - townHall.x, r.y - townHall.y) <= night;
   };
   if (isNight() && nightLimited && getFreeStock('torches') <= 0 && !(s.role === 'worker' && findEscort(s))) {
     for (const r of tick.markedResources) {
-      if (r.priority > 0 && !withinNight(r) && canSettlerHarvest(s, r, tick)) r.nightOrderBlocked = true;
+      if (r.priority > 0 && !canHuntMarkedBoarAtNight(r) && !withinNight(r) && canSettlerHarvest(s, r, tick)) {
+        r.nightOrderBlocked = true;
+      }
     }
   }
-  const orderBlocked = r => r.nightOrderBlocked || r.unreachableOrderBlocked;
+  const orderBlocked = r => (r.nightOrderBlocked && !canHuntMarkedBoarAtNight(r)) || r.unreachableOrderBlocked;
   // resources this settler recently found no spot next to (see harvest())
   const skipped = r => s.skippedResource === r && game.pathTick < s.skippedUntilTick;
   let assignedRes = null;
@@ -383,7 +406,7 @@ export function pickFruitFrom(s, target, dt) {
   if (!fruit || !isTreeFruitReady(target)) return false;
   const spot = getResourceApproachPoint(s, target);
   if (!spot) {
-    if (!canReachByRaft(s, target)) return false;
+    if (!canResourceBeReachedByRaft(s, target)) return false;
     moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
     s.pickProgress = 0;
     s.patrolTarget = null;
@@ -473,10 +496,29 @@ export function harvest(s, tick, markedOnly = false) {
     return true;
   }
 
+  const settlerTile = getGridPos(s.x, s.y), resourceTile = getGridPos(assignedRes.x, assignedRes.y);
+  if (s.onRaft && Math.abs(settlerTile.gx - resourceTile.gx) + Math.abs(settlerTile.gy - resourceTile.gy) <= 1) {
+    workResource(s, assignedRes, tick);
+    return true;
+  }
+
   let approachPos = getResourceApproachPoint(s, assignedRes);
   if (!approachPos) {
+    const previousTrip = s.raftTrip;
     if (canReachByRaft(s, assignedRes)) {
       moveEntityTowards(s, assignedRes.x, assignedRes.y, s.speed, false, tick.dt);
+      if (s.raftTrip && s.raftTrip !== previousTrip) {
+        s.patrolTarget = null;
+        return true;
+      }
+    }
+    const waterApproach = raftWaterApproach(s, assignedRes);
+    if (waterApproach) {
+      moveEntityTowards(s, waterApproach.x, waterApproach.y, s.speed, false, tick.dt);
+      s.patrolTarget = null;
+      return true;
+    }
+    if (canReachByRaft(s, assignedRes)) {
       s.patrolTarget = null;
       return true;
     }

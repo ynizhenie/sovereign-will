@@ -601,11 +601,53 @@ Object.assign(window.sim, (() => {
     return { waitedWhileOccupied, keptTarget, resumedWithRaft };
   }
 
+  async function raftWorkerDoesNotReboardOnSameIsland({ seed = 'raft-same-island-walk' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(true);
+    window.sim.helpers.clearResources();
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const raft = rafts[0];
+    raft.x = tileCenter(18, 20).x;
+    raft.y = tileCenter(18, 20).y;
+    const settler = makeSettler(607, ...Object.values(tileCenter(22, 20)));
+    settlers.push(settler);
+    const target = { ...tileCenter(50, 20), hp: 100, maxHp: 100, isGrowing: false };
+    trees.push(target);
+    settler.raftTrip = {
+      raft, dock, stage: 'working', target,
+      originWater: tileCenter(15, 20), originLand: tileCenter(14, 20), shore: tileCenter(19, 20)
+    };
+    resetTileIndex();
+    invalidateAllPaths();
+    const { getSettlerReach, getReachDistanceToResource, moveEntityTowards, setReachBounds } =
+      await import('/js/engine/movement/index.js');
+    const { getFrontierTiles } = await import('/js/domains/world/index.js');
+    setReachBounds(() => ({ gx0: 0, gy0: 0, gx1: 30, gy1: 40 }));
+    const targetOutsideColonyPath = getReachDistanceToResource(getSettlerReach(settler), target) === Infinity;
+    moveEntityTowards(settler, target.x, target.y, settler.speed, false, 1 / 60);
+    const didNotReboard = settler.raftTrip?.stage === 'working' && !settler.onRaft && raft.passenger !== settler;
+    setReachBounds(() => getFrontierTiles());
+    setTerritoryEnabled(true);
+    return { targetOutsideColonyPath, didNotReboard };
+  }
+
   async function nightSettlerReturnsFromIslandToSleep({ seed = 'raft-night-return' } = {}) {
     start(seed);
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
-    clearResources();
+    window.sim.helpers.clearResources();
     buildings = [];
     blueprints = [];
     rafts = [];
@@ -649,7 +691,7 @@ Object.assign(window.sim, (() => {
     start(seed);
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
-    clearResources();
+    window.sim.helpers.clearResources();
     buildings = [];
     blueprints = [];
     rafts = [];
@@ -727,10 +769,106 @@ Object.assign(window.sim, (() => {
     return { raftRemoved, vanishedRaftRemoved, wreckIsPassable, autoGatherable, markable, unarmedRejected, axeOrderAccepted, tookTime, harvested };
   }
 
+  async function fishingZoneByRaft({ shore = false, seed = 'fishing-zone-raft' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    window.sim.helpers.clearResources();
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push({ ...tileCenter(gx, gy), isFishing: false });
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const spot = waterTiles.find(w => w.x === tileCenter(shore ? 18 : 17, 20).x && w.y === tileCenter(shore ? 18 : 17, 20).y);
+    spot.fishCount = 1;
+    resetTileIndex();
+    invalidateAllPaths();
+    buildMode = 'interact';
+    mouse.x = spot.x;
+    mouse.y = spot.y;
+    const { handleCanvasClick, setMode } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const waterClickDidNotMark = !spot.isFishing;
+    const zoneToolAvailable = !!document.getElementById('btn-zone_fishing');
+    setMode('zone_fishing');
+    handleCanvasClick();
+    const zoneMarked = spot.isFishing;
+    setMode('interact');
+    handleCanvasClick();
+    const zoneRemainsAfterOrdinaryClick = spot.isFishing;
+    setMode('zone_clear');
+    handleCanvasClick();
+    const zoneRemovedFromZonesTab = !spot.isFishing;
+    setMode('zone_fishing');
+    handleCanvasClick();
+
+    const fisher = makeSettler(910, ...Object.values(tileCenter(8, 20)), { tool: 'rod' });
+    fisher.bait = true;
+    settlers.push(fisher);
+    let fished = false, fishedOnRaft = false, crossed = false;
+    waveTimer = 999999;
+    for (let frame = 0; frame < 60 * 45 && !fished; frame++) {
+      waveTimer = 999;
+      update(1 / 60);
+      crossed ||= fisher.x > tileCenter(19, 20).x - 5;
+      if (spot.fishCount === 0) {
+        fished = true;
+        fishedOnRaft = fisher.onRaft;
+      }
+    }
+    setTerritoryEnabled(true);
+    return { waterClickDidNotMark, zoneToolAvailable, zoneMarked, zoneRemainsAfterOrdinaryClick, zoneRemovedFromZonesTab, fished, fishedOnRaft, crossed };
+  }
+
+  async function markedResourceHarvestedFromRaft({ seed = 'raft-resource-work' } = {}) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    window.sim.helpers.clearResources();
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles = [];
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push({ ...tileCenter(gx, gy), isFishing: false });
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    for (const [gx, gy] of [[19, 19], [19, 21], [20, 20]]) {
+      placeBuilding('wall_wood', ...Object.values(tileCenter(gx, gy)));
+    }
+    const worker = makeSettler(911, ...Object.values(tileCenter(8, 20)), { tool: 'axe' });
+    settlers.push(worker);
+    const target = { ...tileCenter(19, 20), hp: 1, maxHp: 1, isGrowing: false, priority: 1 };
+    trees.push(target);
+    resetTileIndex();
+    invalidateAllPaths();
+    let workedOnRaft = false;
+    waveTimer = 999999;
+    for (let frame = 0; frame < 60 * 45 && !target.fallen; frame++) {
+      waveTimer = 999;
+      update(1 / 60);
+      if (target.hp < target.maxHp && worker.onRaft && worker.raftTrip?.stage === 'working') workedOnRaft = true;
+    }
+    setTerritoryEnabled(true);
+    return { workedOnRaft, treeFelled: !!target.fallen };
+  }
+
   return {
     autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, fruitRaftCrossing,
+    fishingZoneByRaft, markedResourceHarvestedFromRaft,
     hungryWorkerFinishesMarkedTreeAcrossWater, markedOrderUnblocksWhenRaftArrives,
     lostRaftLeavesGatherableWreck, nightSettlerReturnsFromIslandToSleep,
-    possessedRaftCrossing, raftCraftOrder, raftWaterOrders, soldierWaitsForOccupiedRaftToHuntBoar
+    possessedRaftCrossing, raftCraftOrder, raftWaterOrders, raftWorkerDoesNotReboardOnSameIsland, soldierWaitsForOccupiedRaftToHuntBoar
   };
 })());

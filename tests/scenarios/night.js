@@ -64,6 +64,48 @@ Object.assign(window.sim, (() => {
     return { asleep: !!worker.asleep, treeUntouched: tree.hp === tree.maxHp };
   }
 
+  function soldierOnWatchDoesNotGather({ seed = 'night-watch-no-gather' } = {}) {
+    start(seed); clearResources();
+    setTerritoryEnabled(false);
+    const guard = makeSettler(9103, townHall.x + 60, townHall.y, { weapon: 'sword', role: 'soldier', tool: 'axe' });
+    const restingGuard = makeSettler(9104, townHall.x - 60, townHall.y, { weapon: 'sword', role: 'soldier' });
+    settlers = [guard, restingGuard];
+    const tree = { x: townHall.x + 150, y: townHall.y, hp: 10000, maxHp: 10000, isGrowing: false };
+    trees.push(tree);
+    resetTileIndex();
+    invalidateAllPaths();
+    dayTime = nightStart() + 1;
+    run(8, { each: () => { calm(); guard.hunger = 999; restingGuard.hunger = 999; } });
+    const result = {
+      guardOnWatch: onWatch(guard) && !guard.asleep,
+      restingGuardAsleep: !!restingGuard.asleep,
+      treeUntouched: tree.hp === tree.maxHp,
+      guardNotGathering: guard.lastBehaviour !== harvest
+    };
+    setTerritoryEnabled(true);
+    return result;
+  }
+
+  function settlerWithBackpackDeliversPartialLoadBeforeSleeping({ seed = 'night-backpack-delivers-load' } = {}) {
+    start(seed); clearResources();
+    setTerritoryEnabled(false);
+    game.gameMode = 'endless';
+    const settler = makeSettler(9105, townHall.x + 80, townHall.y);
+    settler.backpack = true;
+    settler.carrying = { type: 'stone', amount: 3, loads: 1 };
+    settlers = [settler];
+    stock.stone = 0;
+    dayTime = nightStart() + 1;
+    run(6, { each: () => { calm(); settler.hunger = 999; } });
+    const result = {
+      delivered: !settler.carrying && stock.stone === 3,
+      asleep: !!settler.asleep,
+      noLongerRestingAwake: !settler.nightResting || !!settler.asleep
+    };
+    setTerritoryEnabled(true);
+    return result;
+  }
+
   function sleepAtEnemyCamp({ seed = 'night-enemy-camp' } = {}) {
     const previousMode = game.gameMode;
     const previousSettings = game.mapSettings;
@@ -193,5 +235,5 @@ Object.assign(window.sim, (() => {
     return { cutterUp, firewoodMade: (stock.firewood || 0) > 0, otherAsleep: !!other.asleep };
   }
 
-  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty, sleepInsteadOfWorking };
+  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty, sleepInsteadOfWorking, soldierOnWatchDoesNotGather, settlerWithBackpackDeliversPartialLoadBeforeSleeping };
 })());

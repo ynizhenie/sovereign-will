@@ -8,25 +8,22 @@ let indexedWater = null;
 let indexedWaterStamp = '';
 let waterByKey = new Map();
 let waterComponents = new Map();
+let waterShoreTilesByComponent = new Map();
 let indexedLandStamp = '';
 let landComponents = new Int32Array(0);
 let landByWaterComponent = new Map();
 
 const RAFT_SHORE_TRANSITION_SECONDS = 0.35;
+const WATER_PATH_CACHE_LIMIT = 2;
+const WATER_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const LAND_NEIGHBOURS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+const waterPathCache = new Map();
 
 const tileKey = (x, y) => {
   const { gx, gy } = getGridPos(x, y);
   return `${gx},${gy}`;
 };
 const tileAt = (gx, gy) => ({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
-const neighbours = (tile, map) => {
-  const out = [];
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const water = map.get(tileKey(tile.x + dx * TILE_SIZE, tile.y + dy * TILE_SIZE));
-    if (water) out.push(water);
-  }
-  return out;
-};
 
 function indexWater() {
   const first = game.waterTiles[0], last = game.waterTiles[game.waterTiles.length - 1];
@@ -36,6 +33,8 @@ function indexWater() {
   indexedWaterStamp = stamp;
   waterByKey = new Map(game.waterTiles.map(tile => [tileKey(tile.x, tile.y), tile]));
   waterComponents = new Map();
+  waterShoreTilesByComponent = new Map();
+  waterPathCache.clear();
   let component = 0;
   for (const start of game.waterTiles) {
     const key = tileKey(start.x, start.y);
@@ -44,12 +43,25 @@ function indexWater() {
     const queue = [start];
     waterComponents.set(key, component);
     for (let i = 0; i < queue.length; i++) {
-      for (const next of neighbours(queue[i], waterByKey)) {
+      const current = queue[i];
+      for (const [dx, dy] of WATER_DIRECTIONS) {
+        const next = waterByKey.get(tileKey(current.x + dx * TILE_SIZE, current.y + dy * TILE_SIZE));
+        if (!next) continue;
         const nextKey = tileKey(next.x, next.y);
         if (waterComponents.has(nextKey)) continue;
         waterComponents.set(nextKey, component);
         queue.push(next);
       }
+    }
+  }
+  for (const water of game.waterTiles) {
+    const component = waterComponents.get(tileKey(water.x, water.y));
+    for (const [dx, dy] of WATER_DIRECTIONS) {
+      if (waterByKey.has(tileKey(water.x + dx * TILE_SIZE, water.y + dy * TILE_SIZE))) continue;
+      let shores = waterShoreTilesByComponent.get(component);
+      if (!shores) waterShoreTilesByComponent.set(component, shores = []);
+      shores.push(water);
+      break;
     }
   }
 }
@@ -104,7 +116,7 @@ function indexLandComponents() {
     let shores = landByWaterComponent.get(waterComponent);
     if (!shores) landByWaterComponent.set(waterComponent, shores = new Set());
     const { gx, gy } = getGridPos(water.x, water.y);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dx, dy] of WATER_DIRECTIONS) {
       const landComponent = getLandComponent(gx + dx, gy + dy);
       if (landComponent) shores.add(landComponent);
     }
@@ -116,23 +128,31 @@ function getLandComponent(gx, gy) {
   return landComponents[gy * game.COLS + gx];
 }
 
-function landComponentsNear(point, includeCenter = false) {
-  const components = new Set();
+function hasLandComponentNear(point, components) {
   const { gx, gy } = getGridPos(point.x, point.y);
-  if (includeCenter) {
-    const component = getLandComponent(gx, gy);
-    if (component) components.add(component);
-  }
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  for (const [dx, dy] of LAND_NEIGHBOURS) {
     const component = getLandComponent(gx + dx, gy + dy);
-    if (component) components.add(component);
+    if (component && (typeof components === 'number' ? component === components : components.has(component))) return true;
   }
-  return components;
+  return false;
+}
+
+function pointsShareLandComponent(first, second) {
+  const a = getGridPos(first.x, first.y);
+  const b = getGridPos(second.x, second.y);
+  for (const [adx, ady] of LAND_NEIGHBOURS) {
+    const component = getLandComponent(a.gx + adx, a.gy + ady);
+    if (!component) continue;
+    for (const [bdx, bdy] of LAND_NEIGHBOURS) {
+      if (getLandComponent(b.gx + bdx, b.gy + bdy) === component) return true;
+    }
+  }
+  return false;
 }
 
 function getLandApproach(water, reach) {
-  const candidates = [];
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  let best = null;
+  for (const [dx, dy] of WATER_DIRECTIONS) {
     const gx = Math.floor(water.x / TILE_SIZE) + dx, gy = Math.floor(water.y / TILE_SIZE) + dy;
     if (isTileBlockedForSettler(gx, gy)) continue;
     let steps = Infinity;
@@ -140,9 +160,9 @@ function getLandApproach(water, reach) {
       const distance = getReachSteps(path, gx, gy);
       if (distance >= 0 && distance < steps) steps = distance;
     }
-    if (steps < Infinity) candidates.push({ ...tileAt(gx, gy), steps });
+    if (steps < Infinity && (!best || steps < best.steps)) best = { ...tileAt(gx, gy), steps };
   }
-  return candidates.sort((a, b) => a.steps - b.steps)[0] || null;
+  return best;
 }
 
 function getTargetReaches(targetX, targetY) {
@@ -163,20 +183,36 @@ function waterPathsFrom(from) {
   const start = waterByKey.get(tileKey(from.x, from.y));
   if (!start) return null;
   const startKey = tileKey(start.x, start.y);
+  const cached = waterPathCache.get(startKey);
+  if (cached) {
+    waterPathCache.delete(startKey);
+    waterPathCache.set(startKey, cached);
+    return cached;
+  }
   const previous = /** @type {Map<string, string | null>} */ (new Map([[startKey, null]]));
   const distance = new Map([[startKey, 0]]);
   const queue = [start];
   for (let i = 0; i < queue.length; i++) {
-    for (const next of neighbours(queue[i], waterByKey)) {
+    const current = queue[i];
+    const currentKey = tileKey(current.x, current.y);
+    const nextDistance = distance.get(currentKey) + 1;
+    for (const [dx, dy] of WATER_DIRECTIONS) {
+      const next = waterByKey.get(tileKey(current.x + dx * TILE_SIZE, current.y + dy * TILE_SIZE));
+      if (!next) continue;
       const key = tileKey(next.x, next.y);
       if (previous.has(key)) continue;
-      const parentKey = tileKey(queue[i].x, queue[i].y);
-      previous.set(key, parentKey);
-      distance.set(key, (distance.get(parentKey) || 0) + 1);
+      previous.set(key, currentKey);
+      distance.set(key, nextDistance);
       queue.push(next);
     }
   }
-  return { previous, distance };
+  const routes = { previous, distance };
+  waterPathCache.set(startKey, routes);
+  if (waterPathCache.size > WATER_PATH_CACHE_LIMIT) {
+    const oldestKey = waterPathCache.keys().next().value;
+    if (oldestKey !== undefined) waterPathCache.delete(oldestKey);
+  }
+  return routes;
 }
 
 function waterPath(routes, to) {
@@ -244,8 +280,7 @@ function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     const routes = waterPathsFrom(source.water);
     if (!routes) continue;
     let shore = null;
-    for (const water of game.waterTiles) {
-      if (waterComponents.get(tileKey(water.x, water.y)) !== component) continue;
+    for (const water of waterShoreTilesByComponent.get(component) || []) {
       const waterSteps = routes.distance.get(tileKey(water.x, water.y));
       if (waterSteps === undefined) continue;
       const land = getLandApproach(water, targetReach);
@@ -321,9 +356,12 @@ function targetIsOnDockLand(dock, target) {
 
 function targetIsOnTripOriginLand(trip, target) {
   indexLandComponents();
-  const origin = landComponentsNear(trip.originLand, true);
-  const destination = landComponentsNear(target, true);
-  return [...destination].some(component => origin.has(component));
+  return pointsShareLandComponent(trip.originLand, target);
+}
+
+function targetIsOnSettlerLand(settler, target) {
+  indexLandComponents();
+  return pointsShareLandComponent(settler, target);
 }
 
 export function canReachByRaft(settler, target, ignorePassenger = false) {
@@ -337,15 +375,14 @@ export function canReachByRaft(settler, target, ignorePassenger = false) {
     const currentWater = currentRaft && nearestWater(currentRaft);
     if (currentWater && targetComponent &&
         waterComponents.get(tileKey(currentWater.x, currentWater.y)) === targetComponent) return true;
-    const starts = landComponentsNear(settler, true);
-    if (!starts.size) return false;
     const reach = getSettlerReach(settler, true);
     for (const raft of game.rafts) {
       if (hasRaftDismantleOrder(raft) || (!ignorePassenger && raft.passenger && raft.passenger !== settler)) continue;
       const source = sourceFor(raft, reach);
       if (!source || waterComponents.get(tileKey(source.water.x, source.water.y)) !== targetComponent) continue;
-      const sourceLand = getLandComponent(getGridPos(source.land.x, source.land.y).gx, getGridPos(source.land.x, source.land.y).gy);
-      if (starts.has(sourceLand)) return true;
+      const sourceGrid = getGridPos(source.land.x, source.land.y);
+      const sourceLand = getLandComponent(sourceGrid.gx, sourceGrid.gy);
+      if (sourceLand && hasLandComponentNear(settler, sourceLand)) return true;
     }
     return false;
   }
@@ -354,20 +391,15 @@ export function canReachByRaft(settler, target, ignorePassenger = false) {
     const currentWater = nearestWater(currentRaft);
     const component = currentWater && waterComponents.get(tileKey(currentWater.x, currentWater.y));
     const shores = component && landByWaterComponent.get(component);
-    const destinations = landComponentsNear(target, true);
-    return !!shores && [...destinations].some(destination => shores.has(destination));
+    return !!shores && hasLandComponentNear(target, shores);
   }
-  const starts = landComponentsNear(settler, true);
-  const destinations = landComponentsNear(target, true);
-  if (!starts.size || !destinations.size) return false;
   for (const raft of game.rafts) {
     if (hasRaftDismantleOrder(raft) || (!ignorePassenger && raft.passenger && raft.passenger !== settler)) continue;
     const water = waterByKey.get(tileKey(raft.x, raft.y)) ||
       (raft.dock && raft.dock.pierWater && waterByKey.get(tileKey(raft.dock.pierWater.x, raft.dock.pierWater.y)));
     const component = water && waterComponents.get(tileKey(water.x, water.y));
     const shores = component && landByWaterComponent.get(component);
-    if (shores && [...starts].some(shore => shores.has(shore)) &&
-        [...destinations].some(shore => shores.has(shore))) return true;
+    if (shores && hasLandComponentNear(settler, shores) && hasLandComponentNear(target, shores)) return true;
   }
   return false;
 }
@@ -788,7 +820,8 @@ export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, w
     }
     const targetReaches = getTargetReaches(targetX, targetY);
     let shore = null;
-    for (const water of game.waterTiles) {
+    const component = waterComponents.get(tileKey(start.x, start.y));
+    for (const water of waterShoreTilesByComponent.get(component) || []) {
       const waterSteps = routes.distance.get(tileKey(water.x, water.y));
       if (waterSteps === undefined) continue;
       const land = getLandApproach(water, targetReaches);
@@ -813,7 +846,8 @@ export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, w
       tickRaftTrip(entity, dt, walkOnLand);
       return true;
     }
-    if (getReachDistanceToResource(getSettlerReach(entity), { x: targetX, y: targetY }) !== Infinity) return false;
+    if (getReachDistanceToResource(getSettlerReach(entity), { x: targetX, y: targetY }) !== Infinity ||
+        (!entity.onRaft && targetIsOnSettlerLand(entity, { x: targetX, y: targetY }))) return false;
     if (targetWater && startRaftTripToWater(entity, targetX, targetY)) {
       tickRaftTrip(entity, dt, walkOnLand);
       return true;
