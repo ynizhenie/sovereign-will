@@ -5,7 +5,7 @@ test('a raft ordered for dismantling waits for its remote worker to return after
   const result = await sim(page, 'autonomousRaftCrossing', {});
   expect(result).toEqual({
     crossed: true,
-    treeHarvested: true,
+    treeFelled: true,
     settlerReturned: true,
     protectedRaft: true,
     dockRemoved: true,

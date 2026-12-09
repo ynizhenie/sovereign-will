@@ -238,13 +238,14 @@ test('a new interface size scales the menu\'s panels, not the whole menu', async
   await page.waitForTimeout(500);
   const panelColor = await page.evaluate(() => {
     const panel = document.querySelector('[data-screen="settings"]');
-    const flag = document.querySelector('.flag-box');
+    const glass = document.getElementById('menu-glass');
     return {
       panel: getComputedStyle(panel).backgroundColor,
-      flag: getComputedStyle(flag).backgroundColor
+      glass: getComputedStyle(glass).backgroundColor
     };
   });
-  expect(panelColor.panel).toBe(panelColor.flag);
+  expect(panelColor.panel).toBe('rgba(0, 0, 0, 0)');
+  expect(panelColor.glass).not.toBe(panelColor.panel);
   for (const scale of ['1.15', '1.3']) {
     await page.click(`[data-ui-scale="${scale}"]`);
     const r = await page.evaluate(() => ({

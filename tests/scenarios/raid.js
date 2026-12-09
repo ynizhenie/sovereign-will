@@ -408,7 +408,8 @@ Object.assign(window.sim, (() => {
     buildings.push(playerBuilding);
     const playerBuildingExpandedTerritory = inTerritory(spot.x, spot.y);
 
-    intruder.x = spot.x + 8;
+    intruder.isPossessed = true;
+    intruder.x = spot.x + TILE_SIZE;
     intruder.y = spot.y;
     const intruderInPlayerTerritory = inTerritory(intruder.x, intruder.y);
     const hpBeforeTerritoryAttack = intruder.hp;
@@ -654,8 +655,7 @@ Object.assign(window.sim, (() => {
     Object.assign(stock, { wood: 80, stone: 80, arrows: 30, herbs: 20 });
     openRaidPicker();
     const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');
-    buildCamp.checked = false;
-    buildCamp.dispatchEvent(new Event('change', { bubbles: true }));
+    buildCamp.click();
     document.querySelector(`#raid-picker [data-unit="${medic.id}"]`).click();
     document.querySelector('#raid-picker [data-raid="go"]').click();
     const sent = raid.phase === 'march';

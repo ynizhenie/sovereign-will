@@ -3,6 +3,7 @@
 // in it (the sheet steps aside for the map; the tool's chip brings it back).
 
 import { game } from '../engine/world/index.js';
+import { closeRaidPicker } from '../modes/endless/index.js';
 import { resetItemInfo } from './item-info.js';
 
 /** @type {string | null} */
@@ -124,6 +125,6 @@ export function initSheets() {
   // ahead of the game's own keys (Esc there leaves possession): first the tool, then what's open
   window.addEventListener('keydown', e => {
     if (e.code !== 'Escape') return;
-    if ((document.body.classList.contains('placing') && stopPlacing()) || closeOverlays()) e.stopImmediatePropagation();
+    if (closeRaidPicker() || (document.body.classList.contains('placing') && stopPlacing()) || closeOverlays()) e.stopImmediatePropagation();
   }, true);
 }

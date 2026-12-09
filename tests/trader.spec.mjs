@@ -228,8 +228,8 @@ test('trader phrases only mention food and katana when offered, and undead goods
   const errors = await openGame(page);
   const result = await page.evaluate(async () => {
     const [{ traderPhraseOptions }, { t }] = await Promise.all([
-      import('/www/js/domains/colony/trader/index.js'),
-      import('/www/js/engine/platform/index.js')
+      import('/js/domains/colony/trader/index.js'),
+      import('/js/engine/platform/index.js')
     ]);
     const options = (faction, offers) => traderPhraseOptions({ faction, offers });
     const includes = (phrases, category) => phrases.includes(t(`trader.phrase.${category}`).split('|')[0]);

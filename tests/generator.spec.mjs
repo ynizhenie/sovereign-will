@@ -89,7 +89,8 @@ test('guaranteed ore and boars in the player area can be disabled and are saved'
   await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'false');
-  await page.locator('#preset-standard').click();
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
   await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'true');
@@ -433,7 +434,7 @@ test('isolated land removal is a saved generator switch and is absent from Plagu
   await page.click('#endless-world-preview');
 
   const toggle = page.locator('#generator-fields [data-key="removeIsolatedLandCells"]');
-  await expect(page.locator('#generator-fields .generator-toggle-row > span')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(toggle.locator('..').locator('span')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(toggle).toHaveAttribute('role', 'switch');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await toggle.click();

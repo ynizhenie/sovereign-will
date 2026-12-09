@@ -128,12 +128,16 @@ Object.assign(window.sim, (() => {
     if (dismantleButton) dismantleButton.click();
     const queued = game.craftOrders.some(order => order.id === 'dismantle' && order.raft === raft);
     let dismantledAtRaft = false, carryingRefund = false;
-    run(500, { each: () => {
+    loot.length = 0;
+    for (let frame = 0; frame < 60 * 45; frame++) {
+      waveTimer = 999;
+      update(1 / 60);
       if (!carryingRefund && !rafts.includes(raft) && settler.carrying?.forCraftDelivery) {
         carryingRefund = true;
         dismantledAtRaft = Math.hypot(settler.x - raft.x, settler.y - raft.y) < 70;
       }
-    } });
+      if (carryingRefund && !settler.carrying) break;
+    }
     setTerritoryEnabled(true);
     return {
       queued,
@@ -281,7 +285,7 @@ Object.assign(window.sim, (() => {
     setTerritoryEnabled(true);
     return {
       crossed,
-      treeHarvested: !trees.includes(tree),
+      treeFelled: !!tree.fallen,
       settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
       protectedRaft,
       dockRemoved,
@@ -310,6 +314,7 @@ Object.assign(window.sim, (() => {
     for (let gy = 0; gy < game.ROWS; gy++) {
       for (let gx = 15; gx <= 18; gx++) waterTiles.push({ ...tileCenter(gx, gy), isFishing: false });
     }
+    loot.length = 0;
     const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
     createDockRaft(dock);
     const settler = makeSettler(601, ...Object.values(tileCenter(8, 20)));
@@ -326,18 +331,24 @@ Object.assign(window.sim, (() => {
     invalidateAllPaths();
     let crossed = false;
     let disembarkedThroughPalm = false;
-    run(150, { each: () => {
+    let fruitPicked = false;
+    for (let frame = 0; frame < 60 * 45; frame++) {
+      waveTimer = 999;
+      update(1 / 60);
       if (settler.x > tileCenter(20, 20).x) crossed = true;
       if (settler.raftTrip?.stage === 'disembarking' &&
           Math.floor(settler.x / TILE_SIZE) === 19 && Math.floor(settler.y / TILE_SIZE) === 20) {
         disembarkedThroughPalm = true;
       }
-    } });
+      fruitPicked ||= kind === 'apple' ? !tree.applesReady : !tree.coconutsReady;
+      if (fruitPicked && !settler.carrying && !settler.raftTrip &&
+          Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150) break;
+    }
     setTerritoryEnabled(true);
     return {
       crossed,
       disembarkedThroughPalm,
-      fruitPicked: kind === 'apple' ? !tree.applesReady : !tree.coconutsReady,
+      fruitPicked,
       settlerReturned: Math.hypot(settler.x - townHall.x, settler.y - townHall.y) < 150,
       raftReturned: !!rafts[0] && !rafts[0].passenger && rafts[0].dock === dock &&
         Math.hypot(rafts[0].x - dock.pierWater.x, rafts[0].y - dock.pierWater.y) < TILE_SIZE

@@ -173,6 +173,21 @@ function placeCemeteries() {
       points.some(p => Math.hypot(x - p.x, y - p.y) < minDistance)) continue;
     points.push({ x, y });
   }
+  // Mountain corridors can leave only narrow strips of open ground. If random placement
+  // cannot meet the usual spacing, pick the farthest remaining site with room for corpses.
+  while (points.length < 3) {
+    let best = null, bestDistance = 0;
+    for (let gy = 2; gy < game.ROWS - 2; gy++) for (let gx = 2; gx < game.COLS - 2; gx++) {
+      const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+      if (Math.hypot(x - townHall.x, y - townHall.y) < TILE_SIZE * 5 || isTileOccupied(x, y)) continue;
+      const distance = Math.min(Infinity, ...points.map(p => Math.hypot(x - p.x, y - p.y)));
+      if (distance <= bestDistance || !findCemeteryCorpseSpot({ x, y }, false)) continue;
+      bestDistance = distance;
+      best = { x, y };
+    }
+    if (!best) throw new Error(`Could only place ${points.length} of 3 plague cemeteries`);
+    points.push(best);
+  }
   for (const [index, point] of points.entries()) {
     const cemeteryId = index + 1;
     game.buildings.push({
@@ -191,10 +206,9 @@ function placeCemeteries() {
       });
     }
   }
-  if (points.length !== 3) throw new Error(`Could only place ${points.length} of 3 plague cemeteries`);
 }
 
-function findCemeteryCorpseSpot(cemetery) {
+function findCemeteryCorpseSpot(cemetery, shuffle = true) {
   const centre = getGridPos(cemetery.x, cemetery.y);
   for (let radius = 1; radius <= 4; radius++) {
     const spots = [];
@@ -204,7 +218,7 @@ function findCemeteryCorpseSpot(cemetery) {
       if (gx < 0 || gx >= game.COLS || gy < 0 || gy >= game.ROWS) continue;
       spots.push({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
     }
-    for (let i = spots.length - 1; i > 0; i--) {
+    for (let i = shuffle ? spots.length - 1 : 0; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       [spots[i], spots[j]] = [spots[j], spots[i]];
     }

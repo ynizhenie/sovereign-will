@@ -857,15 +857,16 @@ export function openRaidPicker(scout = false) {
     }
   });
   el.addEventListener('click', event => { if (event.target === el) closeRaidPicker(); });
-  el.addEventListener('keydown', event => { if (event.key === 'Escape') closeRaidPicker(); });
   document.body.appendChild(el);
   el.querySelector('.raid-picker-panel')?.focus();
 }
 
-function closeRaidPicker() {
-  raid.picking = false;
+export function closeRaidPicker() {
   const el = document.getElementById('raid-picker');
-  if (el) el.remove();
+  if (!el) return false;
+  raid.picking = false;
+  el.remove();
+  return true;
 }
 
 // The party sets out for the zone's side; the rest of the base rests

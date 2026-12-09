@@ -218,7 +218,7 @@ test('menu scene sounds are quieter while the menu is visible and full volume wh
   await page.waitForFunction(() => document.body.classList.contains('menu-ui-hidden'));
   const hidden = await volume('mine');
   await page.click('#menu-show');
-  expect(visible).toBeCloseTo(SOUND.menuVisibleShare);
+  expect(visible).toBeCloseTo(await page.evaluate(() => SOUND.menuVisibleShare));
   expect(hidden).toBeCloseTo(1);
   expect(errors).toEqual([]);
 });

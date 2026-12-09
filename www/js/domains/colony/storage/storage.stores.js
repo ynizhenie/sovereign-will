@@ -12,7 +12,8 @@
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, getTileIndex, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
 import { isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
-import { getStorages, moveSettlerToTownHall, stock } from './storage.rules.js';
+import { getStorages, stock } from './storage.rules.js';
+import { isAtStorage, walkToStorage } from './storage.behaviours.js';
 import { getPlayerFaction } from '../../factions/index.js';
 
 const EPS = 1e-6;
@@ -282,8 +283,7 @@ function sortStores(s, tick) {
   if (!job) return false;
   taken.add(`${job.id}@${storages.indexOf(job.from)}`);
   s.patrolTarget = null;
-  const at = job.from === townHall ? Math.hypot(townHall.x - s.x, townHall.y - s.y) <= townHall.radius + s.radius + 4 : Math.hypot(job.from.x - s.x, job.from.y - s.y) <= 34;
-  if (!at) { if (job.from === townHall) moveSettlerToTownHall(s, s.speed, tick.dt); else moveEntityTowards(s, job.from.x, job.from.y, s.speed, false, tick.dt); return true; }
+  if (!isAtStorage(s, job.from)) { walkToStorage(s, job.from, tick.dt); return true; }
   const store = job.from.store, amount = Math.min(store[job.id], config().carryMaterials);
   store[job.id] -= amount;
   if (store[job.id] <= EPS) delete store[job.id];
