@@ -111,12 +111,28 @@ export function renderGeneratorFields() {
 
 function renderPlagueGeneratorFields(container) {
   const settings = getPlagueMapSettings();
-  const biomes = CONTINENT_BIOME_ORDER.map(key => ({
-    label: t(key === 'grassland' ? 'gen.group.grow.grassland' : `gen.c.${key}`),
+  const biomes = CONTINENT_BIOME_ORDER.map(key => key === 'grassland' ? {
+    label: t('gen.group.grow.grassland'),
+    get: () => Math.max(0, 1 - CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + settings.biomes[shareKey], 0)),
+    /** @param {number} value */
+    set(value) {
+      const total = CONTINENT_BIOME_SHARE_KEYS.reduce((sum, shareKey) => sum + settings.biomes[shareKey], 0);
+      for (const shareKey of CONTINENT_BIOME_SHARE_KEYS) {
+        settings.biomes[shareKey] = total
+          ? settings.biomes[shareKey] / total * (1 - value)
+          : (1 - value) / CONTINENT_BIOME_SHARE_KEYS.length;
+      }
+    }
+  } : {
+    label: t(`gen.c.${key}`),
     get: () => settings.biomes[key],
     set: value => { settings.biomes[key] = value; }
-  }));
-  const biomeFields = percentageGroupFields(biomes, () => savePlagueMapSettings(settings));
+  });
+  const biomeFields = percentageGroupFields(biomes, () => {
+    settings.biomes.grassland = Math.max(0, 1 -
+      CONTINENT_BIOME_SHARE_KEYS.reduce((sum, key) => sum + settings.biomes[key], 0));
+    savePlagueMapSettings(settings);
+  });
   grid(card(container, 'plague-biomes', t('gen.group.cbiomes')), biomeFields);
   const nature = card(container, 'plague-nature', t('gen.group.nature'));
   for (const biome of PLAGUE_NATURE_BIOMES) {

@@ -1,11 +1,13 @@
-import { DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland, removeIsolatedLandCells } from '../../engine/world/index.js';
+import { GAME_CONFIG } from '../../content/configs/index.js';
+import { BORDER_MARGIN, DEFAULT_CONTINENT_SHAPE, TILE_SIZE, centralLakeIslandThresholdForSeed, continentBayAnglesForSeed, continentShapeCountForSeed, continentShapeElevation, createWorldSeed, game, isCentralContinentIsland, isCentralContinentLake, isContinentShape, reachableLandFromMainland, removeIsolatedLandCells, resetTileIndex, setBorderMargin, townHall } from '../../engine/world/index.js';
 import { getPlagueMapSettings } from '../plague/index.js';
-import { createMountainMask, createPlagueEdgeEntrances, createPlagueEnemyRoute, createPlagueReachableGrid, createPlagueRouteCorridor, findPlaguePathTarget, hasReachablePlagueEdge } from '../../domains/world/index.js';
+import { generateMapSteps } from '../../domains/world/index.js';
 
 const SIZE = 192;
 const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const GRASS_SHADES = ['#2d4a22', '#2f4d25', '#2a4620', '#31501f', '#294419', '#2e4b28'];
 const hexColor = color => [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16));
+const SAVANNA_GRASS_RGB = [119, 118, 58];
 const DESERT_ROCK = '#b38d5a';
 const DESERT_ROCK_RGB = hexColor(DESERT_ROCK);
 
@@ -35,7 +37,7 @@ function palette(seed, x, y, land, shore, lake, biome) {
   else if (shore) color = [190, 166, 110];
   else if (biome === 'forest') color = [54, 105, 61];
   else if (biome === 'desert') color = [174, 151, 92];
-  else if (biome === 'savanna') color = [110, 135, 76];
+  else if (biome === 'savanna') color = SAVANNA_GRASS_RGB;
   else color = [83, 125, 68];
   return color.map(channel => Math.round(channel * shade));
 }
@@ -92,102 +94,86 @@ function mapDimensions() {
 
 function drawPlaguePreview(canvas, seedText) {
   const cols = 40, rows = 40, settings = getPlagueMapSettings();
-  const seed = seedHash(seedText), random = createWorldSeed(seedText).random;
+  const seed = seedHash(seedText);
   const terrain = new Uint8Array(cols * rows);
-  const count = key => {
-    const range = settings[key];
-    return range.min + Math.floor(random() * (range.max - range.min + 1));
-  };
-  const blobs = (key, widthKey, heightKey, kind, biomeKey) => {
-    const target = Math.round(cols * rows * settings.biomes[biomeKey]);
-    if (!target) return;
-    const minArea = Math.max(1, settings[widthKey].min * settings[heightKey].min * 0.5);
-    const attempts = Math.min(100, Math.max(count(key), Math.ceil(target / minArea)));
-    let placed = 0;
-    for (let n = 0; n < attempts && placed < target; n++) {
-      const rx = Math.max(1, count(widthKey)), ry = Math.max(1, count(heightKey));
-      const cx = 2 + random() * (cols - 4), cy = 2 + random() * (rows - 4);
-      const left = Math.max(1, Math.floor(cx - rx - 1)), right = Math.min(cols - 2, Math.ceil(cx + rx + 1));
-      const top = Math.max(1, Math.floor(cy - ry - 1)), bottom = Math.min(rows - 2, Math.ceil(cy + ry + 1));
-      for (let gy = top; gy <= bottom && placed < target; gy++) for (let gx = left; gx <= right && placed < target; gx++) {
-        const index = gy * cols + gx;
-        if (kind === 2 && terrain[index] === 6) {
-          terrain[index] = 7;
-          placed++;
-          continue;
-        }
-        if (terrain[index] !== 0) continue;
-        const distance = Math.hypot((gx - cx) / rx, (gy - cy) / ry);
-        const edge = 0.78 + randomValue(seed, gx, gy) * 0.36;
-        if (distance <= edge) { terrain[index] = kind; placed++; }
-      }
-    }
-  };
-  const mountainTarget = Math.floor(cols * rows * settings.biomes.mountains);
-  const mountainEligible = new Uint8Array(cols * rows);
-  for (let gy = 0; gy < rows; gy++) {
-    for (let gx = 0; gx < cols; gx++) {
-      const index = gy * cols + gx;
-      if (terrain[index] !== 0 || Math.abs(gx - cols / 2) <= 2 && Math.abs(gy - rows / 2) <= 2) continue;
-      mountainEligible[index] = 1;
-    }
+  const gameSnapshot = { ...game };
+  for (const [key, value] of Object.entries(gameSnapshot)) {
+    if (Array.isArray(value)) gameSnapshot[key] = value.slice();
   }
-  const mountainMask = createMountainMask(
-    cols, rows, mountainTarget, mountainEligible, createWorldSeed(`${seedText}:plague-mountains`).random
-  );
-  for (let index = 0; index < mountainMask.length; index++) if (mountainMask[index]) terrain[index] = 6;
-  blobs('lakes', 'lakeWidth', 'lakeHeight', 1, 'lakes');
-  blobs('deserts', 'desertRadiusX', 'desertRadiusY', 2, 'desert');
-  blobs('savannas', 'savannaRadiusX', 'savannaRadiusY', 3, 'savanna');
-  const forestTarget = Math.round(cols * rows * settings.biomes.forest);
-  const forestAttempts = Math.min(100, Math.max(count('forests'), Math.ceil(forestTarget / 12)));
-  let forestPlaced = 0;
-  for (let n = 0; n < forestAttempts && forestPlaced < forestTarget; n++) {
-    const cx = 2 + random() * (cols - 4), cy = 2 + random() * (rows - 4);
-    const radius = 2 + Math.min(3, count('forestTrees') / 8);
-    for (let gy = Math.max(1, Math.floor(cy - radius)); gy <= Math.min(rows - 2, Math.ceil(cy + radius)) && forestPlaced < forestTarget; gy++) {
-      for (let gx = Math.max(1, Math.floor(cx - radius)); gx <= Math.min(cols - 2, Math.ceil(cx + radius)) && forestPlaced < forestTarget; gx++) {
-        const index = gy * cols + gx;
-        if (terrain[index] === 0 && Math.hypot(gx - cx, gy - cy) <= radius) { terrain[index] = 4; forestPlaced++; }
-      }
-    }
+  const townHallSnapshot = { ...townHall };
+  const borderMarginSnapshot = BORDER_MARGIN;
+  const mapSnapshot = {};
+  const mapKeys = [...Object.keys(settings).filter(key => key !== 'biomes' && key !== 'nature'), 'plagueBiomeShares', 'plagueNature'];
+  for (const key of mapKeys) {
+    mapSnapshot[key] = Object.prototype.hasOwnProperty.call(GAME_CONFIG.map, key)
+      ? GAME_CONFIG.map[key]
+      : undefined;
   }
 
-  const dominantBiome = Object.entries(settings.biomes).find(([biome, share]) =>
-    biome !== 'grassland' && settings.biomes.grassland <= 1e-8 && share >= 1 - 1e-8);
-  const dominantKind = {
-    mountains: 6, desert: 2, savanna: 3, forest: 4, lakes: 1
-  }[dominantBiome?.[0]];
-  if (dominantKind !== undefined) {
+  try {
+    game.gameMode = 'endless';
+    game.plagueMode = true;
+    game.customMap = null;
+    game.COLS = cols;
+    game.ROWS = rows;
+    game.WORLD_WIDTH = cols * TILE_SIZE;
+    game.WORLD_HEIGHT = rows * TILE_SIZE;
+    game.worldSeed = createWorldSeed(seedText);
+    townHall.x = game.WORLD_WIDTH / 2;
+    townHall.y = game.WORLD_HEIGHT / 2;
+    game.buildings = [];
+    game.blueprints = [];
+    game.farmPlots = [];
+    game.corpses = [];
+    game.settlers = [];
+    game.enemies = [];
+    game.enemyTents = [];
+    game.enemyTentBlueprints = [];
+    game.forests = [];
+    setBorderMargin(0);
+    resetTileIndex();
+
+    for (const [key, value] of Object.entries(settings)) {
+      if (key === 'biomes' || key === 'nature') continue;
+      GAME_CONFIG.map[key] = value;
+    }
+    GAME_CONFIG.map.plagueBiomeShares = settings.biomes;
+    GAME_CONFIG.map.plagueNature = settings.nature;
+    for (const _ of generateMapSteps()) {}
+
+    const tileKey = (x, y) => `${Math.floor(x / TILE_SIZE)},${Math.floor(y / TILE_SIZE)}`;
+    const water = new Set(game.waterTiles.map(tile => tileKey(tile.x, tile.y)));
+    const desert = new Set(game.desertTiles.map(tile => tileKey(tile.x, tile.y)));
+    const savanna = new Set(game.savannaTiles.map(tile => tileKey(tile.x, tile.y)));
+    const beach = new Set(game.beachTiles.map(tile => tileKey(tile.x, tile.y)));
+    const mountain = new Set(game.naturalRocks.filter(rock => rock.plagueMountain).map(rock => tileKey(rock.x, rock.y)));
+
     for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
-      const index = gy * cols + gx;
-      if (terrain[index] !== 0 ||
-          dominantKind === 6 && Math.abs(gx - cols / 2) <= 2 && Math.abs(gy - rows / 2) <= 2) continue;
-      terrain[index] = dominantKind;
+      const key = `${gx},${gy}`, x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+      let kind = 0;
+      if (water.has(key)) kind = 1;
+      else if (beach.has(key)) kind = 5;
+      else if (mountain.has(key)) kind = desert.has(key) ? 7 : 6;
+      else if (desert.has(key)) kind = 2;
+      else if (savanna.has(key)) kind = 3;
+      else if (game.forests.some(forest =>
+        forest.lobes.some(lobe => Math.hypot(lobe.x - x, lobe.y - y) <= lobe.r))) kind = 4;
+      terrain[gy * cols + gx] = kind;
     }
-  }
-
-  const isBlocked = (gx, gy) => terrain[gy * cols + gx] === 1 ||
-    terrain[gy * cols + gx] === 6 || terrain[gy * cols + gx] === 7;
-  const hallX = Math.floor(cols / 2), hallY = Math.floor(rows / 2);
-  let reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
-  if (!hasReachablePlagueEdge(reachable, cols, rows)) {
-    const pathRandom = createWorldSeed(`${seedText}:plague-paths`).random;
-    const entries = createPlagueEdgeEntrances(cols, rows, pathRandom);
-    for (const entry of entries) {
-      if (reachable[entry.gy * cols + entry.gx]) continue;
-      const target = findPlaguePathTarget(entry, reachable, cols, rows, hallX, hallY);
-      if (!target) continue;
-      const route = createPlagueEnemyRoute(entry, target, cols, rows, pathRandom);
-      const corridor = createPlagueRouteCorridor(route, cols, rows, pathRandom);
-      for (const index of corridor) if (terrain[index] === 1 || terrain[index] === 6 || terrain[index] === 7) terrain[index] = 0;
-      reachable = createPlagueReachableGrid(cols, rows, isBlocked, hallX, hallY);
+  } finally {
+    for (const [key, value] of Object.entries(gameSnapshot)) game[key] = Array.isArray(value) ? value.slice() : value;
+    Object.assign(townHall, townHallSnapshot);
+    setBorderMargin(borderMarginSnapshot);
+    resetTileIndex();
+    for (const key of mapKeys) {
+      if (mapSnapshot[key] === undefined) delete GAME_CONFIG.map[key];
+      else GAME_CONFIG.map[key] = mapSnapshot[key];
     }
   }
 
   const colors = {
     0: [83, 125, 68], 1: [30, 67, 91], 2: [174, 151, 92],
-    3: [110, 135, 76], 4: [54, 105, 61], 5: [190, 166, 110], 6: [115, 113, 109],
+    3: SAVANNA_GRASS_RGB, 4: [54, 105, 61], 5: [190, 166, 110], 6: [115, 113, 109],
     7: [179, 141, 90]
   };
   const context = canvas.getContext('2d');
