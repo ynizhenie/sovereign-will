@@ -687,6 +687,56 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  async function nightWorkerEscortNeedsTwoRafts({ seed = 'night-worker-escort-rafts' } = {}) {
+    const check = (raftCount, suffix) => {
+      start(`${seed}-${suffix}`);
+      game.gameMode = 'endless';
+      setTerritoryEnabled(false);
+      window.sim.helpers.clearResources();
+      buildings = [];
+      blueprints = [];
+      rafts = [];
+      settlers = [];
+      townHall.x = tileCenter(8, 20).x;
+      townHall.y = tileCenter(8, 20).y;
+      for (let gy = 0; gy < game.ROWS; gy++) {
+        for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+      }
+      const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+      for (let i = 0; i < raftCount; i++) createDockRaft(dock);
+      const watch = makeSettler(801, ...Object.values(tileCenter(8, 19)), { weapon: 'sword', role: 'soldier' });
+      const worker = makeSettler(802, ...Object.values(tileCenter(8, 20)), { tool: 'axe', role: 'worker' });
+      const guard = makeSettler(803, ...Object.values(tileCenter(8, 21)), { weapon: 'sword', role: 'soldier' });
+      settlers.push(watch, worker, guard);
+      stock.torches = 0;
+      const tree = { ...tileCenter(22, 20), hp: 1000, maxHp: 1000, isGrowing: false, priority: 1 };
+      trees.push(tree);
+      game.dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 1;
+      game.waveTimer = 999999;
+      resetTileIndex();
+      invalidateAllPaths();
+      let workerTripStarted = false, guardTripStarted = false;
+      let workerBoarded = false, guardBoarded = false;
+      let escortChanges = 0, wasEscorted = false;
+      run(12, { each: () => {
+        waveTimer = 999;
+        const escorted = worker.escortId === guard.id && guard.escortingId === worker.id;
+        if (escorted !== wasEscorted) escortChanges++;
+        wasEscorted = escorted;
+        if (worker.raftTrip) workerTripStarted = true;
+        if (guard.raftTrip) guardTripStarted = true;
+        if (worker.onRaft) workerBoarded = true;
+        if (guard.onRaft) guardBoarded = true;
+      } });
+      return { workerTripStarted, guardTripStarted, workerBoarded, guardBoarded, escortChanges };
+    };
+
+    const oneRaft = check(1, 'one');
+    const twoRafts = check(2, 'two');
+    setTerritoryEnabled(true);
+    return { oneRaft, twoRafts };
+  }
+
   async function lostRaftLeavesGatherableWreck({ seed = 'lost-raft-wreck' } = {}) {
     start(seed);
     game.gameMode = 'endless';
@@ -769,7 +819,7 @@ Object.assign(window.sim, (() => {
     return { raftRemoved, vanishedRaftRemoved, wreckIsPassable, autoGatherable, markable, unarmedRejected, axeOrderAccepted, tookTime, harvested };
   }
 
-  async function fishingZoneByRaft({ shore = false, seed = 'fishing-zone-raft' } = {}) {
+  async function fishingZoneByRaft({ shore = false, night = false, seed = 'fishing-zone-raft' } = {}) {
     start(seed);
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
@@ -786,6 +836,7 @@ Object.assign(window.sim, (() => {
     }
     const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
     createDockRaft(dock);
+    const raft = game.rafts[0];
     const spot = waterTiles.find(w => w.x === tileCenter(shore ? 18 : 17, 20).x && w.y === tileCenter(shore ? 18 : 17, 20).y);
     spot.fishCount = 1;
     resetTileIndex();
@@ -812,19 +863,31 @@ Object.assign(window.sim, (() => {
     const fisher = makeSettler(910, ...Object.values(tileCenter(8, 20)), { tool: 'rod' });
     fisher.bait = true;
     settlers.push(fisher);
-    let fished = false, fishedOnRaft = false, crossed = false;
+    let fished = false, fishedOnRaft = false, fisherWasFishingOnRaft = false, crossed = false;
+    let nightfallSet = false, returnedToDock = false;
     waveTimer = 999999;
-    for (let frame = 0; frame < 60 * 45 && !fished; frame++) {
+    for (let frame = 0; frame < 60 * 90 && !returnedToDock; frame++) {
       waveTimer = 999;
+      if (night && !shore && !nightfallSet && fisher.raftTrip?.stage === 'working') {
+        game.dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 1;
+        nightfallSet = true;
+      }
       update(1 / 60);
       crossed ||= fisher.x > tileCenter(19, 20).x - 5;
-      if (spot.fishCount === 0) {
+      if (!fished && spot.fishCount === 0) {
         fished = true;
         fishedOnRaft = fisher.onRaft;
+        fisherWasFishingOnRaft = !!(fisher.onRaft && fisher.activity === 'fish' && fisher.working > 0);
       }
+      returnedToDock = !!(fished && !fisher.raftTrip && !fisher.onRaft && !fisher.carrying &&
+        Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) <= 8);
     }
     setTerritoryEnabled(true);
-    return { waterClickDidNotMark, zoneToolAvailable, zoneMarked, zoneRemainsAfterOrdinaryClick, zoneRemovedFromZonesTab, fished, fishedOnRaft, crossed };
+    return {
+      waterClickDidNotMark, zoneToolAvailable, zoneMarked, zoneRemainsAfterOrdinaryClick, zoneRemovedFromZonesTab,
+      fished, fishedOnRaft, fisherWasFishingOnRaft, nightfallSet, fishedAfterNightfall: nightfallSet && fished,
+      returnedToDock, crossed
+    };
   }
 
   async function markedResourceHarvestedFromRaft({ seed = 'raft-resource-work' } = {}) {
@@ -868,7 +931,7 @@ Object.assign(window.sim, (() => {
     autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, fruitRaftCrossing,
     fishingZoneByRaft, markedResourceHarvestedFromRaft,
     hungryWorkerFinishesMarkedTreeAcrossWater, markedOrderUnblocksWhenRaftArrives,
-    lostRaftLeavesGatherableWreck, nightSettlerReturnsFromIslandToSleep,
+    lostRaftLeavesGatherableWreck, nightSettlerReturnsFromIslandToSleep, nightWorkerEscortNeedsTwoRafts,
     possessedRaftCrossing, raftCraftOrder, raftWaterOrders, raftWorkerDoesNotReboardOnSameIsland, soldierWaitsForOccupiedRaftToHuntBoar
   };
 })());

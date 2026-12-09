@@ -1153,12 +1153,41 @@ function moveWaveBuildSiteNearBuilder(enemy) {
 // (#279) a wave big enough has a commander: a melee fighter, preferring a normal unit over a big one
 function pickCaptain(size) {
   if (size < GAME_CONFIG.waveMuster.captainFrom || game.enemies.some(en => en.captain && en.hp > 0)) return;
-  const pick = game.enemies.filter(en => en.fromWave && !en.buildTarget && !en.tentBuildTarget &&
-    en.type !== 'archer' && !getEnemyDef(en).pet &&
-    !getEnemyDef(en).healer && !getEnemyDef(en).necromancer && !getEnemyDef(en).ranged)
-    .map(en => ({ en, near: game.enemies.filter(o => o.muster && en.muster && Math.hypot(o.muster.x - en.muster.x, o.muster.y - en.muster.y) < 120).length }))
-    .sort((a, b) => (a.en.type === 'big' ? 1 : 0) - (b.en.type === 'big' ? 1 : 0) || b.near - a.near)[0];
-  if (pick) pick.en.captain = true;
+  const radius = 120, cell = (x, y) => `${x},${y}`;
+  /** @type {Map<string, any[]>} */
+  const musterCells = new Map();
+  for (const enemy of game.enemies) {
+    if (!enemy.muster) continue;
+    const x = Math.floor(enemy.muster.x / radius), y = Math.floor(enemy.muster.y / radius);
+    const key = cell(x, y), bucket = musterCells.get(key);
+    if (bucket) bucket.push(enemy);
+    else musterCells.set(key, [enemy]);
+  }
+
+  let captain = null, captainRank = 2, captainNear = -1;
+  for (const enemy of game.enemies) {
+    if (!enemy.fromWave || enemy.buildTarget || enemy.tentBuildTarget || enemy.type === 'archer') continue;
+    const def = getEnemyDef(enemy);
+    if (def.pet || def.healer || def.necromancer || def.ranged) continue;
+    let near = 0;
+    if (enemy.muster) {
+      const x = Math.floor(enemy.muster.x / radius), y = Math.floor(enemy.muster.y / radius);
+      // Any point within the muster radius is in this cell or one of its eight neighbours.
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const bucket = musterCells.get(cell(x + dx, y + dy));
+        if (bucket) for (const other of bucket) {
+          if (Math.hypot(other.muster.x - enemy.muster.x, other.muster.y - enemy.muster.y) < radius) near++;
+        }
+      }
+    }
+    const rank = enemy.type === 'big' ? 1 : 0;
+    if (rank < captainRank || (rank === captainRank && near > captainNear)) {
+      captain = enemy;
+      captainRank = rank;
+      captainNear = near;
+    }
+  }
+  if (captain) captain.captain = true;
 }
 
 // Most factions gather at 30 s and stage outside at 15 s; demons open their camp portal at 15 s.

@@ -339,11 +339,14 @@ export function drawBuildings() {
     ctx.fillStyle = '#a47148'; ctx.fillRect(-14, -10, 28, 20);
     ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
     for (const x of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, 9); ctx.stroke(); }
-    if (raft.passenger && raft.passenger.onRaft) {
-      const carrying = raft.passenger.carrying;
-      if (carrying && carrying.type) drawIcon(ctx, getResourceIconName(carrying.type), 8, 2, 8);
-    } else {
+    const passenger = raft.passenger && raft.passenger.onRaft ? raft.passenger : null;
+    const fishing = passenger && passenger.tool === 'rod' && passenger.activity === 'fish' && (passenger.working || 0) > 0;
+    if (passenger && passenger.carrying && passenger.carrying.type) {
+      drawIcon(ctx, getResourceIconName(passenger.carrying.type), 8, 2, 8);
+    }
+    if (!passenger || fishing) {
       ctx.save();
+      if (fishing) ctx.translate(7, 5);
       ctx.rotate(-Math.PI / 2);
       drawPaddle(0.65);
       ctx.restore();

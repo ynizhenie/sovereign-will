@@ -7,11 +7,11 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, townHall } from '../../../engine/world/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, returnRaftToDock, someEnemyNear } from '../../../engine/movement/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, returnRaftToDock, someEnemyNear } from '../../../engine/movement/index.js';
 import { fetchFromStorage, findNearestStorage, getFreeStock, isAtStorage, moveSettlerToTownHall, stock, storeInto, takeStock, walkToStorage } from '../storage/index.js';
 import { baseRadiusToward, isDefenseAlert } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
-import { getLights, getDayPhase, isNight, nightProgress } from '../../world/index.js';
+import { getFishingSpots, getLights, getDayPhase, inEnemyTerritory, isNight, nightProgress } from '../../world/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { says, someoneSays } from './settlers.voices.js';
 import { hasPlayerOrderFor } from './settlers.corpses.js';
@@ -56,6 +56,27 @@ function hasActiveEscort(s) {
     !escort.isPossessed && !escort.towerAssignment && !escort.carrying && !onWatch(escort);
 }
 
+function hasTwoFreeRafts() {
+  let free = 0;
+  for (const raft of game.rafts) {
+    if (raft.passenger || game.craftOrders.some(order => order.category === 'rafts' && order.id === 'dismantle' && order.raft === raft)) continue;
+    if (++free === 2) return true;
+  }
+  return false;
+}
+
+function fishingFromRaftAtZone(s) {
+  if (s.role !== 'worker' || s.tool !== 'rod' || !s.onRaft || !s.bait || s.carrying ||
+      s.raftTrip?.stage !== 'working' || !s.raftTrip.raft) return false;
+  const raft = getGridPos(s.raftTrip.raft.x, s.raftTrip.raft.y);
+  return getFishingSpots().some(w => {
+    if ((w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) <= 0 || inEnemyTerritory(w.x, w.y) ||
+        game.buildings.some(b => b.x === w.x && b.y === w.y)) return false;
+    const spot = getGridPos(w.x, w.y);
+    return Math.abs(raft.gx - spot.gx) + Math.abs(raft.gy - spot.gy) <= 1;
+  });
+}
+
 // Its watch: the fighters by id, half on in the first half of the night, the other half in the second
 export function onWatch(s) {
   if (!isNight() || !isFighter(s)) return false;
@@ -89,10 +110,13 @@ function nearbyEnemyThreat(s) {
 
 // How far a settler may go now: at night with no torch to be had, only the base (#257)
 // A soldier covering them lets them go out without a torch
-export function nightReach(s, target = s || townHall) {
+export function nightReach(s, target) {
+  const hasTarget = target !== undefined;
+  target = target || s || townHall;
   if (!isNight() || !needsTorches() || (s && (s.torchInHand || onFuelDuty(s)))) return Infinity;
   if (getFreeStock('torches') > 0) return Infinity;
-  if (s && hasActiveEscort(s)) return Infinity;
+  if (s && hasActiveEscort(s) &&
+      (hasTwoFreeRafts() || (hasTarget && getReachDistanceToResource(getSettlerReach(s), target) !== Infinity))) return Infinity;
   const angle = Math.atan2(target.y - townHall.y, target.x - townHall.x);
   return baseRadiusToward(angle, TILE_SIZE) + TILE_SIZE;
 }
@@ -338,7 +362,8 @@ export function sleepAtNight(s, tick) {
   const night = isNight();
   const threat = waveDue() || tick.isWaveActive || nearbyEnemyThreat(s);
   const duty = onWatch(s) || onFuelDuty(s);
-  const hasNightWork = s.isPossessed || s.temporary !== undefined || upForTents(s) || ordered || escortDuty || hasEquipmentWork;
+  const hasNightWork = s.isPossessed || s.temporary !== undefined || upForTents(s) || ordered || escortDuty ||
+    hasEquipmentWork || fishingFromRaftAtZone(s);
   const awake = !night || threat || duty || hasNightWork;
   s.nightResting = night && !threat && !duty && !hasNightWork;
   if (awake) {

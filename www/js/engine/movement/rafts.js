@@ -303,7 +303,12 @@ function planRaftDockReturn(settler, raft, dock, targetX, targetY) {
   const dockWater = dock.pierWater && waterByKey.get(tileKey(dock.pierWater.x, dock.pierWater.y));
   if (!dockWater) return null;
   const reach = getSettlerReach(settler, true);
-  const source = sourceFor(raft, reach);
+  const trip = settler.raftTrip;
+  const currentWater = waterByKey.get(tileKey(raft.x, raft.y));
+  const source = sourceFor(raft, reach) ||
+    (settler.onRaft && trip?.raft === raft && trip.stage === 'working' && trip.originLand && currentWater
+      ? { dock, water: currentWater, land: trip.originLand }
+      : null);
   if (!source) return null;
   const route = waterPath(waterPathsFrom(source.water), dockWater);
   if (!route) return null;
@@ -433,6 +438,7 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   }
   const { raft, source, shore, route } = plan;
   const previousRaft = previousTrip && previousTrip.raft;
+  const alreadyAboard = !!(settler.onRaft && previousTrip && previousTrip.raft === raft);
   if (previousRaft && previousRaft !== raft) {
     if (previousRaft.passenger === settler) previousRaft.passenger = null;
     if (previousRaft.currentPassengerId === settler.id) delete previousRaft.currentPassengerId;
@@ -447,7 +453,7 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     shore: { x: shore.land.x, y: shore.land.y },
     waterPath: route.map(tile => ({ x: tile.x, y: tile.y })),
     waterIndex: 0,
-    stage: 'approach',
+    stage: alreadyAboard ? 'outbound' : 'approach',
     target: { x: targetX, y: targetY },
     returningHome
   };
@@ -684,6 +690,7 @@ export function returnRaftToDock(settler) {
   if (!plan) return;
   const previousRaft = trip.raft;
   const { raft, source, shore, route } = plan;
+  const alreadyAboard = !!(settler.onRaft && trip.stage === 'working');
   if (previousRaft !== raft && previousRaft.passenger === settler) previousRaft.passenger = null;
   raft.passenger = settler;
   raft.currentPassengerId = settler.id;
@@ -695,7 +702,7 @@ export function returnRaftToDock(settler) {
     shore: { x: shore.land.x, y: shore.land.y },
     waterPath: route.map(tile => ({ x: tile.x, y: tile.y })),
     waterIndex: 0,
-    stage: 'approach',
+    stage: alreadyAboard ? 'outbound' : 'approach',
     target: { x: dock.x, y: dock.y },
     returningHome: true
   };

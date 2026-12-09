@@ -346,8 +346,8 @@ export function drawWeatherScreen() {
     // longer and brighter; each a little different in speed, so the rain doesn't march
     ctx.fillStyle = `rgba(20, 30, 45, ${0.06 * rain * (w.kind === 'storm' ? 1.5 : 1)})`; ctx.fillRect(0, 0, W, H);
     const wind = Number.isFinite(w.wind) ? w.wind : 0;
-    const windX = Math.cos(w.windAngle || 0) * wind, windY = Math.sin(w.windAngle || 0) * wind;
-    const slant = windX * 0.6, fall = Math.max(0.35, 1 - windY * 0.12), storm = w.kind === 'storm';
+    const windX = Math.cos(w.windAngle || 0) * wind;
+    const slant = windX * 0.6, storm = w.kind === 'storm';
     const layers = [
       { n: storm ? 44 : 28, len: H * 0.022, speed: 1.1, alpha: 0.16, width: Math.max(0.8, W / 1800), salt: 1 },
       { n: storm ? 20 : 11, len: H * 0.05, speed: 1.7, alpha: 0.3, width: Math.max(1, W / 1100), salt: 7 }
@@ -359,9 +359,9 @@ export function drawWeatherScreen() {
       for (let i = 0; i < count; i++) {
         const k = i * salt + salt * 31;
         const sx = ((k * 7919) % 1000) / 1000, sp = speed * (0.85 + ((k * 104729) % 100) / 330);
-        const y = ((t * sp * fall + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
+        const y = ((t * sp + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
         const x = (sx * (W + H * 0.5) - H * 0.25 + slant * y) % (W + 40);
-        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len * fall);
+        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len);
       }
       ctx.stroke();
     }

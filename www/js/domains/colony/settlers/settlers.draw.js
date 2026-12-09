@@ -944,7 +944,8 @@ function eatingAt(s) {
 // What a settler has in its hands, and whether what it holds is on its back instead
 /** @param {import('../../../engine/world/types.js').Settler} s */
 function settlerHands(s) {
-  const rowing = !!s.onRaft;
+  const fishing = s.tool === 'rod' && s.activity === 'fish' && (s.working || 0) > 0;
+  const rowing = !!s.onRaft && !fishing;
   const inHands = !rowing && isCarryingInHands(s);
   const crafting = isCrafting(s);
   // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that

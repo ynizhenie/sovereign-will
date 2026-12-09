@@ -170,6 +170,15 @@ test('a settler returns to the town hall to sleep after working on a remote isla
   expect(errors).toEqual([]);
 });
 
+test('a worker needs a separate raft for their night escort to cross water', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightWorkerEscortNeedsTwoRafts', {})).toEqual({
+    oneRaft: { workerTripStarted: false, guardTripStarted: false, workerBoarded: false, guardBoarded: false, escortChanges: 0 },
+    twoRafts: { workerTripStarted: true, guardTripStarted: true, workerBoarded: true, guardBoarded: true, escortChanges: 1 }
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a lost raft becomes a marked, harvestable wreck that needs an axe and leaves no transport behind', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'lostRaftLeavesGatherableWreck', {});
@@ -197,6 +206,29 @@ test('a fishing zone works from a raft when placed in open water', async ({ page
     zoneRemovedFromZonesTab: true,
     fished: true,
     fishedOnRaft: true,
+    fisherWasFishingOnRaft: true,
+    nightfallSet: false,
+    fishedAfterNightfall: false,
+    returnedToDock: true,
+    crossed: false
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a fisher keeps fishing from a raft at an open-water zone after nightfall', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'fishingZoneByRaft', { shore: false, night: true })).toEqual({
+    waterClickDidNotMark: true,
+    zoneToolAvailable: true,
+    zoneMarked: true,
+    zoneRemainsAfterOrdinaryClick: true,
+    zoneRemovedFromZonesTab: true,
+    fished: true,
+    fishedOnRaft: true,
+    fisherWasFishingOnRaft: true,
+    nightfallSet: true,
+    fishedAfterNightfall: true,
+    returnedToDock: true,
     crossed: false
   });
   expect(errors).toEqual([]);
@@ -212,6 +244,10 @@ test('a fisher disembarks on a remote shore to fish from land', async ({ page })
     zoneRemovedFromZonesTab: true,
     fished: true,
     fishedOnRaft: false,
+    fisherWasFishingOnRaft: false,
+    nightfallSet: false,
+    fishedAfterNightfall: false,
+    returnedToDock: true,
     crossed: true
   });
   expect(errors).toEqual([]);
