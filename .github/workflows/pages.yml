@@ -11,27 +11,47 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  package:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      artifact_name: ${{ steps.package_name.outputs.name }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/configure-pages@v5
 
+      - id: package_name
+        # A full rerun may leave the previous attempt's artifact attached to this run.
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ steps.package_name.outputs.name }}
           path: www
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # The artifact lookup used by deploy-pages can lag behind a completed upload.
+      # https://github.com/actions/deploy-pages/issues/451
+      - name: Wait for the Pages artifact to become visible
+        run: sleep 60
 
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.package.outputs.artifact_name }}
