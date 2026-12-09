@@ -758,7 +758,7 @@ export function placeForests() {
     ? forestShare <= 0
       ? 0
       : Math.max(getMapCount('forests', 4), Math.ceil(game.COLS * game.ROWS * forestShare /
-        Math.max(1, (getForestSpread() / TILE_SIZE) ** 2 * 0.45)))
+        Math.max(1, (getForestSpread() / TILE_SIZE) ** 2 * (game.plagueMode ? 0.1 : 0.45))))
     : getMapCount('forests', 4);
   for (let n = 0; n < forestCount; n++) {
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -766,8 +766,9 @@ export function placeForests() {
       const y = (BORDER_MARGIN + 3 + Math.floor(rand() * (game.ROWS - 2 * BORDER_MARGIN - 6))) * TILE_SIZE + 15;
       const valid = Math.hypot(x - townHall.x, y - townHall.y) > 180 &&
         !isDesertTile(x, y) &&
+        (!game.plagueMode || !isSavannaTile(x, y)) &&
         !anyWithin(game.waterTiles, x, y, 90) &&
-        game.forests.every(f => Math.hypot(f.x - x, f.y - y) > 6 * TILE_SIZE);
+        game.forests.every(f => Math.hypot(f.x - x, f.y - y) > (game.plagueMode ? 3 : 6) * TILE_SIZE);
       if (!valid) continue;
       const forest = { x, y, lobes: makeForestLobes(x, y) };
       game.forests.push(forest);
@@ -848,7 +849,7 @@ function placeSavannas() {
   wrapDesertsInSavanna(tileLimit);
   const savannaShare = game.plagueMode ? GAME_CONFIG.map?.plagueBiomeShares?.savanna : null;
   if (Number.isFinite(savannaShare) && tileLimit > game.savannaTiles.length) {
-    const minPatchArea = Math.max(1, Math.PI * rxRange.min * ryRange.min);
+    const minPatchArea = Math.max(1, Math.PI * rxRange.min * ryRange.min * (game.plagueMode ? 0.6 : 1));
     count = Math.max(count, Math.ceil((tileLimit - game.savannaTiles.length) / minPatchArea));
   }
   for (let n = 0; n < count && game.savannaTiles.length < tileLimit; n++) {
@@ -859,7 +860,8 @@ function placeSavannas() {
       const gy = BORDER_MARGIN + ry + Math.floor(rand() * Math.max(1, game.ROWS - 2 * BORDER_MARGIN - 2 * ry));
       const cx = gx * TILE_SIZE + 15, cy = gy * TILE_SIZE + 15;
       if ((!game.plagueMode && Math.hypot(cx - townHall.x, cy - townHall.y) < townHall.radius + TILE_SIZE) ||
-          anyWithin(game.waterTiles, cx, cy, 90) || anyWithin(game.savannaTiles, cx, cy, Math.min(rx, ry) * TILE_SIZE)) continue;
+          anyWithin(game.waterTiles, cx, cy, 90) ||
+          !game.plagueMode && anyWithin(game.savannaTiles, cx, cy, Math.min(rx, ry) * TILE_SIZE)) continue;
       const patch = [];
       for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
         if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
@@ -874,14 +876,16 @@ function placeSavannas() {
       if (game.plagueMode) {
         patch.sort((a, b) => a.score - b.score);
         const remaining = Math.max(0, tileLimit - game.savannaTiles.length);
-        game.savannaTiles.push(...patch.slice(0, remaining).map(({ x, y }) => ({ x, y })));
+        const added = patch.slice(0, remaining).map(({ x, y }) => ({ x, y }));
+        game.savannaTiles.push(...added);
+        if (added.length) break;
       } else {
         for (const tile of patch) {
           if (game.savannaTiles.length >= tileLimit) break;
           game.savannaTiles.push({ x: tile.x, y: tile.y });
         }
+        break;
       }
-      break;
     }
   }
 }
@@ -951,10 +955,13 @@ function fillPlagueDominantBiome() {
     game.forests.push({ x, y, lobes: [{ x, y, r: Math.hypot(game.WORLD_WIDTH, game.WORLD_HEIGHT) }] });
     return;
   }
+  // Keep blocking terrain away from the start; passable biomes can still cover it.
+  const keepStartClear = biome === 'mountains' || biome === 'lakes';
   for (let gy = 0; gy < game.ROWS; gy++) {
     for (let gx = 0; gx < game.COLS; gx++) {
       const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
-      if (isWithinTownHallResourceBuffer(x, y) || thingAt(game.waterTiles, x, y) ||
+      if ((keepStartClear && isWithinTownHallResourceBuffer(x, y)) ||
+          thingAt(game.waterTiles, x, y) ||
           thingAt(game.desertTiles, x, y) || thingAt(game.savannaTiles, x, y) ||
           thingAt(game.beachTiles, x, y) || thingAt(game.naturalRocks, x, y)) continue;
       if (biome === 'desert') game.desertTiles.push({ x, y });
@@ -969,6 +976,171 @@ function fillPlagueDominantBiome() {
     }
   }
   resetTileIndex();
+}
+
+function fillPlagueGrasslandShare(includeBlockingBiomes = false) {
+  const shares = GAME_CONFIG.map?.plagueBiomeShares;
+  if (!shares || shares.grassland <= 0) return;
+
+  const totalTiles = game.COLS * game.ROWS;
+  const tileKey = (gx, gy) => gy * game.COLS + gx;
+  const coordinates = index => ({
+    gx: index % game.COLS,
+    gy: Math.floor(index / game.COLS)
+  });
+  const forestTiles = new Set();
+  for (const forest of game.forests) {
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 0; gx < game.COLS; gx++) {
+        const x = gx * TILE_SIZE + TILE_SIZE / 2;
+        const y = gy * TILE_SIZE + TILE_SIZE / 2;
+        if (forest.lobes.some(lobe => Math.hypot(lobe.x - x, lobe.y - y) <= lobe.r)) {
+          forestTiles.add(tileKey(gx, gy));
+        }
+      }
+    }
+  }
+  const mountainTiles = new Set(game.naturalRocks.filter(rock => rock.plagueMountain)
+    .map(rock => {
+      const { gx, gy } = getGridPos(rock.x, rock.y);
+      return tileKey(gx, gy);
+    }));
+  const biomeTiles = {
+    mountains: mountainTiles,
+    desert: new Set(),
+    savanna: new Set(),
+    forest: forestTiles,
+    lakes: new Set()
+  };
+  for (const tile of game.desertTiles) {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    biomeTiles.desert.add(tileKey(gx, gy));
+  }
+  for (const tile of game.savannaTiles) {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    biomeTiles.savanna.add(tileKey(gx, gy));
+  }
+  for (const tile of game.waterTiles) {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    biomeTiles.lakes.add(tileKey(gx, gy));
+  }
+  if (game.desertRegion) {
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 0; gx < game.COLS; gx++) {
+        const x = gx * TILE_SIZE + TILE_SIZE / 2;
+        const y = gy * TILE_SIZE + TILE_SIZE / 2;
+        if (Math.hypot((x - game.desertRegion.x) / (TILE_SIZE * game.desertRegion.rx),
+          (y - game.desertRegion.y) / (TILE_SIZE * game.desertRegion.ry)) <= 1) {
+          biomeTiles.desert.add(tileKey(gx, gy));
+        }
+      }
+    }
+  }
+
+  const occupied = new Set([
+    ...biomeTiles.mountains,
+    ...biomeTiles.desert,
+    ...biomeTiles.savanna,
+    ...biomeTiles.forest,
+    ...biomeTiles.lakes
+  ]);
+  for (const beach of game.beachTiles) {
+    const { gx, gy } = getGridPos(beach.x, beach.y);
+    occupied.add(tileKey(gx, gy));
+  }
+  const targetGrassland = Math.floor(totalTiles * shares.grassland);
+  const missingGrassland = Math.max(0, totalTiles - occupied.size - targetGrassland);
+  if (!missingGrassland) return;
+
+  const fillableNames = includeBlockingBiomes
+    ? ['mountains', 'desert', 'savanna', 'forest', 'lakes']
+    : ['desert', 'savanna', 'forest'];
+  const fillableBiomes = fillableNames
+    .filter(biome => shares[biome] > 0)
+    .map(biome => ({
+      biome,
+      share: shares[biome],
+      deficit: Math.max(0, Math.floor(totalTiles * shares[biome]) - biomeTiles[biome].size)
+    }))
+    .sort((a, b) => b.share - a.share);
+  if (!fillableBiomes.length) return;
+
+  const random = createWorldSeed(`${String(game.worldSeed?.value || 'default-world-seed')}:plague-biome-fill`).random;
+  const candidates = [];
+  for (let gy = 0; gy < game.ROWS; gy++) {
+    for (let gx = 0; gx < game.COLS; gx++) {
+      const index = tileKey(gx, gy);
+      if (occupied.has(index)) continue;
+      candidates.push(index);
+    }
+  }
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+
+  /** @type {{ x: number, y: number, lobes: { x: number, y: number, r: number }[] } | null} */
+  let filledForest = null;
+  let added = 0;
+  const unavailableBiomes = new Set();
+  while (added < missingGrassland && candidates.length) {
+    const selected = fillableBiomes.find(biome => biome.deficit > 0 && !unavailableBiomes.has(biome.biome)) ||
+      fillableBiomes.find(biome => ['desert', 'savanna', 'forest'].includes(biome.biome) &&
+        !unavailableBiomes.has(biome.biome));
+    if (!selected) break;
+
+    let bestIndex = -1;
+    let bestNeighbors = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const index = candidates[i];
+      const { gx, gy } = coordinates(index);
+      const x = gx * TILE_SIZE + TILE_SIZE / 2;
+      const y = gy * TILE_SIZE + TILE_SIZE / 2;
+      if ((selected.biome === 'mountains' || selected.biome === 'lakes') &&
+          (isWithinTownHallResourceBuffer(x, y) || isTileOccupied(x, y))) continue;
+      let neighbors = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = gx + dx, ny = gy + dy;
+          if ((dx || dy) && nx >= 0 && ny >= 0 && nx < game.COLS && ny < game.ROWS &&
+              biomeTiles[selected.biome].has(tileKey(nx, ny))) neighbors++;
+        }
+      }
+      if (neighbors > bestNeighbors) {
+        bestNeighbors = neighbors;
+        bestIndex = i;
+        if (neighbors === 8) break;
+      }
+    }
+    if (bestIndex < 0) {
+      unavailableBiomes.add(selected.biome);
+      continue;
+    }
+
+    const [index] = candidates.splice(bestIndex, 1);
+    const { gx, gy } = coordinates(index);
+    const x = gx * TILE_SIZE + TILE_SIZE / 2;
+    const y = gy * TILE_SIZE + TILE_SIZE / 2;
+    if (selected.biome === 'mountains') addMapResource('natural_rock', x, y).plagueMountain = true;
+    else if (selected.biome === 'lakes') {
+      game.waterTiles.push({
+        x, y, isOcean: false, isFishing: false, fishTimer: 0,
+        fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0
+      });
+    }
+    else if (selected.biome === 'desert') game.desertTiles.push({ x, y });
+    else if (selected.biome === 'savanna') game.savannaTiles.push({ x, y });
+    else {
+      filledForest ||= { x, y, lobes: [] };
+      filledForest.lobes.push({ x, y, r: TILE_SIZE * 0.49 });
+    }
+    biomeTiles[selected.biome].add(index);
+    occupied.add(index);
+    selected.deficit--;
+    added++;
+  }
+  if (filledForest) game.forests.push(filledForest);
+  if (added) resetTileIndex();
 }
 
 function plagueEnemyReachableGrid() {
@@ -1694,6 +1866,8 @@ export function* generateMapSteps() {
   if (game.plagueMode) {
     placeBeaches();
     fillPlagueDominantBiome();
+    fillPlagueGrasslandShare(true);
+    placeBeaches();
     placePlagueNature();
   } else {
     for (let i = 0; i < getMapCount('trees', 8); i++) spawnResource('tree');  // lone trees outside forests
@@ -1783,6 +1957,7 @@ export function* generateMapSteps() {
   placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
   if (game.plagueMode) ensurePlagueEnemyPaths();
+  if (game.plagueMode) fillPlagueGrasslandShare();
   if (!game.plagueMode) ensureWaterBorder();
   if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
 }
@@ -2060,8 +2235,8 @@ function placePlagueMountains() {
   if (!target) return;
 
   const eligible = new Uint8Array(game.COLS * game.ROWS);
-  for (let gy = BORDER_MARGIN; gy < game.ROWS - BORDER_MARGIN; gy++) {
-    for (let gx = BORDER_MARGIN; gx < game.COLS - BORDER_MARGIN; gx++) {
+  for (let gy = 0; gy < game.ROWS; gy++) {
+    for (let gx = 0; gx < game.COLS; gx++) {
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
       if (isWithinTownHallResourceBuffer(x, y) || thingAt(game.waterTiles, x, y) ||
           isSavannaTile(x, y) || isTileOccupied(x, y)) continue;

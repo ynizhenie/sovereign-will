@@ -14,7 +14,7 @@ async function startPlague(page) {
 async function readPreviewMountains(page) {
   return page.locator('[data-screen="generator"] [data-world-preview]').evaluate(canvas => {
     const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    const colors = [[83, 125, 68], [30, 67, 91], [174, 151, 92], [110, 135, 76], [54, 105, 61], [190, 166, 110], [115, 113, 109], [179, 141, 90]];
+    const colors = [[83, 125, 68], [30, 67, 91], [174, 151, 92], [119, 118, 58], [54, 105, 61], [190, 166, 110], [115, 113, 109], [179, 141, 90]];
     const mountains = [];
     for (let gy = 0; gy < 40; gy++) for (let gx = 0; gx < 40; gx++) {
       const x = Math.floor((gx + 0.5) * canvas.width / 40);
@@ -62,6 +62,39 @@ test('Plague generates no water along the map edge', async ({ page }) => {
   }).length);
   expect(edgeWater).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('map previews use the real savanna grass color', async ({ page }) => {
+  await openGame(page);
+  const previewColors = await page.evaluate(async () => {
+    const { renderWorldPreviews, renderSavedMapPreview } = await import('/js/modes/menu/menu.preview.js');
+    const canvas = document.querySelector('[data-screen="endless"] [data-world-preview]');
+    renderWorldPreviews('savanna-preview', 'classic', {
+      desert: 0, mountains: 0, savanna: 1, forest: 0, lakes: 0
+    });
+    const countSavanna = target => {
+      const data = target.getContext('2d').getImageData(0, 0, target.width, target.height).data;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const shade = data[i] / 119;
+        if (Math.abs(data[i + 1] - 118 * shade) <= 3 &&
+            Math.abs(data[i + 2] - 58 * shade) <= 3) count++;
+      }
+      return count;
+    };
+    const generated = countSavanna(canvas);
+    const saved = document.createElement('canvas');
+    saved.width = saved.height = 192;
+    renderSavedMapPreview(saved, {
+      cols: 10,
+      rows: 10,
+      savanna: Array.from({ length: 10 }, (_, gy) => Array.from({ length: 10 }, (_, gx) => [gx, gy])).flat(),
+      name: 'savanna'
+    });
+    return { generated, saved: countSavanna(saved) };
+  });
+  expect(previewColors.generated).toBeGreaterThan(100);
+  expect(previewColors.saved).toBeGreaterThan(100);
 });
 
 test('Plague has its own seeded map preview and generator settings', async ({ page }) => {
@@ -128,6 +161,18 @@ test('Plague biomes have a separate percentage distribution that affects generat
     .evaluateAll(labels => labels.map(label => label.textContent));
   expect(biomeOrder).toEqual(['Луга', 'Лес', 'Саванна', 'Пустыня', 'Горы', 'Озёра']);
   expect(await shares.evaluateAll(inputs => inputs.reduce((sum, input) => sum + Number(input.value), 0))).toBe(100);
+  const setMeadowShare = value => shares.nth(0).evaluate((input, share) => {
+    input.value = String(share);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+  await setMeadowShare(0);
+  let adjustedShares = await shares.evaluateAll(inputs => inputs.map(input => Number(input.value)));
+  expect(adjustedShares[0]).toBe(0);
+  expect(adjustedShares.reduce((sum, share) => sum + share, 0)).toBe(100);
+  await setMeadowShare(100);
+  adjustedShares = await shares.evaluateAll(inputs => inputs.map(input => Number(input.value)));
+  expect(adjustedShares).toEqual([100, 0, 0, 0, 0, 0]);
   const natureGroups = await page.locator('#generator-fields [data-card="plague-nature"] h3')
     .evaluateAll(headings => headings.map(heading => heading.textContent));
   expect(natureGroups).toEqual(['Луга', 'Лес', 'Саванна', 'Пустыня', 'Подножия гор', 'Пляж']);
@@ -189,6 +234,51 @@ test('Plague preview fills the map when a biome is set to 100%', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test('Plague keeps the grassland area close to its selected share', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => {
+    localStorage.removeItem('sovereign-will-plague-map-generator');
+    showMenuScreen('modes');
+  });
+  await page.click('#mode-plague');
+  await page.locator('[data-screen="plague"] [data-world-preview]').click();
+  await page.locator('#generator-fields [data-card="plague-biomes"] input[type="range"]').nth(0).evaluate(input => {
+    input.value = '0.5';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.locator('[data-screen="generator"] [data-back-to]').click();
+  await page.locator('#seed-input').fill('biome-small-grassland');
+  await page.click('#plague-play');
+  await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
+
+  const grassland = await page.evaluate(async () => {
+    const { game, TILE_SIZE, getGridPos } = await import('/js/engine/world/index.js');
+    const key = (x, y) => {
+      const { gx, gy } = getGridPos(x, y);
+      return gy * game.COLS + gx;
+    };
+    const tiles = list => new Set(list.map(tile => key(tile.x, tile.y)));
+    const water = tiles(game.waterTiles), beach = tiles(game.beachTiles);
+    const desert = tiles(game.desertTiles), savanna = tiles(game.savannaTiles);
+    const mountains = tiles(game.naturalRocks.filter(rock => rock.plagueMountain));
+    let count = 0;
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const index = gy * game.COLS + gx, x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      const inDesertRegion = game.desertRegion &&
+        Math.hypot((x - game.desertRegion.x) / (TILE_SIZE * game.desertRegion.rx),
+          (y - game.desertRegion.y) / (TILE_SIZE * game.desertRegion.ry)) <= 1;
+      const inForest = game.forests.some(forest =>
+        forest.lobes.some(lobe => Math.hypot(lobe.x - x, lobe.y - y) <= lobe.r));
+      if (!water.has(index) && !beach.has(index) && !desert.has(index) && !inDesertRegion &&
+          !savanna.has(index) && !mountains.has(index) && !inForest) count++;
+    }
+    return { count, target: Math.floor(game.COLS * game.ROWS * 0.005) };
+  });
+  expect(grassland.count).toBeLessThanOrEqual(grassland.target + 1);
+  expect(errors).toEqual([]);
+});
+
 test('Plague can set meadows to zero when another biome is 100%', async ({ page }) => {
   const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('modes'));
@@ -209,10 +299,14 @@ test('Plague can set meadows to zero when another biome is 100%', async ({ page 
   const terrain = await page.evaluate(() => ({
     deserts: game.desertTiles.length,
     tiles: game.COLS * game.ROWS,
+    desertAtHall: game.desertTiles.some(tile =>
+      tile.x === Math.floor(townHall.x / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2 &&
+      tile.y === Math.floor(townHall.y / TILE_SIZE) * TILE_SIZE + TILE_SIZE / 2),
     shares: loadData('plague-map-generator', {}).biomes
   }));
   expect(terrain.shares.grassland).toBe(0);
   expect(terrain.shares.desert).toBe(1);
+  expect(terrain.desertAtHall).toBe(true);
   expect(terrain.deserts).toBeGreaterThan(terrain.tiles - 32);
   expect(errors).toEqual([]);
 });
