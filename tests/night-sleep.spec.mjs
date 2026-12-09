@@ -1,5 +1,5 @@
 import { test, expect } from './helpers.mjs';
-import { openGame } from './helpers.mjs';
+import { openGame, sim } from './helpers.mjs';
 
 test('a settler sleeps within one tile of its shelter, avoiding an apple tree', async ({ page }) => {
   const errors = await openGame(page);
@@ -36,6 +36,12 @@ test('a settler sleeps within one tile of its shelter, avoiding an apple tree', 
     };
   });
   expect(result).toEqual({ usesTent: true, adjacentTile: true, open: true, asleep: true });
+  expect(errors).toEqual([]);
+});
+
+test('a settler sleeps rather than doing ordinary work when no sleep spot is reachable', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'sleepInsteadOfWorking', {})).toEqual({ asleep: true, treeUntouched: true });
   expect(errors).toEqual([]);
 });
 

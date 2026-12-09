@@ -1,7 +1,7 @@
 import { test, expect } from './helpers.mjs';
 import { openGame } from './helpers.mjs';
 
-test('the generator exposes the ore and regrowth settings a continent uses (#20; #326, 27.10, 18)', async ({ page }) => {
+test('the generator exposes ore, beach wreck, and regrowth settings (#20; #326, 27.10, 18)', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
   await expect(page.locator('[data-screen="generator"]')).toBeVisible();
@@ -20,14 +20,20 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
       const slider = document.querySelector(`#generator-fields input[type="range"][data-key="${key}"]`);
       return { key, value: GAME_CONFIG.map[key], max: slider?.max };
     });
+    const wreckFields = [...document.querySelectorAll('#generator-fields input[type="number"][data-key="raftWrecks"]')];
+    const wreckGrid = wreckFields[0]?.closest('.generator-grid');
     // (not offered: the config keeps them at none, for the Plague to set, see map.js)
     const smallBiomes = ['savannas', 'savannaRadiusX', 'savannaRadiusY'].some(k =>
       !!document.querySelector(`#generator-fields input[data-key="${k}"]`));
     return { fields: fields.length, keys, labelled, covered, lakes: !!document.querySelector('#generator-fields input[data-key="lakes"]'),
-      sections: document.querySelectorAll('#generator-fields h2').length, smallBiomes, densities };
+      sections: document.querySelectorAll('#generator-fields h2').length, smallBiomes, densities,
+      wreckRange: GAME_CONFIG.map.raftWrecks,
+      wreckFields: wreckFields.map(input => ({ value: input.value, min: input.min, max: input.max })),
+      wreckCard: wreckFields[0]?.closest('[data-card]')?.dataset.card,
+      wreckGroup: wreckGrid?.previousElementSibling?.textContent };
   });
   expect(r.keys).toEqual(['ironSpawners', 'coalSpawners', 'orePerSpawner', 'oreSpawnerRadius', 'respawnDelay', 'oreRespawnDelay']);
-  expect(r.fields).toBe(r.keys.length);
+  expect(r.fields).toBe(r.keys.length + 1);
   expect(r.covered).toBe(true);
   expect(r.labelled).toBe(true);
   expect(r.lakes).toBe(false);
@@ -37,6 +43,143 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
     { key: 'ironSpawners', value: 30, max: '100' },
     { key: 'coalSpawners', value: 30, max: '100' }
   ]);
+  expect(r.wreckRange).toEqual({ min: 0, max: 2 });
+  expect(r.wreckFields).toEqual([
+    { value: '0', min: '0', max: '2' },
+    { value: '2', min: '0', max: '2' }
+  ]);
+  expect(r.wreckCard).toBe('nature');
+  expect(r.wreckGroup).toBe('Beach');
+});
+
+test('the generator preview expands to both menu edges and toggles back', async ({ page }) => {
+  await openGame(page);
+  await page.click('#endless-world-preview');
+  const preview = page.locator('[data-screen="generator"] [data-world-preview]');
+  const row = page.locator('[data-screen="generator"] .world-preview-row');
+  const before = await preview.boundingBox();
+
+  await preview.click();
+  await expect(preview).toHaveAttribute('aria-expanded', 'true');
+  const expanded = await page.evaluate(() => {
+    const menu = document.querySelector('[data-screen="generator"]');
+    const panel = menu.querySelector('.world-preview-row .generator-preview');
+    const canvas = menu.querySelector('[data-world-preview]').getBoundingClientRect();
+    const menuBox = menu.getBoundingClientRect();
+    const panelBox = panel.getBoundingClientRect();
+    return {
+      leftGap: panelBox.left - menuBox.left,
+      rightGap: menuBox.right - panelBox.right,
+      width: panelBox.width,
+      height: panelBox.height,
+      canvasWidth: canvas.width,
+      canvasHeight: canvas.height,
+      rowHeight: panel.parentElement.getBoundingClientRect().height
+    };
+  });
+  expect(expanded.width).toBeGreaterThan(before.width);
+  expect(expanded.rowHeight).toBeGreaterThan(before.height);
+  expect(Math.abs(expanded.width - expanded.height)).toBeLessThan(1);
+  expect(Math.abs(expanded.canvasWidth - (expanded.width - 2))).toBeLessThan(1);
+  expect(Math.abs(expanded.canvasHeight - (expanded.height - 2))).toBeLessThan(1);
+  expect(Math.abs(expanded.leftGap - expanded.rightGap)).toBeLessThan(1);
+
+  await preview.click();
+  await expect(preview).toHaveAttribute('aria-expanded', 'false');
+  await expect(row).not.toHaveClass(/preview-expanded/);
+});
+
+test('raft wreck count range is bounded and migrates older saved settings', async ({ page }) => {
+  await openGame(page);
+  await page.click('#endless-world-preview');
+  const fields = () => page.locator('#generator-fields input[type="number"][data-key="raftWrecks"]');
+  await expect(fields()).toHaveCount(2);
+  for (const field of [fields().nth(0), fields().nth(1)]) {
+    await expect(field).toHaveAttribute('min', '0');
+    await expect(field).toHaveAttribute('max', '2');
+  }
+
+  await fields().nth(0).fill('9');
+  await fields().nth(0).dispatchEvent('change');
+  expect(await page.evaluate(() => GAME_CONFIG.map.raftWrecks)).toEqual({ min: 2, max: 2 });
+  await fields().nth(1).fill('0');
+  await fields().nth(1).dispatchEvent('change');
+  expect(await page.evaluate(() => GAME_CONFIG.map.raftWrecks)).toEqual({ min: 0, max: 0 });
+
+  const migrated = await page.evaluate(async () => {
+    const { applyMapSettings } = await import('/js/modes/endless/endless.generator.js');
+    applyMapSettings({ raftWreckChance: 0 });
+    const disabled = { ...GAME_CONFIG.map.raftWrecks };
+    applyMapSettings({ raftWreckChance: 3 });
+    return {
+      disabled,
+      enabled: { ...GAME_CONFIG.map.raftWrecks },
+      legacySettingRemoved: !Object.prototype.hasOwnProperty.call(GAME_CONFIG.map, 'raftWreckChance')
+    };
+  });
+  expect(migrated).toEqual({
+    disabled: { min: 0, max: 0 },
+    enabled: { min: 0, max: 2 },
+    legacySettingRemoved: true
+  });
+});
+
+test('the seed chooses a repeatable wreck count within the configured range', async ({ page }) => {
+  await openGame(page);
+  const counts = await page.evaluate(async () => {
+    const { createWorldSeed } = await import('/js/engine/world/rng.js');
+    const { getMapCount } = await import('/js/domains/world/world.generator.js');
+    GAME_CONFIG.map.raftWrecks = { min: 0, max: 2 };
+    const countFor = seed => {
+      game.worldSeed = createWorldSeed(seed);
+      return getMapCount('raftWrecks', 0);
+    };
+    const seeds = Array.from({ length: 64 }, (_, index) => `raft-count-${index}`);
+    const first = countFor(seeds[17]), second = countFor(seeds[17]);
+    return {
+      counts: seeds.map(countFor),
+      repeat: first === second
+    };
+  });
+  expect(counts.repeat).toBe(true);
+  expect(counts.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 2)).toBe(true);
+  expect(counts.counts).toContain(0);
+  expect(counts.counts).toContain(2);
+});
+
+test('beach wreck generation obeys the configured count and is disabled in Plague', async ({ page }) => {
+  await openGame(page);
+  const generated = await page.evaluate(async () => {
+    const { generateMapSteps } = await import('/js/domains/world/world.generator.js');
+    GAME_CONFIG.map.raftWrecks = { min: 2, max: 2 };
+    game.gameMode = 'endless';
+    game.plagueMode = false;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('beach-raft-wreck');
+    const normal = {
+      count: game.raftWrecks.length,
+      onBeach: game.raftWrecks.every(wreck => game.beachTiles.some(tile => tile.x === wreck.x && tile.y === wreck.y))
+    };
+
+    GAME_CONFIG.map.raftWrecks = { min: 0, max: 0 };
+    game.gameMode = 'endless';
+    game.plagueMode = false;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('beach-raft-wreck-disabled');
+    const zeroRangeWrecks = game.raftWrecks.length;
+
+    game.plagueMode = false;
+    game.gameMode = 'plague';
+    game.COLS = 40;
+    game.ROWS = 40;
+    game.WORLD_WIDTH = 40 * TILE_SIZE;
+    game.WORLD_HEIGHT = 40 * TILE_SIZE;
+    townHall.x = game.WORLD_WIDTH / 2;
+    townHall.y = game.WORLD_HEIGHT / 2;
+    for (const _ of generateMapSteps()) {}
+    return { normal, zeroRangeWrecks, plagueWrecks: game.raftWrecks.length };
+  });
+  expect(generated).toEqual({ normal: { count: 2, onBeach: true }, zeroRangeWrecks: 0, plagueWrecks: 0 });
 });
 
 test('guaranteed ore and boars in the player area can be disabled and are saved', async ({ page }) => {

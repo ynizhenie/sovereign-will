@@ -425,7 +425,7 @@ function pickMenuSideColors() {
 function clearShoreResources() {
   const water = new Set(game.waterTiles.map(tile => `${tile.x},${tile.y}`));
   const sand = new Set([...game.desertTiles, ...game.beachTiles].map(tile => `${tile.x},${tile.y}`));
-  const allowedOnSand = new Set(['natural_rock', 'cactus', 'boulder', 'pebble']);
+  const allowedOnSand = new Set(['natural_rock', 'cactus', 'boulder', 'pebble', 'raft_wreck']);
   for (const [kind, definition] of Object.entries(GAME_CONFIG.mapResources)) {
     const resources = game[definition.list];
     if (!Array.isArray(resources)) continue;

@@ -1,7 +1,7 @@
 // Hunting a boar and carrying its carcass home
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, rand, townHall } from '../../../engine/world/index.js';
+import { TILE_SIZE, rand } from '../../../engine/world/index.js';
 import { hasFog, isVisible } from '../../world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { finishHarvest } from '../gathering/index.js';
@@ -16,6 +16,7 @@ const SEARCH_ROUND = 4 * TILE_SIZE; // (how far off where it really is a soldier
 // Hunt a boar or collect its carcass
 export function huntBoar(s, boar, tick) {
   const dt = tick.dt;
+  s.huntingBoar = boar;
   let dist = Math.hypot(boar.x - s.x, boar.y - s.y);
   if (boar.isCarcass) {
     if (dist > 25) {
@@ -34,15 +35,10 @@ export function huntBoar(s, boar, tick) {
   }
   if (boar.hidden || boar.hideTarget) {
     s.path = null;
-    if (!s.patrolTarget || Math.hypot(s.x - s.patrolTarget.x, s.y - s.patrolTarget.y) < 15) {
-      let angle = rand() * Math.PI * 2;
-      let patrolDistance = 30 + rand() * 120;
-      s.patrolTarget = {
-        x: townHall.x + Math.cos(angle) * patrolDistance,
-        y: townHall.y + Math.sin(angle) * patrolDistance
-      };
-    }
-    moveEntityTowards(s, s.patrolTarget.x, s.patrolTarget.y, s.speed * 0.5, false, dt);
+    s.pathTarget = null;
+    s.patrolTarget = null;
+    s.moveVx = 0;
+    s.moveVy = 0;
     return;
   }
   // (27.10, 6) one in the dark: where it is isn't known, only about where; looked for there, from spot to

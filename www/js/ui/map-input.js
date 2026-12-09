@@ -3,6 +3,7 @@
 import { GAME_CONFIG, getDefinition } from '../content/configs/index.js';
 import { cameraDragMoved, canvas, isTap, isTouchScreen, mouse, shiftDown, t, updateInputPos } from '../engine/platform/index.js';
 import { TILE_SIZE, game, isBorderZone, isWithinTownHallBuffer, thingAt, townHall } from '../engine/world/index.js';
+import { canReachByRaft, getReachDistanceToResource, getReachSteps, getSettlerReach } from '../engine/movement/index.js';
 import { addResources, canAfford, formatCost, getFreeStock, getMissingCost, showCostError } from '../domains/colony/storage/index.js';
 import { canBuild, createBuildingBlueprint, isBuildLocationAllowed } from '../domains/economy/building/index.js';
 import { craftRecipe } from '../domains/colony/equipment/index.js';
@@ -13,22 +14,21 @@ import { closeOverlays, closeSheet, hidePlacing, showPlacing } from './sheets.js
 import { openBuildingCard } from './building-card.js';
 import { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
 import { ensureUnitName, getPossessed, getSelectedSettler, getSelection, orderPossessed, orderSelectedResource, roleTitle, toggleInGroup } from '../domains/colony/settlers/index.js';
-import { getHarvestableResources, getMapResourceKind, hasMine, setResourcePriority } from '../domains/economy/gathering/index.js';
+import { getHarvestableResources, getMapResourceKind, hasMine, setResourcePriority, updateMarkedResourceAccessNow } from '../domains/economy/gathering/index.js';
 import { toggleFarmZone } from '../domains/economy/farming/index.js';
 import { toggleBlightZone } from '../domains/factions/undead/index.js';
 import { getPlayerFaction } from '../domains/factions/index.js';
 import { isDefeated, isLocked, isPlacingRaidPortal, raid, raidTap } from '../modes/endless/index.js';
 import { battle, battleTap } from '../modes/battle/index.js';
 import { editorTap } from '../modes/editor/index.js';
-import { canReachGolemOnFoot, commandTap } from '../domains/conflict/combat/index.js';
+import { canReachGolemOnFoot, commandTap, updateMarkedTargetAccessNow } from '../domains/conflict/combat/index.js';
 import { scoutTapped } from '../domains/conflict/waves/index.js';
 import { traderTapped } from './trader-panel.js';
 
 const isCampTarget = target => !!(target.campStructure || target.campGuard || target.enemyCampStructure);
 const canTargetCamp = target => !isCampTarget(target) ||
   (game.raidActive && target.campId === game.raidCampId);
-const canTargetEnemy = enemy => canTargetCamp(enemy) &&
-  (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y));
+const canTargetEnemy = enemy => canTargetCamp(enemy);
 
 export function handleCanvasClick() {
   // battle mode: the field is editable only during setup; combat runs without player commands
@@ -62,6 +62,7 @@ export function handleCanvasClick() {
     return;
   }
   if ((!getPossessed() || isPlacingRaidPortal()) && raidTap(mouse.x, mouse.y)) return; // (orders in a raid's camp, #255)
+  if (game.buildMode === 'interact' && removeBlockedMarkAtTap()) return;
 
   const p = getPossessed();
   if (p && orderPossessed(p, mouse.x, mouse.y)) return;
@@ -80,6 +81,10 @@ export function handleCanvasClick() {
   // Blight tab (the undead): mark ground for a necromancer to blight; the same tile again takes the
   // mark away, as farm zones
   if (game.buildMode === 'blight') {
+    if (!isZoneMarked('blight', tile.gx, tile.gy) && !hasMapTileAccess(tile, false)) {
+      showNotification(t('zone.unreachable'), true);
+      return;
+    }
     toggleBlightZone(tile.gx, tile.gy, tile.gxIdx, tile.gyIdx, false);
     return;
   }
@@ -89,6 +94,10 @@ export function handleCanvasClick() {
     if (isBorderZone(tile.gxIdx, tile.gyIdx)) return;
     // (#299) only on the base's land (taking one off: anywhere)
     if (kind !== 'clear' && !inTerritory(tile.gx, tile.gy)) { showNotification(t('build.outside'), true); return; }
+    if (kind !== 'clear' && !isZoneMarked(kind, tile.gx, tile.gy) && !hasMapTileAccess(tile, false)) {
+      showNotification(t('zone.unreachable'), true);
+      return;
+    }
     // (#279) relief and post zones; Remove zone takes any off
     if (kind === 'relief' || kind === 'post' || kind === 'path') toggleZone(tile.gx, tile.gy, kind);
     else {
@@ -107,12 +116,37 @@ export function handleCanvasClick() {
   else if (game.buildMode === 'demolish') demolishTapped(tile);
 }
 
+function removeBlockedMarkAtTap() {
+  const resource = getHarvestableResources().find(r =>
+    r.priority > 0 && (r.nightOrderBlocked || r.unreachableOrderBlocked) && Math.hypot(mouse.x - r.x, mouse.y - r.y) < 22
+  );
+  if (!resource) return false;
+  markResource(resource);
+  return true;
+}
+
 // The tapped tile: its grid position and its centre
 /** @returns {{ gxIdx: number, gyIdx: number, gx: number, gy: number }} */
 function tapTile() {
   const gxIdx = Math.floor(mouse.x / TILE_SIZE);
   const gyIdx = Math.floor(mouse.y / TILE_SIZE);
   return { gxIdx, gyIdx, gx: gxIdx * TILE_SIZE + TILE_SIZE / 2, gy: gyIdx * TILE_SIZE + TILE_SIZE / 2 };
+}
+
+function hasMapTileAccess({ gxIdx, gyIdx, gx, gy }, adjacent) {
+  const reach = getSettlerReach(townHall, true);
+  const reachable = adjacent
+    ? getReachDistanceToResource(reach, { x: gx, y: gy }) !== Infinity
+    : getReachSteps(reach, gxIdx, gyIdx) !== -1;
+  return reachable || canReachByRaft(townHall, { x: gx, y: gy }, true);
+}
+
+function isZoneMarked(kind, x, y) {
+  if (kind === 'blight') return game.blightZones.some(zone => zone.x === x && zone.y === y);
+  if (kind === 'relief' || kind === 'post' || kind === 'path') {
+    return game[`${kind}Zones`].some(zone => zone.x === x && zone.y === y);
+  }
+  return game.farmZones.some(zone => zone.x === x && zone.y === y && zone.crop === kind);
 }
 
 // Point mode on a settler: select it, or unselect it with a second tap. True when a settler was tapped.
@@ -155,14 +189,24 @@ function commandAtEnemy() {
   const clickedGolem = game.enemies.find(enemy => enemy.hp > 0 && enemy.ancientStoneGolem &&
     canTargetEnemy(enemy) && away(enemy) < enemy.radius + 12);
   if (clickedGolem && picked.some(s => !canReachGolemOnFoot(s, clickedGolem))) {
-    return commandTap(picked, mouse.x, mouse.y);
+    const ordered = commandTap(picked, mouse.x, mouse.y);
+    if (ordered && clickedGolem.markedTarget) updateMarkedTargetAccessNow(clickedGolem);
+    return ordered;
   }
   const onEnemy = game.enemies.some(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12) ||
     game.enemyTents.some(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)) ||
     game.buildings.some(building => building.side === 'red' && building.enemyCampStructure &&
       canTargetCamp(building) && away(building) < (building.radius || 15) + 10);
   if (!onEnemy || game.settlers.some(s => away(s) < s.visualRadius + 8)) return false;
-  return commandTap(picked, mouse.x, mouse.y);
+  const target = [
+    ...game.enemies.filter(en => en.hp > 0 && canTargetEnemy(en) && away(en) < en.radius + 12),
+    ...game.enemyTents.filter(et => canTargetCamp(et) && away(et) < (et.outpost ? 30 : 20)),
+    ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure &&
+      canTargetCamp(building) && away(building) < (building.radius || 15) + 10)
+  ].sort((a, b) => away(a) - away(b))[0];
+  const ordered = commandTap(picked, mouse.x, mouse.y);
+  if (ordered && target?.markedTarget) updateMarkedTargetAccessNow(target);
+  return ordered;
 }
 
 // Point mode on a building: its card (#211; its repair, the circle taking the selected settler in...).
@@ -191,6 +235,10 @@ function canPlaceHere({ gxIdx, gyIdx, gx, gy }) {
   const item = getDefinition('buildings', game.buildMode);
   if (item && isWithinTownHallBuffer(gx, gy)) {
     showNotification(t('build.onHall'), true);
+    return false;
+  }
+  if (item && !item.onWater && !hasMapTileAccess({ gxIdx, gyIdx, gx, gy }, true)) {
+    showNotification(t('build.unreachable'), true);
     return false;
   }
   // a door on a wall, an iron door on a door: built over it (#248)
@@ -255,15 +303,20 @@ function enemyTapped() {
   if (!enemy) return false;
   if (game.settlers.some(s => away(s) < s.visualRadius + 8 && away(s) < away(enemy))) return false;
   enemy.markedTarget = !enemy.markedTarget;
+  if (enemy.markedTarget) updateMarkedTargetAccessNow(enemy);
+  if (!enemy.markedTarget) {
+    delete enemy.unreachableOrderBlocked;
+    delete enemy.raftRequired;
+  }
   return true;
 }
 
 // Point mode on the map: a fishing spot, or a resource marked "work here" (again: unmark). One kind of
 // mark, no levels (the 1-2-3 levels were confusing, #232)
 function markTapped() {
-  // (#326) settlers picked and the ground tapped (nothing on it to mark, no water): they go there and hold it
+  // (#326) settlers picked and the ground tapped (nothing on it to mark): they go there and hold it
   const picked = game.gameMode === 'endless' ? getSelection() : [];
-  if (picked.length && !thingsOnTile().length && !game.waterTiles.some(w => Math.hypot(mouse.x - w.x, mouse.y - w.y) < 18)) {
+  if (picked.length && !thingsOnTile().length) {
     commandTap(picked, mouse.x, mouse.y);
     return;
   }
@@ -299,9 +352,15 @@ function thingsOnTile() {
 }
 
 function markResource(r) {
+  if (r.priority && (r.nightOrderBlocked || r.unreachableOrderBlocked)) {
+    setResourcePriority(r, 0);
+    r.markIntent = null;
+    return;
+  }
   const selected = game.gameMode === 'endless' ? getSelectedSettler() : null;
   if (selected && orderSelectedResource(selected, r)) return;
   setResourcePriority(r, r.priority ? 0 : 1);
+  if (r.priority) updateMarkedResourceAccessNow(r);
   // A ripe fruit tree is marked for its fruit, not for felling.
   if (r.apple || r.palm) {
     const ready = r.apple ? r.applesReady : r.coconutsReady;
@@ -385,6 +444,13 @@ function placeBlueprint({ gx, gy }) {
   const replaces = upgradeTarget(building, gx, gy);
   if (isLocked('buildings', game.buildMode)) {
     showNotification(t('cards.locked', { name: building.label }), true);
+  } else if (!building.onWater && !hasMapTileAccess({
+    gxIdx: Math.floor(gx / TILE_SIZE),
+    gyIdx: Math.floor(gy / TILE_SIZE),
+    gx,
+    gy
+  }, true)) {
+    showNotification(t('build.unreachable'), true);
   } else if (replaces || building.onWater || building.onSpawner || isBuildLocationAllowed(gx, gy)) {
     if (!canBuild(game.buildMode)) {
       const costs = Object.entries(building.cost || {});

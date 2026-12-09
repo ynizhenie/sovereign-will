@@ -10,26 +10,42 @@
 import { escapeHtml, iconHtml, rebuildConfigHud, renderedFaction, runLoading, setRichText, updateSeedHud, renameButton } from '../../ui/index.js';
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { camera, clampCamera, exportFile, loadData, loadSetting, onTap, saveData, t } from '../../engine/platform/index.js';
-import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, WORLD_LISTS } from '../../engine/world/index.js';
+import { createWorldSeed, game, resetTileIndex, setWorldSize, townHall, worldEpoch, WORLD_LISTS } from '../../engine/world/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
 import { normalizeTraderOffers } from '../../domains/colony/trader/index.js';
 import { applyFactionCosts, sides } from '../../domains/factions/index.js';
 import { setPaused } from '../../app/index.js';
 import { exportFog, importFog, prewarmVisibleWorldChunks } from '../../domains/world/index.js';
 import { showMenuScreen } from '../menu/index.js';
-import { exitPlagueMode, preparePlagueSaveLoad, restorePlagueSaveState } from '../plague/index.js';
+import { exitPlagueMode, plagueLevel, preparePlagueSaveLoad, restorePlagueSaveState } from '../plague/index.js';
 import { syncCards } from './endless.cards.js';
 import { isInCamp, normalizeEnemyCamp, resetRaid } from './endless.raid.js';
 
 // caches, worked out again after loading rather than saved
 // (#298) and a raid's marks on its party: saved on the way, loaded they're home, the raid over
-export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep']);
+export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep', 'nightTravelPace', 'nightResting', 'raftRequired']);
 
 /** @typedef {'endless' | 'plague'} SaveMode */
 /** @type {Record<SaveMode, string | null>} */
 const activeSaveKeys = { endless: null, plague: null };
+/** @type {Record<SaveMode, Map<string, number>>} */
+const deletedSaveVersions = { endless: new Map(), plague: new Map() };
+/** @type {Record<SaveMode, { epoch: number, seeds: Set<string> }>} */
+const suppressedAutosaves = {
+  endless: { epoch: -1, seeds: new Set() },
+  plague: { epoch: -1, seeds: new Set() }
+};
 /** @type {SaveMode} */
 let saveManagerMode = 'endless';
+
+function suppressedSeeds(mode) {
+  const state = suppressedAutosaves[mode];
+  if (state.epoch !== worldEpoch()) {
+    state.epoch = worldEpoch();
+    state.seeds.clear();
+  }
+  return state.seeds;
+}
 
 /** @param {SaveMode} [mode] */
 export function loadSaves(mode = 'endless') {
@@ -61,6 +77,15 @@ const seedOf = save => save.seed ?? (save.data && save.data.seed ? save.data.see
 const waveOf = (save, mode = save.mode) => mode === 'plague'
   ? 1
   : save.wave ?? (save.data && save.data.clocks ? save.data.clocks.waveNum : '');
+const plagueLevelFromData = data => {
+  const upgrades = data?.plague?.upgrades;
+  return 1 + (upgrades && typeof upgrades === 'object'
+    ? Object.values(upgrades).reduce((total, count) => total + (Number.isFinite(count) ? count : 0), 0)
+    : 0);
+};
+const levelOf = save => Number.isFinite(save.level)
+  ? save.level
+  : save.data?.plague?.upgrades ? plagueLevelFromData(save.data) : null;
 
 /** @param {Record<string, any>} saves @param {SaveMode} [mode] */
 export function storeSaves(saves, mode = 'endless') {
@@ -187,6 +212,7 @@ export function loadGame(data, saveKey = null, saveMode = null) {
   game.worldSeed = createWorldSeed(data.seed.value);
   game.worldSeed.setState(data.seed.state);
   for (const [list, value] of Object.entries(data.world)) game[list] = unpackList(value);
+  if (!Array.isArray(data.world.raftWrecks)) game.raftWrecks = [];
   if (!data.world.savannaTiles) game.savannaTiles = [];
   if (!data.world.ruinWalls) game.ruinWalls = [];
   game.enemyCamps = game.enemyCamps || (game.enemyCamp ? [game.enemyCamp] : []);
@@ -287,6 +313,7 @@ function findActiveSaveKey(data, requestedKey, mode) {
 /** @param {SaveMode} [mode] */
 export function clearActiveSave(mode = 'endless') {
   activeSaveKeys[mode] = null;
+  suppressedSeeds(mode).clear();
 }
 
 /** @param {string} seed @param {SaveMode} [mode] */
@@ -365,6 +392,7 @@ export function autosave() {
   if (mode === 'endless' && isInCamp()) return;
   if (townHall.hp <= 0 || game.settlers.length === 0) return;
   autosaved.seed = game.worldSeed.value; autosaved.wave = game.waveNum;
+  if (suppressedSeeds(mode).has(game.worldSeed.value)) return;
   return saveNow(currentSaveKey(mode), mode, true).catch(e => console.error(e));
 }
 
@@ -384,14 +412,32 @@ export function tickAutosave() {
 async function saveNow(overwriteKey, mode = game.plagueMode ? 'plague' : 'endless', quiet = false) {
   const now = new Date();
   const seed = game.worldSeed.value;
+  const wave = mode === 'plague' ? 1 : game.waveNum;
+  const level = mode === 'plague' ? plagueLevel() : null;
+  const initialSaves = loadSaves(mode);
+  const targetKey = overwriteKey && initialSaves[overwriteKey] ? overwriteKey : null;
+  const deleteVersion = targetKey ? deletedSaveVersions[mode].get(targetKey) || 0 : null;
+  const packed = await squeeze(serializeGame());
+  if (targetKey && (deletedSaveVersions[mode].get(targetKey) || 0) !== deleteVersion) return;
   const saves = loadSaves(mode);
-  const targetKey = overwriteKey && saves[overwriteKey] ? overwriteKey : newSaveKey(saves, seed, now.getTime());
-  const previous = saves[targetKey];
+  if (targetKey && !saves[targetKey]) return;
+  const key = targetKey || newSaveKey(saves, seed, now.getTime());
+  const previous = saves[key];
   const name = previous?.nameEdited ? previous.name : seed;
-  const save = { name, nameEdited: !!previous?.nameEdited, savedAt: now.getTime(), seed, wave: mode === 'plague' ? 1 : game.waveNum, mode, ...(await squeeze(serializeGame())) };
-  saves[targetKey] = save;
+  const save = {
+    name,
+    nameEdited: !!previous?.nameEdited,
+    savedAt: now.getTime(),
+    seed,
+    wave,
+    ...(mode === 'plague' ? { level } : {}),
+    mode,
+    ...packed
+  };
+  saves[key] = save;
   if (!storeSaves(saves, mode)) { if (!quiet) { showSaveStatus(t('save.failed'), false); flashSaveButton(t('save.failed'), false); } return; }
-  activeSaveKeys[mode] = targetKey;
+  activeSaveKeys[mode] = key;
+  suppressedSeeds(mode).delete(seed);
   if (!quiet) { showSaveStatus(t('save.done'), true); flashSaveButton(t('save.done'), true); }
   renderSaveList(mode);
 }
@@ -414,7 +460,17 @@ function showSaveStatus(text, ok) {
   setRichText(status, text);
   status.classList.toggle('save-ok', ok);
   status.classList.toggle('save-no', !ok);
+  clearTimeout(saveStatusTimer);
+  if (ok) {
+    saveStatusTimer = setTimeout(() => {
+      status.textContent = '';
+      status.classList.remove('save-ok', 'save-no');
+    }, 2200);
+  }
 }
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let saveStatusTimer = null;
 
 // The save button says how the save went for a moment, then is itself again
 /** @type {any} */
@@ -454,9 +510,11 @@ export function renderSaveList(mode = saveManagerMode) {
     const at = new Date(s.savedAt);
     const name = displayedName(s);
     const wave = waveOf(s, mode);
+    const date = `${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    const level = mode === 'plague' ? levelOf(s) : null;
     const meta = mode === 'plague'
-      ? `${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`
-      : `${escapeHtml(t('save.wave', { wave }))} · ${pad(at.getDate())}.${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+      ? `${level === null ? '' : `${escapeHtml(t('plague.level', { n: level }))} · `}${date}`
+      : `${escapeHtml(t('save.wave', { wave }))} · ${date}`;
     tile.innerHTML = `<span class="tile-name"><b>${escapeHtml(name)}</b></span>` +
       `<span class="tile-cost">${meta}</span>`;
     onTap(tile, async () => {
@@ -505,9 +563,19 @@ export function renderSaveList(mode = saveManagerMode) {
       cancel.dataset.cancelDelete = key;
       onTap(cancel, () => renderSaveList(mode));
       onTap(confirm, () => {
-        const left = loadSaves(mode); delete left[key];
+        const left = loadSaves(mode), deleted = left[key];
+        delete left[key];
         if (!storeSaves(left, mode)) { showSaveStatus(t('save.failed'), false); return; }
-        if (activeSaveKeys[mode] === key) activeSaveKeys[mode] = null;
+        deletedSaveVersions[mode].set(key, (deletedSaveVersions[mode].get(key) || 0) + 1);
+        const wasActive = activeSaveKeys[mode] === key;
+        if (wasActive) activeSaveKeys[mode] = null;
+        const seed = deleted && seedOf(deleted);
+        const activeMode = game.gameMode === 'endless' ? (game.plagueMode ? 'plague' : 'endless') : null;
+        if (seed && game.gameStarted && activeMode === mode && seed === game.worldSeed.value) {
+          if (Object.values(left).some(save => seedOf(save) === seed)) {
+            if (wasActive) selectActiveSaveForSeed(seed, mode);
+          } else suppressedSeeds(mode).add(seed);
+        }
         renderSaveList(mode);
       });
       const buttons = document.createElement('div');
@@ -602,6 +670,7 @@ async function importSaveFile(file) {
       savedAt: Number.isFinite(imported.savedAt) ? imported.savedAt : now,
       seed,
       wave: saveManagerMode === 'plague' ? 1 : (Number.isFinite(imported.wave) ? imported.wave : data.clocks.waveNum),
+      ...(saveManagerMode === 'plague' ? { level: plagueLevelFromData(data) } : {}),
       ...(await squeeze(data))
     };
     if (!storeSaves(saves, saveManagerMode)) { showSaveStatus(t('save.failed'), false); return; }

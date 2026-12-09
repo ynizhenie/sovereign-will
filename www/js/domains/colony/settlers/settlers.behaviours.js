@@ -15,8 +15,8 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { BORDER_MARGIN, TILE_SIZE, forEachInRect, game, getGridPos, listStamp, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { deliverCarrying, deliverWhenNothingToDo, hasRoomToCarry, haulPiles, haulPilesFirst, moveSettlerToTownHall } from '../storage/index.js';
 import { breakOutOfSealedBase, build, collectSmelterIron, deliverMaterials, deliverToSmelter, findDoorBlockers, isBaseSealed, isTileOccupied, repairBuilding, repairTownHall, supplySmelter } from '../../economy/building/index.js';
-import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
-import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked } from '../../economy/gathering/index.js';
+import { getFishingSpots, getTerritoryBox, hasFog, inEnemyTerritory, inReliefZone, isNight, isVisible, isWaterReachable, reliefZoneSpot } from '../../world/index.js';
+import { getMapResourceKind, getWorkPriority, getWorkableResources, harvest, harvestMarked, updateMarkedResourceAccess } from '../../economy/gathering/index.js';
 import { healAtTent, isShelter, repairTent, treatWounded } from '../../conflict/healing/index.js';
 import { clampEntityToBounds, getReachSteps, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile, moveEntityTowards, moveEntityTowardsFoot, rescueSettlerFromResource, returnRaftToDock, tickRaftTrip } from '../../../engine/movement/index.js';
 import { clearEnemyTents, engageEnemy, escortGatherers, fightEnemies, followCommand, holdPost, restockQuiver, isDefenseAlert, isInSafeArea, shelterFromEnemy, strikeBack } from '../../conflict/combat/index.js';
@@ -36,7 +36,7 @@ import { goEat } from './settlers.meals.js';
 import { isPet, petKindOf } from './settlers.rules.js';
 import { tauntOnSight } from './settlers.voices.js';
 import { feedPet, tickPet } from '../pets/index.js';
-import { fetchNightTorch, lightTorches, nightReach, sleepAtNight } from './settlers.night.js';
+import { escortSettler, fetchNightTorch, lightTorches, nightReach, nightTravelPace, returnNightTorch, sleepAtNight } from './settlers.night.js';
 import { captainArms, captainOrders, foremanOrders } from './settlers.commanders.js';
 import { baitTrap } from '../../economy/hunting/index.js';
 import { raidOrders, restWhileRaid } from '../../../modes/endless/index.js';
@@ -149,6 +149,7 @@ function fishingSpots() {
 export function prepareSettler(s, dt) {
   s.aimVx = 0;
   s.aimVy = 0;
+  s.nightResting = false;
   clampEntityToBounds(s);
   // (#279) a worker with a weapon is a soldier (with a bow, an archer); a foreman takes no weapon: one it has
   // goes back to the store
@@ -161,6 +162,7 @@ export function prepareSettler(s, dt) {
   if (s.weapon === 'rifle' && game.gameMode === 'battle' && (s.rifleAmmo || 0) <= 0 && s.attackCooldown === 0) {
     s.rifleAmmo = GAME_CONFIG.weapons.rifle.combat.magazine;
   }
+  s.nightTravelPace = nightTravelPace(s);
   if (s.towerAttackCooldown > 0) s.towerAttackCooldown -= dt;
 }
 
@@ -343,7 +345,9 @@ export const SETTLER_BEHAVIOURS = [
   followSelectedResource,
   shelterFromEnemy,
   strikeBack,
+  escortSettler, // (#279: an assigned escort takes priority over routine duties)
   followMaster, // (#326: a necromancer's zombie keeps by it)
+  returnNightTorch,
   sleepAtNight,
   fetchNightTorch,
   carryCaptive,
@@ -406,7 +410,7 @@ export const SETTLER_BEHAVIOURS = [
 // (#298) one got up at night for the player's order does that and nothing else: what was marked, the build,
 // bringing it what it needs; the rest (cooking, firewood, gathering what wasn't marked...) waits for the day
 const NIGHT_ORDER_ONLY = new Set([playerControlled, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
-  fetchNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
+  fetchNightTorch, escortSettler, returnNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
 
 // (#322) A settler at its everyday work (gathering, hauling, building, strolling) in a calm colony goes on with it
 // for a few ticks without being offered everything above it again: it looks at the whole list only every
@@ -458,10 +462,11 @@ function tauntVisibleEnemy(s) {
 // Every settler's tick: the first behaviour of SETTLER_BEHAVIOURS that takes it
 export function tickSettlers(dt) {
   const settlerTick = createSettlerTick(dt);
+  updateMarkedResourceAccess(settlerTick);
   assignTowerArchers();
   const calmColony = game.gameMode === 'endless' && !settlerTick.isWaveActive;
 
-  // one ordered to work at night goes at half its pace (#279), the rest of its tick as anyone's
+  // One ordered to work at night does actions at half pace; movement keeps its normal speed (#279).
   let drowsyTick = null;
   const isCombatPet = s => petKindOf(s) === 'dog' || petKindOf(s) === 'beast';
   const settlers = game.gameMode === 'endless'
@@ -473,12 +478,15 @@ export function tickSettlers(dt) {
     prepareSettler(s, dt);
     if (!s.leaving && s.hp > 0) tauntVisibleEnemy(s);
     if (isStunned(s)) { s.isIdle = false; s.swaying = false; s.activity = 'stunned'; return; }
-    if (s.raftTrip && tickRaftTrip(s, dt, moveEntityTowardsFoot)) {
+    if (s.raftTrip && !(s.isPossessed && s.onRaft && s.order?.kind === 'walk') &&
+        tickRaftTrip(s, dt, moveEntityTowardsFoot)) {
       s.isIdle = false;
       s.activity = 'raft';
       return;
     }
-    const tick = s.drowsy ? (drowsyTick = drowsyTick || { ...settlerTick, dt: dt * GAME_CONFIG.daytime.drowsyPace }) : settlerTick;
+    const tick = s.drowsy
+      ? (drowsyTick = drowsyTick || { ...settlerTick, dt: dt * GAME_CONFIG.daytime.drowsyPace })
+      : settlerTick;
     if (game.plagueMode && s.plagueHero) { tickPlagueHero(s, tick); return; }
     s.wasIdle = s.isIdle; // (cleanDung: only one that had nothing to do)
     if (isPet(s)) {
@@ -491,7 +499,7 @@ export function tickSettlers(dt) {
     }
     const last = s.lastBehaviour;
     // (a captain or a foreman counts its own seconds to its next order inside the behaviours above: always offered the list)
-    if (last && calmColony && !s.drowsy && !s.isPossessed && !s.targetEquipment && !s.order && s.orderIn === undefined && s.armIn === undefined &&
+    if (last && calmColony && !isNight() && !s.drowsy && !s.isPossessed && !s.targetEquipment && !s.order && s.orderIn === undefined && s.armIn === undefined &&
       CALM_WORK.has(last) && !handsFull(s) && !isRecheckTurn(s)) {
       s.isIdle = false;
       if (last !== harvestMarked && harvestMarked(s, tick)) { took(s, harvestMarked); return; }
@@ -500,6 +508,7 @@ export function tickSettlers(dt) {
     s.isIdle = false;
     for (const behaviour of SETTLER_BEHAVIOURS) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
+      if (s.nightResting && behaviour !== deliverCarrying && behaviour !== deliverMaterials) continue;
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }
     if (s.raftTrip && s.raftTrip.stage === 'working' && !s.isPossessed) returnRaftToDock(s);

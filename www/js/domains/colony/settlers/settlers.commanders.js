@@ -48,7 +48,7 @@ function playerMarkedNeeds(tick) {
     if (need && !needs.some(existing => existing.family === need.family)) needs.push(need);
   };
   for (const resource of tick.markedResources) {
-    if (!(resource.priority > 0)) continue;
+    if (!(resource.priority > 0) || resource.nightOrderBlocked || resource.unreachableOrderBlocked) continue;
     const kind = tick.resourceKind.get(resource);
     const def = GAME_CONFIG.mapResources[kind];
     const family = def?.tool || (kind === 'farm' ? 'hoe' : null);

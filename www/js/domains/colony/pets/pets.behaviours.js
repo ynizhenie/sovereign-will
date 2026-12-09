@@ -98,7 +98,7 @@ function tickBeast(s, tick, kind) {
   }
   // asleep: till an enemy comes near or a wave's on
   if (s.petSleep > 0) {
-    if (foe || tick.isWaveActive) s.petSleep = 0;
+    if (foe || tick.isWaveActive || (nearbyKeeper && !s.petHealing)) s.petSleep = 0;
     else { s.petSleep -= tick.dt; return 'petSleep'; }
   }
   // an enemy near: at it, and bite
@@ -108,9 +108,15 @@ function tickBeast(s, tick, kind) {
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
   }
-  // a dog: a boar hidden in the grass, flushed out (the hunters see it and go after it)
-  if (kind === 'dog' && !s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
-    const hidden = nearest(game.boars.filter(b => !b.isCarcass && (b.hidden || b.hideTarget) && Math.hypot(b.x - s.x, b.y - s.y) < c.flushTiles * TILE_SIZE), s);
+  // A pet flushes the boar its keeper is hunting before any nearer hidden boar.
+  if (!s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
+    const hunted = nearbyKeeper && nearbyKeeper.huntingBoar;
+    const tracked = hunted && game.boars.includes(hunted) && !hunted.isCarcass && (hunted.hidden || hunted.hideTarget)
+      ? hunted
+      : null;
+    const hidden = tracked || (kind === 'dog'
+      ? nearest(game.boars.filter(b => !b.isCarcass && (b.hidden || b.hideTarget) && Math.hypot(b.x - s.x, b.y - s.y) < c.flushTiles * TILE_SIZE), s)
+      : null);
     if (hidden) {
       if (Math.hypot(hidden.x - s.x, hidden.y - s.y) > 26) { moveEntityTowards(s, hidden.x, hidden.y, speed, false, tick.dt); return 'petFlush'; }
       Object.assign(hidden, { hidden: false, hideTarget: null, hideTimer: 0 });
@@ -130,12 +136,12 @@ function tickBeast(s, tick, kind) {
   const off = Math.hypot(spot.x - s.x, spot.y - s.y);
   if (off > 44 || (s.petFollowing && off > 10)) {
     s.petFollowing = true;
-    moveEntityTowards(s, spot.x, spot.y, off > 90 ? speed : Math.min(speed, (anchor.speed || speed) * 1.05), false, tick.dt);
+    moveEntityTowards(s, spot.x, spot.y, off > 90 ? speed : Math.min(speed, (anchor.speed || speed) * 1.05), false, tick.dt, true);
     return 'petFollow';
   }
   s.petFollowing = false;
   // nothing about: now and then a sleep
-  if (s.hp >= s.maxHp && !tick.isWaveActive && rand() < c.sleepChance * tick.dt) {
+  if (s.hp >= s.maxHp && !nearbyKeeper && !tick.isWaveActive && rand() < c.sleepChance * tick.dt) {
     s.petSleep = c.sleepSeconds[0] + rand() * (c.sleepSeconds[1] - c.sleepSeconds[0]);
   }
   s.isIdle = true;

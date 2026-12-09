@@ -58,6 +58,113 @@ Object.assign(window.sim, (() => {
     return { sleptFirst, drowsy, said: t('voice.humans.sleepy').split('|').some(p => said.has(p)), built, backToSleep: !!s.asleep };
   }
 
+  function nightCancelledOrderSleeps({ seed = 'night-cancelled-order' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    const worker = makeSettler(9103, townHall.x, townHall.y, { role: 'worker', tool: 'axe' });
+    const tree = { x: townHall.x + 75, y: townHall.y, hp: 1000, maxHp: 1000, priority: 1, isGrowing: false };
+    settlers.push(worker);
+    trees.push(tree);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    step(2);
+    const wokeForOrder = !worker.asleep && worker.drowsy;
+    trees.splice(trees.indexOf(tree), 1);
+    resetTileIndex();
+    step(8);
+    return { wokeForOrder, sleptAfterOrderRemoved: !!worker.asleep && !worker.drowsy };
+  }
+
+  async function nightEscortedOrderSleeps({ seed = 'night-escorted-order' } = {}) {
+    const check = async inactive => {
+      start(`${seed}-${inactive ? 'inactive' : 'removed'}`); clearResources();
+      settlers.length = 0;
+      stock.torches = 0;
+      const watch = makeSettler(9110, townHall.x + 450, townHall.y, { weapon: 'sword', role: 'soldier' });
+      const worker = makeSettler(9111, townHall.x + 500, townHall.y, { role: 'worker', tool: 'axe' });
+      const guard = makeSettler(9112, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+      const tree = { x: worker.x + 60, y: worker.y, hp: 1000, maxHp: 1000, priority: 1, isGrowing: false };
+      settlers.push(watch, worker, guard);
+      trees.push(tree);
+      game.waveTimer = 999;
+      night();
+      resetTileIndex();
+      step(2);
+      const assignedEscort = worker.escortId === guard.id && guard.escortingId === worker.id;
+      if (inactive) {
+        settlers.splice(settlers.indexOf(watch), 1);
+        settlers.splice(settlers.indexOf(guard), 1);
+        worker.escortId = null;
+        guard.escortingId = null;
+        tree.nightOrderBlocked = true;
+      }
+      else {
+        const { setResourcePriority } = await import('/js/domains/economy/gathering/index.js');
+        setResourcePriority(tree, 0);
+      }
+      resetTileIndex();
+      step(20);
+      return {
+        assignedEscort,
+        slept: !!worker.asleep && !worker.drowsy,
+        escortReleased: worker.escortId == null && guard.escortingId == null
+      };
+    };
+    return { removed: await check(false), inactive: await check(true) };
+  }
+
+  async function nightMovementPace({ seed = 'night-movement-pace' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    const normal = makeSettler(9104, townHall.x - 100, townHall.y - 90, { role: 'worker', tool: 'axe' });
+    const drowsy = makeSettler(9105, townHall.x - 100, townHall.y + 90, { role: 'worker', tool: 'axe', drowsy: true });
+    settlers.push(normal, drowsy);
+    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
+    const { nightTravelPace } = await import('/js/domains/colony/settlers/index.js');
+    const step = 1 / 60;
+    moveEntityTowards(normal, normal.x + 100, normal.y, normal.speed, false, step);
+    moveEntityTowards(drowsy, drowsy.x + 100, drowsy.y, drowsy.speed, false, step * GAME_CONFIG.daytime.drowsyPace);
+    const normalDistance = Math.hypot(normal.aimVx, normal.aimVy);
+    const drowsyDistance = Math.hypot(drowsy.aimVx, drowsy.aimVy);
+
+    night();
+    const watch = makeSettler(9106, townHall.x + 480, townHall.y, { weapon: 'sword', role: 'soldier' });
+    const worker = makeSettler(9107, townHall.x + 500, townHall.y, { role: 'worker', tool: 'axe' });
+    const guard = makeSettler(9108, worker.x + 10, worker.y, { weapon: 'sword', role: 'soldier' });
+    worker.escortId = guard.id;
+    guard.escortingId = worker.id;
+    settlers = [watch, worker, guard];
+    const torchWorker = makeSettler(9109, townHall.x + 500, townHall.y + 50, { role: 'worker', tool: 'axe' });
+    torchWorker.torchInHand = true;
+    settlers.push(torchWorker);
+    const escortPace = nightTravelPace(worker), guardPace = nightTravelPace(guard);
+    const torchPace = nightTravelPace(torchWorker);
+
+    const { idlePastime } = await import('/js/domains/colony/settlers/settlers.idle.js');
+    guard.x = townHall.x + 100;
+    guard.y = townHall.y + 180;
+    guard.escortingId = null;
+    guard.drowsy = false;
+    guard.nightTravelPace = 1;
+    guard.idle = { act: 'patrolEdge', left: 100, spot: null, partnerId: null, angle: 0, progress: { x: guard.x, y: guard.y } };
+    const patrolStart = { x: guard.x, y: guard.y };
+    dayTime = GAME_CONFIG.daytime.morning;
+    idlePastime(guard, { dt: step });
+    const dayPatrolDistance = Math.hypot(guard.x - patrolStart.x, guard.y - patrolStart.y);
+    guard.x = patrolStart.x; guard.y = patrolStart.y; guard.path = null; guard.pathTarget = null;
+    guard.idle = { act: 'patrolEdge', left: 100, spot: null, partnerId: null, angle: 0, progress: { x: guard.x, y: guard.y } };
+    night();
+    idlePastime(guard, { dt: step });
+    const nightPatrolDistance = Math.hypot(guard.x - patrolStart.x, guard.y - patrolStart.y);
+    return {
+      movementUnchanged: Math.abs(normalDistance - drowsyDistance) < 0.01,
+      torchTravelSlowed: torchPace === GAME_CONFIG.daytime.drowsyPace,
+      escortPairTravelSlowed: escortPace === GAME_CONFIG.daytime.drowsyPace && guardPace === GAME_CONFIG.daytime.drowsyPace,
+      patrolSlowerAtNight: nightPatrolDistance > 0 && nightPatrolDistance < dayPatrolDistance
+    };
+  }
+
   // Awake at night, hunger at half the rate (16); a soldier on watch cooks at the fire (15)
   function nightHunger({ seed = 'night-hunger' } = {}) {
     start(seed);
@@ -108,5 +215,210 @@ Object.assign(window.sim, (() => {
     return { food: stock.food };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightHunger, nightTent, medicSelf };
+  // A worker without a torch borrows an off-watch soldier; ending the escort releases both sides.
+  function nightEscort({ seed = 'night-escort' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    const worker = makeSettler(9100, townHall.x + 500, townHall.y + 500, { role: 'worker', tool: 'axe', drowsy: true });
+    const watch = makeSettler(9101, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+    const guard = makeSettler(9102, worker.x + 40, worker.y, { weapon: 'sword', role: 'soldier' });
+    guard.asleep = true;
+    const tree = { x: worker.x + 50, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
+    settlers.push(worker, watch, guard);
+    trees.push(tree);
+    stock.torches = 0;
+    game.waveTimer = 999;
+    night();
+    const pickedOffWatchGuard = findEscort(worker) === guard;
+    const rejectsFighterAsTarget = findEscort(guard) === null;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [tree], resourceKind: new Map([[tree, 'tree']]) };
+    const assigned = fetchNightTorch(worker, tick);
+    escortSettler(guard, tick);
+    const escortWoke = !guard.asleep;
+    const escortedCanReach = !Number.isFinite(nightReach(worker));
+    const fighterStillLimited = Number.isFinite(nightReach(guard));
+    escortSettler(guard, { ...tick, isWaveActive: true });
+    return {
+      pickedOffWatchGuard, rejectsFighterAsTarget, assigned, escortWoke, escortedCanReach, fighterStillLimited,
+      releasedBoth: worker.escortId == null && guard.escortingId == null,
+      reachRestrictedAgain: Number.isFinite(nightReach(worker))
+    };
+  }
+
+  function nightMarkedOrderWakesSleepingEscort({ seed = 'night-marked-wakes-escort' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9120, townHall.x + 500, townHall.y, { role: 'worker', tool: 'axe' });
+    const onWatch = makeSettler(9121, worker.x + 10, worker.y, { weapon: 'sword', role: 'soldier' });
+    const guard = makeSettler(9122, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+    guard.asleep = true;
+    const tree = { x: worker.x + 55, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
+    const boar = { x: worker.x + 90, y: worker.y, hp: 10000, maxHp: 10000, priority: 1,
+      wanderTimer: 99, wanderInterval: 99, targetX: worker.x + 90, targetY: worker.y };
+    settlers.push(worker, onWatch, guard);
+    trees.push(tree);
+    boars.push(boar);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    let assignedOnce = false, assignmentLost = false;
+    step(8, () => {
+      if (worker.escortId === guard.id && guard.escortingId === worker.id) assignedOnce = true;
+      else if (assignedOnce) assignmentLost = true;
+    });
+    return {
+      escortAssigned: worker.escortId === guard.id && guard.escortingId === worker.id,
+      guardAwake: !guard.asleep,
+      workerWorking: tree.hp < tree.maxHp,
+      escortStayedAssigned: assignedOnce && !assignmentLost,
+      guardDidNotHunt: boar.hp === boar.maxHp,
+      notBlocked: !tree.nightOrderBlocked
+    };
+  }
+
+  function nightTorchReturnsWhenOrderEnds({ seed = 'night-torch-return' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    stock.wood = 20;
+    townHall.store = townHall.store || {};
+    townHall.store.torches = 0;
+    const worker = makeSettler(9126, townHall.x, townHall.y, { role: 'worker', tool: 'axe', torchInHand: true });
+    worker.torchReturnStorage = { x: townHall.x, y: townHall.y };
+    const blueprint = createBuildingBlueprint('wall_wood', townHall.x + 150, townHall.y);
+    blueprint.needs = { ...GAME_CONFIG.buildings.wall_wood.cost };
+    settlers.push(worker);
+    blueprints.push(blueprint);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    step(1);
+    const keptForOrder = worker.torchInHand && blueprints.includes(blueprint);
+    blueprints.splice(blueprints.indexOf(blueprint), 1);
+    resetTileIndex();
+    step(8);
+    return {
+      keptForOrder,
+      returnedToStock: !worker.torchInHand && stock.torches === 1,
+      returnedToSource: townHall.store.torches === 1,
+      asleepAfterReturn: !!worker.asleep
+    };
+  }
+
+  function sleepingWorkerCraftsTorchAtNight({ seed = 'night-torch-craft-wakes-worker' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.wood = 20;
+    stock.rope = 20;
+    stock.torches = 0;
+    const worker = makeSettler(9127, townHall.x, townHall.y, { role: 'worker' });
+    worker.asleep = true;
+    settlers.push(worker);
+    game.wasNight = true;
+    night();
+    craftRecipe('torch');
+    const assigned = game.craftOrders.some(order => order.for === worker);
+    let wokeToCraft = false;
+    step(30, () => {
+      if (!worker.asleep && game.craftOrders.some(order => order.for === worker)) wokeToCraft = true;
+    });
+    return {
+      assigned,
+      wokeToCraft,
+      crafted: stock.torches > 0,
+      asleepAfterCraft: worker.asleep && !game.craftOrders.some(order => order.for === worker)
+    };
+  }
+
+  function nightBlockedMarkDoesNotKeepWaking({ seed = 'night-blocked-mark-stays-asleep' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9125, townHall.x, townHall.y, { role: 'worker', tool: 'axe', drowsy: true });
+    const tree = { x: townHall.x + 300, y: townHall.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
+    settlers.push(worker);
+    trees.push(tree);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    let hasSlept = false, wakesAfterSleep = 0;
+    step(8, () => {
+      if (worker.asleep) hasSlept = true;
+      else if (hasSlept) wakesAfterSleep++;
+    });
+    return {
+      blocked: tree.nightOrderBlocked === true,
+      asleep: !!worker.asleep,
+      treeUntouched: tree.hp === tree.maxHp,
+      wakesAfterSleep
+    };
+  }
+
+  // An impossible marked job stays visible, is disabled for workers until dawn, and remains removable by tapping.
+  async function nightBlockedMark({ seed = 'night-blocked-mark' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9200, townHall.x, townHall.y, { role: 'worker', tool: 'axe', drowsy: true });
+    const tree = { x: townHall.x + 300, y: townHall.y, hp: 100, maxHp: 100, priority: 1, isGrowing: false };
+    settlers.push(worker);
+    trees.push(tree);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    step(1);
+    const blocked = tree.nightOrderBlocked === true && tree.priority === 1;
+    const inactiveForWorker = worker.markTarget !== tree && tree.hp === 100;
+    const { ctx } = await import('/js/engine/platform/index.js');
+    const { drawPriorityMarks } = await import('/js/domains/economy/gathering/index.js');
+    const strokeRect = ctx.strokeRect;
+    let frameColor = null;
+    ctx.strokeRect = function (x, y, width, height) {
+      if (x === tree.x - 15 && y === tree.y - 15) frameColor = this.strokeStyle;
+      return strokeRect.call(this, x, y, width, height);
+    };
+    drawPriorityMarks();
+    ctx.strokeRect = strokeRect;
+
+    game.selectedSettler = worker;
+    worker.x = tree.x;
+    worker.y = tree.y;
+    game.buildMode = 'interact';
+    mouse.x = tree.x;
+    mouse.y = tree.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const removedByTap = tree.priority === 0 && !tree.nightOrderBlocked;
+    let drawnAfterRemoval = false;
+    ctx.strokeRect = function (x, y, width, height) {
+      if (x === tree.x - 15 && y === tree.y - 15) drawnAfterRemoval = true;
+      return strokeRect.call(this, x, y, width, height);
+    };
+    drawPriorityMarks();
+    ctx.strokeRect = strokeRect;
+
+    tree.priority = 1;
+    tree.unreachableOrderBlocked = true;
+    handleCanvasClick();
+    const unreachableRemovedByTap = tree.priority === 0 && !tree.unreachableOrderBlocked;
+
+    tree.priority = 1;
+    tree.nightOrderBlocked = true;
+    game.wasNight = true;
+    dayTime = GAME_CONFIG.daytime.morning + 1;
+    const { tickNight } = await import('/js/domains/colony/settlers/index.js');
+    tickNight();
+    return {
+      blocked,
+      grayFrame: frameColor === '#7f8c8d',
+      inactiveForWorker,
+      removedByTap,
+      disappearedOnNextDraw: !drawnAfterRemoval,
+      unreachableRemovedByTap,
+      clearedAtDawn: !tree.nightOrderBlocked
+    };
+  }
+
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

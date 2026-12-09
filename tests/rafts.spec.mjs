@@ -36,6 +36,46 @@ for (const kind of ['apple', 'coconut']) {
   }
 }
 
+test('a marked order reactivates when a raft makes its resource reachable', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'markedOrderUnblocksWhenRaftArrives', {});
+  expect(result).toEqual({
+    markedByTap: true,
+    blockedOnTap: true,
+    blockedWithoutRaft: true,
+    raftMarkedOnTap: true,
+    orderReactivated: true,
+    crossed: true,
+    sawRaft: true,
+    blueWhileOnRaft: true,
+    blueAfterLanding: true,
+    treeFelled: true,
+    raftMarkBlue: true,
+    blockedMarkGray: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a hungry worker finishes a marked resource across water before eating', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'hungryWorkerFinishesMarkedTreeAcrossWater', {});
+  expect(result).toEqual({
+    crossed: true,
+    treeTaskFinished: true,
+    boardedAgainBeforeFinish: false,
+    mealStarted: true,
+    mealStartedAfterTask: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a soldier waits for an occupied raft before hunting a remote boar', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'soldierWaitsForOccupiedRaftToHuntBoar', {});
+  expect(result).toEqual({ waitedWhileOccupied: true, keptTarget: true, resumedWithRaft: true });
+  expect(errors).toEqual([]);
+});
+
 test('only the town hall shows hiring; rafts are ordered from the Craft menu, not the dock card', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'dockCardActions', {});
@@ -85,6 +125,20 @@ test('a possessed settler keeps control after crossing and can order a return cr
   expect(errors).toEqual([]);
 });
 
+test('water orders require an available raft, and a possessed passenger can steer it', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'raftWaterOrders', {});
+  expect(result).toEqual({
+    reachedFirstWaterTarget: true,
+    redirectedOnWater: true,
+    disembarkedAndReachedLand: true,
+    noRaftRejected: true,
+    possessedNoRaftRejected: true,
+    busyRaftRejected: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a settler dismantles a remote raft at the shore and carries the refund to storage', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'dismantleRaftFromRemoteIsland', {});
@@ -96,6 +150,30 @@ test('a settler dismantles a remote raft at the shore and carries the refund to 
     deliveredToWarehouse: true,
     woodRefunded: true,
     ropeRefunded: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a settler returns to the town hall to sleep after working on a remote island at night', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'nightSettlerReturnsFromIslandToSleep', {});
+  expect(result).toEqual({ returnStarted: true, returnedToHall: true, sleptAtHall: true });
+  expect(errors).toEqual([]);
+});
+
+test('a lost raft becomes a marked, harvestable wreck that needs an axe and leaves no transport behind', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'lostRaftLeavesGatherableWreck', {});
+  expect(result).toEqual({
+    raftRemoved: true,
+    vanishedRaftRemoved: true,
+    wreckIsPassable: true,
+    autoGatherable: true,
+    markable: true,
+    unarmedRejected: true,
+    axeOrderAccepted: true,
+    tookTime: true,
+    harvested: true
   });
   expect(errors).toEqual([]);
 });

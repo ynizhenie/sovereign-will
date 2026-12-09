@@ -47,6 +47,23 @@ Object.assign(window.sim, (() => {
     return { ...r, awake: settlers.every(s => !s.asleep), hungry: wanted.size === workers.length };
   }
 
+  function sleepInsteadOfWorking({ seed = 'night-no-work-without-shelter' } = {}) {
+    start(seed); clearResources();
+    const worker = makeSettler(9100, townHall.x + 120, townHall.y, { tool: 'axe' });
+    settlers = [worker];
+    const tree = { x: townHall.x + 180, y: townHall.y, hp: 10000, maxHp: 10000, isGrowing: false };
+    trees.push(tree);
+    const home = getGridPos(townHall.x, townHall.y);
+    for (const [dx, dy] of [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]) {
+      ruinWalls.push(tileCenter(home.gx + dx, home.gy + dy));
+    }
+    resetTileIndex();
+    invalidateAllPaths();
+    dayTime = nightStart() + 1;
+    run(8, { each: () => { calm(); worker.hunger = 999; } });
+    return { asleep: !!worker.asleep, treeUntouched: tree.hp === tree.maxHp };
+  }
+
   function sleepAtEnemyCamp({ seed = 'night-enemy-camp' } = {}) {
     const previousMode = game.gameMode;
     const previousSettings = game.mapSettings;
@@ -176,5 +193,5 @@ Object.assign(window.sim, (() => {
     return { cutterUp, firewoodMade: (stock.firewood || 0) > 0, otherAsleep: !!other.asleep };
   }
 
-  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty };
+  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty, sleepInsteadOfWorking };
 })());

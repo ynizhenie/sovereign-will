@@ -112,6 +112,7 @@
  * @property {{ type: string, amount: number, loads?: number, forFire?: Building, forBlueprint?: Building, corpse?: Object, toHeap?: boolean, forChop?: boolean, forTrap?: Building, counted?: boolean, forPit?: Building, forCage?: Building, forGrave?: Building, forTorch?: Building, captive?: Object } | null} carrying
  * @property {Point[] | null} path   the way it walks, tile by tile (moveEntityTowards)
  * @property {Point | null} pathTarget
+ * @property {boolean} [pathReached] whether the last searched route reached its target
  * @property {Point[] | null} [patrolTemplate]
  * @property {string} [activity]     the behaviour that took its last tick (for the selected settler's info)
  * @property {number} [hunger]       seconds until its next meal
@@ -171,7 +172,10 @@
  * @property {boolean} [torchInHand] a torch in its hand for the night (#257)
  * @property {boolean} [torchPickup] on its way to storage for a night torch (#257)
  * @property {number} [torchNight]   the night it took one
+ * @property {Point} [torchReturnStorage] where to return its borrowed torch
  * @property {Object | null} [torchTarget] the torch post it's going to light
+ * @property {number | null} [escortId]   the soldier covering it at night with no torch (#279)
+ * @property {number | null} [escortingId] the settler this soldier covers at night (#279)
  * @property {boolean} [wantsMeal]  hungry: going for its meal (goEat, #248)
  * @property {{ left: number, icon: string } | null} [eating] eating its meal, what it eats (#248)
  * @property {Object | null} [pileTarget] the pile it's going to carry into a storage (#248)
@@ -197,6 +201,9 @@
  * @property {Object | null} [zombieTarget]  (#326) a necromancer's: the enemy its zombies are sent at
  * @property {{ x: number, y: number, a: number, age: number, fromEnemy: boolean, bolt?: boolean }[]} [stuck]  (#326) arrows in it, where they struck (offsets from it)
  * @property {number | null} [guardingId]  the gatherer it guards (escortGatherers)
+ * @property {boolean} [guardFollowing] whether it is closing distance to a guarded gatherer
+ * @property {boolean} [escortFollowing] whether it is closing distance to a night escort
+ * @property {Object | null} [huntingBoar] the specific boar it is currently hunting
  * @property {Object | null} [dungTarget]  the pile of dung it's going for (cleanDung)
  * @property {boolean} [hasArmor]
  * @property {number} [usingCan]     seconds left of watering with the can
@@ -341,6 +348,7 @@
  * @property {Object | null} [tentBuildTarget] the tent site reserved for a wave builder
  * @property {Point[] | null} path
  * @property {Point | null} pathTarget
+ * @property {boolean} [pathReached] whether the last searched route reached its target
  * @property {number} [pathTimer]
  * @property {number} [arrows]
  * @property {number} [rifleAmmo]
@@ -519,6 +527,7 @@
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
  * @property {Object[]} rafts
+ * @property {Object[]} raftWrecks
  * @property {Object[]} craftOrders   things being made: { key, category, id, crafter, stage, progress, for, yields?, waitFor? }
  * @property {Blueprint[]} blueprints
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)

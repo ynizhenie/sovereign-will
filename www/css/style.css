@@ -730,6 +730,24 @@ body.menu-world #defeat-overlay { display: none !important; }
 .world-preview-panel [hidden] { display: none !important; }
 .world-preview-panel .saved-map-preview { width: 112px; height: 112px; border-radius: 4px; image-rendering: auto; }
 .generator-preview { display: flex; justify-content: center; align-self: center; width: max-content; }
+.generator-screen .world-preview-row.preview-expanded { position: relative; aspect-ratio: 1; }
+.generator-screen .world-preview-row.preview-expanded > [data-seed-slot] { visibility: hidden; }
+.generator-screen .world-preview-row.preview-expanded .generator-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: auto;
+  height: 100%;
+  padding: 0;
+}
+.generator-screen .world-preview-row.preview-expanded .generator-preview > .continent-preview {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  cursor: zoom-out;
+}
+.generator-screen .generator-preview > .continent-preview { cursor: zoom-in; }
+.generator-screen .generator-preview > .continent-preview:focus-visible { outline: 2px solid #7cc35a; outline-offset: 3px; }
 
 #seed-input {
   width: 100%;

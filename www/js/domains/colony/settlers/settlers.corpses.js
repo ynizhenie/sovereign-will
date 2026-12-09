@@ -19,7 +19,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const corpseTakersOnce = onceThisTick();
 const corpseTakers = () => corpseTakersOnce(() => new Map(game.settlers.filter(o => o.corpseTarget).map(o => [o.corpseTarget, o])));
 const markedForOrdersOnce = onceThisTick();
-const markedForOrders = tick => markedForOrdersOnce(() => tick.markedResources.filter(r => (r.priority || 0) > 0));
+const markedForOrders = tick => markedForOrdersOnce(() => tick.markedResources.filter(r =>
+  (r.priority || 0) > 0 && !r.nightOrderBlocked && !r.unreachableOrderBlocked
+));
 
 // Where the corpses go: past the base's edge (corpseHeapTiles out, farther if that's taken) on ground a
 // settler can walk to from the town hall, the side of the map's nearest edge first. Null: nowhere to be

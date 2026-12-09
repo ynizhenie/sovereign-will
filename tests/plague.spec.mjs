@@ -1440,11 +1440,15 @@ test('Plague saves are separate and available from its setup and pause menus', a
   await page.waitForFunction(() => gameStarted && !loading && plagueMode, null, { timeout: 60000 });
   await page.click('#btn-pause-toggle');
   await expect(page.locator('#save-game-button')).toBeVisible();
-  await page.evaluate(() => { game.plague.energy = 17; });
+  await page.evaluate(() => {
+    game.plague.energy = 17;
+    game.plague.upgrades = { testLevel: 3 };
+  });
   await page.click('#save-game-button');
   await page.click('#save-new-button');
   await expect(page.locator('#save-status')).toContainText('Сохранено');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
+  await expect(page.locator('#save-list [data-save]').first()).toContainText('Уровень 4');
   expect(await page.evaluate(() => ({
     endless: localStorage.getItem('sovereign-will-saves'),
     plagueSaves: JSON.parse(localStorage.getItem('sovereign-will-plagueSaves')),
@@ -1454,9 +1458,9 @@ test('Plague saves are separate and available from its setup and pause menus', a
   });
   const saveMode = await page.evaluate(() => {
     const saves = JSON.parse(localStorage.getItem('sovereign-will-plagueSaves'));
-    return Object.values(saves)[0].mode;
+    return { mode: Object.values(saves)[0].mode, level: Object.values(saves)[0].level };
   });
-  expect(saveMode).toBe('plague');
+  expect(saveMode).toEqual({ mode: 'plague', level: 4 });
 
   await page.click('[data-screen="saves"] [data-back]');
   await page.evaluate(() => { game.plague.energy = 2; });

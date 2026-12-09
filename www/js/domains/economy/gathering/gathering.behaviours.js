@@ -1,12 +1,12 @@
 // Workers gather: pick a resource (the player's marks first), walk to it, work it with the right tool
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, game, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
+import { TILE_SIZE, game, getTileIndex, onceThisTick, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
-import { addUnitExperience, damageSettler, faceTowards, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
+import { addUnitExperience, damageSettler, faceTowards, findEscort, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
 import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
-import { addCarryLoad, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
-import { hasFog, inTerritory, isVisible, ORE_KINDS } from '../../world/index.js';
+import { addCarryLoad, getFreeStock, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
+import { hasFog, inTerritory, isNight, isVisible, ORE_KINDS } from '../../world/index.js';
 import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear } from '../../../engine/movement/index.js';
 import { isInSafeArea, TENT_ASSAULT_FIGHT_DISTANCE } from '../../conflict/combat/index.js';
 import { huntBoar } from '../hunting/index.js';
@@ -133,6 +133,51 @@ const claims = () => claimsOnce(() => {
 });
 const claimedByOther = (r, s) => { const o = claims().get(r); return !!o && o !== s && game.settlers.includes(o) && o.hp > 0; };
 
+let markedAccessCache = { tick: -Infinity, epoch: -1, tileSignature: -1, marks: '', list: null };
+function refreshMarkedResourceAccess(resource) {
+  const colonyExists = game.settlers.some(settler => settler.hp > 0 && !settler.leaving);
+  const walking = colonyExists && getReachDistanceToResource(getSettlerReach(townHall, true), resource) !== Infinity;
+  const byRaft = colonyExists && !walking && canReachByRaft(townHall, resource, true);
+  if (walking) {
+    delete resource.unreachableOrderBlocked;
+    delete resource.raftRequired;
+  } else if (byRaft) {
+    delete resource.unreachableOrderBlocked;
+    resource.raftRequired = true;
+  } else {
+    delete resource.raftRequired;
+    resource.unreachableOrderBlocked = true;
+  }
+  if (resource.nightOrderBlocked && isNight()) {
+    const hasTorch = getFreeStock('torches') > 0;
+    const hasEscort = !hasTorch && game.settlers.some(settler =>
+      settler.role === 'worker' && settler.hp > 0 &&
+      (nightReach(settler, resource) === Infinity || findEscort(settler))
+    );
+    if (hasTorch || hasEscort) delete resource.nightOrderBlocked;
+  }
+}
+
+export function updateMarkedResourceAccessNow(resource) {
+  if (resource.priority > 0) refreshMarkedResourceAccess(resource);
+}
+
+export function updateMarkedResourceAccess(tick) {
+  const marks = tick.markedResources
+    .filter(resource => resource.priority > 0)
+    .map(resource => `${resource.x},${resource.y}:${resource.priority}`).join('|');
+  const tileSignature = getTileIndex().signature;
+  const previous = markedAccessCache;
+  if (tick.markedResources === previous.list && marks === previous.marks && tileSignature === previous.tileSignature &&
+      worldEpoch() === previous.epoch && game.pathTick - previous.tick < 6) return;
+  markedAccessCache = { tick: game.pathTick, epoch: worldEpoch(), tileSignature, marks, list: tick.markedResources };
+
+  for (const resource of tick.markedResources) {
+    if (!(resource.priority > 0)) continue;
+    refreshMarkedResourceAccess(resource);
+  }
+}
+
 export function pickResourceToHarvest(s, tick, markedOnly = false) {
   // (#306) the settler's walking distances worked out only if there's something to walk to: that walk is the
   // costliest thing in here, and it was made for every settler every tick, whether there was work or not
@@ -140,8 +185,14 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const reachOf = () => settlerReach || (settlerReach = getSettlerReach(s));
   const distanceTo = resource => {
     const walking = getReachDistanceToResource(reachOf(), resource);
-    if (walking !== Infinity) return walking;
-    return canReachByRaft(s, resource) ? 1000 + Math.hypot(resource.x - s.x, resource.y - s.y) / TILE_SIZE : Infinity;
+    const approach = getResourceApproachPoint(s, resource);
+    if (approach) {
+      return walking === Infinity
+        ? 1000 + Math.hypot(approach.x - s.x, approach.y - s.y) / TILE_SIZE
+        : walking;
+    }
+    const byRaft = canReachByRaft(s, resource);
+    return byRaft ? 1000 + Math.hypot(resource.x - s.x, resource.y - s.y) / TILE_SIZE : Infinity;
   };
   // at night with no torch, nothing past the base (#257)
   const nightLimited = nightReach(s) !== Infinity;
@@ -149,10 +200,17 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     const night = nightReach(s, r);
     return night === Infinity || Math.hypot(r.x - townHall.x, r.y - townHall.y) <= night;
   };
+  if (isNight() && nightLimited && getFreeStock('torches') <= 0 && !(s.role === 'worker' && findEscort(s))) {
+    for (const r of tick.markedResources) {
+      if (r.priority > 0 && !withinNight(r) && canSettlerHarvest(s, r, tick)) r.nightOrderBlocked = true;
+    }
+  }
+  const orderBlocked = r => r.nightOrderBlocked || r.unreachableOrderBlocked;
   // resources this settler recently found no spot next to (see harvest())
   const skipped = r => s.skippedResource === r && game.pathTick < s.skippedUntilTick;
   let assignedRes = null;
   const workers = r => tick.workerAssignments.get(r) || 0;
+  const huntedBoar = s.huntingBoar && game.boars.includes(s.huntingBoar) ? s.huntingBoar : null;
   // something marked that needs no tool (sticks, pebbles, berries, apples) is for the free hands: one with a
   // tool takes it only while no worker with nothing in hand is free for it, and only one nobody's on (#232)
   // (#306) whether anyone with free hands is free for a mark: the same for all who carry a tool (one of those
@@ -161,7 +219,15 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const handsFree = s.tool !== 'none' && handsFreeOnce(() => game.settlers.some(o => isFreeHands(o) && (!o.markTarget || !tick.markedResources.includes(o.markTarget))));
   const forHands = r => !getMapResourceDef(tick.resourceKind.get(r)).tool;
   const marked = tick.markedResources.filter(safeFromActiveRuinGolem)
-    .map(r => ({ r, d: canSettlerHarvest(s, r, tick) && !skipped(r) && !(handsFree && forHands(r)) && withinNight(r) ? distanceTo(r) : Infinity }))
+    .map(r => {
+      const canWork = canSettlerHarvest(s, r, tick);
+      const inNightReach = withinNight(r);
+      const pathDistance = canWork && inNightReach ? distanceTo(r) : Infinity;
+      const d = !orderBlocked(r) && canWork && !skipped(r) && !(handsFree && forHands(r)) && inNightReach
+        ? pathDistance
+        : Infinity;
+      return { r, d };
+    })
     .filter(m => m.d < Infinity && workers(m.r) < getWorkPriority(m.r) &&
       // (nor a second pair of hands on one someone's already going for)
       !(s.tool !== 'none' && forHands(m.r) && game.settlers.some(o => o !== s && o.markTarget === m.r)));
@@ -170,8 +236,11 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   const pick = kept || nearest(marked.filter(m => workers(m.r) === 0)) || nearest(marked);
   if (pick) {
     assignedRes = pick.r;
+    if (huntedBoar && pick.r !== huntedBoar) s.huntingBoar = null;
     tick.workerAssignments.set(pick.r, workers(pick.r) + 1);
   }
+  if (!assignedRes && huntedBoar && (!markedOnly || tick.markedResources.includes(huntedBoar)) &&
+      distanceTo(huntedBoar) < Infinity) assignedRes = huntedBoar;
   s.markTarget = assignedRes;
   // (#326) up at night for a mark past the base, with no torch: it says it won't go out there in the dark
   if (!assignedRes && s.drowsy && nightLimited && tick.markedResources.some(r => !withinNight(r) && canSettlerHarvest(s, r, tick))) says(s, 'noTorch');
@@ -189,7 +258,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     const gear = `${s.role}|${s.tool}|${s.weapon}`;
     const held = s.pickedRes;
     if (held && s.pickedGear === gear && game.pathTick >= s.pickedAt && game.pathTick - s.pickedAt < 20 && tick.resourceSet.has(held) && !held.isCarcass && !(held.hp <= 0) &&
-      !(s.focus && s.focus.until > game.pathTick) && usable(held) && canSettlerHarvest(s, held, tick)) return held;
+      !(s.focus && s.focus.until > game.pathTick) && usable(held) && canSettlerHarvest(s, held, tick) &&
+      distanceTo(held) < Infinity) return held;
     let availableRes = [];
     for (const r of workableWithGear(s, tick)) if ((!getMapResourceDef(tick.resourceKind.get(r)).markOnly || hasMine(r)) && usable(r)) availableRes.push(r);
     // (the carcasses it was the one to bring in, one each, #199)
@@ -398,6 +468,11 @@ export function harvest(s, tick, markedOnly = false) {
     return true;
   }
 
+  if (game.boars.includes(assignedRes)) {
+    huntBoar(s, assignedRes, tick);
+    return true;
+  }
+
   let approachPos = getResourceApproachPoint(s, assignedRes);
   if (!approachPos) {
     if (canReachByRaft(s, assignedRes)) {
@@ -409,10 +484,6 @@ export function harvest(s, tick, markedOnly = false) {
     s.skippedResource = assignedRes;
     s.skippedUntilTick = game.pathTick + 5 * 60;
     s.patrolTarget = null;
-    return true;
-  }
-  if (game.boars.includes(assignedRes)) {
-    huntBoar(s, assignedRes, tick);
     return true;
   }
   let distToApproach = Math.hypot(approachPos.x - s.x, approachPos.y - s.y);

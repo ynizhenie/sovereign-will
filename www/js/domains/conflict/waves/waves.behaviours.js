@@ -1129,7 +1129,7 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = 
   if (pathBuilding && Math.hypot(pathBuilding.x - en.x, pathBuilding.y - en.y) <= range) {
     return breakBuilding(en, pathBuilding, enemyDef, dt);
   }
-  const blockedRes = en.isBlockedPath ? findBlockingResource(en, contactRadius) : null;
+  const blockedRes = en.isBlockedPath ? findBlockingResource(en, contactRadius, enemyDef) : null;
   if (blockedRes && !prioritizeTarget) return breakResource(en, blockedRes, enemyDef, dt);
   if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
   return false;
@@ -1154,12 +1154,14 @@ function breakBuilding(en, building, enemyDef, dt) {
   return damage > 0;
 }
 
-// The resource in the way on a blocked path: trees, boulders, bushes and grass; a big one breaks cacti
-// and ore too (not natural rock: paths never go through rock, so a brute only ever grazed rock beside its
-// corridor and then spent ~25s chewing through 100 hp instead of walking on)
+// Siege-capable enemies can break raw ore in their way, never its source; a big one also breaks cacti.
 // (#322: looked for by the tiles round it, not through every tree and bush of a big map, every tick)
-function findBlockingResource(en, contactRadius) {
-  const lists = en.type === 'big' ? [game.trees, game.boulders, game.berryBushes, game.grassList, game.cacti, game.ironOres, game.coalOres] : [game.trees, game.boulders, game.berryBushes, game.grassList];
+function findBlockingResource(en, contactRadius, enemyDef) {
+  const lists = [
+    game.trees, game.boulders, game.berryBushes, game.grassList,
+    ...(en.type === 'big' ? [game.cacti] : []),
+    ...(enemyDef.siege.resources > 0 ? [game.ironOres, game.coalOres] : [])
+  ];
   for (const list of lists) {
     let found = null;
     someNear(list, en.x, en.y, contactRadius + 15, r => !(list === game.trees && r.isGrowing) && collidesWithBoxList(en.x, en.y, contactRadius, [r], 15) && (found = r));
@@ -1168,7 +1170,7 @@ function findBlockingResource(en, contactRadius) {
   return null;
 }
 
-// Trees and boulders take a while and grow back; bushes and grass go at once; a big one wears down the rest
+// Trees and boulders take a while and grow back; bushes and grass go at once; a big one wears down the rest.
 function breakResource(en, blockedRes, enemyDef, dt) {
   const isTree = game.trees.includes(blockedRes);
   if (isTree && blockedRes.fallen &&
@@ -1214,13 +1216,23 @@ function breakResource(en, blockedRes, enemyDef, dt) {
     scheduleRespawn('grass');
     invalidateAllPaths();
     return true;
+  } else if (game.ironOres.includes(blockedRes) || game.coalOres.includes(blockedRes)) {
+    if (enemyDef.siege.resources <= 0) return false;
+    const oreKind = game.ironOres.includes(blockedRes) ? 'iron_ore' : 'coal_ore';
+    const list = oreKind === 'iron_ore' ? game.ironOres : game.coalOres;
+    blockedRes.hp -= dt * enemyDef.siege.resources;
+    if (blockedRes.hp <= 0) {
+      list.splice(list.indexOf(blockedRes), 1);
+      scheduleRespawn(oreKind, blockedRes.x, blockedRes.y, null, blockedRes);
+      invalidateAllPaths();
+    }
+    return true;
   } else if (en.type === 'big') {
     if (enemyDef.siege.resources <= 0) return false;
     blockedRes.hp -= dt * enemyDef.siege.resources;
     if (blockedRes.hp <= 0) {
-      const resourceLists = [game.cacti, game.ironOres, game.coalOres, game.naturalRocks];
-      const list = resourceLists.find(resources => resources.includes(blockedRes));
-      if (list) list.splice(list.indexOf(blockedRes), 1);
+      const index = game.cacti.indexOf(blockedRes);
+      if (index >= 0) game.cacti.splice(index, 1);
       invalidateAllPaths();
     }
     return true;

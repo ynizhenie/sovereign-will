@@ -70,6 +70,66 @@ test('a dog is hired at the hall, keeps by a soldier, bites an enemy near, flush
   expect(errors).toEqual([]);
 });
 
+for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 'demons', type: 'beast' }]) {
+  test(`a ${type} stays awake and flushes its keeper's hunted boar`, async ({ page }) => {
+    const errors = await start(page, faction);
+    const result = await page.evaluate(async petType => {
+      const spot = { x: townHall.x + 180, y: townHall.y };
+      for (const list of ['trees', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'naturalRocks', 'waterTiles', 'cacti']) {
+        game[list] = game[list].filter(o => Math.hypot(o.x - spot.x, o.y - spot.y) > 180);
+      }
+      spawnSettler(petType);
+      const pet = settlers.find(s => s.type === petType);
+      let soldier = settlers.find(s => s.type === 'normal' || s.type === 'demon');
+      if (!soldier) {
+        spawnSettler('demon');
+        soldier = settlers.find(s => s.type === 'demon');
+      }
+      Object.assign(soldier, { role: 'soldier', weapon: 'sword', x: spot.x, y: spot.y });
+      Object.assign(pet, { x: spot.x, y: spot.y, petSleep: 20, petHunger: 0 });
+      game.settlers = [soldier, pet];
+
+      const nearGrass = addMapResource('grass', spot.x + 20, spot.y - 20);
+      const targetGrass = addMapResource('grass', spot.x + 120, spot.y - 20);
+      const decoy = { x: nearGrass.x, y: nearGrass.y, hp: 30, maxHp: 30, hidden: true, hideTarget: nearGrass, hideTimer: 99, wanderTimer: 0, wanderInterval: 4, targetX: nearGrass.x, targetY: nearGrass.y };
+      const target = { x: targetGrass.x, y: targetGrass.y, hp: 30, maxHp: 30, hidden: true, hideTarget: targetGrass, hideTimer: 99, wanderTimer: 0, wanderInterval: 4, targetX: targetGrass.x, targetY: targetGrass.y };
+      game.boars = [decoy, target];
+
+      const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+      const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
+      const tick = { dt: 1 / 60, isWaveActive: false };
+      huntBoar(soldier, target, tick);
+      const waitingX = soldier.x;
+      let decoyHiddenWhenTargetFlushed = false;
+      for (let frame = 0; frame < 60 * 15 && target.hidden; frame++) {
+        huntBoar(soldier, target, tick);
+        tickPet(pet, tick);
+        if (!target.hidden) decoyHiddenWhenTargetFlushed = decoy.hidden;
+      }
+      const hunterWaited = Math.hypot(soldier.x - waitingX, soldier.y - spot.y) < 1;
+      const petWoke = pet.petSleep === 0;
+      const distanceBeforeChasing = Math.hypot(target.x - soldier.x, target.y - soldier.y);
+      huntBoar(soldier, target, tick);
+      const distanceAfterChasing = Math.hypot(target.x - soldier.x, target.y - soldier.y);
+      return {
+        targetFlushed: !target.hidden,
+        decoyHiddenWhenTargetFlushed,
+        hunterWaited,
+        petWoke,
+        chasedSameTarget: distanceAfterChasing < distanceBeforeChasing
+      };
+    }, type);
+    expect(result).toEqual({
+      targetFlushed: true,
+      decoyHiddenWhenTargetFlushed: true,
+      hunterWaited: true,
+      petWoke: true,
+      chasedSameTarget: true
+    });
+    expect(errors).toEqual([]);
+  });
+}
+
 test('a dog without allied soldiers advances toward an enemy instead of wandering off', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(() => {

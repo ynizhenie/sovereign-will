@@ -5,16 +5,19 @@
 // the tents.
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
+import { t } from '../../../engine/platform/index.js';
 import { game } from '../../../engine/world/index.js';
-import { inTerritory } from '../../world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { faceTowards, getRecentAttacker, getSelectedSettler, getSelection, toggleInGroup } from '../../colony/settlers/index.js';
-import { moveEntityTowards } from '../../../engine/movement/index.js';
+import { canReachByRaft, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
 import { canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
+import { showNotification } from '../../../ui/index.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const nearest = (from, list) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
-const targetableEnemy = enemy => !enemy.ghostly && (!enemy.ancientStoneGolem || inTerritory(enemy.x, enemy.y)) &&
+const targetableEnemy = enemy => !enemy.ghostly && (!enemy.ancientStoneGolem || enemy.markedTarget) &&
+  (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId));
+const selectableEnemy = enemy => !enemy.ghostly &&
   (!enemy.campGuard || (game.raidActive && enemy.campId === game.raidCampId));
 const targetableTent = tent => !tent.campStructure ||
   (game.raidActive && tent.campId === game.raidCampId);
@@ -27,7 +30,7 @@ const alive = o => (game.enemies.includes(o) && o.hp > 0 && targetableEnemy(o)) 
 const nearbyTargets = (x, y) => {
   const near = (o, r) => Math.hypot(o.x - x, o.y - y) < r;
   return [
-    ...game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) && near(en, en.radius + 12)),
+    ...game.enemies.filter(en => en.hp > 0 && selectableEnemy(en) && near(en, en.radius + 12)),
     ...game.enemyTents.filter(et => targetableTent(et) && near(et, et.outpost ? 30 : 20)),
     ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure &&
       targetableCampBuilding(building) && near(building, (building.radius || 15) + 10))
@@ -49,10 +52,16 @@ export function orderTap(x, y) {
     if (target.markedTarget && told.every(s => s.orderTarget === target)) {
       for (const s of told) s.orderTarget = null;
       target.markedTarget = game.settlers.some(s => s.orderTarget === target);
+      if (!target.markedTarget) {
+        delete target.unreachableOrderBlocked;
+        delete target.raftRequired;
+      }
       return true;
     }
     for (const s of told) s.orderTarget = target;
     target.markedTarget = true;
+    delete target.unreachableOrderBlocked;
+    delete target.raftRequired;
     return true;
   }
   if (picked.length) { for (const s of picked) { s.orderTarget = null; s.orderSpot = { x, y }; } return true; }
@@ -80,7 +89,8 @@ function strike(s, target, dt) {
 export function fightByOrders(s, dt, auto) {
   if (!s.orderSpot) s.orderSpot = { x: s.x, y: s.y };
   if (s.orderTarget && !alive(s.orderTarget)) s.orderTarget = null;
-  if (s.orderTarget?.ancientStoneGolem && !canReachGolemOnFoot(s, s.orderTarget)) {
+  if (s.orderTarget?.ancientStoneGolem && !canReachGolemOnFoot(s, s.orderTarget) &&
+      !canReachByRaft(s, s.orderTarget)) {
     s.orderTarget = null;
     return;
   }
@@ -96,12 +106,12 @@ export function fightByOrders(s, dt, auto) {
   else {
     if (auto) target = told || hitter || nearest(s, [
       ...game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) &&
-        (!en.ancientStoneGolem || canReachGolemOnFoot(s, en))),
+        (!en.ancientStoneGolem || canReachGolemOnFoot(s, en) || canReachByRaft(s, en))),
       ...game.enemyTents.filter(targetableTent),
       ...game.buildings.filter(building => building.side === 'red' && building.enemyCampStructure && targetableCampBuilding(building))
     ]);
     else target = told || hitter || nearest(s, game.enemies.filter(en => en.hp > 0 && targetableEnemy(en) &&
-      (!en.ancientStoneGolem || canReachGolemOnFoot(s, en)) && dist(en, s) < 90));
+      (!en.ancientStoneGolem || canReachGolemOnFoot(s, en) || canReachByRaft(s, en)) && dist(en, s) < 90));
   }
   if (target) { strike(s, target, dt); return; }
   if (dist(s, s.orderSpot) > 8) moveEntityTowards(s, s.orderSpot.x, s.orderSpot.y, s.speed, false, dt);
@@ -132,10 +142,16 @@ export function commandTap(picked, x, y) {
   if (!picked.length) return false;
   const near = (o, r) => Math.hypot(o.x - x, o.y - y) < r;
   const target = nearest({ x, y }, nearbyTargets(x, y));
+  const waterTarget = target ? null : waterTileAt(x, y);
   let orderedTarget = false;
+  let unreachableWater = false;
   for (const s of picked) {
+    if (waterTarget && !canReachByRaft(s, waterTarget)) {
+      unreachableWater = true;
+      continue;
+    }
     s.order = null;
-    if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target)) {
+    if (target?.ancientStoneGolem && !canReachGolemOnFoot(s, target) && !canReachByRaft(s, target)) {
       s.orderTarget = null;
       delete s.orderSpot;
       s.path = null;
@@ -145,7 +161,8 @@ export function commandTap(picked, x, y) {
     else { s.orderTarget = null; s.orderSpot = { x, y }; }
     s.path = null;
   }
-  if (target && orderedTarget) target.markedTarget = true;
+  if (target && (orderedTarget || target.ancientStoneGolem)) target.markedTarget = true;
+  if (unreachableWater) showNotification(t('order.noRoute'), true);
   return true;
 }
 

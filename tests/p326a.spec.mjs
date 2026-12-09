@@ -88,21 +88,26 @@ test('the hall is mended in steps, each with its hammering; no flute; ghosts sca
   expect(r.open).toBe(true);
 });
 
-test('a hungry worker finishes its job first (#326)', async ({ page }) => {
+test('a hungry worker finishes its current resource task before eating', async ({ page }) => {
   await openGame(page);
   await page.click('#play-button');
   const r = await page.evaluate(() => {
     const { makeSettler } = window.sim.helpers;
     const s = makeSettler(3, townHall.x + 300, townHall.y);
     stock.food = 10;
-    Object.assign(s, { wantsMeal: true, activity: 'harvest' });
+    const tree = { x: townHall.x + 360, y: townHall.y, hp: 3, maxHp: 3, priority: 1 };
+    trees.push(tree);
+    Object.assign(s, { wantsMeal: true, activity: 'harvest', markTarget: tree });
     const waits = !goEat(s, { dt: 1 / 60, isWaveActive: false }) && !s.eating;
-    pathTick += GAME_CONFIG.meals.finishJobSeconds * 60 + 1;
-    const goes = goEat(s, { dt: 1 / 60, isWaveActive: false });
-    return { waits, goes };
+    pathTick += 25 * 60 + 1;
+    const waitsUntilDone = !goEat(s, { dt: 1 / 60, isWaveActive: false }) && !s.eating;
+    trees.splice(trees.indexOf(tree), 1);
+    const goesAfterDone = goEat(s, { dt: 1 / 60, isWaveActive: false });
+    return { waits, waitsUntilDone, goesAfterDone };
   });
   expect(r.waits).toBe(true);
-  expect(r.goes).toBe(true);
+  expect(r.waitsUntilDone).toBe(true);
+  expect(r.goesAfterDone).toBe(true);
 });
 
 test('a continent\'s beach allows palms, pebbles and boulders; the base starts with grass, bushes, sticks and pebbles near it (#326)', async ({ page }) => {

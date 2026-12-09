@@ -29,7 +29,8 @@ export function pickTreeFruit(s, tick) {
   if (s.carrying && !hasRoomToCarry(s)) return false;
   // (#322) the marked trees, worked out once for all the workers
   const candidates = fruitCandidatesOnce(() => fruitTreesAmong().filter(t =>
-    isTreeFruitReady(t) && t.priority > 0 && t.markIntent === (t.apple ? 'apples' : 'coconuts') && getTreeFruitConfig(t)));
+    isTreeFruitReady(t) && t.priority > 0 && !t.nightOrderBlocked && !t.unreachableOrderBlocked &&
+    t.markIntent === (t.apple ? 'apples' : 'coconuts') && getTreeFruitConfig(t)));
   if (!candidates.length) return false; // (no walking distances to work out then either)
   const skipped = t => s.skippedResource === t && game.pathTick < s.skippedUntilTick;
   const reach = getSettlerReach(s);

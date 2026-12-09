@@ -486,7 +486,7 @@ test('stone golems have no morale and cannot panic', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('a ruin golem outside the player territory cannot be marked for attack', async ({ page }) => {
+test('a ruin golem outside the player territory can be marked for attack', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(async () => {
     mapSettings = { cols: 128, rows: 128 };
@@ -494,28 +494,38 @@ test('a ruin golem outside the player territory cannot be marked for attack', as
     const golem = game.enemies.find(enemy => enemy.ancientStoneGolem);
     if (!golem) throw new Error('No generated ruin golem');
     const worker = createSettler('normal', 9002, townHall.x, townHall.y);
+    Object.assign(worker, { role: 'soldier', weapon: 'sword' });
     game.settlers = [worker];
     game.enemies = [golem];
     const { inTerritory } = await import('/js/domains/world/index.js');
-    const { commandTap } = await import('/js/domains/conflict/combat/combat.orders.js');
-    let target = null;
-    for (let gy = 0; gy < game.ROWS && !target; gy++) {
-      for (let gx = 0; gx < game.COLS && !target; gx++) {
-        const point = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
-        if (!inTerritory(point.x, point.y)) target = point;
-      }
+    const { getReachDistanceToResource, getSettlerReach } = await import('/js/engine/movement/index.js');
+    const candidates = [];
+    for (let gy = 0; gy < game.ROWS; gy++) for (let gx = 0; gx < game.COLS; gx++) {
+      const point = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
+      if (!inTerritory(point.x, point.y)) candidates.push(point);
     }
-    if (!target) throw new Error('No tile outside player territory');
+    candidates.sort((a, b) => Math.hypot(a.x - townHall.x, a.y - townHall.y) -
+      Math.hypot(b.x - townHall.x, b.y - townHall.y));
+    const source = { ...worker, path: null, pathTarget: null, raftTrip: null, onRaft: false };
+    const target = candidates.find(point => getReachDistanceToResource(getSettlerReach(source), point) !== Infinity);
+    if (!target) throw new Error('No reachable tile outside player territory');
     golem.x = target.x;
     golem.y = target.y;
-    commandTap([worker], target.x, target.y);
+    if (inTerritory(golem.x, golem.y)) throw new Error('Expected the generated golem outside player territory');
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    game.selectedSettler = worker;
+    game.buildMode = 'interact';
+    mouse.x = golem.x;
+    mouse.y = golem.y;
+    handleCanvasClick();
     return {
       outside: !inTerritory(golem.x, golem.y),
       marked: !!golem.markedTarget,
-      orderedToAttack: worker.orderTarget === golem
+      orderedToAttack: worker.orderTarget === golem,
+      blocked: golem.unreachableOrderBlocked === true
     };
   });
-  expect(result).toEqual({ outside: true, marked: false, orderedToAttack: false });
+  expect(result).toEqual({ outside: true, marked: true, orderedToAttack: true, blocked: false });
   expect(errors).toEqual([]);
 });
 
@@ -552,7 +562,8 @@ test('selected settlers cannot be ordered through sealed ruin walls to a golem',
     mouse.y = golem.y;
     const { handleCanvasClick } = await import('/js/ui/map-input.js');
     handleCanvasClick();
-    const selectedClickIgnored = worker.orderTarget !== golem && !golem.markedTarget;
+    const selectedClickMarkedUnavailable = worker.orderTarget !== golem && golem.markedTarget &&
+      golem.unreachableOrderBlocked === true;
     golem.markedTarget = true;
     const hpBefore = golem.hp;
     const canHitThroughWall = hasMeleeReach(worker, golem);
@@ -568,7 +579,7 @@ test('selected settlers cannot be ordered through sealed ruin walls to a golem',
       maxStep,
       targetInTerritory: inTerritory(golem.x, golem.y),
       unreachableOrderIgnored,
-      selectedClickIgnored,
+      selectedClickMarkedUnavailable,
       pursued: worker.fightTarget === golem || worker.postTarget === golem,
       marked: !!golem.markedTarget
     };
@@ -579,7 +590,7 @@ test('selected settlers cannot be ordered through sealed ruin walls to a golem',
   expect(result.maxStep).toBeLessThan(20);
   expect(result.targetInTerritory).toBe(true);
   expect(result.unreachableOrderIgnored).toBe(true);
-  expect(result.selectedClickIgnored).toBe(true);
+  expect(result.selectedClickMarkedUnavailable).toBe(true);
   expect(result.pursued).toBe(false);
   expect(result.marked).toBe(true);
   expect(errors).toEqual([]);

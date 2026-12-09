@@ -23,7 +23,7 @@ test('each menu scene works behind the menu, including the island raft route (#2
     const shoreViolations = Object.entries(GAME_CONFIG.mapResources).flatMap(([kind, definition]) =>
       (game[definition.list] || []).filter(resource => {
         const key = `${resource.x},${resource.y}`;
-        const allowed = ['natural_rock', 'cactus', 'boulder', 'pebble'].includes(kind) || (kind === 'tree' && resource.palm);
+        const allowed = ['natural_rock', 'cactus', 'boulder', 'pebble', 'raft_wreck'].includes(kind) || (kind === 'tree' && resource.palm);
         return water.has(key) || (sand.has(key) && !allowed);
       }).map(() => kind));
     return {

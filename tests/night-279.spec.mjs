@@ -17,6 +17,105 @@ test('ordered to build at night: up for it, drowsy, grumbling, then back to slee
   expect(await sim(page, 'nightOrder', {})).toEqual({ sleptFirst: true, drowsy: true, said: true, built: true, backToSleep: true });
 });
 
+test('a worker goes back to sleep when its night order is removed', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightCancelledOrderSleeps', {})).toEqual({
+    wokeForOrder: true,
+    sleptAfterOrderRemoved: true
+  });
+});
+
+test('a worker and its escort go back to sleep when a night order is removed', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightEscortedOrderSleeps', {})).toEqual({
+    removed: { assignedEscort: true, slept: true, escortReleased: true },
+    inactive: { assignedEscort: true, slept: true, escortReleased: true }
+  });
+});
+
+test('night work slows actions but not movement; dark travel slows its torch or escort pair and edge patrol', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightMovementPace', {})).toEqual({
+    movementUnchanged: true,
+    torchTravelSlowed: true,
+    escortPairTravelSlowed: true,
+    patrolSlowerAtNight: true
+  });
+});
+
+test('a worker without a torch is escorted by an off-watch soldier; the pair is released on a wave', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightEscort', {})).toEqual({
+    pickedOffWatchGuard: true,
+    rejectsFighterAsTarget: true,
+    assigned: true,
+    escortWoke: true,
+    escortedCanReach: true,
+    fighterStillLimited: true,
+    releasedBoth: true,
+    reachRestrictedAgain: true
+  });
+});
+
+test('a marked night order wakes an available sleeping soldier for escort', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightMarkedOrderWakesSleepingEscort', {})).toEqual({
+    escortAssigned: true,
+    guardAwake: true,
+    workerWorking: true,
+    escortStayedAssigned: true,
+    guardDidNotHunt: true,
+    notBlocked: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a worker returns its borrowed torch to its source after finishing the night order', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightTorchReturnsWhenOrderEnds', {})).toEqual({
+    keptForOrder: true,
+    returnedToStock: true,
+    returnedToSource: true,
+    asleepAfterReturn: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a sleeping worker wakes to craft a torch at night', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'sleepingWorkerCraftsTorchAtNight', {})).toEqual({
+    assigned: true,
+    wokeToCraft: true,
+    crafted: true,
+    asleepAfterCraft: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a blocked night order does not repeatedly wake its sleeping worker', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightBlockedMarkDoesNotKeepWaking', {})).toEqual({
+    blocked: true,
+    asleep: true,
+    treeUntouched: true,
+    wakesAfterSleep: 0
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a marked job without torch or escort turns gray, stays inactive until dawn, and can be tapped away', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightBlockedMark', {})).toEqual({
+    blocked: true,
+    grayFrame: true,
+    inactiveForWorker: true,
+    removedByTap: true,
+    disappearedOnNextDraw: true,
+    unreachableRemovedByTap: true,
+    clearedAtDawn: true
+  });
+});
+
 test('awake at night, hungry half as fast (#279, 16)', async ({ page }) => {
   await openGame(page);
   const r = await sim(page, 'nightHunger', {});

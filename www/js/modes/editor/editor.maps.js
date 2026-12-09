@@ -87,7 +87,7 @@ export function loadCustomMap(map) {
 export function* loadCustomMapSteps(map) {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.beachTiles = []; game.forests = [];
   game.trees = []; game.cacti = []; game.boulders = []; game.ruinWalls = []; game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.stumps = [];
-  game.ironOres = []; game.coalOres = []; game.boars = []; game.buildings = []; game.editorOutposts = []; game.editorRuins = [];
+  game.ironOres = []; game.coalOres = []; game.boars = []; game.raftWrecks = []; game.buildings = []; game.editorOutposts = []; game.editorRuins = [];
   const at = ([gx, gy]) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
   if (map.hall) { townHall.x = map.hall[0]; townHall.y = map.hall[1]; }
   const water = map.waterRuns ? fromRuns(map.waterRuns) : map.water || [];

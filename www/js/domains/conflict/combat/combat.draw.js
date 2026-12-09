@@ -73,7 +73,7 @@ export function drawBurning(x, y, r) {
 // Enemy the player marked as a priority target: a red reticle
 export function drawTargetMark(en) {
   const r = en.radius + 6;
-  ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 2;
+  ctx.strokeStyle = en.unreachableOrderBlocked ? '#7f8c8d' : en.raftRequired ? '#3498db' : '#ff5c5c'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(en.x - r - 4, en.y); ctx.lineTo(en.x - r + 3, en.y);

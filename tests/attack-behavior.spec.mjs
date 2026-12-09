@@ -12,6 +12,16 @@ test('enemy camps are only attackable during a player-started raid', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('attack marks are red for walking, blue when a raft is needed, and gray when unreachable', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'markedAttackAccessColors', {})).toEqual({
+    walking: { selected: true, markedOnTap: true, color: '#ff5c5c' },
+    raft: { selected: true, markedOnTap: true, required: true, color: '#3498db' },
+    blocked: { selected: false, markedOnTap: true, inactive: true, color: '#7f8c8d' }
+  });
+  expect(errors).toEqual([]);
+});
+
 test('player melee fighters take separate positions around an enemy', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'meleeSlots', {});
@@ -149,6 +159,20 @@ test('enemies swing while felling trees and leave them visible during the fall',
   expect(result.stumpAdded).toBe(true);
   expect(result.enemySwinging).toBe(true);
   expect(result.treeRemainsDuringFall).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('enemies break ore blocking their route and it respawns from the same deposit', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'enemyBreaksOreAndRespawns', {});
+  const expected = {
+    broken: true,
+    sourceRetained: true,
+    respawnLinked: true,
+    regrown: true,
+    pendingCleared: true
+  };
+  expect(result).toEqual({ iron: expected, coal: expected });
   expect(errors).toEqual([]);
 });
 

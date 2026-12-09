@@ -84,15 +84,14 @@ export const mechanicsConfig = {
   // hungry nightFactor as fast (#279: half)
   // zones the player marks (#279, world.zones.js): a relief zone holds reliefMax dung at most
   zones: { reliefMax: 5 },
-  // (#326) finishJobSeconds: hungry in the middle of a job, it finishes it first, for that long at most
-  meals: { seconds: 33, firstShare: 0.3, eatSeconds: 2.5, nightFactor: 0.5, finishJobSeconds: 25 },
+  meals: { seconds: 33, firstShare: 0.3, eatSeconds: 2.5, nightFactor: 0.5 },
   // day and night (#257): a day is morning + day + evening + night seconds, Endless starting in the morning;
   // at night it's `darkness` dark; light reaches (tiles) round the town hall, a lit torch, a lit campfire, a
   // torch in hand, a portal, a necromancer's staff. Night: settlers sleep at their shelters (hunger stopped),
   // soldiers half on watch at a time; woken wakeSeconds before a wave. A torch in hand takes one crafted torch;
   // a torch post is lit with postFirewood. (#279) Asleep it mends as its shelter heals
   // (sleepHealPerSecond at the town hall); a corpse within sleepCorpseTiles of where it sleeps is taken away
-  // first; one ordered to work at night does it at drowsyPace
+  // first; one ordered to work at night acts at drowsyPace but walks at normal speed
   // (#308) weather, Endless only: clear and other spells have separate durations and consecutive limits;
   // weighted choice, coming on and going off over `fade`; the wind's strength range for each; a storm's
   // lightning every boltSeconds; rain makes the fires burn rainFireBurn times faster
