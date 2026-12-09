@@ -140,6 +140,26 @@ Object.assign(window.sim, (() => {
     settlers.push(torchWorker);
     const escortPace = nightTravelPace(worker), guardPace = nightTravelPace(guard);
     const torchPace = nightTravelPace(torchWorker);
+    worker.drowsy = true;
+    guard.speed = worker.speed * 0.7;
+    worker.x = townHall.x + 500;
+    worker.y = townHall.y;
+    guard.x = worker.x - 100;
+    guard.y = worker.y;
+    const markedTree = { x: worker.x + 150, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
+    trees.push(markedTree);
+    worker.nightTravelPace = nightTravelPace(worker);
+    guard.nightTravelPace = nightTravelPace(guard);
+    worker.path = guard.path = null;
+    worker.pathTarget = guard.pathTarget = null;
+    const pace = GAME_CONFIG.daytime.drowsyPace;
+    game.pathTick++;
+    moveEntityTowards(worker, worker.x + 100, worker.y, worker.speed, false, step * pace);
+    escortSettler(guard, {
+      dt: step, isWaveActive: false, markedResources: [markedTree], resourceKind: new Map([[markedTree, 'tree']])
+    });
+    const escortSpeedMatchesWorker = Math.abs(Math.hypot(worker.aimVx, worker.aimVy) -
+      Math.hypot(guard.aimVx, guard.aimVy)) < 0.01;
 
     const { idlePastime } = await import('/js/domains/colony/settlers/settlers.idle.js');
     guard.x = townHall.x + 100;
@@ -161,6 +181,7 @@ Object.assign(window.sim, (() => {
       movementUnchanged: Math.abs(normalDistance - drowsyDistance) < 0.01,
       torchTravelSlowed: torchPace === GAME_CONFIG.daytime.drowsyPace,
       escortPairTravelSlowed: escortPace === GAME_CONFIG.daytime.drowsyPace && guardPace === GAME_CONFIG.daytime.drowsyPace,
+      escortSpeedMatchesWorker,
       patrolSlowerAtNight: nightPatrolDistance > 0 && nightPatrolDistance < dayPatrolDistance
     };
   }
@@ -235,13 +256,13 @@ Object.assign(window.sim, (() => {
     const assigned = fetchNightTorch(worker, tick);
     escortSettler(guard, tick);
     const escortWoke = !guard.asleep;
-    const escortedCanReach = !Number.isFinite(nightReach(worker));
+    const escortedCanReach = !Number.isFinite(nightReach(worker, tree));
     const fighterStillLimited = Number.isFinite(nightReach(guard));
     escortSettler(guard, { ...tick, isWaveActive: true });
     return {
       pickedOffWatchGuard, rejectsFighterAsTarget, assigned, escortWoke, escortedCanReach, fighterStillLimited,
       releasedBoth: worker.escortId == null && guard.escortingId == null,
-      reachRestrictedAgain: Number.isFinite(nightReach(worker))
+      reachRestrictedAgain: Number.isFinite(nightReach(worker, tree))
     };
   }
 

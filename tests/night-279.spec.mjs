@@ -39,6 +39,7 @@ test('night work slows actions but not movement; dark travel slows its torch or 
     movementUnchanged: true,
     torchTravelSlowed: true,
     escortPairTravelSlowed: true,
+    escortSpeedMatchesWorker: true,
     patrolSlowerAtNight: true
   });
 });

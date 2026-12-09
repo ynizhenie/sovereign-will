@@ -487,7 +487,7 @@ export function escortSettler(s, tick) {
   const d = Math.hypot(w.x - s.x, w.y - s.y);
   if (s.escortFollowing ? d > range * 0.25 : d > range * 0.5) {
     s.escortFollowing = true;
-    moveEntityTowards(s, w.x, w.y, s.speed, false, tick.dt, true);
+    moveEntityTowards(s, w.x, w.y, w.speed, false, tick.dt);
   } else {
     s.escortFollowing = false;
     if (d > range * 0.1) faceTowards(s, w.x + (w.x - townHall.x), w.y + (w.y - townHall.y));
