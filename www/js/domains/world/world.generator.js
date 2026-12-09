@@ -120,6 +120,66 @@ function waterGridKeys() {
   return waterGridCache.keys;
 }
 
+/** @param {import('../../engine/world/types.js').Point} resource */
+function ensureSandUnderResource(resource) {
+  const { gx, gy } = getGridPos(resource.x, resource.y);
+  if (!game.waterTiles.some(tile => {
+    const grid = getGridPos(tile.x, tile.y);
+    return grid.gx === gx && grid.gy === gy;
+  })) return;
+  game.waterTiles = game.waterTiles.filter(tile => {
+    const grid = getGridPos(tile.x, tile.y);
+    return grid.gx !== gx || grid.gy !== gy;
+  });
+  const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+  if (!game.beachTiles.some(tile => {
+    const grid = getGridPos(tile.x, tile.y);
+    return grid.gx === gx && grid.gy === gy;
+  })) game.beachTiles.push({ x, y });
+  resetTileIndex();
+}
+
+function removeIsolatedSandCells() {
+  const keyOf = (gx, gy) => `${gx},${gy}`;
+  const waterByKey = new Map(game.waterTiles.map(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return [keyOf(gx, gy), tile];
+  }));
+  const sand = new Set([...game.beachTiles, ...game.desertTiles].map(tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return keyOf(gx, gy);
+  }));
+  const isolated = [];
+  for (const key of sand) {
+    const [gx, gy] = key.split(',').map(Number);
+    if (gx <= 0 || gy <= 0 || gx >= game.COLS - 1 || gy >= game.ROWS - 1 ||
+        waterByKey.has(key) || isTileOccupied(gx * TILE_SIZE + 15, gy * TILE_SIZE + 15)) continue;
+    const neighbours = [[gx - 1, gy], [gx + 1, gy], [gx, gy - 1], [gx, gy + 1]]
+      .map(([x, y]) => waterByKey.get(keyOf(x, y)));
+    if (neighbours.some(water => !water)) continue;
+    isolated.push({
+      key,
+      x: gx * TILE_SIZE + 15,
+      y: gy * TILE_SIZE + 15,
+      isOcean: neighbours.some(water => water?.isOcean)
+    });
+  }
+  if (!isolated.length) return;
+  const removed = new Set(isolated.map(tile => tile.key));
+  const keepLand = tile => {
+    const { gx, gy } = getGridPos(tile.x, tile.y);
+    return !removed.has(keyOf(gx, gy));
+  };
+  game.beachTiles = game.beachTiles.filter(keepLand);
+  game.desertTiles = game.desertTiles.filter(keepLand);
+  game.savannaTiles = game.savannaTiles.filter(keepLand);
+  game.waterTiles.push(...isolated.map(({ x, y, isOcean }) => ({
+    x, y, isOcean, isFishing: false, fishTimer: 0,
+    fishCount: GAME_CONFIG.fishing.fishCapacity, fishRegrowTimer: 0
+  })));
+  resetTileIndex();
+}
+
 function pointTouchesWaterCorner({ x, y }) {
   const { gx, gy } = getGridPos(x, y);
   return touchesWaterCorner(gx, gy);
@@ -163,9 +223,14 @@ function relinkOres(kind) {
   }
 }
 
-export function placeOre(kind, spot, spawner = null) {
+/** @param {boolean} [allowWaterToSand] */
+export function placeOre(kind, spot, spawner = null, allowWaterToSand = false) {
   const source = spawner || getOreSpawners(kind)
     .reduce((nearest, rock) => !nearest || Math.hypot(rock.x - spot.x, rock.y - spot.y) < Math.hypot(nearest.x - spot.x, nearest.y - spot.y) ? rock : nearest, null);
+  if (allowWaterToSand) {
+    if (source) ensureSandUnderResource(source);
+    ensureSandUnderResource(spot);
+  }
   clearResourcesAtOreSource(spot);
   const ore = addMapResource(ORE_KINDS[kind].resource, spot.x, spot.y);
   if (source) Object.assign(ore, { oreSpawnerX: source.x, oreSpawnerY: source.y });
@@ -240,6 +305,8 @@ export function placeOreSpawners(kind, count, nearStart = null) {
   if (count <= 0 || getOreSpawnerRadius() <= 0 || getMapCount('orePerSpawner', 5) <= 0) return;
   const radius = getOreSpawnerRadius();
   const hall = getGridPos(townHall.x, townHall.y);
+  const hasOreAt = (x, y) => game.ironOres.some(ore => ore.x === x && ore.y === y) ||
+    game.coalOres.some(ore => ore.x === x && ore.y === y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
   const startsAtBase = rock => inStartTerritory(rock.x, rock.y, hall, startHalf);
   // (#299) on a big map (hundreds of spawners, tens of thousands of rocks) the walk from the hall is worked
@@ -273,7 +340,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     };
     // a reachable rock source in the start zone first; further sources stay at least six tiles apart
     const startingCount = getOreSpawners(kind).filter(startsAtBase).length;
-    const forceStart = n === 0;
+    const forceStart = n === 0 && GAME_CONFIG.continent.guaranteedStartOre !== false;
     const forceOutside = n > 0;
     const candidates = game.naturalRocks.filter(r => !r.oreSpawner && !pointTouchesWaterCorner(r) &&
       !isWithinTownHallResourceBuffer(r.x, r.y) &&
@@ -283,14 +350,14 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     const close = forceStart && nearStart ? candidates.filter(r => Math.hypot(r.x - nearStart.x, r.y - nearStart.y) <= nearStart.r) : [];
     const from = close.length ? close : candidates;
     let spawner = from.length ? from[Math.floor(rand() * from.length)] : null;
-    if (!spawner && placeRockOutcrop(forceStart)) {
+    if (!spawner && (n > 0 || GAME_CONFIG.continent.guaranteedStartOre !== false) && placeRockOutcrop(forceStart)) {
       spawner = forceStart ? game.naturalRocks.at(-1) : game.naturalRocks.filter(r =>
         !r.oreSpawner && !startsAtBase(r) && !pointTouchesWaterCorner(r) &&
         !near[Math.floor(r.y / TILE_SIZE) * game.COLS + Math.floor(r.x / TILE_SIZE)]).at(-1);
     }
     const spots = spawner ? generatedOreSpots(spawner, radius) : [];
     let reachable = spots.filter(s => isOreSpotExposed(s, reach));
-    if (!reachable.length && (!big || forceStart)) {
+    if (!reachable.length && (!big || forceStart) && GAME_CONFIG.continent.guaranteedStartOre !== false) {
       if (spawner) keepAway(spawner);
       if (placeRockOutcrop(startingCount === 0)) {
         spawner = game.naturalRocks[game.naturalRocks.length - 1];
@@ -302,7 +369,9 @@ export function placeOreSpawners(kind, count, nearStart = null) {
             const gx = hall.gx + dx, gy = hall.gy + dy;
             if (getReachSteps(reach, gx, gy) < 0 || touchesWaterCorner(gx, gy)) continue;
             const center = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
-            game.naturalRocks = game.naturalRocks.filter(r => Math.hypot(r.x - center.x, r.y - center.y) > TILE_SIZE);
+            if (isWithinTownHallResourceBuffer(center.x, center.y)) continue;
+            if (game.naturalRocks.some(r => r.oreSpawner && Math.hypot(r.x - center.x, r.y - center.y) <= TILE_SIZE)) continue;
+            game.naturalRocks = game.naturalRocks.filter(r => r.oreSpawner || Math.hypot(r.x - center.x, r.y - center.y) > TILE_SIZE);
             game.naturalRocks.push({ x: center.x, y: center.y, hp: 100, maxHp: 100, oreSpawner: kind });
             spawner = game.naturalRocks[game.naturalRocks.length - 1];
             resetTileIndex();
@@ -310,6 +379,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
             const adjacent = [[1, 0], [-1, 0], [0, 1], [0, -1]]
               .map(([ox, oy]) => ({ gx: gx + ox, gy: gy + oy }))
               .find(p => getReachSteps(freshReach, p.gx, p.gy) >= 0 && !touchesWaterCorner(p.gx, p.gy) &&
+                !isWithinTownHallResourceBuffer(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15) &&
                 isSpawnSpotFree(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15));
             if (adjacent) reachable = [{ x: adjacent.gx * TILE_SIZE + 15, y: adjacent.gy * TILE_SIZE + 15 }];
             if (!adjacent) {
@@ -317,7 +387,8 @@ export function placeOreSpawners(kind, count, nearStart = null) {
                 for (let ox = -2; ox <= 2; ox++) {
                   const px = gx + ox, py = gy + oy;
                   const spot = { x: px * TILE_SIZE + 15, y: py * TILE_SIZE + 15 };
-                  if (getReachSteps(freshReach, px, py) >= 0 && !touchesWaterCorner(px, py) && isSpawnSpotFree(spot.x, spot.y)) {
+                  if (getReachSteps(freshReach, px, py) >= 0 && !touchesWaterCorner(px, py) &&
+                      !isWithinTownHallResourceBuffer(spot.x, spot.y) && isSpawnSpotFree(spot.x, spot.y)) {
                     reachable = [spot];
                     break;
                   }
@@ -335,7 +406,8 @@ export function placeOreSpawners(kind, count, nearStart = null) {
             if (touchesWaterCorner(gx, gy) || !isSpawnSpotFree(center.x, center.y) || isWithinTownHallResourceBuffer(center.x, center.y)) continue;
             const ore = [[1, 0], [-1, 0], [0, 1], [0, -1]]
               .map(([ox, oy]) => ({ x: center.x + ox * TILE_SIZE, y: center.y + oy * TILE_SIZE }))
-              .find(p => isOreSpotExposed(p, reach) && !pointTouchesWaterCorner(p) && isSpawnSpotFree(p.x, p.y));
+              .find(p => isOreSpotExposed(p, reach) && !pointTouchesWaterCorner(p) &&
+                !isWithinTownHallResourceBuffer(p.x, p.y) && isSpawnSpotFree(p.x, p.y));
             if (ore) {
               const rock = { x: center.x, y: center.y, hp: 100, maxHp: 100, oreSpawner: kind };
               game.naturalRocks.push(rock);
@@ -349,6 +421,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
     }
     if (!spawner) continue;
     spawner.oreSpawner = kind;
+    ensureSandUnderResource(spawner);
     clearResourcesAtOreSource(spawner);
     keepAway(spawner);
     const ores = getMapCount('orePerSpawner', 5);
@@ -371,12 +444,14 @@ export function placeOreSpawners(kind, count, nearStart = null) {
           const oreSpot = [[1, 0], [-1, 0], [0, 1], [0, -1]]
             .map(([dx, dy]) => ({ gx: gx + dx, gy: gy + dy }))
             .find(p => p.gx >= 0 && p.gy >= 0 && p.gx < game.COLS && p.gy < game.ROWS &&
-              getReachSteps(finalReach, p.gx, p.gy) >= 0 && !touchesWaterCorner(p.gx, p.gy) && !isWithinTownHallResourceBuffer(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15));
+              getReachSteps(finalReach, p.gx, p.gy) >= 0 && !touchesWaterCorner(p.gx, p.gy) &&
+              !isWithinTownHallResourceBuffer(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15) &&
+              !hasOreAt(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15));
           if (!oreSpot) continue;
           const oreX = oreSpot.gx * TILE_SIZE + 15, oreY = oreSpot.gy * TILE_SIZE + 15;
           game.naturalRocks = game.naturalRocks.filter(rock => rock.oreSpawner || rock.x !== oreX || rock.y !== oreY);
           resetTileIndex();
-          placeOre(kind, { x: oreX, y: oreY });
+          placeOre(kind, { x: oreX, y: oreY }, null, true);
           resetTileIndex();
           finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
           if (!oresForKind.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity)) {
@@ -388,6 +463,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
               if (standing) {
                 firstOre.x = oreSpot.gx * TILE_SIZE + 15;
                 firstOre.y = oreSpot.gy * TILE_SIZE + 15;
+                ensureSandUnderResource(firstOre);
                 resetTileIndex();
                 finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
               }
@@ -403,16 +479,14 @@ export function placeOreSpawners(kind, count, nearStart = null) {
         for (let gx = 0; gx < game.COLS; gx++) {
           if (getReachSteps(finalReach, gx, gy) < 0) continue;
           const oreX = gx * TILE_SIZE + 15, oreY = gy * TILE_SIZE + 15;
-          if (isWithinTownHallResourceBuffer(oreX, oreY) || touchesWaterCorner(gx, gy)) continue;
+          if (isWithinTownHallResourceBuffer(oreX, oreY) || touchesWaterCorner(gx, gy) || hasOreAt(oreX, oreY)) continue;
           game.naturalRocks = game.naturalRocks.filter(rock => rock.oreSpawner ||
             rock.x !== oreX || rock.y !== oreY);
-          game.ironOres = game.ironOres.filter(ore => ore.x !== oreX || ore.y !== oreY);
-          game.coalOres = game.coalOres.filter(ore => ore.x !== oreX || ore.y !== oreY);
           for (const listName of ['waterTiles', 'trees', 'cacti', 'boulders', 'grassList', 'sticks', 'pebbles', 'buildings', 'blueprints', 'farmPlots', 'berryBushes']) {
             if (game[listName]) game[listName] = game[listName].filter(item => Math.hypot(item.x - oreX, item.y - oreY) >= 22);
           }
           resetTileIndex();
-          placeOre(kind, { x: oreX, y: oreY });
+          placeOre(kind, { x: oreX, y: oreY }, null, true);
           added = true;
           break;
         }
@@ -421,22 +495,22 @@ export function placeOreSpawners(kind, count, nearStart = null) {
       resetTileIndex();
       finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
     }
-    if (!oresForKind.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity)) {
-      throw new Error(`Unable to place reachable ${kind} ore`);
-    }
+    if (!oresForKind.length) throw new Error(`Unable to place reachable ${kind} ore`);
     for (let gy = 0; gy < game.ROWS && !oresForKind.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity); gy++) {
       for (let gx = 0; gx < game.COLS; gx++) {
         if (getReachSteps(finalReach, gx, gy) < 0) continue;
         const oreSpot = [[1, 0], [-1, 0], [0, 1], [0, -1]]
           .map(([dx, dy]) => ({ gx: gx + dx, gy: gy + dy }))
           .find(p => p.gx >= 0 && p.gy >= 0 && p.gx < game.COLS && p.gy < game.ROWS &&
-            !isWithinTownHallResourceBuffer(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15));
+            !isWithinTownHallResourceBuffer(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15) &&
+            !hasOreAt(p.gx * TILE_SIZE + 15, p.gy * TILE_SIZE + 15));
         if (!oreSpot) continue;
         const standingX = gx * TILE_SIZE + 15, standingY = gy * TILE_SIZE + 15;
         const oreX = oreSpot.gx * TILE_SIZE + 15, oreY = oreSpot.gy * TILE_SIZE + 15;
         game.naturalRocks = game.naturalRocks.filter(rock =>
           rock.oreSpawner || ((rock.x !== standingX || rock.y !== standingY) && (rock.x !== oreX || rock.y !== oreY)));
         oresForKind[0].x = oreX; oresForKind[0].y = oreY;
+        ensureSandUnderResource(oresForKind[0]);
         resetTileIndex();
         finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
         gy = game.ROWS;
@@ -448,10 +522,12 @@ export function placeOreSpawners(kind, count, nearStart = null) {
         const standing = { gx: hall.gx + d - 1, gy: hall.gy };
         if (getReachSteps(finalReach, standing.gx, standing.gy) < 0) continue;
         const spot = { x: (hall.gx + d) * TILE_SIZE + 15, y: hall.gy * TILE_SIZE + 15 };
+        if (hasOreAt(spot.x, spot.y)) continue;
         const standingX = standing.gx * TILE_SIZE + 15, standingY = standing.gy * TILE_SIZE + 15;
         game.naturalRocks = game.naturalRocks.filter(rock =>
           rock.oreSpawner || ((rock.x !== spot.x || rock.y !== spot.y) && (rock.x !== standingX || rock.y !== standingY)));
         oresForKind[0].x = spot.x; oresForKind[0].y = spot.y;
+        ensureSandUnderResource(oresForKind[0]);
         resetTileIndex();
         finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
         break;
@@ -459,6 +535,7 @@ export function placeOreSpawners(kind, count, nearStart = null) {
       for (let d = 3; d <= 12 && !oresForKind.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity); d++) {
         const spot = { x: (hall.gx + d) * TILE_SIZE + 15, y: hall.gy * TILE_SIZE + 15 };
         if (!isOreSpotExposed({ x: (hall.gx + d - 1) * TILE_SIZE + 15, y: spot.y }, finalReach)) continue;
+        if (hasOreAt(spot.x, spot.y)) continue;
         game.naturalRocks = game.naturalRocks.filter(rock => rock.oreSpawner || Math.hypot(rock.x - spot.x, rock.y - spot.y) >= 1);
         if (!isSpawnSpotFree(spot.x, spot.y)) continue;
         oresForKind[0].x = spot.x;
@@ -472,8 +549,9 @@ export function placeOreSpawners(kind, count, nearStart = null) {
           const spot = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
           const exposedByNeighbor = [[1, 0], [-1, 0], [0, 1], [0, -1]]
             .some(([ox, oy]) => getReachSteps(finalReach, gx + ox, gy + oy) >= 0);
-          if (!exposedByNeighbor || isWithinTownHallResourceBuffer(spot.x, spot.y)) continue;
+          if (!exposedByNeighbor || isWithinTownHallResourceBuffer(spot.x, spot.y) || hasOreAt(spot.x, spot.y)) continue;
           const matchingRock = game.naturalRocks.find(rock => rock.x === spot.x && rock.y === spot.y);
+          if (matchingRock?.oreSpawner) continue;
           if (matchingRock) game.naturalRocks.splice(game.naturalRocks.indexOf(matchingRock), 1);
           if (!isSpawnSpotFree(spot.x, spot.y)) continue;
           const existing = oresForKind[0];
@@ -489,9 +567,13 @@ export function placeOreSpawners(kind, count, nearStart = null) {
             finalReach = getSettlerReach({ x: townHall.x, y: townHall.y }, true);
             continue;
           }
+          ensureSandUnderResource(existing);
           break;
         }
       }
+    }
+    if (!oresForKind.some(ore => getReachDistanceToResource(finalReach, ore) < Infinity)) {
+      throw new Error(`Unable to place reachable ${kind} ore`);
     }
     if (big) someNear(game.naturalRocks, spawner.x, spawner.y, (2 * radius + 2) * TILE_SIZE, r => { room.delete(r); });
   }
@@ -906,7 +988,7 @@ function carvePlagueEnemyRoute(start, end, random) {
   for (const name of clearLists) {
     game[name] = game[name].filter(resource => {
       const tile = getGridPos(resource.x, resource.y);
-      return !corridor.has(tile.gy * game.COLS + tile.gx);
+      return !corridor.has(tile.gy * game.COLS + tile.gx) || (name === 'naturalRocks' && resource.oreSpawner);
     });
   }
   resetTileIndex();
@@ -974,7 +1056,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const maxRuins = Math.max(0, Math.floor(GAME_CONFIG.ruins.maxCount));
   count = Math.max(0, Math.min(maxRuins, Math.floor(Number(count) || 0)));
   if (markers === null && count === 0) return;
-  const extraCount = markers === null ? count - 1 : 0;
+  const guaranteedStartRuin = GAME_CONFIG.continent.guaranteedStartRuin !== false;
+  const extraCount = markers === null ? count - (guaranteedStartRuin ? 1 : 0) : 0;
   const sites = [], hall = getGridPos(townHall.x, townHall.y);
   const startHalf = GAME_CONFIG.territory.startTiles / 2;
   const startZone = {
@@ -1040,14 +1123,8 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     }
     game.boars = game.boars.filter(boar => !inside(boar));
     game.waterTiles = game.waterTiles.filter(tile => !inside(tile));
-    const carvedSpawners = new Set(game.naturalRocks.filter(rock => rock.oreSpawner && inside(rock)).map(rock => `${rock.x},${rock.y}`));
-    game.naturalRocks = game.naturalRocks.filter(rock => !inside(rock));
+    game.naturalRocks = game.naturalRocks.filter(rock => !inside(rock) || rock.oreSpawner);
     game.stumps = game.stumps.filter(stump => !inside(stump));
-    // (ore round a rock that's gone with the site: it too, or it never grew back by its source)
-    if (carvedSpawners.size) for (const def of Object.values(GAME_CONFIG.mapResources)) {
-      const list = game[def.list];
-      if (Array.isArray(list)) game[def.list] = list.filter(o => o.oreSpawnerX === undefined || !carvedSpawners.has(`${o.oreSpawnerX},${o.oreSpawnerY}`));
-    }
   };
   const siteHasWater = site => {
     for (let gy = site.gy; gy < site.gy + site.layout.height; gy++) {
@@ -1108,16 +1185,15 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
     };
     for (const [key, [gx, gy]] of cells) {
       const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+      const onBeach = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) =>
+        thingAt(game.waterTiles, (gx + dx) * TILE_SIZE + 15, (gy + dy) * TILE_SIZE + 15));
+      if (onBeach) game.beachTiles.push({ x, y });
       if (wasWater.has(key)) {
         const biome = chooseBiome();
         if (biome === 'desert') game.desertTiles.push({ x, y });
         else if (biome === 'savanna') game.savannaTiles.push({ x, y });
-        else if (biome === 'mountains' && !core.has(key) && !touchesWaterCorner(gx, gy)) addMapResource('natural_rock', x, y);
-        else if (biome === 'forest' && !core.has(key) && rand() < (C.grow.forest.tree || 0)) addMapResource('tree', x, y);
-      }
-      if ([[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) =>
-        thingAt(game.waterTiles, (gx + dx) * TILE_SIZE + 15, (gy + dy) * TILE_SIZE + 15))) {
-        game.beachTiles.push({ x, y });
+        else if (biome === 'mountains' && !onBeach && !core.has(key) && !touchesWaterCorner(gx, gy)) addMapResource('natural_rock', x, y);
+        else if (biome === 'forest' && !onBeach && !core.has(key) && rand() < (C.grow.forest.tree || 0)) addMapResource('tree', x, y);
       }
     }
   };
@@ -1234,6 +1310,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
         else dropValuables = true;
       }
       const yieldContents = {};
+      if (game.gameMode !== 'endless' || game.traderEnabled !== false) yieldContents.coins = roll(lootConfig.coins);
       if (dropValuables) {
         const finds = lootConfig.valuables.slice();
         const findCount = Math.min(finds.length, roll(lootConfig.valuableTypeCount));
@@ -1317,14 +1394,14 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   const maxStartY = Math.min(game.ROWS - BORDER_MARGIN - startLayout.height - 1, territoryMaxY - startLayout.height);
   // (no room for it, a map too small or the start land all water or rock: no ruin there, rather than no game)
   const startingSites = [];
-  if (minStartX <= maxStartX && minStartY <= maxStartY) for (let gy = minStartY; gy <= maxStartY; gy++) {
+  if (guaranteedStartRuin && minStartX <= maxStartX && minStartY <= maxStartY) for (let gy = minStartY; gy <= maxStartY; gy++) {
     for (let gx = minStartX; gx <= maxStartX; gx++) {
       if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
       const site = validSite(gx, gy, startLayout);
       if (site) startingSites.push(site);
     }
   }
-  if (!startingSites.length && minStartX <= maxStartX && minStartY <= maxStartY) {
+  if (guaranteedStartRuin && !startingSites.length && minStartX <= maxStartX && minStartY <= maxStartY) {
     for (let gy = minStartY; gy <= maxStartY; gy++) {
       for (let gx = minStartX; gx <= maxStartX; gx++) {
         if (gx !== minStartX && gy !== minStartY && gx !== maxStartX && gy !== maxStartY) continue;
@@ -1335,7 +1412,7 @@ function placeRuins(count = game.ruinCount ?? GAME_CONFIG.ruins.defaultCount, ma
   }
   const freeStartingSites = startingSites.filter(isFree);
   const options = freeStartingSites.length ? freeStartingSites : startingSites;
-  const startSite = options.length ? options[Math.floor(rand() * options.length)] : null;
+  const startSite = guaranteedStartRuin && options.length ? options[Math.floor(rand() * options.length)] : null;
   const plannedSites = [];
   if (startSite) {
     sites.push(startSite);
@@ -1600,6 +1677,7 @@ export function* generateMapSteps() {
     const editorMarkers = game.gameMode === 'editor';
     placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
     for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
+    if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
     return;
   } // (#299: a big map, a continent)
 
@@ -1657,8 +1735,9 @@ export function* generateMapSteps() {
           if (ores[0]) {
             ores[0].x = x;
             ores[0].y = y;
+            ensureSandUnderResource(ores[0]);
           } else {
-            placeOre(kind, { x, y });
+            placeOre(kind, { x, y }, null, true);
           }
           resetTileIndex();
           finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
@@ -1677,9 +1756,10 @@ export function* generateMapSteps() {
         if (oreX < TILE_SIZE || oreX >= game.COLS * TILE_SIZE || isWithinTownHallResourceBuffer(oreX, oreY)) continue;
         game.naturalRocks = game.naturalRocks.filter(rock => rock.oreSpawner ||
           (rock.x !== oreX || rock.y !== oreY) && (rock.x !== standingX || rock.y !== oreY));
+        ores[0].x = oreX; ores[0].y = oreY;
+        ensureSandUnderResource(ores[0]);
         game.waterTiles = game.waterTiles.filter(tile => Math.hypot(tile.x - oreX, tile.y - oreY) >= TILE_SIZE &&
           Math.hypot(tile.x - standingX, tile.y - oreY) >= TILE_SIZE);
-        ores[0].x = oreX; ores[0].y = oreY;
         resetTileIndex();
         finalReach = getSettlerReach({ x: townHall.x, y: townHall.y });
         if (getReachDistanceToResource(finalReach, ores[0]) < Infinity) break;
@@ -1704,6 +1784,7 @@ export function* generateMapSteps() {
   for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
   if (game.plagueMode) ensurePlagueEnemyPaths();
   if (!game.plagueMode) ensureWaterBorder();
+  if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
 }
 
 export function markStartingZoneResources() {
@@ -1734,6 +1815,7 @@ export function startingBoarCount() {
 }
 
 function placeStartingBoars() {
+  if (GAME_CONFIG.continent.guaranteedStartBoars === false) return;
   const target = startingBoarCount(), half = GAME_CONFIG.territory.startTiles / 2;
   const inStart = boar => {
     const gx = Math.floor(boar.x / TILE_SIZE), gy = Math.floor(boar.y / TILE_SIZE);

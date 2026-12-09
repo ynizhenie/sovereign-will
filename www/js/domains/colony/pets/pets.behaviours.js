@@ -2,18 +2,20 @@
 // (a beast), the undead's ghost. They live in game.settlers like the rest, but on their own ways (tickPet):
 // - a dog / a beast: keeps by the nearest soldier (the hall, with none), goes for an enemy near it, gets
 //   hungry and is fed by a settler (feedPet), fed a few times goes off to relieve itself (petRelieve), sleeps
-//   now and then with no enemy about; a dog flushes a boar hidden in the grass, a beast eats a corpse by itself;
+//   now and then with no enemy about, or by its shelter to heal when hurt; a dog flushes a boar hidden in the grass,
+//   a beast eats a corpse by itself;
 // - a ghost: hovers by a grave, goes with a necromancer to a fight, flies into an enemy (it panics), and is
 //   gone a while, back by a grave. It can't be hurt.
 // Possessed, they move by hand and take their own orders (a bite, a corpse, a dive).
 
-import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, game, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
-import { moveEntityTowards } from '../../../engine/movement/index.js';
+import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
+import { TILE_SIZE, game, getGridPos, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { deselectSettler, faceTowards, getRecentAttacker, petKindOf, playerControlled } from '../settlers/index.js';
-import { fetchFromStorage, returnFood, stockLeft, takeFood } from '../storage/index.js';
+import { fetchFromStorage, isFoodKind, returnFood, stockLeft, takeFood } from '../storage/index.js';
+import { getPlayerFaction } from '../../factions/index.js';
 import { getWeaponStats } from '../equipment/index.js';
-import { performAttack } from '../../conflict/combat/index.js';
+import { baseRadiusToward, performAttack } from '../../conflict/combat/index.js';
 import { ghostScare, isStunned } from '../../conflict/morale/index.js';
 import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { isTileOccupied } from '../../economy/building/index.js';
@@ -22,7 +24,7 @@ import { playSound } from '../../../app/index.js';
 const config = () => GAME_CONFIG.pets;
 
 // What a settler brings a pet: the first of `foods` there is some of (ready food lies in the mix, see stockLeft)
-const petFood = () => config().foods.find(id => stockLeft(id) >= 1);
+const petFood = () => config().foods.find(id => stockLeft(id) >= 1 && (!GAME_CONFIG.foodKinds[id] || isFoodKind(id)));
 
 export const isPetHungry = pet => (pet.petHunger || 0) >= 1;
 
@@ -80,6 +82,20 @@ function tickBeast(s, tick, kind) {
     : keeper
       ? nearest(nearbyFoes, s)
     : nearest(foesNear(s.x, s.y, Infinity), s);
+  if (s.petHealing && (foe || tick.isWaveActive)) {
+    s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
+  }
+  if (!foe && kind === 'beast' && s.petHungry && getPlayerFaction().id === 'demons') {
+    const corpse = nearest(game.corpses.filter(co => Math.hypot(co.x - s.x, co.y - s.y) < 12 * TILE_SIZE && !co.raising), s);
+    if (corpse) {
+      s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
+      if (devour(s, corpse, tick)) return 'petDevour';
+    }
+  }
+  if (s.hp < s.maxHp && !foe && !tick.isWaveActive) {
+    const recovery = sleepToHeal(s, tick, kind);
+    if (recovery) return recovery;
+  }
   // asleep: till an enemy comes near or a wave's on
   if (s.petSleep > 0) {
     if (foe || tick.isWaveActive) s.petSleep = 0;
@@ -91,11 +107,6 @@ function tickBeast(s, tick, kind) {
     if (Math.hypot(foe.x - s.x, foe.y - s.y) > bite.approach + foe.radius) moveEntityTowards(s, foe.x, foe.y, speed, false, tick.dt);
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
-  }
-  // a beast, hungry: a corpse
-  if (kind === 'beast' && s.petHungry) {
-    const corpse = nearest(game.corpses.filter(co => Math.hypot(co.x - s.x, co.y - s.y) < 12 * TILE_SIZE && !co.raising), s);
-    if (corpse && devour(s, corpse, tick)) return 'petDevour';
   }
   // a dog: a boar hidden in the grass, flushed out (the hunters see it and go after it)
   if (kind === 'dog' && !s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
@@ -124,14 +135,88 @@ function tickBeast(s, tick, kind) {
   }
   s.petFollowing = false;
   // nothing about: now and then a sleep
-  if (!tick.isWaveActive && rand() < c.sleepChance * tick.dt) s.petSleep = c.sleepSeconds[0] + rand() * (c.sleepSeconds[1] - c.sleepSeconds[0]);
+  if (s.hp >= s.maxHp && !tick.isWaveActive && rand() < c.sleepChance * tick.dt) {
+    s.petSleep = c.sleepSeconds[0] + rand() * (c.sleepSeconds[1] - c.sleepSeconds[0]);
+  }
   s.isIdle = true;
   return 'petRest';
 }
 
-// A beast at a corpse: eats it (devourSeconds), and it's gone; fed, and a little healed. False once it can't
+const SLEEP_NEIGHBOURS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+
+function insideBase(x, y) {
+  const dx = x - townHall.x, dy = y - townHall.y;
+  return Math.hypot(dx, dy) <= baseRadiusToward(Math.atan2(dy, dx));
+}
+
+function petSleepAssignment(s, kind) {
+  const reach = getSettlerReach(s);
+  const occupied = (gx, gy) => game.settlers.some(o => {
+    if (o === s) return false;
+    const spot = o.petHealSpot || o.sleepSpot;
+    if (!spot) return false;
+    const tile = getGridPos(spot.x, spot.y);
+    return tile.gx === gx && tile.gy === gy;
+  });
+  const usable = (gx, gy) => {
+    const spot = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
+    if (!insideBase(spot.x, spot.y) || isTileBlockedForSettler(gx, gy) ||
+      getReachSteps(reach, gx, gy) === -1 || occupied(gx, gy)) return null;
+    return spot;
+  };
+  const homeType = kind === 'dog' ? 'tent' : 'demon_den';
+  /** @type {(import('../../../engine/world/types.js').Building | import('../../../engine/world/types.js').TownHall)[]} */
+  const homes = game.buildings.filter(b => b.side !== 'red' && b.type === homeType && insideBase(b.x, b.y))
+    .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+  homes.push(townHall);
+
+  if (s.petHealHome && s.petHealSpot && (s.petHealHome === townHall || game.buildings.includes(s.petHealHome))) {
+    const tile = getGridPos(s.petHealSpot.x, s.petHealSpot.y);
+    if (homes.includes(s.petHealHome) && usable(tile.gx, tile.gy)) return { home: s.petHealHome, spot: s.petHealSpot };
+  }
+
+  for (const home of homes) {
+    const grid = getGridPos(home.x, home.y);
+    let best = null, bestSteps = Infinity;
+    for (const [dx, dy] of SLEEP_NEIGHBOURS) {
+      const gx = grid.gx + dx, gy = grid.gy + dy, spot = usable(gx, gy);
+      if (!spot) continue;
+      const steps = getReachSteps(reach, gx, gy);
+      if (steps < bestSteps) { best = spot; bestSteps = steps; }
+    }
+    if (best) return { home, spot: best };
+  }
+  return null;
+}
+
+function sleepToHeal(s, tick, kind) {
+  const assignment = petSleepAssignment(s, kind);
+  if (!assignment) {
+    s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
+    return false;
+  }
+  s.petHealing = true;
+  s.petHealHome = assignment.home;
+  s.petHealSpot = assignment.spot;
+  if (Math.hypot(assignment.spot.x - s.x, assignment.spot.y - s.y) > 12) {
+    s.petSleep = 0;
+    moveEntityTowards(s, assignment.spot.x, assignment.spot.y, s.speed, false, tick.dt);
+    return 'petHeal';
+  }
+  if (s.petSleep <= 0) s.petSleep = config().sleepSeconds[1];
+  const shelter = 'type' in assignment.home ? getDefinition('buildings', assignment.home.type) : null;
+  const healing = shelter?.healPerSecond || GAME_CONFIG.daytime.sleepHealPerSecond;
+  s.hp = Math.min(s.maxHp, s.hp + healing * tick.dt);
+  s.petSleep = Math.max(0, s.petSleep - tick.dt);
+  if (s.hp >= s.maxHp) {
+    s.petHealing = false; s.petHealHome = null; s.petHealSpot = null;
+  }
+  return 'petSleep';
+}
+
+// A beast at a corpse: eats it (devourSeconds), and it's gone; fed and fully healed. False once it can't
 export function devour(s, corpse, tick) {
-  if (!game.corpses.includes(corpse)) { s.devouring = 0; return false; }
+  if (getPlayerFaction().id !== 'demons' || !game.corpses.includes(corpse)) { s.devouring = 0; return false; }
   if (Math.hypot(corpse.x - s.x, corpse.y - s.y) > 16) { moveEntityTowards(s, corpse.x, corpse.y, s.speed, false, tick.dt); return true; }
   faceTowards(s, corpse.x, corpse.y);
   s.working = 0.1; s.workKind = 'devour';
@@ -141,7 +226,7 @@ export function devour(s, corpse, tick) {
   game.corpses.splice(game.corpses.indexOf(corpse), 1);
   s.petHunger = 0; s.petHungry = false;
   petAte(s);
-  s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.3);
+  s.hp = s.maxHp;
   playSound('eat', s);
   return false;
 }

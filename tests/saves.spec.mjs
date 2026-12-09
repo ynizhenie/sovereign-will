@@ -1,6 +1,24 @@
 import { test, expect } from './helpers.mjs';
 import { openGame, sim, iconText } from './helpers.mjs';
 
+test('loading a human save restores building costs after an undead menu scene', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    await saveCurrentGame();
+    const data = await saveDataOf(loadSaves()[`world:${worldSeed.value}`]);
+    enterMenuWorld('graveyard');
+    const menuBones = GAME_CONFIG.buildings.warehouse.cost.bones;
+    await loadGame(data);
+    return {
+      faction: sides.player.faction,
+      menuBones,
+      loadedCost: GAME_CONFIG.buildings.warehouse.cost
+    };
+  });
+  expect(result).toEqual({ faction: 'humans', menuBones: 2, loadedCost: { wood: 5 } });
+});
+
 test('native exports write the file into Downloads; if that fails, to cache and the system share sheet (#420)', async ({ page }) => {
   await openGame(page);
   const runs = await page.evaluate(async () => {

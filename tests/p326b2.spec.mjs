@@ -87,6 +87,44 @@ test('spikes: the other side\'s walked straight over, a side\'s own walked round
   expect(r.red).toBe(0);
 });
 
+test('all portals connect within their own side, not across the battle line', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    buildings.splice(0, buildings.length);
+    const half = game.WORLD_WIDTH / 2;
+    const y = Math.floor(game.ROWS / 2) * TILE_SIZE + 15;
+    const at = (side, fraction) => {
+      const x = side === 'green' ? half * fraction : half + half * fraction;
+      return { x: Math.floor(x / TILE_SIZE) * TILE_SIZE + 15, y };
+    };
+    for (const side of ['green', 'red']) {
+      for (const fraction of [0.08, 0.22, 0.52, 0.75]) {
+        buildings.push({ type: 'portal', side, ...at(side, fraction) });
+      }
+    }
+    const travel = (side, targetSide = side) => {
+      const own = buildings.filter(portal => portal.side === side);
+      const source = side === 'red' && targetSide === 'green' ? own.at(-1) : own[0];
+      const entity = { x: source.x, y: source.y };
+      const target = at(targetSide, 0.92);
+      const result = takePortal(entity, target.x, target.y, side);
+      return { steppedThrough: result === true, onSameSide: (entity.x < half) === (side === 'green') };
+    };
+    return {
+      green: travel('green'),
+      red: travel('red'),
+      greenToRedTarget: travel('green', 'red'),
+      redToGreenTarget: travel('red', 'green')
+    };
+  });
+  expect(result).toEqual({
+    green: { steppedThrough: true, onSameSide: true },
+    red: { steppedThrough: true, onSameSide: true },
+    greenToRedTarget: { steppedThrough: true, onSameSide: true },
+    redToGreenTarget: { steppedThrough: true, onSameSide: true }
+  });
+});
+
 test('a red archer goes up its side\'s platform and shoots from it; the red go through their own portals (#326)', async ({ page }) => {
   await openBattle(page);
   const r = await page.evaluate(() => {
@@ -106,6 +144,27 @@ test('a red archer goes up its side\'s platform and shoots from it; the red go t
     return { up, shot, through };
   });
   expect(r).toEqual({ up: true, shot: true, through: true });
+});
+
+test('a red archer finds a reachable platform entrance when the nearest side is sealed', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.lineup = [];
+    put('b', 'watchtower', 28, 12);
+    for (const [gx, gy] of [[27, 11], [28, 10], [29, 11]]) put('b', 'wall_stone', gx, gy);
+    put('u', 'humans:bow', 28, 6);
+    put('u', 'humans:sword', 18, 12);
+    settlers[0].hp = settlers[0].maxHp = 1_000_000;
+    let onPlatform = false, shot = false;
+    fight(15, () => {
+      const enemy = enemies[0];
+      onPlatform ||= !!enemy?.platform && Math.hypot(enemy.x - enemy.platform.x, enemy.y - enemy.platform.y) < 1;
+      shot ||= projectiles.some(projectile => projectile.fromEnemy && projectile.fromTower);
+      return onPlatform && shot;
+    });
+    return { onPlatform, shot };
+  });
+  expect(result).toEqual({ onPlatform: true, shot: true });
 });
 
 test('archers on opposing platforms can hit each other', async ({ page }) => {
@@ -246,4 +305,25 @@ test('a battle\'s settings: night and rain are only to look at; blight is unavai
   await page.click('#play-button');
   expect(await page.evaluate(() => [getWeather().kind, getDayPhase()])).toEqual(['clear', 'morning']);
   expect(errors).toEqual([]);
+});
+
+test('enemy hand torches line up with the holding hand and move aside during a swing', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const enemy = { enemyKey: 'raider', weapon: 'sword', facing: Math.PI, radius: 11, visualRadius: 11, torch: true };
+    const originalMoveTo = ctx.moveTo, points = [];
+    ctx.moveTo = function (x, y) { points.push([x, y]); return originalMoveTo.call(this, x, y); };
+    try {
+      drawHandTorch(enemy.facing, enemy.radius, enemy);
+      drawSideTorch(enemy.facing, enemy.radius);
+    }
+    finally { ctx.moveTo = originalMoveTo; }
+    enemy.swingT = 0.3;
+    return {
+      handMatchesFacing: points[0][1] > 0,
+      fightingTorchStaysLow: points[1][1] > 0,
+      movesAsideDuringSwing: torchAtSide(enemy, true, true)
+    };
+  });
+  expect(result).toEqual({ handMatchesFacing: true, fightingTorchStaysLow: true, movesAsideDuringSwing: true });
 });

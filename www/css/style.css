@@ -397,10 +397,7 @@ body.menu-world #defeat-overlay { display: none !important; }
 .main-menu-content[data-screen="plague"] { max-height: var(--menu-room); overflow-y: auto; }
 .plague-menu { gap: 12px; }
 .plague-spawn-settings { display: flex; flex-direction: column; gap: 10px; text-align: left; }
-.plague-range { display: flex; flex-direction: column; gap: 6px; }
-.plague-range-fields { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.plague-range-fields[hidden] { display: none; }
-.plague-spawn-settings .menu-number { width: 72px; }
+.plague-spawn-settings .menu-number { width: 72px; align-self: center; }
 .wave-settings.endless-world-settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -846,13 +843,6 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .save-import-actions .btn { padding: 8px 16px; font-size: 13px; }
 /* (nothing saved yet: said in the middle, as the list would be) */
 #save-list .item-list-empty, #map-manager-list .item-list-empty { grid-column: 1 / -1; width: 100%; align-self: stretch; text-align: center; font-size: 14px; color: var(--text-dim, #a9b0a0); padding: 10px 0; }
-/* the Plague's two ranges: a label, then from – to */
-.plague-range-fields { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.plague-range-fields[hidden] { display: none; }
-.plague-range-fields input { width: 72px; }
-.plague-range > div:first-child { text-align: center; }
-.plague-range-mode { width: 100%; }
-.plague-range-option { flex: 1; min-height: 32px; cursor: pointer; }
 /* (the one button above the settings now: across the screen) */
 #main-menu .main-menu-content[data-screen="endless"] > #endless-load,
 #main-menu .main-menu-content[data-screen="plague"] > #plague-load,
@@ -887,15 +877,15 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
   overflow-y: auto;
   touch-action: pan-y;
 }
+#pause-menu .main-menu-content {
+  max-height: calc(100vh / var(--ui-scale, 1) - 24px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
 @media (orientation: landscape) and (max-height: 600px) {
   #main-menu .main-menu-content[data-screen="home"] {
     max-height: none;
     overflow: visible;
-  }
-  #pause-menu .main-menu-content {
-    max-height: calc(100vh / var(--ui-scale, 1) - 24px);
-    overflow-y: auto;
-    touch-action: pan-y;
   }
 }
 #main-menu .main-menu-content.generator-screen[data-screen="generator"] {
@@ -914,6 +904,19 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 .generator-fields h3 { margin: 8px 0 2px; font-size: 12px; font-weight: bold; color: #d4cfb6; }
 .generator-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .generator-field { display: flex; align-items: center; gap: 10px; color: #eee; }
+.generator-toggle-row { font-size: 13px; font-weight: normal; text-transform: none; }
+.generator-toggle-row > span { color: #fff; }
+.generator-toggle-row .generator-land-switch { position: relative; flex: none; width: 58px; height: 30px; margin-left: auto; padding: 0;
+  appearance: none; border: none; border-radius: 15px; background: #1e1f19;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: pointer; transition: background-color 0.25s ease; }
+.generator-toggle-row .generator-land-switch::after { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+  border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8e2, #d9cfae 70%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); content: ''; transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.generator-toggle-row .generator-land-switch[aria-checked="true"] { background: #4f7a3a;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 10px rgba(120, 190, 90, 0.35); }
+.generator-toggle-row .generator-land-switch[aria-checked="true"]::after { transform: translateX(28px); }
+.generator-toggle-row .generator-land-switch:focus-visible { outline: 2px solid #f1c40f; outline-offset: 3px; }
 .generator-field > span:first-child { flex: 0 0 40%; min-width: 0; }
 .generator-field > span:last-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: #d4cfb6; }
 .generator-field input[type="number"] { width: 64px; padding: 4px; background: #111318; border: 1px solid #353a46; border-radius: 4px; color: #fff; text-align: center; }
@@ -1008,27 +1011,46 @@ body.defeated #dock, body.defeated #hud-bottom, body.defeated #resource-strip { 
 .trader-modal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
   padding: 16px; background: rgba(0, 0, 0, 0.68); }
 .trader-modal[hidden] { display: none; }
-.trader-panel { zoom: var(--ui-scale, 1); width: min(94vw, 620px); max-height: min(88vh, 720px); overflow-y: auto;
+.trader-panel { zoom: var(--ui-scale, 1); width: min(94vw, 900px); max-height: min(calc(88vh / var(--ui-scale, 1)), calc(720px / var(--ui-scale, 1))); overflow-y: auto;
   padding: 18px; color: #f5e6ca; background: linear-gradient(145deg, #332719, #1d1b18 60%, #292014);
   border: 2px solid #b88946; border-radius: 10px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75); }
 .trader-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .trader-heading h2 { margin: 0; color: #ffe0a2; font-size: 22px; }
 .trader-heading p { margin: 6px 0 0; color: #d3c3a5; }
+.trader-balance { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: #f1c778; font-size: 13px; }
+.trader-balance .ic { width: 18px; height: 18px; }
+.trader-tabs { display: flex; gap: 8px; margin-top: 16px; }
+.trader-tab { flex: 1; padding: 7px 10px; color: #d9c9ad; background: rgba(0, 0, 0, 0.28); border: 1px solid #665034; border-radius: 5px; }
+.trader-tab.active { color: #fff4dc; background: #66502f; border-color: #b88946; }
 .trader-panel h3 { margin: 18px 0 10px; color: #f1c778; font-size: 15px; }
-.trader-close { flex: 0 0 auto; padding: 4px 8px; min-width: 36px; }
-.trader-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px; }
+.icon-close-button { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; }
+.icon-close-button .ic { flex: none; width: 18px; height: 18px; }
+.trader-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .trader-offer { display: grid; gap: 7px; padding: 10px; background: rgba(0, 0, 0, 0.28); border: 1px solid #665034; border-radius: 7px; }
 .trader-offer-item { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #fff4dc; }
 .trader-offer-item .ic { width: 24px; height: 24px; flex: 0 0 24px; }
+.trader-offer-item del, .trader-offer-cost del { color: #a99a85; }
 .trader-offer-stock, .trader-offer-cost { color: #d9c9ad; font-size: 12px; }
+.trader-discount { color: #9ee09a; font-weight: 700; }
+.trader-surcharge { color: #ec7063; font-weight: 700; }
 .trader-exchange { min-height: 34px; padding: 5px 8px; color: #fff4dc; background: #66502f; border: 1px solid #b88946; border-radius: 5px; }
 .trader-exchange:disabled { opacity: 0.45; cursor: default; }
 .trader-exchange .ic { width: 16px; height: 16px; vertical-align: middle; }
-.trader-leave { display: block; margin: 16px 0 0 auto; padding: 7px 12px; color: #fff4dc; background: #61352b; border: 1px solid #b76b51; border-radius: 5px; }
+.trader-leave { display: block; margin: 16px auto 0; padding: 7px 12px; color: #fff4dc; background: #61352b; border: 1px solid #b76b51; border-radius: 5px; }
+@media (max-width: 700px) {
+  .trader-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 480px) {
-  .trader-panel { padding: 13px; }
+  .trader-panel { padding: 10px; }
   .trader-heading h2 { font-size: 18px; }
-  .trader-offers { grid-template-columns: 1fr; }
+  .trader-tabs { margin-top: 12px; }
+  .trader-panel h3 { margin: 12px 0 8px; }
+  .trader-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .trader-offer { gap: 5px; padding: 7px; }
+  .trader-offer-item { gap: 5px; font-size: 12px; }
+  .trader-offer-item .ic { width: 20px; height: 20px; flex-basis: 20px; }
+  .trader-offer-stock, .trader-offer-cost { font-size: 11px; }
+  .trader-exchange { padding: 5px 4px; font-size: 10px; }
 }
 
 /* ========================================== */
@@ -1270,7 +1292,6 @@ body.resources-open[data-hud="endless"]:not(.menu-world) #resources-panel {
 /* it pops once the sheet has sunk away (until then it would stand above it) */
 body.placing:not(.sheet-open) #placing-chip { display: flex; animation: chip-pop 0.35s var(--spring) 0.22s both; }
 .placing-what { border: none; background: none; color: #fff; font: inherit; font-size: 13px; padding: 9px 14px; cursor: pointer; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
-.placing-close { border: none; color: #fff; padding: 0 14px; font-size: 14px; cursor: pointer; }
 .placing-close[hidden] { display: none; }
 /* the sheet's frame rises in and sinks away (display flips at the end of the way out) */
 /* (#279) the one scroll of a sheet: what's in it doesn't scroll by itself (two scroll bars) */
@@ -1593,8 +1614,6 @@ body[data-hud="plague"] .plague-upgrades-toggle {
 }
 .plague-upgrades-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plague-upgrades-heading h2 { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-#plague-upgrades-close { display: flex; flex: 0 0 36px; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; padding: 0; }
-#plague-upgrades-close .ic { flex: none; }
 .plague-character-stats {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1787,6 +1806,46 @@ body.menu-ui-hidden #menu-flags { display: none; }
   width: 100%;
   text-align: center;
 }
+#main-menu .settings-reset-open { width: 36px; height: 36px; }
+#main-menu .settings-reset-open .ic { width: 22px; height: 22px; }
+.settings-reset-screen { gap: 10px; }
+.settings-reset-screen > p { margin: 0; text-align: center; color: var(--text-bright); }
+.reset-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+.reset-all-option { border-bottom: 1px solid rgba(255, 255, 255, 0.16); padding-bottom: 8px; }
+.reset-settings-options { display: grid; gap: 4px; }
+.reset-choice { flex: 0 0 58px; }
+.reset-choice.partial::after { transform: translateX(14px); }
+.reset-settings-actions { display: flex; gap: 8px; margin-top: 6px; }
+.reset-settings-actions > button { flex: 1; min-width: 0; }
+.reset-settings-actions > button:disabled { opacity: 0.5; cursor: default; }
+.reset-confirm-overlay:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(3px);
+}
+.reset-confirm-dialog {
+  width: min(360px, 100%);
+  max-width: 360px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+.reset-confirm-dialog h2, .reset-confirm-dialog p { margin: 0; }
+.reset-confirm-dialog h2 { color: var(--text-bright); font-size: 20px; }
+.reset-confirm-dialog p { color: var(--text-bright); line-height: 1.45; }
 @media (max-width: 899px), (max-height: 519px) {
   #main-menu .main-menu-content[data-screen="settings"] {
     width: min(420px, calc(94vw / var(--menu-zoom)));
@@ -1835,9 +1894,12 @@ body.menu-ui-hidden #menu-flags { display: none; }
 .settings-drawer .language-list { position: static; margin-top: 4px; box-shadow: none; }
 /* Settings' sound and music: how loud, a slider from 0 to 100, its part up to the knob filled */
 .wave-settings.volume-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
-.volume { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 190px; }
-.volume-value { min-width: 26px; text-align: right; font-size: 12px; color: #d4cfb6; font-variant-numeric: tabular-nums; }
-.volume-slider { -webkit-appearance: none; appearance: none; flex: 1; height: 8px; border-radius: 4px; cursor: pointer; margin: 0;
+.volume { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; max-width: 190px; }
+.volume-value { box-sizing: border-box; flex: 0 0 44px; width: 44px; min-width: 0; padding: 3px 2px;
+  background: #111318; border: 1px solid #353a46; border-radius: 4px; color: #e8c76a;
+  text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.volume-unit { flex: none; margin-left: -6px; color: #e8c76a; font-size: 12px; }
+.volume-slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 8px; border-radius: 4px; cursor: pointer; margin: 0;
   background: linear-gradient(to right, #6fa34f 0 var(--fill, 100%), #1e1f19 var(--fill, 100%) 100%);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); }
 .volume-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%;
@@ -2013,7 +2075,6 @@ body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .wave-settings > div:not([class]):first-child,
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .endless-world-settings > div > div:first-child,
 #main-menu [data-screen="editor"] .editor-marker-settings > div > div:first-child,
-#main-menu :is([data-screen="endless"], [data-screen="plague"]) .plague-range > div:first-child,
 #main-menu :is([data-screen="endless"], [data-screen="plague"]) .seed-settings > label { text-align: left; align-self: stretch; padding-left: 4px; }
 #main-menu [data-screen="editor"] .wave-settings.switch-row > div[data-i18n="editor.generateLand"] {
   flex: 1;
@@ -2021,4 +2082,3 @@ body[data-hud="battle"] #toast-notification { top: calc((var(--top-h) + 6px + 46
   padding-left: 4px;
   text-align: left;
 }
-#main-menu [data-screen="plague"] .plague-range-fields { justify-content: center; }

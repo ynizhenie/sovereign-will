@@ -397,7 +397,7 @@ export function craftWeapon(type, auto = false, forSettler = null) {
     target.targetEquipment.quiver = true;
     target.targetEquipment.quiverOnly = true;
   }
-  if (!auto) showNotification(t('weapon.made', { name: item.label }), false);
+  if (!auto) showNotification(t('weapon.given', { name: item.label }), false);
   return true;
 }
 

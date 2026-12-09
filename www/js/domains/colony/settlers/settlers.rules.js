@@ -247,7 +247,7 @@ export function damageSettler(settler, amount, attacker = null, attackerTrack = 
 
 // The enemy that hit this settler in the last few seconds, if it's still alive
 export function getRecentAttacker(settler) {
-  const recent = game.pathTick - (settler.lastAttackedTick || -Infinity) < 4 * 60;
+  const recent = game.pathTick - (settler.lastAttackedTick ?? -Infinity) < 4 * 60;
   return recent && game.enemies.includes(settler.lastAttacker) ? settler.lastAttacker : null;
 }
 
@@ -354,7 +354,7 @@ export function dropSettlerLoot(s, corpse = null) {
       if (typeof type !== 'string' || amount <= 0) continue;
       if (type.startsWith('armory:')) {
         for (let count = 0; count < amount; count++) carriedLoot.items.push(type.slice(7));
-      } else if ((GAME_CONFIG.resources[type] && !GAME_CONFIG.resources[type].intangible) || GAME_CONFIG.foodKinds[type]) {
+      } else if ((GAME_CONFIG.resources[type] && (!GAME_CONFIG.resources[type].intangible || GAME_CONFIG.resources[type].currency)) || GAME_CONFIG.foodKinds[type]) {
         carriedLoot.yield[type] = (carriedLoot.yield[type] || 0) + amount;
       }
     }

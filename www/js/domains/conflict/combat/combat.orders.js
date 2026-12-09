@@ -67,7 +67,7 @@ function strike(s, target, dt) {
   const combat = ranged ? weapon.dagger : getWeaponStats(s, 'combat');
   const tent = game.enemyTents.includes(target);
   const reach = tent ? combat.tentReach + (target.outpost ? 10 : 0)
-    : structure ? combat.approach + (target.radius || 15)
+    : structure ? combat.range
       : combat.approach + (target.radius || 10);
   const bow = isRangedWeapon(s.weapon);
   if (dist(s, target) > reach || (!structure && !hasMeleeReach(s, target)) ||

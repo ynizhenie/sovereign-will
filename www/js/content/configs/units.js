@@ -60,13 +60,14 @@ export const unitsConfig = {
   // (#314) pets: hungry every hungerSeconds (slower asleep), then fed by a settler with one of `foods` from the
   // stock (a beast eats a corpse by itself too); hungry, it moves at hungryPace and bites at hungryBite. It
   // moves off near the nearest soldier (followTiles), goes for an enemy within guardTiles of it, and with no enemy
-  // about now and then (sleepChance a second) sleeps sleepSeconds. A dog flushes a boar hidden in the grass
+  // about now and then (sleepChance a second) sleeps sleepSeconds. Injured dogs and beasts sleep by their shelter
+  // or the hall between waves to heal. A dog flushes a boar hidden in the grass
   // within flushTiles (every flushSeconds at most). A ghost hovers by a grave, goes with a necromancer to a
   // fight (`carry` to one), flies into an enemy within diveTiles (at diveSpeed, through anything): it panics,
   // or briefly stuns the undead, then is gone backSeconds, back by a grave. A pet fed mealsBefore times goes off awayFromBuildings
   // tiles from the buildings, spotTiles away, and leaves a pile there (relief: seconds at it)
   pets: {
-    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples', 'coconuts'],
+    hungerSeconds: 120, hungryPace: 0.7, hungryBite: 0.6, foods: ['rawMeat', 'rawFish', 'cookedMeat', 'cookedFish', 'bread', 'berries', 'apples', 'coconuts', 'rot'],
     followTiles: 1.5, guardTiles: 6, sleepChance: 0.015, sleepSeconds: [20, 40], flushTiles: 8, flushSeconds: 15, devourSeconds: 3,
     ghost: { diveTiles: 5, diveSpeed: 2.6, backSeconds: 30, stunSeconds: 2, carry: 3, bigNeeds: 2, withinSeconds: 15, limit: { base: 3, perGrave: 1 } },
     relief: { mealsBefore: 2, seconds: 1.5, awayFromBuildings: 4, spotTiles: [3, 8] },

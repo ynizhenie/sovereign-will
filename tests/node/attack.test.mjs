@@ -28,7 +28,7 @@ test('undead unarmed presets spawn in pairs; humans and demons have no unarmed w
       waveNum = 1; enemies = []; enemyTents = []; enemyTentBlueprints = [];
       startNextWave();
       return [...enemies, ...enemyRafts.flatMap(raft => raft.units)]
-        .map(enemy => ({ weapon: enemy.weapon, tool: enemy.tool || null }));
+        .map(enemy => ({ weapon: enemy.weapon, tool: getEnemyDef(enemy).necromancer ? 'necro_staff' : enemy.tool || null }));
     };
     const result = {
       humans: firstWave('humans'),
@@ -137,6 +137,15 @@ test('six swordsmen on two raiders a few steps apart: both fought, at most three
 
 test('a closer melee enemy stays the target after a distant archer attacks', async () => {
   expect(await sim.closestMeleeTargetAfterRangedHit()).toEqual({ closest: true });
+});
+
+test('an enemy swings while felling a tree and the tree enters its fall animation', async () => {
+  const result = await sim.enemyBreaksTreeWithAnimation();
+  expect(result.treeFell).toBe(true);
+  expect(result.fallAt).toBeGreaterThanOrEqual(0);
+  expect(result.stumpAdded).toBe(true);
+  expect(result.enemySwinging).toBe(true);
+  expect(result.treeRemainsDuringFall).toBe(true);
 });
 
 test('ranged units of both sides use dagger damage when breaking structures', async () => {

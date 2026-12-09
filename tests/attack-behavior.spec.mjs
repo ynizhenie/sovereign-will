@@ -12,10 +12,143 @@ test('enemy camps are only attackable during a player-started raid', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('player melee fighters take separate positions around an enemy', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'meleeSlots', {});
+  expect(result.bothFought).toBe(true);
+  expect(result.most).toBeLessThanOrEqual(4); // includes fighters briefly passing within range
+  expect(result.minSpacing).toBeGreaterThan(16);
+  expect(errors).toEqual([]);
+});
+
+test('enemy melee fighters take separate positions instead of shoving one another', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'enemyMeleeSlots', {});
+  expect(result.hitHall).toBe(true);
+  expect(result.minSpacing).toBeGreaterThan(18);
+  expect(errors).toEqual([]);
+});
+
+test('both sides choose an open melee approach when the preferred attack tile is blocked', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const { clearResources, tileCenter } = window.sim.helpers;
+    clearResources();
+    game.gameMode = 'battle';
+    game.buildings = [];
+    game.enemyTents = [];
+
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = { x: (hall.gx + 8) * TILE_SIZE + 15, y: hall.gy * TILE_SIZE + 15 };
+    const radius = 30;
+    const preferred = meleeApproachPoint(target, 0, 0, radius);
+    const preferredGrid = getGridPos(preferred.x, preferred.y);
+    boulders.push({ ...tileCenter(preferredGrid.gx, preferredGrid.gy), hp: 4 });
+    resetTileIndex();
+
+    const playerPoint = meleeApproachPoint(target, 0, 0, radius, false);
+    const enemyPoint = meleeApproachPoint(target, 0, 0, radius, true);
+    const playerGrid = getGridPos(playerPoint.x, playerPoint.y);
+    const enemyGrid = getGridPos(enemyPoint.x, enemyPoint.y);
+    const distance = point => Math.hypot(point.x - target.x, point.y - target.y);
+    return {
+      preferredBlocked: isTileBlockedForSettler(preferredGrid.gx, preferredGrid.gy),
+      playerBlocked: isTileBlockedForSettler(playerGrid.gx, playerGrid.gy),
+      enemyBlocked: isTileBlockedForEnemyStrict(enemyGrid.gx, enemyGrid.gy),
+      playerDistance: distance(playerPoint),
+      enemyDistance: distance(enemyPoint)
+    };
+  });
+  expect(result.preferredBlocked).toBe(true);
+  expect(result.playerBlocked).toBe(false);
+  expect(result.enemyBlocked).toBe(false);
+  expect(result.playerDistance).toBeCloseTo(30, 5);
+  expect(result.enemyDistance).toBeCloseTo(30, 5);
+  expect(errors).toEqual([]);
+});
+
+test('a player fighter does not steer away from allies while closing on an enemy', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
+    const { makeSettler, clearResources } = window.sim.helpers;
+    clearResources();
+    game.gameMode = 'battle';
+    const start = { x: townHall.x + 180, y: townHall.y };
+    const fighter = makeSettler(1, start.x, start.y, { role: 'soldier' });
+    const ally = makeSettler(2, start.x, start.y + 20);
+    const enemy = createConfiguredEnemy({ x: start.x + 140, y: start.y }, 'raider');
+    settlers = [fighter, ally];
+    enemies = [enemy];
+    fighter.fightTarget = enemy;
+    fighter.path = [{ x: start.x + 48, y: start.y }];
+    fighter.pathTarget = { x: enemy.x, y: enemy.y };
+    fighter.pathTimer = 10;
+    game.pathTick++;
+    moveEntityTowards(fighter, enemy.x, enemy.y, fighter.speed, false, 1 / 60);
+    return { dx: fighter.x - start.x, dy: fighter.y - start.y, speed: fighter.speed * GAME_CONFIG.movementScale };
+  });
+  expect(result.dx).toBeCloseTo(result.speed, 2);
+  expect(Math.abs(result.dy)).toBeLessThan(0.01);
+  expect(errors).toEqual([]);
+});
+
 test('melee units break enemy buildings only inside their weapon reach', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'enemyBuildingWeaponRange', {});
-  expect(r).toEqual({ noHitOutOfRange: true, hitInRange: true });
+  expect(r).toEqual({ noHitOutOfRange: true, hitInRange: true, archerNoHitOutOfRange: true, archerHitInRange: true });
+  expect(errors).toEqual([]);
+});
+
+test('enemies route around their own buildings when a target is close behind them', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await sim(page, 'enemyRoutesAroundOwnWall', {});
+  expect(r).toEqual({ movedAroundWall: true, ownWallUntouched: true });
+  expect(errors).toEqual([]);
+});
+
+test('enemy building attacks use the current weapon reach', async ({ page }) => {
+  const errors = await openGame(page);
+  const r = await sim(page, 'enemyBuildingWeaponReach', {});
+  expect(r).toEqual({
+    swordInRange: true,
+    swordOutOfRange: false,
+    fistInRange: true,
+    fistOutOfRange: false,
+    daggerInRange: true,
+    daggerOutOfRange: false
+  });
+  expect(errors).toEqual([]);
+});
+
+test('both sides route around short building detours and breach long ones', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'settlerBreaksWallOnAttackPath', {});
+  expect(result.shortDetour).toEqual({ playerBlocked: false, enemyBlocked: false, wallDamaged: false });
+  expect(result.boundaryDetour).toEqual({ playerBlocked: false, enemyBlocked: false });
+  expect(result.longDetour).toEqual({ playerBlocked: true, enemyBlocked: true, wallDamaged: true });
+  expect(errors).toEqual([]);
+});
+
+test('enemies switch from a building to a reachable player target and never attack both', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'enemyDoesNotAttackWhileBreakingBuilding', {});
+  expect(result.melee).toEqual({ wallDamaged: false, settlerUnhurt: false, shotFired: false });
+  expect(result.ranged).toEqual({ wallDamaged: false, settlerUnhurt: true, shotFired: true });
+  expect(result.siegeOnly).toEqual({ wallDamaged: true, settlerUnhurt: true, shotFired: false });
+  expect(result.arrivedFighter).toEqual({ enemyHitBeforeWallBreak: true, noMoreWallDamageAfterContact: true });
+  expect(errors).toEqual([]);
+});
+
+test('enemies swing while felling trees and leave them visible during the fall', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'enemyBreaksTreeWithAnimation', {});
+  expect(result.treeFell).toBe(true);
+  expect(result.fallAt).toBeGreaterThanOrEqual(0);
+  expect(result.stumpAdded).toBe(true);
+  expect(result.enemySwinging).toBe(true);
+  expect(result.treeRemainsDuringFall).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -27,6 +160,7 @@ test('ranged units of both sides use dagger damage when breaking structures', as
     { weapon: 'crossbow', damage: 15, arrows: 8, swingWeapon: 'dagger' }
   ]);
   expect(r.orderedStructure).toEqual({ damage: 15, arrows: 0, swingWeapon: 'dagger' });
+  expect(r.orderedOutOfRangeDamage).toBe(0);
   expect(r.enemyDamage).toEqual([
     { key: 'raider', damage: 20, weapon: 'sword' },
     { key: 'raider_fist', damage: 6, weapon: 'fist' },

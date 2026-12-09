@@ -116,7 +116,7 @@ export const mechanicsConfig = {
   // paths (#248): every everyTicks a settler walking (minStep px since) on a tile in the base wears it by
   // `wear`, up to 1; every fadeTicks each worn tile loses `fade`; one past `shows` is drawn as a path
   paths: { everyTicks: 20, minStep: 4, wear: 0.012, fadeTicks: 600, fade: 0.02, shows: 0.35 },
-  trader: { visitSeconds: 120, phraseSeconds: 8, phraseCount: 6, boatSpeed: 82, walkSpeed: 0.85 },
+  trader: { visitSeconds: 120, phraseSeconds: 24, boatSpeed: 82, walkSpeed: 0.85 },
 
   // every mealsBefore meals a settler goes off to relieve itself: at least awayFromBuildings tiles
   // from any building, near grass if it can; it takes `seconds`, and the dung stays dungSeconds. A spot it
@@ -170,9 +170,9 @@ export const mechanicsConfig = {
 
   // demons eating a corpse to heal
   eatCorpseSeconds: 2,
-  // the demons after a wave (#250): soldiers cut up the corpses left (with nobody wounded to eat them, and no
-  // room in a pit) into raw meat, `meat` each (bigMeat a big one) in `seconds`. At a wave's end (down to
-  // lastFew enemies) one catches an enemy below catchBelow of its health for a free cage
+  // the demons after a wave (#250): soldiers cut up the unreserved corpses left (with no room in a pit)
+  // into raw meat, or rot from an undead body, `meat` each (bigMeat a big one) in `seconds`. At a wave's
+  // end (down to lastFew enemies) one catches an enemy below catchBelow of its health for a free cage
   demonCamp: { butcherSeconds: 3, meat: 3, bigMeat: 6, lastFew: 3, catchBelow: 0.25 },
   // enemy demons come out of their portals a few at a time (#250): `batch` every `seconds`; portals open
   // at least awayTiles past the base's edge

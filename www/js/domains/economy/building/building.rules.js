@@ -43,7 +43,8 @@ export function isTileOccupied(x, y) {
 export function isSpawnSpotFree(x, y) {
   if (isTileOccupied(x, y)) return false;
   const near = p => Math.hypot(p.x - x, p.y - y) < 22;
-  return !game.corpses.some(near) && !game.settlers.some(near) && !game.enemies.some(near) && !(game.enemyTents || []).some(near);
+  return !game.corpses.some(near) && !game.settlers.some(near) && !game.enemies.some(near) &&
+    !(game.enemyTents || []).some(near) && !(game.enemyTentBlueprints || []).some(near);
 }
 
 export function isBuildLocationAllowed(x, y) {
@@ -147,9 +148,14 @@ export function getDismantleableRaftCount() {
   return game.rafts.filter(raft => !raft.passenger && !ordered.has(raft) && !isRaftNeededForSettlerReturn(raft)).length;
 }
 
+export function getRaftDismantleOrderableCount() {
+  const ordered = new Set(game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'dismantle').map(order => order.raft));
+  return game.rafts.filter(raft => !ordered.has(raft)).length;
+}
+
 export function orderRaftDismantling() {
   const ordered = new Set(game.craftOrders.filter(order => order.category === 'rafts' && order.id === 'dismantle').map(order => order.raft));
-  const raft = game.rafts.find(candidate => !candidate.passenger && !ordered.has(candidate) && !isRaftNeededForSettlerReturn(candidate));
+  const raft = game.rafts.find(candidate => !ordered.has(candidate));
   if (!raft) return false;
   game.craftOrders.push({
     key: `rafts:dismantle:${game.craftOrders.length}`,

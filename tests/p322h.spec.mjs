@@ -30,3 +30,85 @@ test('a way to a walled-in tile comes out short of it, quickly; a way that is th
   expect(r).toEqual({ openEnds: true, walledGoes: true, walledNear: true });
   expect(errors).toEqual([]);
 });
+
+test('a path to a blocked target ends at a reachable neighboring tile', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    isPaused = true;
+    window.sim.helpers.clearResources();
+    resetTileIndex();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = { x: (hall.gx + 12) * TILE_SIZE + 15, y: (hall.gy + 10) * TILE_SIZE + 15 };
+    const start = { x: target.x - TILE_SIZE * 3, y: target.y };
+    trees.push({ ...target, hp: 3, maxHp: 3, isGrowing: false });
+    resetTileIndex();
+    const paths = [findPathAStar(start.x, start.y, target.x, target.y),
+      findPathAStar(start.x, start.y, target.x, target.y, true)];
+    const blockedTargetPaths = paths.map(result => {
+      const last = result.path.at(-1);
+      if (!last) return { found: false, targetTile: false, walkable: false };
+      const tile = getGridPos(last.x, last.y);
+      const targetTile = getGridPos(target.x, target.y);
+      return {
+        found: result.path.length > 0,
+        targetTile: tile.gx === targetTile.gx && tile.gy === targetTile.gy,
+        walkable: !isTileBlockedForSettler(tile.gx, tile.gy)
+      };
+    });
+    trees.length = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (dx || dy) naturalRocks.push({ x: target.x + dx * TILE_SIZE, y: target.y + dy * TILE_SIZE });
+    }
+    resetTileIndex();
+    const trappedPath = findPathAStar(start.x, start.y, target.x, target.y);
+    const last = trappedPath.path.at(-1);
+    const lastTile = last && getGridPos(last.x, last.y);
+    return {
+      blockedTargetPaths,
+      blockedInPlace: blockedTargetPaths.every(path => path.found && !path.targetTile && path.walkable),
+      trappedTarget: {
+        reached: trappedPath.reached,
+        hasNearestPoint: !!lastTile && Math.hypot(lastTile.gx - getGridPos(target.x, target.y).gx,
+          lastTile.gy - getGridPos(target.x, target.y).gy) < 4,
+        walkable: !!lastTile && !isTileBlockedForSettler(lastTile.gx, lastTile.gy)
+      }
+    };
+  });
+  expect(result.blockedInPlace).toBe(true);
+  expect(result.trappedTarget).toEqual({ reached: false, hasNearestPoint: true, walkable: true });
+  expect(errors).toEqual([]);
+});
+
+test('movement reaches the accessible tile beside a blocked target', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    isPaused = true;
+    window.sim.helpers.clearResources();
+    const { makeSettler } = window.sim.helpers;
+    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
+    resetTileIndex();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = { x: (hall.gx + 12) * TILE_SIZE + 15, y: (hall.gy + 10) * TILE_SIZE + 15 };
+    const start = { x: target.x - TILE_SIZE * 3, y: target.y };
+    trees.push({ ...target, hp: 3, maxHp: 3, isGrowing: false });
+    resetTileIndex();
+    const approach = findPathAStar(start.x, start.y, target.x, target.y).path.at(-1);
+    if (!approach) throw new Error('No reachable approach tile was found');
+    const settler = makeSettler(903, start.x, start.y);
+    game.settlers.length = 0;
+    game.settlers.push(settler);
+    for (let i = 0; i < 180; i++) {
+      game.pathTick++;
+      moveEntityTowards(settler, target.x, target.y, settler.speed, false, 1 / 60);
+    }
+    return {
+      atApproach: Math.hypot(settler.x - approach.x, settler.y - approach.y) < 1,
+      distanceToTarget: Math.hypot(settler.x - target.x, settler.y - target.y)
+    };
+  });
+  expect(result.atApproach).toBe(true);
+  expect(result.distanceToTarget).toBeLessThanOrEqual(30);
+  expect(errors).toEqual([]);
+});

@@ -25,11 +25,64 @@ test('menu startup prepares audio and finishes its intro without resetting the h
   expect(errors).toEqual([]);
 });
 
+test('menu defaults to its separate theme; hidden scenes use theirs or fall back to it', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const trackIds = Object.values(MENU_SCENE_MUSIC);
+    trackIds.forEach(id => setTrackOn(id, true));
+    setTrackOn('menu', true);
+    audio.musicOn = true;
+    musicPreview.id = '';
+    document.body.classList.remove('menu-ui-hidden');
+    const visibleDefault = Object.keys(musicMix())[0];
+    document.body.classList.add('menu-ui-hidden');
+    const sceneTracks = MENU_SCENES.map(scene => {
+      enterMenuWorld(scene);
+      return Object.keys(musicMix())[0];
+    });
+    enterMenuWorld('hunt');
+    setTrackOn(MENU_SCENE_MUSIC.hunt, false);
+    const sceneFallback = Object.keys(musicMix())[0];
+    trackIds.forEach(id => setTrackOn(id, false));
+    const allScenesOffFallback = Object.keys(musicMix())[0];
+    setTrackOn('menu', false);
+    const allOff = musicMix();
+    trackIds.forEach(id => setTrackOn(id, true));
+    setTrackOn('menu', true);
+    document.body.classList.remove('menu-ui-hidden');
+    const groups = musicCatalog();
+    return {
+      scenes: MENU_SCENES,
+      trackScenes: Object.keys(MENU_SCENE_MUSIC),
+      trackIds,
+      baseCatalogIds: groups.find(group => group.id === 'menu').tracks.map(track => track.id),
+      sceneCatalogIds: groups.find(group => group.id === 'menu-scenes').tracks.map(track => track.id),
+      visibleDefault,
+      sceneTracks,
+      expectedTracks: MENU_SCENES.map(scene => MENU_SCENE_MUSIC[scene]),
+      sceneFallback,
+      allScenesOffFallback,
+      allOff
+    };
+  });
+  expect(result.trackScenes).toEqual(result.scenes);
+  expect(result.baseCatalogIds).toEqual(['menu']);
+  expect(result.sceneCatalogIds).toEqual(result.trackIds);
+  expect(result.visibleDefault).toBe('menu');
+  expect(result.sceneTracks).toEqual(result.expectedTracks);
+  expect(result.sceneFallback).toBe('menu');
+  expect(result.allScenesOffFallback).toBe('menu');
+  expect(result.allOff).toEqual({});
+  expect(errors).toEqual([]);
+});
+
 test('sound starts with the first tap; menu music in the menu, the ambient in Endless, battle music while a wave is on (#174)', async ({ page }) => {
   const errors = await openGame(page);
   await page.mouse.click(5, 5); // the first gesture
   await page.waitForTimeout(400);
-  const menu = await page.evaluate(() => ({ state: audio.ctx && audio.ctx.state, mix: musicMix(), steps: audio.layers.menu.step }));
+  const menu = await page.evaluate(() => {
+    return { state: audio.ctx && audio.ctx.state, mix: musicMix(), steps: audio.layers.menu.step };
+  });
   expect(menu.state).toBe('running');
   expect(menu.mix).toEqual({ menu: 1 });
   expect(menu.steps).toBeGreaterThan(0); // notes are being played
@@ -51,7 +104,7 @@ test('sound starts with the first tap; menu music in the menu, the ambient in En
     return { calm: one(calm, own.ambient), during: one(during, theirs.battle), tentsLeft: JSON.stringify(tentsLeft) === JSON.stringify(during),
       after: one(after, own.ambient), another: Object.keys(after)[0] !== Object.keys(calm)[0], layers: Object.keys(audio.layers).length };
   });
-  expect(r).toEqual({ calm: true, during: true, tentsLeft: true, after: true, another: true, layers: 80 }); // (the menu's, every faction's five and five by day and by night, #252, and the Battles' own fourteen, #326, #417)
+  expect(r).toEqual({ calm: true, during: true, tentsLeft: true, after: true, another: true, layers: 87 }); // (the menu's old theme and seven scene themes, every faction's day and night tracks, and the Battles' own fourteen)
   await page.waitForTimeout(300);
   expect(errors).toEqual([]);
 });
@@ -134,8 +187,56 @@ test('sounds play where things happen on screen, not far off it, and not too oft
   await page.locator('#music-volume').fill('40');
   await page.locator('#sound-volume').fill('100');
   expect(await page.evaluate(() => [audio.musicOn, audio.musicVolume, loadSetting('musicVolume', ''), audio.soundOn])).toEqual([true, 0.4, '0.4', true]);
-  await expect(page.locator('#music-volume-value')).toHaveText('40');
+  await expect(page.locator('#music-volume-value')).toHaveValue('40');
+  await page.locator('#music-volume-value').fill('0');
+  await expect(page.locator('#music-volume')).toHaveValue('0');
+  expect(await page.evaluate(() => audio.musicOn)).toBe(false);
+  await page.locator('#sound-volume-value').fill('35');
+  await expect(page.locator('#sound-volume')).toHaveValue('35');
+  expect(await page.evaluate(() => audio.soundVolume)).toBe(0.35);
   expect(errors).toEqual([]);
+});
+
+test('menu scene sounds are quieter while the menu is visible and full volume when it is hidden', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await page.waitForFunction(() => window.__bridged === true && !!menuWorld.scene);
+  await page.evaluate(() => enterMenuWorld('hunt'));
+  await page.mouse.click(5, 5);
+  await page.waitForFunction(() => audio.ctx?.state === 'running');
+  const volume = name => page.evaluate(name => {
+    const ctx = audio.ctx, original = ctx.createGain, created = [];
+    ctx.createGain = function () { const gain = original.call(ctx); created.push(gain); return gain; };
+    try {
+      playSound(name, { x: camera.x, y: camera.y });
+      return created[0]?.gain.value;
+    } finally { ctx.createGain = original; }
+  }, name);
+  const visible = await volume('chop');
+  await page.click('#menu-hide');
+  await page.waitForFunction(() => document.body.classList.contains('menu-ui-hidden'));
+  const hidden = await volume('mine');
+  await page.click('#menu-show');
+  expect(visible).toBeCloseTo(await page.evaluate(() => SOUND.menuVisibleShare));
+  expect(hidden).toBeCloseTo(1);
+  expect(errors).toEqual([]);
+});
+
+test('volume number fields and percent signs stay inside the controls on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('settings'));
+  const fits = await page.evaluate(() => [...document.querySelectorAll('.volume-row')].map(row => {
+    const rowBox = row.getBoundingClientRect();
+    const volume = row.querySelector('.volume');
+    const volumeBox = volume.getBoundingClientRect();
+    const numberBox = volume.querySelector('.volume-value').getBoundingClientRect();
+    const unitBox = volume.querySelector('.volume-unit').getBoundingClientRect();
+    return numberBox.right <= volumeBox.right + 1 && unitBox.right <= volumeBox.right + 1 &&
+      volumeBox.right <= rowBox.right + 1 && rowBox.right <= innerWidth + 1;
+  }));
+  expect(fits).toEqual([true, true]);
 });
 
 test('every faction has five ambients and five battle tracks of its own, and as many for the night, and each plays, phrase after phrase (#198, #252)', async ({ page }) => {

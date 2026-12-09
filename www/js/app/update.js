@@ -7,10 +7,10 @@ import { refreshAffordability, updateUI } from '../ui/index.js';
 import { removeDeadEnemies, tickEnemies, tickEnemyRafts, tickEnemyTents, tickPortalWave, tickScouts, tickWaveTimer } from '../domains/conflict/waves/index.js';
 import { updatePendingRespawns } from '../domains/economy/gathering/index.js';
 import { tickDaytime, tickFog, tickPaths, tickWeather } from '../domains/world/index.js';
+import { separateSettlersFromEnemies } from '../engine/movement/index.js';
 import { tickMenuScene } from '../modes/menu/index.js';
 import { growCrops } from '../domains/economy/farming/index.js';
 import { fadeClearedBlight, makeBonesAndRot, raiseOnBlight, tickLanterns, updateTemporaryZombies } from '../domains/factions/undead/index.js';
-import { separateAllies, separateSettlersFromEnemies } from '../engine/movement/index.js';
 import { tickBoarRespawn, tickBoars, tickIronTraps } from '../domains/economy/hunting/index.js';
 import { keepStoresInStep } from '../domains/colony/storage/index.js';
 import { tickDemonCamp } from '../domains/factions/demons/index.js';
@@ -39,6 +39,7 @@ export function update(dt, hud = true) {
   game.pathTick++;
 
   if (game.gameMode === 'menu') {
+    tickWeather(dt);
     if (game.menuScene === 'fishing') updatePendingRespawns(dt);
     updateMenuScene(dt);
     perfMark('menu scene');
@@ -82,8 +83,7 @@ export function update(dt, hud = true) {
   tickEnemies(dt);
   perfMark('enemies');
 
-  separateSettlersFromEnemies();
-  separateAllies(game.settlers, true); separateAllies(game.enemies, true); // (#326)
+  if (!game.plagueMode) separateSettlersFromEnemies();
   perfMark('collisions');
   for (const unit of game.settlers) tickAnimation(unit, dt);
   ageBloodAndDung(dt);
@@ -131,9 +131,6 @@ function updateMenuScene(dt) {
   tickProjectiles(dt);
   tickEnemies(dt);
 
-  separateSettlersFromEnemies();
-  separateAllies(game.settlers, true);
-  separateAllies(game.enemies, true);
   for (const unit of game.settlers) tickAnimation(unit, dt);
   for (const unit of game.enemies) tickAnimation(unit, dt);
 

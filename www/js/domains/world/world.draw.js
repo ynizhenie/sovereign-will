@@ -891,13 +891,15 @@ export function drawWaterTile(w, tiles, foam = true) {
   const open = openSides(tiles.water, w.x, w.y);
   const occupiedCorners = terrainCornerOccupancy(w.x, w.y, tiles);
   const shore = shoreSides(w, tiles, open);
-  if (foam) drawShoreFoam(w, tiles);
+  if (foam && !w.straightShore) drawShoreFoam(w, tiles);
   drawJoinedTile(w.x, w.y, open, '#2c83bd', WATER_SHADES[0], false, occupiedCorners);
   edgeBand(G, w.x, w.y, open, shore, '190, 230, 245', 0.24, 8, true, occupiedCorners);
   edgeBand(G, w.x, w.y, open, shore, '44, 131, 189', 0.16, 7, false, occupiedCorners);
   // (the water lapping over the land's edge)
   G.fillStyle = WATER_SHADES[0];
-  for (const fillets of [true, false]) { G.beginPath(); unevenEdge(G, w.x, w.y, open, shore, fillets); G.fill('nonzero'); }
+  if (!w.straightShore) {
+    for (const fillets of [true, false]) { G.beginPath(); unevenEdge(G, w.x, w.y, open, shore, fillets); G.fill('nonzero'); }
+  }
   // a short light ripple on some tiles
   if (h % 3 === 0) {
     G.strokeStyle = 'rgba(255, 255, 255, 0.18)'; G.lineWidth = 1.5;

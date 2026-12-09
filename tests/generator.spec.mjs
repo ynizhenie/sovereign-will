@@ -39,6 +39,100 @@ test('the generator exposes the ore and regrowth settings a continent uses (#20;
   ]);
 });
 
+test('guaranteed ore and boars in the player area can be disabled and are saved', async ({ page }) => {
+  await openGame(page);
+  await page.click('#endless-world-preview');
+  const ore = page.locator('#generator-fields [data-key="guaranteedStartOre"]');
+  const boars = page.locator('#generator-fields [data-key="guaranteedStartBoars"]');
+  const ruin = page.locator('#generator-fields [data-key="guaranteedStartRuin"]');
+  await expect(ore).toHaveAttribute('aria-checked', 'true');
+  await expect(boars).toHaveAttribute('aria-checked', 'true');
+  await expect(ruin).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields > .gen-card').last()).toHaveAttribute('data-card', 'start-area');
+  await ore.click();
+  await boars.click();
+  await ruin.click();
+  expect(await page.evaluate(() => {
+    const saved = loadData('generator-settings', {});
+    return {
+      ore: GAME_CONFIG.continent.guaranteedStartOre,
+      boars: GAME_CONFIG.continent.guaranteedStartBoars,
+      ruin: GAME_CONFIG.continent.guaranteedStartRuin,
+      savedOre: saved.continent.guaranteedStartOre,
+      savedBoars: saved.continent.guaranteedStartBoars,
+      savedRuin: saved.continent.guaranteedStartRuin
+    };
+  })).toEqual({ ore: false, boars: false, ruin: false, savedOre: false, savedBoars: false, savedRuin: false });
+
+  expect(await page.evaluate(async () => {
+    for (const table of Object.values(GAME_CONFIG.continent.grow)) {
+      if (Object.hasOwn(table, 'boar')) table.boar = 0;
+    }
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('generator-start-guarantees-off');
+    const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+    const inStart = resource => {
+      const { gx, gy } = getGridPos(resource.x, resource.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < hall.gx + half &&
+        gy >= Math.ceil(hall.gy - half) && gy < hall.gy + half;
+    };
+    const startingBoars = game.boars.filter(boar => !boar.isCarcass && inStart(boar)).length;
+    game.naturalRocks = [];
+    const { placeOreSpawners } = await import('/js/domains/world/world.generator.js');
+    placeOreSpawners('iron', 1);
+    return { startingBoars, fallbackIronSpawners: game.naturalRocks.filter(rock => rock.oreSpawner === 'iron').length };
+  })).toEqual({ startingBoars: 0, fallbackIronSpawners: 0 });
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.click('#endless-world-preview');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'false');
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartOre"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartBoars"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#generator-fields [data-key="guaranteedStartRuin"]')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('disabling guaranteed start boars still allows biome-generated boars in the player area', async ({ page }) => {
+  await openGame(page);
+  const count = await page.evaluate(() => {
+    GAME_CONFIG.continent.guaranteedStartBoars = false;
+    for (const biome of ['grassland', 'forest', 'savanna', 'foothills']) {
+      const table = GAME_CONFIG.continent.grow[biome];
+      for (const key of Object.keys(table)) table[key] = 0;
+      table.boar = 0.1;
+    }
+    mapSettings = { cols: 96, rows: 96 };
+    window.sim.start('biome-boars-in-start-area');
+    const hall = getGridPos(townHall.x, townHall.y), half = GAME_CONFIG.territory.startTiles / 2;
+    return game.boars.filter(boar => {
+      const { gx, gy } = getGridPos(boar.x, boar.y);
+      return gx >= Math.ceil(hall.gx - half) && gx < hall.gx + half &&
+        gy >= Math.ceil(hall.gy - half) && gy < hall.gy + half;
+    }).length;
+  });
+  expect(count).toBeGreaterThan(0);
+});
+
+test('disabling guaranteed start ruins still places the requested number of ruins', async ({ page }) => {
+  const errors = await openGame(page);
+  const count = await page.evaluate(async () => {
+    GAME_CONFIG.continent.guaranteedStartRuin = false;
+    game.gameMode = 'editor';
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('random-ruin-count');
+    game.editorRuins = [];
+    const { placeEditorRuins } = await import('/js/domains/world/world.generator.js');
+    placeEditorRuins(1);
+    return game.editorRuins.length;
+  });
+  expect(count).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test('biome sliders redistribute to 100%; nature sliders remain independent chances', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
@@ -265,11 +359,26 @@ test('each continent shape produces its own seeded land outline', async ({ page 
       mapSettings = { cols: 128, rows: 128 };
       window.sim.start('same-shape-seed');
       const water = new Set(waterTiles.map(tile => `${tile.x},${tile.y}`));
+      const waterGrid = new Set(waterTiles.map(tile => {
+        const { gx, gy } = getGridPos(tile.x, tile.y);
+        return `${gx},${gy}`;
+      }));
+      const sand = new Set([...beachTiles, ...desertTiles].map(tile => {
+        const { gx, gy } = getGridPos(tile.x, tile.y);
+        return `${gx},${gy}`;
+      }));
+      const isolatedSand = [];
+      for (let gy = 1; gy < game.ROWS - 1; gy++) for (let gx = 1; gx < game.COLS - 1; gx++) {
+        const key = `${gx},${gy}`;
+        if (sand.has(key) && !waterGrid.has(key) &&
+            waterGrid.has(`${gx - 1},${gy}`) && waterGrid.has(`${gx + 1},${gy}`) &&
+            waterGrid.has(`${gx},${gy - 1}`) && waterGrid.has(`${gx},${gy + 1}`)) isolatedSand.push(key);
+      }
       let outline = '';
       for (let gy = 0; gy < 128; gy += 4) for (let gx = 0; gx < 128; gx += 4) {
         outline += water.has(`${gx * TILE_SIZE + 15},${gy * TILE_SIZE + 15}`) ? '0' : '1';
       }
-      results.push({ shape, outline, landShare: (128 * 128 - waterTiles.length) / (128 * 128) });
+      results.push({ shape, outline, landShare: (128 * 128 - waterTiles.length) / (128 * 128), isolatedSand });
     }
     GAME_CONFIG.continent.shape = 'classic';
     mapSettings = { cols: 40, rows: 40 };
@@ -277,6 +386,132 @@ test('each continent shape produces its own seeded land outline', async ({ page 
   });
   expect(new Set(outlines.map(map => map.outline)).size).toBe(8);
   expect(outlines.every(map => map.landShare > 0.1 && map.landShare < 0.8)).toBe(true);
+  expect(outlines.map(map => map.isolatedSand)).toEqual(outlines.map(() => []));
+});
+
+test('the generated world preview removes isolated land tiles from its map grid', async ({ page }) => {
+  await openGame(page);
+  const isolatedLand = [];
+  for (const size of [128, 192, 256]) {
+    await page.locator(`[data-screen="endless"] [data-map-size="${size}"]`).click();
+    isolatedLand.push(...await page.evaluate(async size => {
+      const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+      const shapes = ['classic', 'lake', 'linked', 'bays', 'boomerang', 'archipelago', 'crescent', 'star'];
+      const cols = size, rows = size;
+      return shapes.map(shape => {
+        renderWorldPreviews(`isolated-preview-${shape}`, shape, { shape, islands: 0.5 });
+        const canvas = document.querySelector('[data-screen="endless"] [data-world-preview]');
+        const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        const scale = Math.min((canvas.width - 1) / (cols - 1), (canvas.height - 1) / (rows - 1));
+        const left = (canvas.width - (cols - 1) * scale) / 2;
+        const top = (canvas.height - (rows - 1) * scale) / 2;
+        const land = new Uint8Array(cols * rows);
+        for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+          const x = Math.floor(left + gx * scale), y = Math.floor(top + gy * scale);
+          const offset = (y * canvas.width + x) * 4;
+          const isWater = data[offset] < 40 && data[offset + 1] < 90 && data[offset + 2] > data[offset + 1];
+          land[gy * cols + gx] = isWater ? 0 : 1;
+        }
+        const isolated = [];
+        for (let gy = 1; gy < rows - 1; gy++) for (let gx = 1; gx < cols - 1; gx++) {
+          const i = gy * cols + gx;
+          if (land[i] && !land[i - 1] && !land[i + 1] && !land[i - cols] && !land[i + cols])
+            isolated.push(`${gx},${gy}`);
+        }
+        return { size, shape, isolated };
+      });
+    }, size));
+  }
+  expect(isolatedLand.every(map => map.isolated.length === 0), JSON.stringify(isolatedLand)).toBe(true);
+});
+
+test('isolated land removal is a saved generator switch and is absent from Plague settings', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => localStorage.removeItem('generator-settings'));
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.locator('[data-screen="endless"] [data-map-size="192"]').click();
+  await page.click('#endless-world-preview');
+
+  const toggle = page.locator('#generator-fields [data-key="removeIsolatedLandCells"]');
+  await expect(toggle.locator('..').locator('span')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(toggle).toHaveAttribute('role', 'switch');
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => ({
+    setting: GAME_CONFIG.continent.removeIsolatedLandCells,
+    saved: loadData('generator-settings').continent.removeIsolatedLandCells
+  }))).toEqual({ setting: false, saved: false });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+  const previewIslands = await page.evaluate(async () => {
+    showMenuScreen('endless');
+    GAME_CONFIG.continent.shape = 'lake';
+    GAME_CONFIG.continent.islands = 0.5;
+    const { renderWorldPreviews } = await import('/js/modes/menu/menu.preview.js');
+    renderWorldPreviews('isolated-preview-lake', 'lake', GAME_CONFIG.continent);
+    const canvas = document.querySelector('#endless-world-preview');
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const land = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < land.length; i++) {
+      const offset = i * 4;
+      const isWater = data[offset] < 40 && data[offset + 1] < 90 && data[offset + 2] > data[offset + 1];
+      land[i] = isWater ? 0 : 1;
+    }
+    let count = 0;
+    for (let y = 1; y < canvas.height - 1; y++) for (let x = 1; x < canvas.width - 1; x++) {
+      const i = y * canvas.width + x;
+      if (land[i] && !land[i - 1] && !land[i + 1] && !land[i - canvas.width] && !land[i + canvas.width]) count++;
+    }
+    return count;
+  });
+  expect(previewIslands).toBeGreaterThan(0);
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('endless'));
+  await page.click('#endless-world-preview');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await page.click('#preset-pick');
+  await page.click('#preset-standard');
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+  await page.evaluate(async () => {
+    const { openGenerator } = await import('/js/modes/endless/endless.generator.js');
+    openGenerator('plague');
+  });
+  await expect(page.locator('#generator-fields [data-key="removeIsolatedLandCells"]')).toHaveCount(0);
+});
+
+test('disabling isolated land removal preserves isolated sand in generated maps', async ({ page }) => {
+  const errors = await openGame(page);
+  const isolatedSand = await page.evaluate(() => {
+    GAME_CONFIG.continent.shape = 'lake';
+    GAME_CONFIG.continent.removeIsolatedLandCells = false;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('same-shape-seed');
+    const water = new Set(game.waterTiles.map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const sand = new Set([...game.beachTiles, ...game.desertTiles].map(tile => {
+      const { gx, gy } = getGridPos(tile.x, tile.y);
+      return `${gx},${gy}`;
+    }));
+    const isolated = [];
+    for (let gy = 1; gy < game.ROWS - 1; gy++) for (let gx = 1; gx < game.COLS - 1; gx++) {
+      const key = `${gx},${gy}`;
+      if (sand.has(key) && !water.has(key) &&
+          water.has(`${gx - 1},${gy}`) && water.has(`${gx + 1},${gy}`) &&
+          water.has(`${gx},${gy - 1}`) && water.has(`${gx},${gy + 1}`)) isolated.push(key);
+    }
+    return isolated;
+  });
+  expect(isolatedSand.length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });
 
 test('the great lake preview grows its seeded island with the island setting', async ({ page }) => {
@@ -688,6 +923,37 @@ test('ore density changed in the generator shapes the next map; Standard puts it
   }))).toEqual({ iron: 30, coal: 30 });
 });
 
+test('seed WTVM-29UA generates reachable ore outside the town hall buffer', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('WTVM-29UA');
+    const reach = getSettlerReach({ x: townHall.x, y: townHall.y });
+    const ores = [...ironOres, ...coalOres];
+    return {
+      iron: ironOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      coal: coalOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      oreInBuffer: ores.some(ore => isWithinTownHallResourceBuffer(ore.x, ore.y)),
+      spawnerInBuffer: naturalRocks.some(rock => rock.oreSpawner &&
+        isWithinTownHallResourceBuffer(rock.x, rock.y))
+    };
+  });
+  expect(result).toEqual({ iron: true, coal: true, oreInBuffer: false, spawnerInBuffer: false });
+  expect(errors).toEqual([]);
+});
+
+test('ore respawn skips wave tent and grave construction sites', async ({ page }) => {
+  await openGame(page);
+  const canRespawnAtSite = await page.evaluate(() => {
+    window.sim.start('ore-a');
+    const spawner = getOreSpawners('iron')[0];
+    const spot = getOreSpotsAround(spawner, getOreSpawnerRadius())[0];
+    game.enemyTentBlueprints.push({ x: spot.x, y: spot.y });
+    return getOreSpotsAround(spawner, getOreSpawnerRadius()).some(p => p.x === spot.x && p.y === spot.y);
+  });
+  expect(canRespawnAtSite).toBe(false);
+});
+
 test('old saved ore settings migrate to the current percentage scale', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
@@ -978,6 +1244,29 @@ test('territory boar respawns stay local after more than ten regrowths', async (
   expect(result).toEqual({ respawns: 12, allInTerritory: true, allMarked: true });
 });
 
+test('disabling guaranteed start boars stops targeted territory respawns', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { BOAR_LIMIT } = await import('/js/engine/world/index.js');
+    game.gameMode = 'endless';
+    game.mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('territory-boar-respawn-disabled');
+    GAME_CONFIG.continent.guaranteedStartBoars = false;
+    game.boars = Array.from({ length: BOAR_LIMIT }, (_, index) => ({
+      x: (index + 2) * TILE_SIZE + 15, y: 2 * TILE_SIZE + 15, hp: 1, maxHp: 1
+    }));
+    game.territoryBoarRespawnsPending = 2;
+    game.boarRespawnTimer = 0;
+    tickBoarRespawn(1 / 60);
+    return {
+      local: game.boars.filter(boar => inTerritory(boar.x, boar.y)).length,
+      count: game.boars.length,
+      pending: game.territoryBoarRespawnsPending
+    };
+  });
+  expect(result).toEqual({ local: 0, count: 5, pending: 0 });
+});
+
 test('a boar killed outside the territory respawns anywhere on the map without the starting-count cap', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
@@ -1251,14 +1540,16 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
           .every(wall => wall.yield.herbs > 0 && wall.yield.stone >= 4)),
         cacheRewardsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
           .every(cache => {
-            const values = Object.entries(cache.yield);
-            return cache.items.length <= 1 && (cache.items.length > 0 || values.length > 0) &&
+            const values = Object.entries(cache.yield).filter(([resource]) => resource !== 'coins');
+            const coins = cache.yield.coins;
+            return Number.isInteger(coins) && coins >= GAME_CONFIG.ruins.loot.coins.min && coins <= GAME_CONFIG.ruins.loot.coins.max &&
+              cache.items.length <= 1 && (cache.items.length > 0 || values.length > 0) &&
               cache.items.every(item => GAME_CONFIG.ruins.loot.ironEquipment.includes(item)) &&
               values.every(([resource, amount]) => GAME_CONFIG.ruins.loot.valuables.includes(resource) &&
                 amount >= GAME_CONFIG.ruins.loot.valuableAmount.min && amount <= GAME_CONFIG.ruins.loot.valuableAmount.max);
           })),
         cacheOutcomes: [...groups].flatMap(([id]) => loot.filter(cache => cache.ruinId === id)
-          .map(cache => ({ equipment: cache.items.length > 0, valuables: Object.keys(cache.yield).length > 0 }))),
+          .map(cache => ({ equipment: cache.items.length > 0, valuables: Object.keys(cache.yield).some(resource => resource !== 'coins') }))),
         cacheItemsValid: [...groups].every(([id]) => loot.filter(cache => cache.ruinId === id)
           .every(cache => cache.items.every(item =>
             ['tools:iron_axe', 'tools:iron_pickaxe', 'weapons:iron_sword', 'weapons:iron_spear',
@@ -1288,6 +1579,16 @@ test('Endless maps default to four ruins and keep the starting ruin inside the t
   expect(cacheOutcomes.some(outcome => outcome.equipment && !outcome.valuables)).toBe(true);
   expect(cacheOutcomes.some(outcome => !outcome.equipment && outcome.valuables)).toBe(true);
   expect(cacheOutcomes.some(outcome => outcome.equipment && outcome.valuables)).toBe(true);
+  const coinlessCaches = await page.evaluate(() => {
+    game.gameMode = 'endless';
+    game.traderEnabled = false;
+    game.ruinCount = GAME_CONFIG.ruins.defaultCount;
+    mapSettings = { cols: 128, rows: 128 };
+    window.sim.start('ruins-without-trader');
+    const caches = loot.filter(cache => cache.ruinCache);
+    return { hasCaches: caches.length > 0, noCoins: caches.every(cache => !Object.hasOwn(cache.yield, 'coins')) };
+  });
+  expect(coinlessCaches).toEqual({ hasCaches: true, noCoins: true });
 });
 
 test('editor ruin markers have their own limit and persist in saved maps', async ({ page }) => {
@@ -1436,13 +1737,14 @@ test('outside ruins keep double chest loot after a building expands the player z
     }];
     const claimedByBuilding = inTerritory(outsideCache.x, outsideCache.y);
     const collect = (cache, id) => {
-      cache.yield = { wood: 3 };
+      cache.yield = { wood: 3, coins: 2 };
       cache.items = ['tools:iron_pickaxe'];
       const settler = window.sim.helpers.makeSettler(id, cache.x, cache.y);
       finishHarvest(settler, cache, 'loot');
       const carried = settler.carrying.items || [settler.carrying];
       return {
         wood: carried.find(item => item.type === 'wood')?.amount || 0,
+        coins: carried.find(item => item.type === 'coins')?.amount || 0,
         tools: carried.find(item => item.type === 'armory:tools:iron_pickaxe')?.amount || 0
       };
     };
@@ -1455,8 +1757,8 @@ test('outside ruins keep double chest loot after a building expands the player z
   });
   expect(result).toEqual({
     claimedByBuilding: true,
-    startingLoot: { wood: 3, tools: 1 },
-    outsideLoot: { wood: 6, tools: 2 },
+    startingLoot: { wood: 3, coins: 2, tools: 1 },
+    outsideLoot: { wood: 6, coins: 4, tools: 2 },
     outsideMultiplier: 2
   });
 });
@@ -1478,10 +1780,11 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
     const contents = Object.keys(cache.yield);
     const noFood = contents.every(id => !GAME_CONFIG.foodKinds[id]);
     const hasReward = contents.length > 0 || cache.items.length > 0;
-    cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2 };
+    cache.yield = { wood: 2, leather: 2, torches: 1, wheatSeeds: 2, coins: 3 };
     cache.items = ['tools:iron_pickaxe'];
-    const deliveredKinds = Object.keys(cache.yield);
+    const deliveredKinds = Object.keys(cache.yield).filter(id => id !== 'coins');
     const stockBefore = Object.fromEntries(deliveredKinds.map(id => [id, stock[id] || 0]));
+    const coinsBefore = game.coins;
     const armoryBefore = game.armory['tools:iron_pickaxe'] || 0;
     const worker = window.sim.helpers.makeSettler(9001, entrance.x, entrance.y + TILE_SIZE);
     worker.tool = 'pickaxe';
@@ -1500,6 +1803,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
       noFood,
       hasReward,
       contentsDelivered: deliveredKinds.every(id => stock[id] > stockBefore[id]),
+      coinsDelivered: game.coins === coinsBefore + 3,
       itemDelivered: game.armory['tools:iron_pickaxe'] > armoryBefore
     };
   });
@@ -1509,6 +1813,7 @@ test('ruin walls need their own mark and their chests yield no food', async ({ p
   expect(result.noFood).toBe(true);
   expect(result.hasReward).toBe(true);
   expect(result.contentsDelivered).toBe(true);
+  expect(result.coinsDelivered).toBe(true);
   expect(result.itemDelivered).toBe(true);
 });
 

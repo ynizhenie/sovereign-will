@@ -93,7 +93,7 @@ test('menu scenes start with an empty warehouse and unlimited capacity; the figh
       undead: GAME_CONFIG.factions.undead.color.toLowerCase()
     };
   });
-  expect(r.scenes).toEqual(['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard'].map(scene => ({ scene, empty: true, capacity: Infinity, room: Infinity })));
+  expect(r.scenes).toEqual(['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard', 'islands'].map(scene => ({ scene, empty: true, capacity: Infinity, room: Infinity })));
   expect(r.acceptedOverOldLimit).toBe(true);
   expect(r.stayedEmptyDuringStartup).toBe(true);
   expect(r.restockedAfterStartup).toBe(true);

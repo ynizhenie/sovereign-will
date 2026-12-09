@@ -20,7 +20,8 @@ export function repairTent(s, tick) {
   if (s.role === 'worker' && !s.isPossessed) {
     // (#322: looked for once a tick, not by every worker; again once that one's mended)
     if (tick.damagedTent === undefined || (tick.damagedTent && tick.damagedTent.hp >= tick.damagedTent.maxHp)) {
-      tick.damagedTent = game.buildings.find(b => b.side !== 'red' && isShelter(b) && b.hp < b.maxHp) || null;
+      tick.damagedTent = game.buildings.find(b => b.side !== 'red' && isShelter(b) &&
+        getDefinition('buildings', b.type).repairPerSecond && b.hp < b.maxHp) || null;
     }
     let damagedTent = tick.damagedTent;
     if (damagedTent) {
@@ -40,7 +41,7 @@ export function repairTent(s, tick) {
   return false;
 }
 
-// Heal at the nearest tent. While enemies are on the map, or while it's destroying enemy tents, only a
+// Heal at the nearest shelter. During an active wave, or while destroying enemy tents, only a
 // badly wounded settler (< 25% hp) leaves for this; the rest keep fighting, starting with whoever is
 // attacking them. Once at the tent it heals up fully, unless it's attacked there.
 export function healAtTent(s, tick) {
@@ -53,7 +54,7 @@ export function healAtTent(s, tick) {
   const hitNow = !!getRecentAttacker(s) && game.pathTick - s.lastAttackedTick < 90;
   if (hitNow) { s.healing = false; return false; }
   if (s.healing && (s.hp >= s.maxHp || tents.length === 0 || (getRecentAttacker(s) && !badlyWounded))) s.healing = false;
-  const calm = game.enemies.length === 0 && !(tick.tentAssault && joinsTentAssault(s, tick));
+  const calm = !tick.isWaveActive && !(tick.tentAssault && joinsTentAssault(s, tick));
   if (s.hp < s.maxHp && tents.length > 0 && !s.isPossessed && (calm || badlyWounded || s.healing)) {
     let nearbyThreat = someEnemyNear(s.x, s.y, 100, () => true); // (#306: those near it, not everyone)
     if (!nearbyThreat || badlyWounded || s.healing) {

@@ -80,6 +80,8 @@ test('ore tiles and sources do not contain grass or sticks (#326)', async ({ pag
           ...ironOres.map(ore => `${ore.x},${ore.y}`),
           ...coalOres.map(ore => `${ore.x},${ore.y}`)
         ]);
+        const waterTilesSet = new Set(waterTiles.map(tile => `${tile.x},${tile.y}`));
+        for (const tile of oreTiles) if (waterTilesSet.has(tile)) bad++;
         for (const resource of [...grassList, ...sticks]) {
           if (oreTiles.has(`${resource.x},${resource.y}`)) bad++;
         }
@@ -89,6 +91,42 @@ test('ore tiles and sources do not contain grass or sticks (#326)', async ({ pag
     return bad;
   });
   expect(overlap).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('ore moved onto water replaces it with sand and keeps its source', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 40, rows: 40 };
+    window.sim.start('ore-water-relocation');
+    const spots = [];
+    for (let gy = 4; gy < ROWS - 4 && spots.length < 2; gy++) {
+      for (let gx = 4; gx < COLS - 4 && spots.length < 2; gx++) {
+        const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+        if (isSpawnSpotFree(x, y)) spots.push({ x, y });
+      }
+    }
+    if (spots.length !== 2) throw new Error('Could not find two free ore test tiles');
+    const [sourceSpot, oreSpot] = spots;
+    const source = { ...sourceSpot, hp: 100, maxHp: 100, oreSpawner: 'iron' };
+    naturalRocks.push(source);
+    waterTiles.push({ ...sourceSpot }, { ...oreSpot });
+    const ore = placeOre('iron', oreSpot, source, true);
+    const hasBeach = spot => beachTiles.some(tile => tile.x === spot.x && tile.y === spot.y);
+    const hasWater = spot => waterTiles.some(tile => tile.x === spot.x && tile.y === spot.y);
+    return {
+      sourceRetained: naturalRocks.includes(source),
+      sourceWater: hasWater(sourceSpot),
+      oreWater: hasWater(oreSpot),
+      sourceSand: hasBeach(sourceSpot),
+      oreSand: hasBeach(oreSpot),
+      linked: ore.oreSpawnerX === source.x && ore.oreSpawnerY === source.y
+    };
+  });
+  expect(result).toEqual({
+    sourceRetained: true, sourceWater: false, oreWater: false,
+    sourceSand: true, oreSand: true, linked: true
+  });
   expect(errors).toEqual([]);
 });
 

@@ -66,7 +66,10 @@ test('a high lake share still creates reachable iron and coal near the start', a
       ironSource: hasReachableSource('iron', ironOres),
       coalSource: hasReachableSource('coal', coalOres),
       iron: ironOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
-      coal: coalOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity)
+      coal: coalOres.some(ore => getReachDistanceToResource(reach, ore) < Infinity),
+      oreInTownHallBuffer: [...ironOres, ...coalOres].some(ore => isWithinTownHallResourceBuffer(ore.x, ore.y)),
+      spawnerInTownHallBuffer: naturalRocks.some(rock => rock.oreSpawner &&
+        isWithinTownHallResourceBuffer(rock.x, rock.y))
     };
   });
   expect(result.ironCount).toBeGreaterThan(1);
@@ -75,6 +78,8 @@ test('a high lake share still creates reachable iron and coal near the start', a
   expect(result.coalSource).toBe(true);
   expect(result.iron).toBe(true);
   expect(result.coal).toBe(true);
+  expect(result.oreInTownHallBuffer).toBe(false);
+  expect(result.spawnerInTownHallBuffer).toBe(false);
   expect(errors).toEqual([]);
 });
 

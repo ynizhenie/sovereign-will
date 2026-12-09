@@ -61,6 +61,8 @@ const enemyCampCountOptions = document.querySelectorAll('.camp-count-option');
 const ruinCountContainer = document.getElementById('ruin-count');
 const ruinCountOptions = () => ruinCountContainer.querySelectorAll('.ruin-count-option');
 const fogEnabledOptions = document.querySelectorAll('.fog-option');
+const traderOptions = document.querySelectorAll('.trader-option');
+const weatherOptions = document.querySelectorAll('.weather-option');
 
 let starting = false;
 export const startGame = async (e) => {
@@ -72,6 +74,10 @@ export const startGame = async (e) => {
       clearActiveSave();
       const selectedCards = /** @type {HTMLElement | null} */ (document.querySelector('.cards-option.active'));
       game.cardMode = selectedCards?.dataset.cards === 'on';
+      const selectedTrader = /** @type {HTMLElement | null} */ (document.querySelector('.trader-option.active'));
+      game.traderEnabled = selectedTrader?.dataset.traderEnabled !== 'false';
+      const selectedWeather = /** @type {HTMLElement | null} */ (document.querySelector('.weather-option.active'));
+      game.weatherEnabled = selectedWeather?.dataset.weatherEnabled !== 'false';
       const selectedWave = /** @type {HTMLElement | null} */ (document.querySelector('[data-wave-interval].active'));
       if (selectedWave) {
         const custom = selectedWave.dataset.waveInterval === 'custom';
@@ -261,6 +267,14 @@ export function initEndlessSetup() {
     game.fogEnabled = button.dataset.fogEnabled !== 'false';
     fogEnabledOptions.forEach(option => option.classList.toggle('active', option === button));
   }));
+  traderOptions.forEach(button => onTap(button, () => {
+    game.traderEnabled = button.dataset.traderEnabled !== 'false';
+    traderOptions.forEach(option => option.classList.toggle('active', option === button));
+  }));
+  weatherOptions.forEach(button => onTap(button, () => {
+    game.weatherEnabled = button.dataset.weatherEnabled !== 'false';
+    weatherOptions.forEach(option => option.classList.toggle('active', option === button));
+  }));
   mapOptions.forEach(button => {
       onTap(button, () => {
           const custom = button.dataset.mapSize === 'custom';
@@ -322,7 +336,7 @@ export function initEndlessSetup() {
 // (#326) What's picked on the Endless screen kept from one visit to the next: the difficulty, cards, wave interval,
 // day length, map size and source, and custom numbers (sides, factions and colours are kept by factions/). Put back as
 // if tapped, once every screen's buttons are set up (app/boot.js)
-const CHOICES = ['difficulty', 'cards', 'waveInterval', 'dayLength', 'mapSize', 'enemyCampCount', 'ruinCount', 'mapSource', 'fogEnabled'];
+const CHOICES = ['difficulty', 'cards', 'waveInterval', 'dayLength', 'mapSize', 'enemyCampCount', 'ruinCount', 'mapSource', 'fogEnabled', 'traderEnabled', 'weatherEnabled'];
 const attrOf = name => `data-${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
 export function restoreEndlessChoices() {
   const screen = document.querySelector('[data-screen="endless"]');

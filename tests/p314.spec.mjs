@@ -180,6 +180,90 @@ test('a dog sleeps with no enemy about and wakes for a wave; nothing is handed t
   expect(errors).toEqual([]);
 });
 
+test('an injured dog sleeps by its tent and heals only outside a wave', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(async () => {
+    const { baseRadiusToward } = await import('/js/domains/conflict/combat/combat.rules.js');
+    window.sim.helpers.clearResources();
+    spawnSettler('dog');
+    const dog = settlers.find(s => s.type === 'dog');
+    const tent = buildings.find(b => b.type === 'tent');
+    Object.assign(dog, { x: tent.x - 52, y: tent.y, hp: 20, petSleep: 0 });
+    game.settlers = [dog];
+    game.enemies = [];
+    const foe = createNormalEnemy({ x: dog.x + 20, y: dog.y }, 'raider');
+    Object.assign(foe, { speed: 0, damage: 0, fromWave: true });
+    game.enemies = [foe];
+    window.sim.run(0.5);
+    const didNotHealDuringWave = dog.hp === 20;
+    game.enemies = [];
+    let sleptByTent = false;
+    for (let frame = 0; frame < 60 * 20 && dog.hp < dog.maxHp; frame++) {
+      update(1 / 60);
+      if (dog.activity === 'petSleep' && dog.petHealHome === tent) sleptByTent = true;
+    }
+    const distance = Math.hypot(dog.x - townHall.x, dog.y - townHall.y);
+    return {
+      didNotHealDuringWave,
+      healed: dog.hp === dog.maxHp,
+      sleptByTent,
+      nearTent: Math.hypot(dog.x - tent.x, dog.y - tent.y) < 60,
+      insideBase: distance <= baseRadiusToward(Math.atan2(dog.y - townHall.y, dog.x - townHall.x))
+    };
+  });
+  expect(result).toEqual({ didNotHealDuringWave: true, healed: true, sleptByTent: true, nearTent: true, insideBase: true });
+  expect(errors).toEqual([]);
+});
+
+test('an injured hellhound sleeps by its den to heal', async ({ page }) => {
+  const errors = await start(page, 'demons');
+  const result = await page.evaluate(() => {
+    spawnSettler('beast');
+    const beast = settlers.find(s => s.type === 'beast');
+    const den = { type: 'demon_den', x: townHall.x - 120, y: townHall.y + 90, hp: 120, maxHp: 120 };
+    buildings.push(den);
+    Object.assign(beast, { x: den.x - 52, y: den.y, hp: 20, petSleep: 0 });
+    game.settlers = [beast];
+    game.enemies = [];
+    let sleptByDen = false;
+    for (let frame = 0; frame < 60 * 20 && beast.hp < beast.maxHp; frame++) {
+      update(1 / 60);
+      if (beast.activity === 'petSleep' && beast.petHealHome === den) sleptByDen = true;
+    }
+    return {
+      healed: beast.hp === beast.maxHp,
+      sleptByDen,
+      nearDen: Math.hypot(beast.x - den.x, beast.y - den.y) < 60
+    };
+  });
+  expect(result).toEqual({ healed: true, sleptByDen: true, nearDen: true });
+  expect(errors).toEqual([]);
+});
+
+test('an injured dog uses the Town Hall when it has no tent', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(() => {
+    game.buildings = game.buildings.filter(b => b.type !== 'tent');
+    spawnSettler('dog');
+    const dog = settlers.find(s => s.type === 'dog');
+    Object.assign(dog, { x: townHall.x + townHall.radius + 40, y: townHall.y, hp: 20, petSleep: 0 });
+    game.settlers = [dog];
+    game.enemies = [];
+    let sleptByHall = false;
+    for (let frame = 0; frame < 60 * 20 && dog.hp < dog.maxHp; frame++) {
+      update(1 / 60);
+      if (dog.activity === 'petSleep' && dog.petHealHome === townHall) sleptByHall = true;
+    }
+    return {
+      healed: dog.hp === dog.maxHp,
+      sleptByHall,
+      nearHall: Math.hypot(dog.x - townHall.x, dog.y - townHall.y) < 100
+    };
+  });
+  expect(result).toEqual({ healed: true, sleptByHall: true, nearHall: true });
+  expect(errors).toEqual([]);
+});
+
 test('enemy pets do not speak', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(() => {

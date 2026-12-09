@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game, townHall } from '../../../engine/world/index.js';
-import { addFood, getStorages, hasRoomToCarry, isFoodKind, moveSettlerToTownHall, stock, stockLeft } from './storage.rules.js';
+import { addFood, getStorages, getTownHallApproachPoint, hasRoomToCarry, isFoodKind, moveSettlerToTownHall, stock, stockLeft } from './storage.rules.js';
 import { getPlayerFaction } from '../../factions/index.js';
 import { moveEntityTowards } from '../../../engine/movement/index.js';
 import { takeFishingBait } from '../../economy/fishing/index.js';
@@ -28,24 +28,31 @@ export function deliverWhenNothingToDo(s, tick) {
 export function goDeliver(s, tick) {
   // a pile carried in (#248): to a storage with room
   // (#279) a load of one kind to its own storage (with more than one), else the nearest with room
-  const t = s.carrying.type, one = s.carrying.items ? null : GAME_CONFIG.resources[t] ? t : isFoodKind(t) ? 'food' : null;
+  const t = s.carrying.type, one = s.carrying.items ? null : isFoodKind(t) ? 'food' : GAME_CONFIG.resources[t] ? t : null;
   // (#298) the one it set off for, while it has room: chosen afresh each step, halfway between two it turned
   // back and forth and went nowhere (a mixed load: the nearest with room)
   const kept = storageChoice.get(s);
   const sameLoad = kept?.load === s.carrying;
   if (kept && !sameLoad) storageChoice.delete(s);
-  const storage = sameLoad && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
+  const currencyOnly = !s.carrying.items && GAME_CONFIG.resources[t]?.currency;
+  const storage = currencyOnly ? townHall : sameLoad && game.pathTick - kept.tick <= 60 && getStorages().includes(kept.storage) && roomIn(kept.storage) >= 1
     ? kept.storage : deliveryStorage(s, one) || findNearestStorage(s);
   storageChoice.set(s, { storage, tick: game.pathTick, load: s.carrying });
   if (!isAtStorage(s, storage)) { walkToStorage(s, storage, tick.dt); return; }
-  if (s.carrying.counted) { storeInto(storage, s.carrying.type, s.carrying.amount); s.carrying = null; return; } // (in the stock already)
+  if (s.carrying.counted) {
+    if (GAME_CONFIG.resources[t]?.currency) game.coins = (game.coins || 0) + s.carrying.amount;
+    else storeInto(storage, t, s.carrying.amount);
+    s.carrying = null;
+    return;
+  } // (in the stock already)
   const into = getPlayerFaction().foodInto; // the undead: food turns into bones or rot
   for (const item of s.carrying.items || [s.carrying]) {
     const isFood = isFoodKind(item.type) || ['food', 'rawMeat', 'rawFish', 'wheat', 'rice'].includes(item.type);
     const type = into && isFood ? (into[item.type] || into.default) : item.type;
     if (type.startsWith('armory:')) game.armory[type.slice(7)] = (game.armory[type.slice(7)] || 0) + item.amount; // (loot, #261)
-    else if (GAME_CONFIG.resources[type]) { stock[type] += item.amount; storeInto(storage, type, item.amount); }
+    else if (GAME_CONFIG.resources[type]?.currency) game.coins = (game.coins || 0) + item.amount;
     else if (isFoodKind(type)) { addFood(type, item.amount); storeInto(storage, 'food', item.amount); }
+    else if (GAME_CONFIG.resources[type]) { stock[type] += item.amount; storeInto(storage, type, item.amount); }
   }
   s.carrying = null;
   playSound('deliver', s);
@@ -73,7 +80,10 @@ export function findNearestStorage(s) {
 
 export function isAtStorage(s, storage) {
   const d = Math.hypot(storage.x - s.x, storage.y - s.y);
-  return storage === townHall ? d <= townHall.radius + s.radius + 4 : d <= 34;
+  if (storage !== townHall) return d <= 34;
+  if (d <= townHall.radius + s.radius + 4) return true;
+  const approachPoint = getTownHallApproachPoint(s);
+  return !!approachPoint && Math.hypot(approachPoint.x - s.x, approachPoint.y - s.y) <= 8;
 }
 
 export function walkToStorage(s, storage, dt) {

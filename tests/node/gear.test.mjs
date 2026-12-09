@@ -9,6 +9,13 @@ test('disarming the weapon keeps armour; Take off armour hands it back at the to
   });
 });
 
+test('equipment removal works during wave preparation and weapon delivery completes under attack', async () => {
+  expect(await sim.equipmentOrdersAcrossWavePhases()).toEqual({
+    preparation: { armor: null, pending: false },
+    activeWave: { accepted: true, weapon: 'bow', pending: false, stored: 0 }
+  });
+});
+
 test('a fallen enemy drops loot; a worker picks it up and carries it to the storage, the sword goes into the armory there and a sword is made from it (#210, #261)', async () => {
   expect(await sim.lootToArmory()).toEqual({ dropped: true, picked: true, carried: true, stored: 1, foodCollected: true, usedArmory: true, going: 'sword' });
 });

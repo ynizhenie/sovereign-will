@@ -291,7 +291,7 @@ export function lightTorches(s, tick) {
   const post = load.forTorch;
   if (!game.buildings.includes(post) || post.side === 'red' || post.lit) { delete load.forTorch; return false; } // (back to the stock)
   s.patrolTarget = null;
-  if (Math.hypot(post.x - s.x, post.y - s.y) > 26) { moveEntityTowards(s, post.x, post.y, s.speed, false, tick.dt); return true; }
+  if (Math.hypot(post.x - s.x, post.y - s.y) > TILE_SIZE) { moveEntityTowards(s, post.x, post.y, s.speed, false, tick.dt); return true; }
   faceTowards(s, post.x, post.y);
   post.lit = true;
   playSound('ignite', post);

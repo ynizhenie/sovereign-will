@@ -2,8 +2,8 @@
 // (update() and render()), so everything in it behaves exactly as in the game. The town hall is drawn as a
 // warehouse, or as an outpost in fight scenes (no hall in the menu, #200), as big as one in the game (#256). Each time the menu opens, one of
 // its scenes (#256), each by itself, as in the game:
-//  - the hunt: a soldier with a spear hunts boars, butchers them, carries the meat in; tapping it changes
-//    its faction, tapping a boar marks it, as in the game;
+//  - the hunt: a soldier with a spear hunts boars, butchers them, carries the meat in; tapping the character
+//    changes its faction, tapping a boar marks it, as in the game;
 //  - fishing: a fisher at the water digs worms for bait and fishes, carries the fish in; a cook at the
 //    campfire by it cooks them;
 //  - a fight: a small squad (two swords with shields, a medic in armour) against zombies that keep coming
@@ -12,20 +12,23 @@
 //  - the graveyard: a necromancer works the graves while ghosts hover around them;
 //  - the farm: a farmer with a backpack, a hoe and a watering can plants a wheat or rice field, waters it,
 //    brings it dung from the compost heap.
+//  - the islands: one settler ferries across the lake to gather from the far shore and brings it to the warehouse;
+//    tapping the character changes its faction.
 // No waves come and nobody gets hungry. The world is made to fit the screen: its centre is the screen's,
 // with the hall and what's around it laid out over all of the screen (the panel is over it). The menu can be put away to
 // watch, and the scene changed there (#256).
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { BORDER_MARGIN, TILE_SIZE, game, resetTileIndex, townHall } from '../../engine/world/index.js';
+import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, resetTileIndex, townHall } from '../../engine/world/index.js';
 import { camera, canvas, fitCanvasToScreen, getBaseScale, mouse, onTap, screenPixelRatio, updateInputPos } from '../../engine/platform/index.js';
-import { isTileBlockedForEnemyStrict, moveEntityTowards } from '../../engine/movement/index.js';
+import { createDockRaft, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../engine/movement/index.js';
 import { applyFactionCosts, getPlayerFaction } from '../../domains/factions/index.js';
 import { isSpawnSpotFree } from '../../domains/economy/building/index.js';
 import { changeSettlerType, createSettler, getUnitLevel } from '../../domains/colony/settlers/index.js';
 import { putOnGear } from '../../domains/colony/equipment/index.js';
 import { stock } from '../../domains/colony/storage/index.js';
 import { addMapResource } from '../../domains/economy/gathering/index.js';
+import { placeBeaches, setMenuWind } from '../../domains/world/index.js';
 import { createConfiguredEnemy } from '../../domains/conflict/waves/index.js';
 import { prewarmMenuScene, resetGame } from '../../app/index.js';
 
@@ -41,17 +44,27 @@ export const MENU_WORLD = {
 // demon may not step (with each its own radius + 24, an archer against the edge stood 2 px past the demon's line)
 const DEMON_SCENE_MARGIN = 40;
 const DEMON_PATROL_OFFSETS = [[-140, 0], [-100, -100], [0, -140], [100, -100], [140, 0], [100, 100], [0, 140], [-100, 100]];
+const MENU_LAKE_WIDTH_TILES = 5;
+const MENU_ISLAND_RESOURCE_KINDS = ['berry_bush', 'grass'];
+let islandFarSlots = [];
+let islandFarSlotKeys = new Set();
+let islandWasCarrying = false;
+let islandCarryLoads = 0;
+let islandDeliveredSinceRefill = 0;
+let islandRefillThreshold = 1;
+let islandResourceCount = 0;
 
-export const MENU_SCENES = ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard'];
+export const MENU_SCENES = ['hunt', 'fishing', 'fight', 'farm', 'demon', 'graveyard', 'islands'];
 
 export const menuWorld = {
   faction: 'humans',    // whose the soldier is (see getPlayerFaction)
-  huntFaction: 'humans',
+  characterFaction: 'humans',
   playerColor: GAME_CONFIG.factionColors[0],
   enemyColor: GAME_CONFIG.factionColors[1],
   size: '',             // the screen it was made for: made again when that changes
   opened: false,        // the game's opening done: the curtain lifted (style.css)
   scene: '',            // which scene (MENU_SCENES): picked at random each time the menu opens
+  viewScale: MENU_WORLD.cssScale,
   terrain: 'grassland',
   farmCrop: 'wheat',
   stockAge: 0,
@@ -89,6 +102,13 @@ export function isMenuWorld() {
 // Make the world and show it behind the menu: the scene it had (the screen's size changed), `scene`, or a new
 // one at random
 export function enterMenuWorld(scene = '') {
+  islandFarSlots = [];
+  islandFarSlotKeys = new Set();
+  islandWasCarrying = false;
+  islandCarryLoads = 0;
+  islandDeliveredSinceRefill = 0;
+  islandRefillThreshold = 1;
+  islandResourceCount = 0;
   const wasMenuWorld = isMenuWorld();
   const previousScene = menuWorld.scene;
   if (scene) menuWorld.scene = scene;
@@ -100,36 +120,73 @@ export function enterMenuWorld(scene = '') {
   if (sceneChanged) pickMenuSideColors();
   if (menuWorld.scene === 'farm' && (sceneChanged || scene === 'farm')) menuWorld.farmCrop = Math.random() < 0.5 ? 'wheat' : 'rice';
   if (menuWorld.scene === 'demon') menuWorld.faction = 'demons';
-  else if (menuWorld.scene === 'hunt') menuWorld.faction = menuWorld.huntFaction;
+  else if (menuWorld.scene === 'hunt' || menuWorld.scene === 'islands') menuWorld.faction = menuWorld.characterFaction;
   else if (menuWorld.scene === 'graveyard') {
     menuWorld.faction = 'undead';
   } else menuWorld.faction = 'humans'; // (the others are the humans')
   document.body.classList.add('menu-world');
   fitCanvasToScreen();
   const spr = screenPixelRatio;
-  const viewW = canvas.width / spr / MENU_WORLD.cssScale, viewH = canvas.height / spr / MENU_WORLD.cssScale;
+  const sceneName = menuWorld.scene;
+  const view = canvas.getBoundingClientRect();
+  const lakeDirections = view.width >= view.height
+    ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    : [[0, 1], [0, -1]];
+  const lakeDirection = sceneName === 'islands'
+    ? lakeDirections[Math.floor(Math.random() * lakeDirections.length)]
+    : [1, 0];
+  menuWorld.viewScale = MENU_WORLD.cssScale;
+  if (sceneName === 'islands') {
+    const along = lakeDirection[0] ? view.width : view.height;
+    const across = lakeDirection[0] ? view.height : view.width;
+    // The hall sits five tiles from the lake centre; shore resources extend three tiles across.
+    menuWorld.viewScale = Math.min(menuWorld.viewScale, along / (13 * TILE_SIZE), across / (9 * TILE_SIZE));
+  }
+  const viewW = canvas.width / spr / menuWorld.viewScale, viewH = canvas.height / spr / menuWorld.viewScale;
   // the view and a margin, the border zone well off the screen
   const cols = Math.max(20, Math.ceil(viewW / TILE_SIZE) + 2 * BORDER_MARGIN + 4);
   const rows = Math.max(20, Math.ceil(viewH / TILE_SIZE) + 2 * BORDER_MARGIN + 4);
   const centre = { x: Math.round(cols / 2) * TILE_SIZE, y: Math.round(rows / 2) * TILE_SIZE };
   // screen (CSS px) -> world, with the world's centre in the screen's
-  const view = canvas.getBoundingClientRect();
   const toWorld = (cx, cy) => ({
-    x: centre.x + (cx - view.left - view.width / 2) / MENU_WORLD.cssScale,
-    y: centre.y + (cy - view.top - view.height / 2) / MENU_WORLD.cssScale
+    x: centre.x + (cx - view.left - view.width / 2) / menuWorld.viewScale,
+    y: centre.y + (cy - view.top - view.height / 2) / menuWorld.viewScale
   });
   // (#326) laid out over the whole screen, the menu's panel or not: the same at launch as by a hand-changed scene
   const v0 = toWorld(view.left, view.top), v1 = toWorld(view.right, view.bottom);
 
-  // (#326) the hall in the middle of the screen, always (it went beside the panel, but in the middle when the
-  // scene was changed by hand, with the panel put away)
+  const centreGrid = [Math.round(cols / 2), Math.round(rows / 2)];
+  const lakeProjectionLimit = MENU_LAKE_WIDTH_TILES / 2;
+  const projectionPoint = (distance, sign) => [
+    centreGrid[0] + lakeDirection[0] * distance * sign,
+    centreGrid[1] + lakeDirection[1] * distance * sign
+  ];
+  const lakeTangent = [-lakeDirection[1], lakeDirection[0]];
+  const farShore = projectionPoint(4, 1);
+  const homeShore = projectionPoint(3, -1);
+  const lakeScene = sceneName === 'islands'
+    ? {
+      center: centreGrid,
+      direction: lakeDirection,
+      tangent: lakeTangent,
+      first: projectionPoint(5, -1),
+      homeShore
+    }
+    : null;
+  // The town hall is the anchor; the crossing scene puts it on the first shore.
   const strip = { x: centre.x, y: centre.y };
-  const hall = [Math.round(strip.x / TILE_SIZE) * TILE_SIZE, Math.round(strip.y / TILE_SIZE) * TILE_SIZE];
+  const hall = [
+    lakeScene ? lakeScene.first[0] * TILE_SIZE : Math.round(strip.x / TILE_SIZE) * TILE_SIZE,
+    lakeScene ? lakeScene.first[1] * TILE_SIZE : Math.round(strip.y / TILE_SIZE) * TILE_SIZE
+  ];
   const hg = [hall[0] / TILE_SIZE, hall[1] / TILE_SIZE]; // the hall stands on tiles hg-1..hg
 
   const taken = new Set();
+  const tileInView = (gx, gy) =>
+    gx * TILE_SIZE >= v0.x && (gx + 1) * TILE_SIZE <= v1.x &&
+    gy * TILE_SIZE >= v0.y && (gy + 1) * TILE_SIZE <= v1.y;
   const tileFree = (gx, gy) => !taken.has(`${gx},${gy}`) &&
-    gx * TILE_SIZE >= v0.x && (gx + 1) * TILE_SIZE <= v1.x && gy * TILE_SIZE >= v0.y && (gy + 1) * TILE_SIZE <= v1.y;
+    tileInView(gx, gy);
   // round the hall: nothing within 2 tiles of it
   for (let gy = hg[1] - 3; gy <= hg[1] + 2; gy++) for (let gx = hg[0] - 3; gx <= hg[0] + 2; gx++) taken.add(`${gx},${gy}`);
   // the rest on free tiles of the screen
@@ -145,7 +202,15 @@ export function enterMenuWorld(scene = '') {
   };
   const some = n => Array.from({ length: n }, freeTile).filter(Boolean);
 
-  const sceneName = menuWorld.scene;
+  const lakeTiles = [];
+  if (lakeScene) {
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      const projection = (gx - lakeScene.center[0]) * lakeScene.direction[0] +
+        (gy - lakeScene.center[1]) * lakeScene.direction[1];
+      if (Math.abs(projection) <= lakeProjectionLimit) lakeTiles.push([gx, gy]);
+    }
+  }
+  const lakeTileKeys = new Set(lakeTiles.map(([gx, gy]) => `${gx},${gy}`));
   // a tile beside the hall (it's on hg-1..hg), the scene laid out towards the screen's middle: by a hall low on
   // the screen, its things go up, and so on
   const sx = hall[0] > centre.x ? -1 : 1, sy = hall[1] > centre.y ? -1 : 1;
@@ -178,16 +243,97 @@ export function enterMenuWorld(scene = '') {
   }
   const terrainTiles = [];
   if (menuWorld.terrain === 'savanna') {
-    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) terrainTiles.push([gx, gy]);
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      if (!lakeTileKeys.has(`${gx},${gy}`)) terrainTiles.push([gx, gy]);
+    }
   }
+  const shorePoint = (across, depth) => [
+    farShore[0] + lakeTangent[0] * across + lakeDirection[0] * depth,
+    farShore[1] + lakeTangent[1] * across + lakeDirection[1] * depth
+  ];
+  const homeShorePoint = (across, depth) => [
+    homeShore[0] + lakeTangent[0] * across - lakeDirection[0] * depth,
+    homeShore[1] + lakeTangent[1] * across - lakeDirection[1] * depth
+  ];
+  const dockAcross = lakeScene ? [-2, -1, 1, 2][Math.floor(Math.random() * 4)] : 0;
+  const randomShorePoints = (point, slots, min, max, occupied = new Set()) => {
+    const choices = slots.filter(([across, depth]) => !occupied.has(`${across},${depth}`));
+    for (let i = choices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [choices[i], choices[j]] = [choices[j], choices[i]];
+    }
+    const count = min + Math.floor(Math.random() * (max - min + 1));
+    const selected = [];
+    const depths = [...new Set(choices.map(([, depth]) => depth))];
+    if (depths.length > 1 && count >= depths.length) {
+      for (const depth of depths) {
+        const index = choices.findIndex(([, candidateDepth]) => candidateDepth === depth);
+        selected.push(choices.splice(index, 1)[0]);
+      }
+    }
+    selected.push(...choices.slice(0, count - selected.length));
+    for (const [across, depth] of selected) occupied.add(`${across},${depth}`);
+    return selected.map(([across, depth]) => point(across, depth));
+  };
+  const farResourceSlotsUsed = new Set();
+  const homeResourceSlots = new Set();
+  if (lakeScene) {
+    homeResourceSlots.add(`${dockAcross},0`);
+    for (const gx of [hg[0] - 1, hg[0]]) for (const gy of [hg[1] - 1, hg[1]]) {
+      const dx = gx - lakeScene.homeShore[0], dy = gy - lakeScene.homeShore[1];
+      const across = dx * lakeScene.tangent[0] + dy * lakeScene.tangent[1];
+      const depth = -(dx * lakeScene.direction[0] + dy * lakeScene.direction[1]);
+      homeResourceSlots.add(`${across},${depth}`);
+    }
+  }
+  const onScreen = ([gx, gy]) =>
+    gx * TILE_SIZE + 15 >= v0.x + 25 && gx * TILE_SIZE + 15 <= v1.x - 25 &&
+    gy * TILE_SIZE + 15 >= v0.y + 25 && gy * TILE_SIZE + 15 <= v1.y - 25;
+  const inView = (point, slots) => slots.filter(([across, depth]) => onScreen(point(across, depth)));
+  const visibleFarResourceSlots = [];
+  const visibleHomeSlots = [];
+  const visibleAllFarSlots = [];
+  if (lakeScene) {
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+      if (!tileInView(gx, gy)) continue;
+      const dx = gx - lakeScene.center[0], dy = gy - lakeScene.center[1];
+      const projection = dx * lakeScene.direction[0] + dy * lakeScene.direction[1];
+      const across = dx * lakeScene.tangent[0] + dy * lakeScene.tangent[1];
+      if (projection >= 4) {
+        visibleFarResourceSlots.push([across, projection - 4]);
+        visibleAllFarSlots.push([gx, gy]);
+      } else if (projection <= -4 && tileFree(gx, gy)) {
+        visibleHomeSlots.push([across, -3 - projection]);
+      }
+    }
+  }
+  islandFarSlots = visibleAllFarSlots;
+  islandFarSlotKeys = new Set(islandFarSlots.map(([gx, gy]) => `${gx},${gy}`));
+  const lakeResources = lakeScene ? {
+    berry_bush: randomShorePoints(shorePoint, visibleFarResourceSlots, 2, 4, farResourceSlotsUsed),
+    grass: randomShorePoints(shorePoint, visibleFarResourceSlots, 1, 3, farResourceSlotsUsed)
+  } : null;
+  const homeTrees = lakeScene
+    ? randomShorePoints(homeShorePoint, visibleHomeSlots, 2, 4, homeResourceSlots)
+    : [];
+  const lakePalms = lakeScene
+    ? randomShorePoints(shorePoint, inView(shorePoint, [-3, -2, -1, 1, 2, 3].map(across => [across, -1])), 2, 4)
+    : [];
   /** @type {any} */
   const map = {
     menuScene: true, cols, rows, hall,
     ...(menuWorld.terrain === 'savanna' ? { savanna: terrainTiles } : {}),
-    resources: { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass) },
+    resources: lakeScene
+      ? { ...lakeResources, tree: [...lakePalms, ...homeTrees] }
+      : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass) },
     boars: sceneName === 'hunt' ? some(MENU_WORLD.boars) : [],
     buildings: [], water: []
   };
+  if (lakeScene) {
+    map.palms = lakePalms;
+    map.water = lakeTiles;
+    map.buildings.push(['dock', ...homeShorePoint(dockAcross, 0)]);
+  }
   // what each scene stands on, round the hall
   if (sceneName === 'fishing') {
     map.water = [near(2, 2), near(3, 2), near(2, 3), near(3, 3)];
@@ -200,12 +346,26 @@ export function enterMenuWorld(scene = '') {
   }
   game.gameMode = 'endless';
   resetGame(map);
+  if (lakeScene) {
+    for (const water of game.waterTiles) {
+      water.isOcean = true;
+      water.straightShore = true;
+    }
+    placeBeaches();
+  }
   clearShoreResources();
-  placeMenuPalms();
+  islandResourceCount = lakeScene ? game.berryBushes.length + game.grassList.length : 0;
+  islandRefillThreshold = Math.max(1, islandResourceCount);
+  if (!lakeScene) placeMenuPalms();
+  else resetTileIndex();
+  const dock = lakeScene && game.buildings.find(building => building.type === 'dock');
+  if (dock) createDockRaft(dock);
   for (const id of Object.keys(stock)) stock[id] = 0;
+  game.coins = 0;
   game.foodMix = {};
   game.gameMode = 'menu';
   game.menuScene = sceneName;
+  setMenuWind();
   const outpostScene = sceneName === 'fight' || sceneName === 'demon';
   townHall.hp = townHall.maxHp = outpostScene ? MENU_OUTPOST_HP : Infinity;
   applyFactionCosts(); // (#326) use the scene's faction, not the Endless settings used to build the map
@@ -236,10 +396,16 @@ export function enterMenuWorld(scene = '') {
     game.settlers = [Object.assign(createSettler('normal', 1, hall[0] + 45, hall[1]), { tool: 'hoe', backpack: true, wateringCan: true })];
     if (menuWorld.farmCrop === 'rice') stock.riceSeeds = Infinity;
     else stock.wheatSeeds = Infinity;
+  } else if (lakeScene) {
+    const settlerPosition = [
+      hall[0] + lakeScene.tangent[0] * 45,
+      hall[1] + lakeScene.tangent[1] * 45
+    ];
+    game.settlers = [Object.assign(createSettler(getPlayerFaction().startUnits, 1, ...settlerPosition), { role: 'worker' })];
   }
   game.waveTimer = Infinity;
   camera.x = centre.x; camera.y = centre.y;
-  camera.zoom = MENU_WORLD.cssScale * spr / getBaseScale();
+  camera.zoom = menuWorld.viewScale * spr / getBaseScale();
   if (menuWorld.opened) prewarmMenuScene();
   menuWorld.size = `${canvas.width}x${canvas.height}`;
   if (!menuWorld.opened) {
@@ -265,8 +431,63 @@ function clearShoreResources() {
     if (!Array.isArray(resources)) continue;
     game[definition.list] = resources.filter(resource => {
       const key = `${resource.x},${resource.y}`;
-      return !water.has(key) && (!sand.has(key) || allowedOnSand.has(kind));
+      return !water.has(key) && (!sand.has(key) || allowedOnSand.has(kind) || (kind === 'tree' && resource.palm));
     });
+  }
+}
+
+function clearIslandRespawn(pending, index) {
+  if (pending.stump) {
+    const stumpIndex = game.stumps.indexOf(pending.stump);
+    if (stumpIndex !== -1) game.stumps.splice(stumpIndex, 1);
+  }
+  game.pendingRespawns.splice(index, 1);
+}
+
+function freeIslandFarSlots() {
+  const beachKeys = new Set([...game.beachTiles, ...game.desertTiles].map(tile => `${tile.x},${tile.y}`));
+  return islandFarSlots.filter(([gx, gy]) => {
+    const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+    return !beachKeys.has(`${x},${y}`) && isSpawnSpotFree(x, y) &&
+      !game.stumps.some(stump => stump.x === x && stump.y === y);
+  });
+}
+
+function spawnIslandFarResource(kind) {
+  const availableSlots = freeIslandFarSlots();
+  if (!availableSlots.length) return false;
+  const [gx, gy] = availableSlots[Math.floor(Math.random() * availableSlots.length)];
+  const x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+  addMapResource(kind, x, y);
+  resetTileIndex();
+  return true;
+}
+
+function updateIslandRespawns(dt) {
+  for (let i = game.pendingRespawns.length - 1; i >= 0; i--) {
+    const pending = game.pendingRespawns[i];
+    if (!islandFarSlotKeys.has(`${Math.floor(pending.nearX / TILE_SIZE)},${Math.floor(pending.nearY / TILE_SIZE)}`)) continue;
+    pending.timer -= dt;
+    if (pending.timer > 0) continue;
+    if (!MENU_ISLAND_RESOURCE_KINDS.includes(pending.type) || !spawnIslandFarResource(pending.type)) {
+      pending.timer = 1;
+      continue;
+    }
+    clearIslandRespawn(pending, i);
+  }
+}
+
+function refillIslandResources() {
+  for (let i = game.pendingRespawns.length - 1; i >= 0; i--) {
+    const pending = game.pendingRespawns[i];
+    if (islandFarSlotKeys.has(`${Math.floor(pending.nearX / TILE_SIZE)},${Math.floor(pending.nearY / TILE_SIZE)}`)) {
+      clearIslandRespawn(pending, i);
+    }
+  }
+  const currentCount = game.berryBushes.length + game.grassList.length;
+  for (let missing = islandResourceCount - currentCount; missing > 0; missing--) {
+    const kind = MENU_ISLAND_RESOURCE_KINDS[Math.floor(Math.random() * MENU_ISLAND_RESOURCE_KINDS.length)];
+    if (!spawnIslandFarResource(kind)) break;
   }
 }
 
@@ -365,6 +586,20 @@ export function tickMenuScene(dt) {
   menuWorld.stockAge += dt;
   const canRestock = menuWorld.stockAge >= MENU_STOCK_START_DELAY;
   game.settlers.forEach(s => { s.hunger = 999; });
+  if (menuWorld.scene === 'islands') {
+    updateIslandRespawns(dt);
+    const carrying = game.settlers[0]?.carrying;
+    if (carrying) islandCarryLoads = Math.max(1, carrying.loads || 1);
+    if (islandWasCarrying && !carrying) {
+      islandDeliveredSinceRefill += islandCarryLoads;
+      if (islandDeliveredSinceRefill >= islandRefillThreshold) {
+        islandDeliveredSinceRefill %= islandRefillThreshold;
+        refillIslandResources();
+      }
+      islandCarryLoads = 0;
+    }
+    islandWasCarrying = !!carrying;
+  }
   if (menuWorld.scene === 'demon') {
     tickDemonMenuFight(dt);
     clampDemonSceneUnits();
@@ -468,7 +703,30 @@ function setDemonPatrolTarget(demon, fight) {
     [dx, dy] = DEMON_PATROL_OFFSETS[fight.patrolIndex];
     target = clampDemonScenePoint({ x: townHall.x + dx, y: townHall.y + dy }, DEMON_SCENE_MARGIN);
   }
-  demon.patrolTarget = target;
+  const reach = getSettlerReach(demon);
+  demon.patrolTarget = reachablePatrolSpot(target, demon, reach) ||
+    freePatrolSpotNear(target.x, target.y, demon, reach) ||
+    freePatrolSpotNear(demon.x, demon.y, demon, reach, 150);
+}
+
+function reachablePatrolSpot(point, demon, reach) {
+  const target = clampDemonScenePoint(point, DEMON_SCENE_MARGIN);
+  const g = getGridPos(target.x, target.y);
+  if (Math.hypot(target.x - demon.x, target.y - demon.y) < 18 ||
+      isTileBlockedForSettler(g.gx, g.gy) || getReachSteps(reach, g.gx, g.gy) < 0) return null;
+  return target;
+}
+
+// Find a reachable patrol spot near `x, y`, still inside the scene margin.
+function freePatrolSpotNear(x, y, demon, reach, radius = 64) {
+  for (let r = TILE_SIZE; r <= radius; r += TILE_SIZE) {
+    for (let ang = 0; ang < Math.PI * 2; ang += Math.PI / 6) {
+      const px = x + Math.cos(ang) * r, py = y + Math.sin(ang) * r;
+      const target = reachablePatrolSpot({ x: px, y: py }, demon, reach);
+      if (target) return target;
+    }
+  }
+  return null;
 }
 
 function menuEdgeSpot() {
@@ -482,8 +740,8 @@ function menuEdgeSpot() {
 }
 
 function menuViewBounds() {
-  const width = canvas.width / screenPixelRatio / MENU_WORLD.cssScale;
-  const height = canvas.height / screenPixelRatio / MENU_WORLD.cssScale;
+  const width = canvas.width / screenPixelRatio / menuWorld.viewScale;
+  const height = canvas.height / screenPixelRatio / menuWorld.viewScale;
   return {
     left: camera.x - width / 2,
     right: camera.x + width / 2,
@@ -543,11 +801,13 @@ function clampDemonSceneUnits() {
   for (const unit of [...game.settlers, ...game.enemies]) {
     if (unit.hp <= 0 || ('menuStaged' in unit && unit.menuStaged)) continue;
     const point = clampDemonScenePoint(unit, DEMON_SCENE_MARGIN);
-    unit.x = point.x;
-    unit.y = point.y;
-    // and its way too: a path round a rock through the tiles past that line walked it into the edge every frame
-    // and back, for good (the fight never ended, and no next group came)
-    if (unit.path) unit.path = unit.path.map(step => ({ ...step, ...clampDemonScenePoint(step, DEMON_SCENE_MARGIN) }));
+    const moved = Math.hypot(point.x - unit.x, point.y - unit.y) > 1e-4;
+    if (moved) {
+      unit.x = point.x;
+      unit.y = point.y;
+    }
+    // only re-clamp the path when the unit was actually pushed back into the scene
+    if (moved && unit.path) unit.path = unit.path.map(step => ({ ...step, ...clampDemonScenePoint(step, DEMON_SCENE_MARGIN) }));
   }
 }
 
@@ -567,14 +827,15 @@ export function leaveMenuWorld() {
 export function menuWorldTap(clientX, clientY) {
   if (!isMenuWorld()) return;
   updateInputPos(clientX, clientY);
-  const soldier = menuWorld.scene === 'hunt' ? game.settlers[0] : null;
-  if (soldier && Math.hypot(mouse.x - soldier.x, mouse.y - soldier.y) < soldier.visualRadius + 12) {
-    // the next ready faction: the soldier becomes one of theirs
+  const character = ['hunt', 'islands'].includes(menuWorld.scene) ? game.settlers[0] : null;
+  if (character && Math.hypot(mouse.x - character.x, mouse.y - character.y) < character.visualRadius + 12) {
+    // The next ready faction's starting unit becomes the scene's character.
     const ready = Object.values(GAME_CONFIG.factions).filter(f => f.ready).map(f => f.id);
     menuWorld.faction = ready[(ready.indexOf(menuWorld.faction) + 1) % ready.length];
-    menuWorld.huntFaction = menuWorld.faction;
-    changeSettlerType(soldier, getPlayerFaction().startUnits);
-    Object.assign(soldier, { weapon: 'spear', role: 'soldier' });
+    menuWorld.characterFaction = menuWorld.faction;
+    changeSettlerType(character, getPlayerFaction().startUnits);
+    if (menuWorld.scene === 'hunt') Object.assign(character, { weapon: 'spear', role: 'soldier' });
+    else character.role = 'worker';
     return;
   }
   // Tapping an enemy defeats it only in the two scenes built around that interaction.

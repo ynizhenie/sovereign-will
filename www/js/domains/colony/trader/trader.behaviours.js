@@ -3,12 +3,37 @@
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { getSettlerReach, getReachSteps, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, isBorderZone, rand, townHall } from '../../../engine/world/index.js';
-import { addFood, addResources, getFreeStock, payCost } from '../storage/index.js';
+import { t } from '../../../engine/platform/index.js';
+import { addFood, addResources, getFreeStock, isFoodKind, payCost, syncFoodMix } from '../storage/index.js';
 import { getPlayerFaction, sides } from '../../factions/index.js';
 
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const keyOf = (gx, gy) => `${gx},${gy}`;
 const randomInt = (min, max) => min + Math.floor(rand() * (max - min + 1));
+const SALE_DEMAND_THRESHOLD = 5;
+const SALE_PENALTY_PERCENT = 50;
+const PURCHASE_PRICES = Object.freeze({
+  katana: 8, food: 3, coal: 3, herbs: 3, rawMeat: 3, rawFish: 3, leather: 5, iron: 5, ironOre: 5,
+  bones: 1, rot: 1
+});
+const UNDEAD_FOOD_IDS = new Set(['food', 'rawMeat', 'rawFish', 'wheat', 'rice']);
+export const TRADER_SALE_OFFERS = Object.freeze([
+  { id: 'wood', resourceId: 'wood', amount: 10 },
+  { id: 'stone', resourceId: 'stone', amount: 10 },
+  { id: 'food', resourceId: 'food', amount: 10, factions: ['humans', 'demons'] },
+  { id: 'bones', resourceId: 'bones', amount: 50, factions: ['undead'] },
+  { id: 'rot', resourceId: 'rot', amount: 25, factions: ['undead'] }
+]);
+
+export function getTraderSaleTerms(offerId) {
+  const offer = TRADER_SALE_OFFERS.find(item => item.id === offerId);
+  if (!offer) return null;
+  const penalized = game.trader?.salePenalties?.includes(offerId) || false;
+  return {
+    amount: penalized ? Math.ceil(offer.amount * (1 + SALE_PENALTY_PERCENT / 100)) : offer.amount,
+    penaltyPercent: penalized ? SALE_PENALTY_PERCENT : 0
+  };
+}
 
 function waveWithin(seconds) {
   return Number.isFinite(game.waveTimer) && game.waveTimer <= seconds;
@@ -32,21 +57,182 @@ function makeLook() {
   return { female, style, shade: Math.floor(rand() * 1e6) };
 }
 
+function shuffle(items) {
+  const shuffled = items.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = randomInt(0, i);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+function discountedPrice(price, percent) {
+  const maxDiscount = Math.floor(price * 0.3);
+  if (maxDiscount < 1) return { cost: { coins: price }, originalCost: { coins: price }, percent: 0 };
+  const discount = Math.max(1, Math.min(maxDiscount, Math.round(price * percent / 100)));
+  return { cost: { coins: price - discount }, originalCost: { coins: price }, percent: Math.round(discount * 100 / price) };
+}
+
+function undeadOffer(id) {
+  const amount = id === 'bones' ? 50 : 25;
+  return { id, goods: 'resource', itemId: id, amount, remaining: randomInt(4, 6), cost: { coins: 1 } };
+}
+
+function phraseList(key) {
+  const phraseText = t(key);
+  return phraseText && phraseText !== key ? phraseText.split('|').filter(Boolean) : [];
+}
+
+/** @param {import('../../../engine/world/types.js').Trader} trader */
+function normalizeTraderHealth(trader) {
+  const defaultHp = GAME_CONFIG.settlerTypes[trader.type]?.hp ?? GAME_CONFIG.settlerTypes.normal.hp;
+  if (!Number.isFinite(trader.maxHp) || trader.maxHp <= 0) trader.maxHp = defaultHp;
+  if (!Number.isFinite(trader.hp)) trader.hp = trader.maxHp;
+  trader.hp = Math.max(0, Math.min(trader.hp, trader.maxHp));
+}
+
+/** @param {import('../../../engine/world/types.js').Trader} trader */
+function dropTraderLoot(trader) {
+  const yieldItems = {};
+  const items = [];
+  for (const offer of trader.offers || []) {
+    const stockAmount = Math.floor(offer.amount * offer.remaining);
+    if (stockAmount <= 0) continue;
+    const amount = Math.min(stockAmount, Math.max(1, Math.floor(stockAmount * 0.1)));
+    if (offer.goods === 'weapon' && GAME_CONFIG.weapons[offer.itemId]) {
+      for (let i = 0; i < amount; i++) items.push(`weapons:${offer.itemId}`);
+    } else if (GAME_CONFIG.resources[offer.itemId] || GAME_CONFIG.foodKinds[offer.itemId]) {
+      yieldItems[offer.itemId] = (yieldItems[offer.itemId] || 0) + amount;
+    }
+  }
+  if (Object.keys(yieldItems).length || items.length) {
+    game.loot.push({ x: trader.x, y: trader.y, hp: 1, maxHp: 1, priority: 0, yield: yieldItems, items });
+  }
+}
+
+/**
+ * @param {import('../../../engine/world/types.js').Trader} trader
+ * @param {number} amount
+ */
+export function damageTrader(trader, amount) {
+  if (game.trader !== trader || !Number.isFinite(amount) || amount <= 0 || trader.hp <= 0) return false;
+  normalizeTraderHealth(trader);
+  trader.hp = Math.max(0, trader.hp - amount);
+  if (trader.hp === 0) {
+    dropTraderLoot(trader);
+    trader.packSpot = null;
+    if (trader.boat) {
+      trader.x = trader.boat.x;
+      trader.y = trader.boat.y;
+      turnBoatBack(trader);
+    } else {
+      game.trader = null;
+    }
+  }
+  return true;
+}
+
+/** @param {import('../../../engine/world/types.js').Trader} trader */
+export function traderPhraseOptions(trader) {
+  const offers = (trader.offers || []).filter(offer => offer.remaining > 0);
+  const ids = new Set(offers.map(offer => offer.id));
+  const phrases = phraseList('trader.phrase.generic');
+  if (ids.has('katana')) phrases.push(...phraseList('trader.phrase.katana'));
+  if (trader.faction !== 'undead' && offers.some(offer => offer.goods === 'food' || UNDEAD_FOOD_IDS.has(offer.id))) {
+    phrases.push(...phraseList('trader.phrase.food'));
+  }
+  if (ids.has('bones')) phrases.push(...phraseList('trader.phrase.bones'));
+  if (ids.has('rot')) phrases.push(...phraseList('trader.phrase.rot'));
+  return phrases;
+}
+
+/** @param {import('../../../engine/world/types.js').Trader} trader */
+function sayTraderPhrase(trader) {
+  const options = traderPhraseOptions(trader).filter(phrase => phrase !== trader.say?.text);
+  if (!options.length) return;
+  const text = options[randomInt(0, options.length - 1)];
+  trader.say = { text, until: game.pathTick + 150 * (text.length > 34 ? 1.6 : 1) };
+}
+
 /** @returns {import('../../../engine/world/types.js').Trader['offers']} */
 function makeOffers() {
-  const foodKinds = Object.keys(GAME_CONFIG.foodKinds);
+  const undead = getPlayerFaction().id === 'undead';
+  const foodKinds = Object.keys(GAME_CONFIG.foodKinds).filter(isFoodKind);
   const food = foodKinds[Math.floor(rand() * foodKinds.length)];
-  const foodAmount = randomInt(3, 5);
-  const leatherAmount = randomInt(2, 4);
-  const ironAmount = randomInt(2, 3);
-  const coalAmount = randomInt(3, 5);
-  return [
-    { id: 'katana', goods: 'weapon', itemId: 'katana', amount: 1, remaining: 1, cost: { wood: 8, iron: 5 } },
-    { id: 'food', goods: 'food', itemId: food, amount: foodAmount, remaining: foodAmount, cost: { wood: 4, stone: 2 } },
-    { id: 'leather', goods: 'resource', itemId: 'leather', amount: leatherAmount, remaining: leatherAmount, cost: { wood: 4, stone: 3 } },
-    { id: 'iron', goods: 'resource', itemId: 'iron', amount: ironAmount, remaining: ironAmount, cost: { coal: 3, ironOre: 2 } },
-    { id: 'coal', goods: 'resource', itemId: 'coal', amount: coalAmount, remaining: coalAmount, cost: { wood: 5, stone: 2 } }
+  const foodAmount = randomInt(4, 6);
+  const leatherAmount = randomInt(3, 5);
+  const ironAmount = randomInt(3, 4);
+  const coalAmount = randomInt(4, 6);
+  const offers = [
+    { id: 'katana', goods: 'weapon', itemId: 'katana', amount: 1, remaining: 1, cost: { coins: PURCHASE_PRICES.katana } },
+    ...(undead ? [
+      undeadOffer('bones'),
+      undeadOffer('rot')
+    ] : [
+      { id: 'food', goods: 'food', itemId: food, amount: foodAmount, remaining: foodAmount + 1, cost: { coins: PURCHASE_PRICES.food } }
+    ]),
+    { id: 'leather', goods: 'resource', itemId: 'leather', amount: leatherAmount, remaining: leatherAmount, cost: { coins: PURCHASE_PRICES.leather } },
+    { id: 'iron', goods: 'resource', itemId: 'iron', amount: ironAmount, remaining: ironAmount, cost: { coins: PURCHASE_PRICES.iron } },
+    { id: 'coal', goods: 'resource', itemId: 'coal', amount: coalAmount, remaining: coalAmount, cost: { coins: PURCHASE_PRICES.coal } },
+    { id: 'ironOre', goods: 'resource', itemId: 'ironOre', amount: randomInt(4, 5), remaining: randomInt(4, 5), cost: { coins: PURCHASE_PRICES.ironOre } },
+    { id: 'herbs', goods: 'resource', itemId: 'herbs', amount: randomInt(4, 6), remaining: randomInt(4, 6), cost: { coins: PURCHASE_PRICES.herbs } },
+    ...(undead ? [] : [
+      { id: 'rawMeat', goods: 'resource', itemId: 'rawMeat', amount: randomInt(3, 4), remaining: randomInt(3, 4), cost: { coins: PURCHASE_PRICES.rawMeat } },
+      { id: 'rawFish', goods: 'resource', itemId: 'rawFish', amount: randomInt(3, 4), remaining: randomInt(3, 4), cost: { coins: PURCHASE_PRICES.rawFish } }
+    ])
   ];
+  const discountedOffers = shuffle(offers.filter(item => Math.floor(item.cost.coins * 0.3) >= 1)).slice(0, 2);
+  const discountSet = new Set(discountedOffers);
+  const selected = [
+    ...discountedOffers,
+    ...shuffle(offers.filter(item => !discountSet.has(item))).slice(0, 4)
+  ];
+  for (const offer of discountedOffers) {
+    const discounted = discountedPrice(offer.cost.coins, randomInt(10, 30));
+    offer.discountPercent = discounted.percent;
+    offer.originalCost = discounted.originalCost;
+    offer.cost = discounted.cost;
+  }
+  return selected;
+}
+
+/** @param {import('../../../engine/world/types.js').Trader | null} trader */
+export function normalizeTraderOffers(trader) {
+  if (!trader) return;
+  normalizeTraderHealth(trader);
+  if (!Array.isArray(trader.offers)) return;
+  if (getPlayerFaction().id === 'undead') {
+    const ids = new Set(trader.offers.filter(offer => !UNDEAD_FOOD_IDS.has(offer.id) && offer.goods !== 'food').map(offer => offer.id));
+    const replacements = ['bones', 'rot'];
+    trader.offers = trader.offers.flatMap(offer => {
+      if (!UNDEAD_FOOD_IDS.has(offer.id) && offer.goods !== 'food') return [offer];
+      const id = replacements.find(candidate => !ids.has(candidate));
+      if (!id) return [];
+      ids.add(id);
+      return [undeadOffer(id)];
+    });
+  }
+  for (const offer of trader.offers) {
+    const price = PURCHASE_PRICES[offer.id];
+    if (!price) continue;
+    const percent = offer.discountPercent ?? 0;
+    if (percent > 0) {
+      const discounted = discountedPrice(price, percent);
+      if (discounted.percent > 0) {
+        offer.cost = discounted.cost;
+        offer.originalCost = discounted.originalCost;
+        offer.discountPercent = discounted.percent;
+      } else {
+        offer.cost = { coins: price };
+        delete offer.originalCost;
+        delete offer.discountPercent;
+      }
+    } else {
+      offer.cost = { coins: price };
+      delete offer.originalCost;
+      delete offer.discountPercent;
+    }
+  }
 }
 
 function findHallStop(reach) {
@@ -92,6 +278,26 @@ function findPackSpot(origin, trader) {
 function isMorning() {
   const scale = game.gameMode === 'endless' && !game.plagueMode ? game.daytimeScale : 1;
   return game.dayTime < GAME_CONFIG.daytime.morning * (Number.isFinite(scale) && scale > 0 ? scale : 1);
+}
+
+/** @param {import('../../../engine/world/types.js').Trader} trader @param {number} dt */
+function faceNearestSettler(trader, dt) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const settler of game.settlers) {
+    if (settler.hp <= 0 || settler.leaving || settler.leftColony || (settler.ghostGone ?? 0) > 0) continue;
+    const dx = settler.x - trader.x, dy = settler.y - trader.y;
+    const distance = dx * dx + dy * dy;
+    if (distance < nearestDistance) {
+      nearest = settler;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearest) return;
+  const targetFacing = Math.atan2(nearest.y - trader.y, nearest.x - trader.x);
+  const currentFacing = Number.isFinite(trader.facing) ? trader.facing : 0;
+  const difference = Math.atan2(Math.sin(targetFacing - currentFacing), Math.cos(targetFacing - currentFacing));
+  trader.facing = currentFacing + difference * Math.min(1, dt * 4);
 }
 
 function findSeaPlan() {
@@ -180,6 +386,10 @@ function createTrader() {
   const plan = findSeaPlan();
   if (!plan) return null;
   const faction = getPlayerFaction().id;
+  const type = getPlayerFaction().startUnits;
+  const maxHp = GAME_CONFIG.settlerTypes[type]?.hp ?? GAME_CONFIG.settlerTypes.normal.hp;
+  const salePenalties = (game.traderSalePenalties || []).filter(id =>
+    TRADER_SALE_OFFERS.some(offer => offer.id === id && (!offer.factions || offer.factions.includes(faction))));
   const colors = GAME_CONFIG.factionColors.filter(color => color !== sides.player.color && color !== sides.enemy.color);
   if (!colors.length) throw new Error('No free faction color for the trader');
   const color = colors[Math.floor(rand() * colors.length)];
@@ -189,9 +399,11 @@ function createTrader() {
     y: plan.outside.y,
     radius: 8,
     visualRadius: 12,
+    hp: maxHp,
+    maxHp,
     speed: GAME_CONFIG.trader.walkSpeed,
     faction,
-    type: getPlayerFaction().startUnits,
+    type,
     color,
     look: makeLook(),
     facing: Math.atan2(plan.seaPath[0].y - plan.outside.y, plan.seaPath[0].x - plan.outside.x),
@@ -201,10 +413,11 @@ function createTrader() {
     shore: plan.shore,
     hallStop: { x: plan.hallStop.x, y: plan.hallStop.y },
     stayLeft: GAME_CONFIG.trader.visitSeconds,
-    phraseIndex: 0,
     phraseLeft: GAME_CONFIG.trader.phraseSeconds,
     packSpot: null,
     offers: makeOffers(),
+    salePenalties,
+    saleCounts: {},
     boat: {
       x: plan.outside.x,
       y: plan.outside.y,
@@ -216,6 +429,8 @@ function createTrader() {
       moored: false
     }
   };
+  sayTraderPhrase(trader);
+  game.traderSalePenalties = [];
   return trader;
 }
 
@@ -268,10 +483,11 @@ function walkTrader(trader, target, dt) {
 export function resetTrader() {
   game.trader = null;
   game.traderLastVisitNightId = 0;
+  game.traderSalePenalties = [];
 }
 
 export function tickTrader(dt) {
-  if (game.gameMode !== 'endless' || game.plagueMode || !game.gameStarted) return;
+  if (game.gameMode !== 'endless' || game.plagueMode || !game.gameStarted || !game.traderEnabled) return;
   if (!game.trader) {
     const nightId = Number.isFinite(game.nightId) ? game.nightId : 0;
     if (nightId < 1 || nightId <= (game.traderLastVisitNightId || 0) || !isMorning() ||
@@ -303,10 +519,11 @@ export function tickTrader(dt) {
       if (!trader.packSpot) console.error('Trader could not find a free, reachable place to set down the pack');
     }
   } else if (trader.status === 'waiting') {
+    faceNearestSettler(trader, dt);
     trader.stayLeft -= dt;
     trader.phraseLeft = (trader.phraseLeft ?? GAME_CONFIG.trader.phraseSeconds) - dt;
     if (trader.phraseLeft <= 0) {
-      trader.phraseIndex = ((trader.phraseIndex || 0) + 1) % GAME_CONFIG.trader.phraseCount;
+      sayTraderPhrase(trader);
       trader.phraseLeft = GAME_CONFIG.trader.phraseSeconds;
     }
     if (trader.stayLeft <= 0) beginDeparture(trader);
@@ -336,7 +553,9 @@ export function dismissTrader() {
 export function tradeTraderOffer(offerId) {
   const trader = game.trader;
   const offer = trader?.status === 'waiting' && trader.offers.find(item => item.id === offerId);
-  if (!offer || offer.remaining <= 0 || !Object.entries(offer.cost).every(([id, amount]) => getFreeStock(id) >= amount)) return false;
+  const undead = getPlayerFaction().id === 'undead';
+  if (!offer || (undead && (offer.goods === 'food' || UNDEAD_FOOD_IDS.has(offer.id))) || (!undead && ['bones', 'rot'].includes(offer.id)) ||
+      offer.remaining <= 0 || !Object.entries(offer.cost).every(([id, amount]) => getFreeStock(id) >= amount)) return false;
 
   payCost(offer.cost);
   offer.remaining--;
@@ -345,5 +564,25 @@ export function tradeTraderOffer(offerId) {
     const key = `weapons:${offer.itemId}`;
     game.armory[key] = (game.armory[key] || 0) + offer.amount;
   } else addResources({ [offer.itemId]: offer.amount });
+  return true;
+}
+
+/** @param {string} offerId */
+export function sellTraderGoods(offerId) {
+  const trader = game.trader;
+  const offer = trader?.status === 'waiting' && TRADER_SALE_OFFERS.find(item => item.id === offerId);
+  const terms = getTraderSaleTerms(offerId);
+  if (!offer || (offer.factions && !offer.factions.includes(getPlayerFaction().id)) ||
+      !terms || getFreeStock(offer.resourceId) < terms.amount) return false;
+  payCost({ [offer.resourceId]: terms.amount });
+  if (offer.resourceId === 'food') syncFoodMix();
+  addResources({ coins: 1 });
+  if (!trader.salePenalties?.includes(offerId)) {
+    trader.saleCounts ||= {};
+    trader.saleCounts[offerId] = (trader.saleCounts[offerId] || 0) + 1;
+    if (trader.saleCounts[offerId] >= SALE_DEMAND_THRESHOLD) {
+      game.traderSalePenalties = [...new Set([...(game.traderSalePenalties || []), offerId])];
+    }
+  }
   return true;
 }

@@ -21,76 +21,89 @@ const STARTING_GRAVE_ENERGY_MULTIPLIER = 1.10;
 const STARTING_SQUAD = 8;
 const BASE_HERO_HEALTH = 180;
 const RAISE_COST = { normal: 5, big: 10 };
-// (#404) the time between bands (seconds) and how many come each time: a range each, picked anew every time; the
-// default one, or the player's own (kept, to switch back and forth), within the limits
-const SPAWN_RANGES = {
-  interval: { default: [10, 30], limits: [3, 60] },
-  groups: { default: [1, 3], limits: [1, 10] }
+const DEFAULT_GROUP_COUNT = 3;
+const MAX_GROUP_COUNT = 10;
+const DEFAULT_GROUP_DELAY = 10;
+const MAX_GROUP_DELAY = 120;
+const INITIAL_GROUP_DELAY_MIN = 5;
+const INITIAL_GROUP_DELAY_MAX = 15;
+const DEFAULT_GROUP_GROWTH_LEVELS = 7;
+const MAX_GROUP_GROWTH_LEVELS = 100;
+const PLAGUE_CHOICE_PRESETS = {
+  groupCount: [1, 2, 3, 5],
+  groupDelay: [0, 5, 10, 20],
+  groupGrowthLevels: [5, 7, 10]
 };
 const REVIVE_RANGE = 5 * TILE_SIZE;
 const CEMETERY_CORPSE_INTERVAL = 60;
 const CEMETERY_CORPSE_LIMIT = 3;
-const GROUP_SPAWN_JITTER = 5;
 const ENEMY_AGGRO_RANGE = 6 * TILE_SIZE;
 const ENEMY_CHASE_SECONDS = 8;
 const ENEMY_AGGRO_RESET_RANGE = 9 * TILE_SIZE;
 let nextPlagueUnitId = 100000;
-/** @typedef {{ custom: boolean, from: number, to: number }} SpawnRange */
-/** @param {string} kind @param {any} saved @returns {SpawnRange} */
-function spawnRange(kind, saved) {
-  const { default: [from, to], limits: [low, high] } = SPAWN_RANGES[kind];
-  const clamp = (value, fallback) => Number.isFinite(Number(value)) ? Math.max(low, Math.min(high, Math.round(Number(value)))) : fallback;
-  const a = clamp(saved?.from, from), b = clamp(saved?.to, to);
-  return { custom: saved?.custom === true, from: Math.min(a, b), to: Math.max(a, b) };
-}
-// the range in play: the player's own, or the default
-const rangeOf = (kind, range) => range?.custom ? [range.from, range.to] : SPAWN_RANGES[kind].default;
-// a whole number from..to, each as likely
-const rollRange = ([from, to]) => from + Math.floor(rand() * (to - from + 1));
+const clampGroupCount = value => Number.isFinite(Number(value))
+  ? Math.max(1, Math.min(MAX_GROUP_COUNT, Math.round(Number(value))))
+  : DEFAULT_GROUP_COUNT;
+const clampGroupDelay = value => Number.isFinite(Number(value))
+  ? Math.max(0, Math.min(MAX_GROUP_DELAY, Math.round(Number(value))))
+  : DEFAULT_GROUP_DELAY;
+const clampGroupGrowthLevels = value => Number.isFinite(Number(value))
+  ? Math.max(1, Math.min(MAX_GROUP_GROWTH_LEVELS, Math.round(Number(value))))
+  : DEFAULT_GROUP_GROWTH_LEVELS;
 
 function readPlagueSettings() {
   const saved = loadData('plagueChoices', null);
+  const groupCount = clampGroupCount(saved?.groupCount);
+  const groupDelay = clampGroupDelay(saved?.groupDelay);
+  const groupGrowthLevels = clampGroupGrowthLevels(saved?.groupGrowthLevels);
   return {
     difficulty: saved?.difficulty === 'hard' ? 'hard' : 'normal',
-    interval: spawnRange('interval', saved?.interval),
-    groups: spawnRange('groups', saved?.groups)
+    groupCount,
+    groupCountCustom: saved?.groupCountCustom === true || !PLAGUE_CHOICE_PRESETS.groupCount.includes(groupCount),
+    groupDelay,
+    groupDelayCustom: saved?.groupDelayCustom === true || !PLAGUE_CHOICE_PRESETS.groupDelay.includes(groupDelay),
+    groupGrowthLevels,
+    groupGrowthLevelsCustom: saved?.groupGrowthLevelsCustom === true || !PLAGUE_CHOICE_PRESETS.groupGrowthLevels.includes(groupGrowthLevels)
   };
 }
 
-// The menu's settings as they're set now: saved, and shown back (a range put the right way round, within its limits)
+function showPlagueChoices(settings) {
+  for (const key of Object.keys(PLAGUE_CHOICE_PRESETS)) {
+    const input = /** @type {HTMLInputElement} */ (document.getElementById(`plague-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`));
+    const custom = settings[`${key}Custom`];
+    input.value = String(settings[key]);
+    input.hidden = !custom;
+    document.querySelectorAll(`[data-plague-choice="${key}"]`).forEach(button =>
+      button.classList.toggle('active', /** @type {HTMLElement} */ (button).dataset.plagueValue === (custom ? 'custom' : String(settings[key]))));
+  }
+}
+
+function readPlagueChoice(key, clamp) {
+  const selected = /** @type {HTMLElement | null} */ (document.querySelector(`[data-plague-choice="${key}"].active`));
+  const input = /** @type {HTMLInputElement} */ (document.getElementById(`plague-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`));
+  if (!selected) throw new Error(`No Plague menu choice is selected for ${key}`);
+  const custom = selected.dataset.plagueValue === 'custom';
+  const value = clamp(custom ? input.value : selected.dataset.plagueValue);
+  input.value = String(value);
+  return { value, custom };
+}
+
 function savePlagueSettings() {
-  /** @param {string} kind */
-  const rangeFromMenu = kind => {
-    const box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
-    const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
-    const [from, to] = SPAWN_RANGES[kind].default;
-    const custom = box.querySelector('[data-plague-range-mode="custom"]')?.classList.contains('active') === true;
-    return spawnRange(kind, custom
-      ? { custom: true, from: inputs[0].value, to: inputs[1].value }
-      : { custom: false, from, to });
-  };
+  const count = readPlagueChoice('groupCount', clampGroupCount);
+  const delay = readPlagueChoice('groupDelay', clampGroupDelay);
+  const growth = readPlagueChoice('groupGrowthLevels', clampGroupGrowthLevels);
   const settings = {
     difficulty: document.querySelector('#plague-difficulty-options [data-plague-difficulty].active')?.getAttribute('data-plague-difficulty') === 'hard' ? 'hard' : 'normal',
-    interval: rangeFromMenu('interval'),
-    groups: rangeFromMenu('groups')
+    groupCount: count.value,
+    groupCountCustom: count.custom,
+    groupDelay: delay.value,
+    groupDelayCustom: delay.custom,
+    groupGrowthLevels: growth.value,
+    groupGrowthLevelsCustom: growth.custom
   };
-  showSpawnRanges(settings);
   game.plagueSettings = settings;
   game.gameDifficulty = settings.difficulty;
   saveData('plagueChoices', settings);
-}
-
-/** @param {{ interval: SpawnRange, groups: SpawnRange }} settings */
-function showSpawnRanges(settings) {
-  for (const kind of Object.keys(SPAWN_RANGES)) {
-    const range = settings[kind], box = /** @type {HTMLElement} */ (document.querySelector(`[data-plague-range="${kind}"]`));
-    const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
-    inputs[0].value = String(range.from); inputs[1].value = String(range.to);
-    box.querySelectorAll('[data-plague-range-mode]').forEach(button => button.classList.toggle('active',
-      /** @type {HTMLElement} */ (button).dataset.plagueRangeMode === (range.custom ? 'custom' : 'standard')));
-    const fields = /** @type {HTMLElement | null} */ (box.querySelector('.plague-range-fields'));
-    if (fields) fields.hidden = !range.custom;
-  }
 }
 
 // (#404) The upgrades, as Lima listed them: each card offered as likely as any other
@@ -124,14 +137,17 @@ const CARD_DEFS = {
 };
 
 const newPlagueState = () => ({
-  bandInterval: rangeOf('interval', game.plagueSettings?.interval),
-  bandCount: rangeOf('groups', game.plagueSettings?.groups),
+  groupCount: clampGroupCount(game.plagueSettings?.groupCount),
+  groupDelay: clampGroupDelay(game.plagueSettings?.groupDelay),
+  groupGrowthLevels: clampGroupGrowthLevels(game.plagueSettings?.groupGrowthLevels),
+  initialGroupSpawnTimer: INITIAL_GROUP_DELAY_MIN + rand() * (INITIAL_GROUP_DELAY_MAX - INITIAL_GROUP_DELAY_MIN),
+  pendingGroupSpawns: [],
   energy: STARTING_MAX_ENERGY, maxEnergy: STARTING_MAX_ENERGY, energyRegen: 0.25,
   graveEnergyMultiplier: STARTING_GRAVE_ENERGY_MULTIPLIER,
   reviveFx: [],
   maxSquad: STARTING_SQUAD, raisesPerCast: 1, raiseCostFactor: 1, reviveRange: REVIVE_RANGE,
-  reviveCooldown: 1.5, reviveTimer: 0, groupTimer: rollRange(rangeOf('interval', game.plagueSettings?.interval)),
-  groupSpawnQueue: [], groupId: 0, groups: [], groupsCleared: 0, elapsedTime: 0,
+  reviveCooldown: 1.5, reviveTimer: 0,
+  groupId: 0, groups: [], groupsCleared: 0, elapsedTime: 0,
   enemiesKilled: 0, killsTowardUpgrade: 0, nextUpgradeKills: 5,
   offer: null, upgrades: {}, commandRange: TILE_SIZE * 6, heroMaxHp: BASE_HERO_HEALTH,
   speedFactor: 1, minionHp: 0,
@@ -157,6 +173,21 @@ function placeCemeteries() {
       points.some(p => Math.hypot(x - p.x, y - p.y) < minDistance)) continue;
     points.push({ x, y });
   }
+  // Mountain corridors can leave only narrow strips of open ground. If random placement
+  // cannot meet the usual spacing, pick the farthest remaining site with room for corpses.
+  while (points.length < 3) {
+    let best = null, bestDistance = 0;
+    for (let gy = 2; gy < game.ROWS - 2; gy++) for (let gx = 2; gx < game.COLS - 2; gx++) {
+      const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
+      if (Math.hypot(x - townHall.x, y - townHall.y) < TILE_SIZE * 5 || isTileOccupied(x, y)) continue;
+      const distance = Math.min(Infinity, ...points.map(p => Math.hypot(x - p.x, y - p.y)));
+      if (distance <= bestDistance || !findCemeteryCorpseSpot({ x, y }, false)) continue;
+      bestDistance = distance;
+      best = { x, y };
+    }
+    if (!best) throw new Error(`Could only place ${points.length} of 3 plague cemeteries`);
+    points.push(best);
+  }
   for (const [index, point] of points.entries()) {
     const cemeteryId = index + 1;
     game.buildings.push({
@@ -175,10 +206,9 @@ function placeCemeteries() {
       });
     }
   }
-  if (points.length !== 3) throw new Error(`Could only place ${points.length} of 3 plague cemeteries`);
 }
 
-function findCemeteryCorpseSpot(cemetery) {
+function findCemeteryCorpseSpot(cemetery, shuffle = true) {
   const centre = getGridPos(cemetery.x, cemetery.y);
   for (let radius = 1; radius <= 4; radius++) {
     const spots = [];
@@ -188,7 +218,7 @@ function findCemeteryCorpseSpot(cemetery) {
       if (gx < 0 || gx >= game.COLS || gy < 0 || gy >= game.ROWS) continue;
       spots.push({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
     }
-    for (let i = spots.length - 1; i > 0; i--) {
+    for (let i = shuffle ? spots.length - 1 : 0; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       [spots[i], spots[j]] = [spots[j], spots[i]];
     }
@@ -200,7 +230,6 @@ function findCemeteryCorpseSpot(cemetery) {
 
 function setupPlagueGame() {
   game.plague = newPlagueState();
-  scheduleGroupBatch(game.plague, game.plague.groupTimer);
   game.plagueMode = true;
   game.cardMode = true;
   game.mapSettings = { cols: 40, rows: 40 };
@@ -245,6 +274,27 @@ export function preparePlagueSaveLoad() {
 export function restorePlagueSaveState(state) {
   if (!state || typeof state !== 'object') throw new Error('Cannot load a Plague save without its mode state');
   game.plague = state;
+  state.groupCount = clampGroupCount(state.groupCount);
+  state.groupDelay = clampGroupDelay(state.groupDelay);
+  state.groupGrowthLevels = clampGroupGrowthLevels(state.groupGrowthLevels);
+  state.initialGroupSpawnTimer = Number.isFinite(state.initialGroupSpawnTimer)
+    ? Math.max(0, Math.min(INITIAL_GROUP_DELAY_MAX, state.initialGroupSpawnTimer))
+    : 0;
+  state.pendingGroupSpawns = Array.isArray(state.pendingGroupSpawns)
+    ? state.pendingGroupSpawns
+      .filter(spawn => spawn && Number.isFinite(spawn.timer))
+      .slice(0, MAX_GROUP_COUNT)
+      .map(spawn => ({
+        replaces: Number.isFinite(spawn.replaces) ? spawn.replaces : null,
+        timer: Math.max(0, Math.min(Math.max(1, state.groupDelay), spawn.timer))
+      }))
+    : [];
+  delete state.groupSpawnTimer;
+  delete state.groupSpawnPending;
+  delete state.groupSpawnQueue;
+  delete state.bandInterval;
+  delete state.bandCount;
+  delete state.groupTimer;
   game.plagueMode = true;
   nextPlagueUnitId = Math.max(100000, ...game.settlers.map(unit => Number(unit.id) + 1));
   setBorderMargin(0);
@@ -536,6 +586,10 @@ function bandRoute(groupId, count) {
 
 // (#404) The player's level: one, and one more for each card taken
 const playerLevel = p => 1 + Object.values(p.upgrades).reduce((total, count) => total + count, 0);
+export function plagueTargetGroupCount(level, baseCount, growthLevels) {
+  const earnedGroups = Math.floor(Math.max(0, level) / clampGroupGrowthLevels(growthLevels));
+  return Math.min(MAX_GROUP_COUNT, clampGroupCount(baseCount) + earnedGroups);
+}
 // (the music's, #404)
 export const plagueLevel = () => game.plague ? playerLevel(game.plague) : 1;
 export function plagueGroupMaxSize(level) {
@@ -581,27 +635,22 @@ function spawnGroup() {
     game.enemies.push(enemy);
   }
   if (!group.size) p.groups.splice(p.groups.indexOf(group), 1);
-}
-
-function scheduleGroupBatch(plague, nominalTime) {
-  const count = rollRange(plague.bandCount);
-  const jitter = Math.min(GROUP_SPAWN_JITTER, plague.bandInterval[0] / 2);
-  for (let i = 0; i < count; i++) {
-    plague.groupSpawnQueue.push(nominalTime + (rand() * 2 - 1) * jitter);
-  }
-  plague.groupSpawnQueue.sort((a, b) => a - b);
+  return group.size > 0;
 }
 
 function updateGroups() {
   const p = game.plague;
+  const resolved = [];
   for (const group of p.groups) {
     if (group.resolved || group.killed + group.escaped < group.size) continue;
     group.resolved = true;
+    resolved.push(group);
     if (group.killed === group.size) {
       p.groupsCleared++;
     }
   }
   p.groups = p.groups.filter(group => !group.resolved);
+  return resolved;
 }
 
 function tickCemeteryCorpses(dt) {
@@ -640,18 +689,29 @@ export function tickPlague(dt) {
   p.elapsedTime += dt;
   updatePlagueHud();
   if (p.offer) return;
+  p.initialGroupSpawnTimer = Math.max(0, (Number.isFinite(p.initialGroupSpawnTimer) ? p.initialGroupSpawnTimer : 0) - dt);
   tickCemeteryCorpses(dt);
-  p.groupTimer -= dt;
-  for (let i = 0; i < p.groupSpawnQueue.length; i++) p.groupSpawnQueue[i] -= dt;
-  if (p.groupTimer <= 0) {
-    p.groupTimer = rollRange(p.bandInterval);
-    scheduleGroupBatch(p, p.groupTimer);
+  const previouslyPending = p.pendingGroupSpawns.length;
+  for (let i = 0; i < previouslyPending; i++) {
+    p.pendingGroupSpawns[i].timer = Math.max(0, p.pendingGroupSpawns[i].timer - dt);
   }
-  while (p.groupSpawnQueue.length && p.groupSpawnQueue[0] <= 0) {
-    p.groupSpawnQueue.shift();
-    spawnGroup();
+  const resolvedGroups = updateGroups();
+  for (const group of resolvedGroups) {
+    p.pendingGroupSpawns.push({ replaces: group.id, timer: p.groupDelay });
   }
-  updateGroups();
+  const groupTarget = plagueTargetGroupCount(playerLevel(p), p.groupCount, p.groupGrowthLevels);
+  for (let i = p.pendingGroupSpawns.length - 1; i >= 0; i--) {
+    const pending = p.pendingGroupSpawns[i];
+    if (pending.timer > 0) continue;
+    if (spawnGroup()) p.pendingGroupSpawns.splice(i, 1);
+    else pending.timer = 1;
+  }
+  if (p.initialGroupSpawnTimer === 0) {
+    const missing = Math.max(0, groupTarget - p.groups.length - p.pendingGroupSpawns.length);
+    for (let i = 0; i < missing; i++) {
+      if (!spawnGroup()) p.pendingGroupSpawns.push({ replaces: null, timer: 1 });
+    }
+  }
 }
 
 export function plagueEnemyTarget(enemy) {
@@ -719,24 +779,28 @@ export function initPlagueRules() {
   onTap(document.getElementById('mode-plague'), () => openStart('plague'));
   onTap(document.getElementById('plague-play'), startPlagueGame);
   const plagueSettings = readPlagueSettings();
-  showSpawnRanges(plagueSettings);
+  showPlagueChoices(plagueSettings);
   game.plagueSettings = plagueSettings;
-  document.querySelectorAll('[data-plague-range]').forEach(box => {
-    box.querySelectorAll('input').forEach(input => input.addEventListener('change', savePlagueSettings));
-    box.querySelectorAll('[data-plague-range-mode]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
-      const kind = /** @type {HTMLElement} */ (box).dataset.plagueRange;
-      const custom = /** @type {HTMLElement} */ (button).dataset.plagueRangeMode === 'custom';
-      box.querySelectorAll('[data-plague-range-mode]').forEach(option => option.classList.toggle('active', option === button));
-      const fields = /** @type {HTMLElement | null} */ (box.querySelector('.plague-range-fields'));
-      if (fields) fields.hidden = !custom;
-      if (!custom && kind) {
-        const [from, to] = SPAWN_RANGES[kind].default;
-        const inputs = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input'));
-        inputs[0].value = String(from); inputs[1].value = String(to);
-      }
-      savePlagueSettings();
-    }));
-  });
+  document.querySelectorAll('[data-plague-choice]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
+    const choice = /** @type {HTMLElement} */ (button);
+    const key = choice.dataset.plagueChoice;
+    const value = choice.dataset.plagueValue;
+    if (!key || !Object.keys(PLAGUE_CHOICE_PRESETS).includes(key) || !value) {
+      throw new Error('Invalid Plague menu choice');
+    }
+    const isCustom = value === 'custom';
+    const input = /** @type {HTMLInputElement} */ (document.getElementById(`plague-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`));
+    document.querySelectorAll(`[data-plague-choice="${key}"]`).forEach(option =>
+      option.classList.toggle('active', option === choice));
+    input.hidden = !isCustom;
+    if (isCustom) input.focus();
+    else input.value = value;
+    savePlagueSettings();
+  }));
+  for (const key of Object.keys(PLAGUE_CHOICE_PRESETS)) {
+    document.getElementById(`plague-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`)
+      .addEventListener('change', savePlagueSettings);
+  }
   document.querySelectorAll('#plague-difficulty-options [data-plague-difficulty]').forEach(button => {
     button.classList.toggle('active', button.getAttribute('data-plague-difficulty') === plagueSettings.difficulty);
     onTap(button, () => {

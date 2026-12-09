@@ -26,7 +26,8 @@ export function woundBoar(boar, damage, attacker, fromX, fromY) {
   if (rand() < GAME_CONFIG.mapResources.boar.dungChance) game.dung.push({ x: boar.x, y: boar.y, age: 0, by: null, byLeft: true });
   if (boar.hp > 0) { shakeOnHit(boar); makeBoarFlee(boar, fromX, fromY); return; }
   onUnitDeath(boar, 'boar');
-  if (hasTerritory() && !inTerritory(boar.x, boar.y)) {
+  if (GAME_CONFIG.continent.guaranteedStartBoars !== false &&
+      hasTerritory() && !inTerritory(boar.x, boar.y)) {
     game.territoryBoarRespawnsPending = (game.territoryBoarRespawnsPending || 0) + 1;
   }
   if (attacker && game.settlers.includes(attacker)) {
@@ -121,7 +122,11 @@ export function tickBoarRespawn(dt) {
   const isMenuHunt = game.gameMode === 'menu' && game.menuScene === 'hunt';
   const respawnSeconds = isMenuHunt ? MENU_HUNT_BOAR_RESPAWN_SECONDS : BOAR_RESPAWN_SECONDS;
   if (isMenuHunt) game.boarRespawnTimer = Math.min(game.boarRespawnTimer, respawnSeconds);
-  if (hasTerritory()) {
+  const territory = hasTerritory();
+  if (territory && GAME_CONFIG.continent.guaranteedStartBoars === false) {
+    game.territoryBoarRespawnsPending = 0;
+  }
+  if (territory && GAME_CONFIG.continent.guaranteedStartBoars !== false) {
     // (#322) with a great many boars on a big map, those on the base's land are counted every half a second, not every tick
     const many = game.boars.length >= MANY_BOARS;
     if (!many || baseBoars.boars !== game.boars || baseBoars.length !== game.boars.length || game.pathTick < baseBoars.tick || game.pathTick - baseBoars.tick >= 30) {

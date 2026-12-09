@@ -5,13 +5,14 @@ import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { game, getGridPos, getTileIndex, isDoor, onceThisTick, rand, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
 import { armorOf, getWeaponStats, helmetOf, isArrowWeapon, isCrossbowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, speakGolemActivation, startSwing } from '../../colony/settlers/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler } from '../../../engine/movement/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { woundBoar } from '../../economy/hunting/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
 import { territoryRadiusToward, tileVariantHash } from '../../world/index.js';
 import { getEnemyFaction } from '../../factions/index.js';
 import { playSound } from '../../../app/index.js';
 import { shakeOnHit } from '../morale/index.js';
+import { damageTrader } from '../../colony/trader/index.js';
 
 // Whether an arrow is stopped on tile (gx, gy). fromTower: shot from a watchtower, over walls and doors.
 export function isArrowBlockedTile(gx, gy, fromTower) {
@@ -209,7 +210,7 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
       ...game.enemies.filter(en => !en.ghostly && inReach(en, en.radius) && hasMeleeReach(attacker, en)).map(en => ({ at: en, hit: () => { en.lastHitBy = attacker; en.lastHitTrack = getUnitWeaponProgressionTrack(attacker) || undefined; damageEnemy(en, dmg); tryGolemStun(attacker, en); en.struckBy = attacker; en.struckTick = game.pathTick; bleed(en, attacker, dagger ? 'dagger' : attacker.weapon); playSound('hit', en); } })),
       ...game.enemyTents.filter(et => (!et.campStructure || (game.raidActive && et.campId === game.raidCampId)) && inReach(et, 15)).map(et => ({ at: et, hit: () => { et.hp -= dmg; } })),
       // (#326) the enemy's buildings (a battle's red half, a raid's camp): broken through when in the way
-      ...game.buildings.filter(b => b.side === 'red' && (!b.enemyCampStructure || (game.raidActive && b.campId === game.raidCampId)) && b.type !== 'spikes' && inReach(b, 15) && !(getDefinition('buildings', b.type) || {}).walkable)
+      ...game.buildings.filter(b => b.side === 'red' && (!b.enemyCampStructure || (game.raidActive && b.campId === game.raidCampId)) && b.type !== 'spikes' && inReach(b, 0) && !(getDefinition('buildings', b.type) || {}).walkable)
         .map(b => ({ at: b, hit: () => { b.hp -= dmg; if (b.hp <= 0) removeBuilding(b); } })),
       ...game.boars.filter(b => !b.isCarcass && !b.hidden && !b.hideTarget && inReach(b, 12) && !((b.fleeTimer || 0) > 0 && b.sprinting))
         .map(b => ({ at: b, hit: () => {
@@ -426,6 +427,25 @@ export function damageEnemy(en, amount) {
 // a normal settler's drawn radius plus a normal enemy's: what melee `approach` distances are set for
 export const NORMAL_BODIES = 21;
 
+/** @param {{x: number, y: number}} target @param {number} baseAngle @param {number} slot @param {number} radius @param {boolean} [isEnemy] */
+export function meleeApproachPoint(target, baseAngle, slot, radius, isEnemy = false) {
+  const angle = baseAngle + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 0.9;
+  const at = angle => ({ x: target.x + Math.cos(angle) * radius, y: target.y + Math.sin(angle) * radius });
+  const preferred = at(angle);
+  const blocked = point => {
+    const { gx, gy } = getGridPos(point.x, point.y);
+    return isEnemy ? isTileBlockedForEnemyStrict(gx, gy) : isTileBlockedForSettler(gx, gy);
+  };
+  if (!blocked(preferred)) return preferred;
+  for (let step = 1; step <= 8; step++) {
+    for (const direction of slot % 2 ? [1, -1] : [-1, 1]) {
+      const alternate = at(angle + direction * step * Math.PI / 8);
+      if (!blocked(alternate)) return alternate;
+    }
+  }
+  return preferred;
+}
+
 // ---- Pre-wave deployment
 
 // From deploySeconds before a wave until its enemies are beaten, not in battle mode
@@ -637,6 +657,11 @@ export function tickProjectiles(dt = 1 / 60) {
           if (proj.fire) setBurning(s);
           hit = true; host = s;
         }
+      }
+      const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
+      if (!hit && trader && Math.hypot(trader.x - proj.x, trader.y - proj.y) < trader.radius + 3) {
+        damageTrader(trader, proj.damage);
+        hit = true;
       }
     } else {
       for (let j = game.enemies.length - 1; j >= 0 && !hit; j--) {

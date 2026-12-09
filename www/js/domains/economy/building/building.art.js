@@ -5,7 +5,7 @@
 
 import { animationTimeMs, ctx } from '../../../engine/platform/index.js';
 import { getSettlerColor, getTownHallFaction } from '../../factions/index.js';
-import { drawShadowPath, getSun } from '../../world/index.js';
+import { drawShadowPath, drawWindFlame, getSun } from '../../world/index.js';
 
 const rect = (x, y, w, h, fill, stroke, lw = 1) => {
   ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
@@ -428,9 +428,7 @@ export function drawTorchPostArt(x, y, lit) {
   rect(x - 2, y - 6, 4, 18, '#6d4520', '#3e2716');
   rect(x - 4, y - 9, 8, 4, '#3e2723');
   if (lit) {
-    const k = 1 + Math.sin(animationTimeMs() / 90 + x) * 0.15;
-    ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.ellipse(x, y - 13, 4 * k, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f9e79f'; ctx.beginPath(); ctx.ellipse(x, y - 12, 2 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
+    drawWindFlame(x, y - 13, 1, x);
   }
 }
 

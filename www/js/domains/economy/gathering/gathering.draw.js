@@ -2,10 +2,10 @@
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
 import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
-import { ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
+import { animationTime, ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
-import { CHUNK, chunkPictures, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows } from '../../world/index.js';
+import { CHUNK, chunkPictures, drawChunks, drawOreVeins, getSun, isGroundCached, isPrewarmingChunks, paintRockShadows, tileVariantHash, windNow } from '../../world/index.js';
 import { drawWallShadows, LINK } from '../building/index.js';
 
 export function getHarvestMaxHp(resource) {
@@ -377,6 +377,48 @@ export function drawDepthTree(t) {
     drawOneSprite('tree', t);
     drawTreeNear(t, true);
   } else drawTreeNear(t);
+}
+
+// A few leaves peel away in a breeze; the schedules are deterministic per tree and use the animation clock.
+export function drawWindLeaves() {
+  const { wind, x: windX, y: windY } = windNow();
+  if (wind < 0.18) return;
+  const time = animationTime(), view = getViewRect(60);
+  let drawn = 0;
+  forEachInRect(game.trees, view.x0, view.y0, view.x1, view.y1, tree => {
+    if (drawn >= 60 || !standing(tree)) return;
+    const seed = tileVariantHash(Math.round(tree.x), Math.round(tree.y));
+    const fallDuration = 2.3;
+    const interval = 7 + (seed % 31) / 10;
+    const phase = ((seed >>> 8) / 0x1000000) * interval;
+    const age = (time + phase) % interval;
+    const palm = !!tree.palm, savanna = thingAt(game.savannaTiles, tree.x, tree.y);
+    const colors = palm ? ['#6f963e', '#93ac4d'] : savanna ? ['#9b914c', '#b0a65e'] :
+      tree.apple ? ['#6b9148', '#91a85a', '#b6a65b'] : ['#527f3d', '#75994c', '#a0a95a'];
+    const color = colors[(seed >>> 16) % colors.length];
+    const fallingAge = Math.min(age, fallDuration);
+    const sourceX = tree.x + (seed >>> 4) % 25 - 12;
+    const sourceY = tree.y - (palm ? 12 : savanna ? 11 : 15) + ((seed >>> 10) % 5) - 2;
+    const fallProgress = fallingAge / fallDuration;
+    const groundY = tree.y + (palm ? 20 : 16);
+    const x = sourceX + windX * wind * fallingAge * 10 + Math.sin(fallingAge * 3 + seed) * 2;
+    const y = sourceY + (groundY - sourceY) * fallProgress + windY * wind * fallingAge * 4 * (1 - fallProgress);
+    const alpha = Math.min(1, (interval - age) * 2);
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(windY, windX) + fallingAge * (palm ? 1.8 : 2.5));
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, palm ? 4 : 2.8, palm ? 0.9 : 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (palm) {
+      ctx.strokeStyle = 'rgba(217, 226, 151, 0.65)'; ctx.lineWidth = 0.45;
+      ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(3, 0); ctx.stroke();
+    }
+    ctx.restore();
+    drawn++;
+  });
 }
 
 // A tree as it is close up (over its picture, standing: only what's changing, its bar)

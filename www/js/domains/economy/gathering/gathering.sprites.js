@@ -5,7 +5,7 @@
 // of grass is painted leaning a few ways, and laid down as the wind has it now.
 
 import { animationTime, ctx, getViewScale, glReady, glSprite } from '../../../engine/platform/index.js';
-import { tileVariantHash, windSway } from '../../world/index.js';
+import { tileVariantHash, windVector } from '../../world/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
 import { drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawPebblesArt, drawStickArt, drawStumpArt, drawTreeArt, paintOn, paintVariant } from './gathering.art.js';
 
@@ -84,15 +84,16 @@ export function drawSprites(kind, things) {
     if (glReady()) {
       // (to the graphics card's canvas: the same picture, the same lean round the foot of the blades)
       for (const o of things) {
-        const c = spriteOf(kind, o, res), lean = -windSway(o.x, o.y, 18, windTime) / 18;
+        const c = spriteOf(kind, o, res), bend = windVector(o.x, o.y, 18, windTime), lean = -bend.x / 18, leanY = -bend.y / 18;
         const left = o.x + x0 - 1 / res, top = o.y + y0 - 1 / res;
-        glSprite(c, m.a * left + m.e, m.d * top + m.f, m.a * c.width / res, m.d * c.height / res, lean, m.d * (o.y + 7 - top));
+        glSprite(c, m.a * left + m.e, m.d * top + m.f, m.a * c.width / res, m.d * c.height / res, lean, m.d * (o.y + 7 - top), leanY);
       }
       return;
     }
     for (const o of things) {
-      const c = spriteOf(kind, o, res), lean = -windSway(o.x, o.y, 18, windTime) / 18, bx = o.x, by = o.y + 7;
-      ctx.setTransform(m.a, m.b, m.a * lean + m.c, m.b * lean + m.d, m.a * bx + m.c * by + m.e, m.b * bx + m.d * by + m.f);
+      const c = spriteOf(kind, o, res), bend = windVector(o.x, o.y, 18, windTime);
+      const lean = -bend.x / 18, leanY = -bend.y / 18, bx = o.x, by = o.y + 7;
+      ctx.setTransform(m.a, m.b, m.a * lean + m.c * (1 + leanY), m.b * lean + m.d * (1 + leanY), m.a * bx + m.c * by + m.e, m.b * bx + m.d * by + m.f);
       ctx.drawImage(c, x0 - 1 / res, y0 - 7 - 1 / res, c.width / res, c.height / res);
     }
     ctx.setTransform(m);
@@ -109,6 +110,18 @@ export function drawSprites(kind, things) {
 /** @param {string} kind @param {any} o */
 function drawSprite(kind, o, res, x0, y0) {
   const c = spriteOf(kind, o, res);
+  if (kind === 'tree' || kind === 'bush') {
+    const box = KINDS[kind].box, h = box[3] - box[1], sway = kind === 'tree' ? 0.22 : 0.3;
+    const bend = windVector(o.x, o.y, h, animationTime()), footX = o.x + (box[0] + box[2]) / 2;
+    const footY = o.y + box[3] + 1 / res;
+    ctx.save();
+    ctx.translate(footX, footY);
+    ctx.rotate(bend.x * sway / h);
+    ctx.scale(1, 1 + bend.y * sway / h);
+    ctx.drawImage(c, x0 - 1 / res - footX + o.x, y0 - 1 / res - footY + o.y, c.width / res, c.height / res);
+    ctx.restore();
+    return;
+  }
   ctx.drawImage(c, o.x + x0 - 1 / res, o.y + y0 - 1 / res, c.width / res, c.height / res);
 }
 

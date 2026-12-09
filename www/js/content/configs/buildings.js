@@ -1,5 +1,7 @@
 // Buildings and their repairs
 
+const SHELTER_HEAL_PER_SECOND = 20;
+
 export const buildingsConfig = {
   // tab: which tab of the bottom panel its button goes in: 'build' (default) or 'farming'.
   // Arrows stop at buildings, except arrowsPass ones; towerArrowsPass ones only stop arrows shot from the ground.
@@ -24,10 +26,10 @@ export const buildingsConfig = {
       ironTrap: { bait: [{ food: 1 }, { rawMeat: 1 }, { bones: 1 }], lureRange: 240, boarChance: 0.5, enemyDamage: 60, holdSeconds: 6, rearmSeconds: 4 }, build: { maxProgress: 40, hp: 80 } },
     // tent: +population to the limit; settlers heal at it (healPerSecond), workers mend it (repairPerSecond)
     // factions: only these factions build it; tents are the humans', graves the undead's
-    tent: { id: 'tent', group: 'homes', icon: 'tent', factions: ['humans'], cost: { wood: 8, leather: 2, rope: 2, herbs: 2 }, demolishRefund: { wood: 5 }, population: 2, healPerSecond: 20, repairPerSecond: 15, build: { maxProgress: 70, hp: 80 } },
+    tent: { id: 'tent', group: 'homes', icon: 'tent', factions: ['humans'], cost: { wood: 8, leather: 2, rope: 2, herbs: 2 }, demolishRefund: { wood: 5 }, population: 2, healPerSecond: SHELTER_HEAL_PER_SECOND, repairPerSecond: 15, build: { maxProgress: 70, hp: 80 } },
     // a grave: the undead's tent, also where necromancers get their raises back; it makes bones
-    // (#250) the demons' den provides population; the circle is only for sacrifices, portals for travel
-    demon_den: { id: 'demon_den', group: 'homes', icon: 'demon_den', factions: ['demons'], cost: { stone: 10, wood: 4 }, demolishRefund: { stone: 4 }, population: 2, build: { maxProgress: 70, hp: 120 } },
+    // (#250) the demons' den provides population and heals its settlers; the circle is only for sacrifices, portals for travel
+    demon_den: { id: 'demon_den', group: 'homes', icon: 'demon_den', factions: ['demons'], cost: { stone: 10, wood: 4 }, demolishRefund: { stone: 4 }, population: 2, healPerSecond: SHELTER_HEAL_PER_SECOND, build: { maxProgress: 70, hp: 120 } },
     sacrifice_circle: { id: 'sacrifice_circle', group: 'economy', icon: 'sacrifice_circle', factions: ['demons'], cost: { stone: 15 }, demolishRefund: { stone: 7 }, sacrifice: true, build: { maxProgress: 80, hp: 60 } },
     // (#250) a corpse pit: soldiers carry corpses in, up to `holds`; in it they keep (age at keepShare of the
     // speed); a wounded demon eats from it. A cage holds one badly wounded enemy caught at a wave's end, to
@@ -35,7 +37,7 @@ export const buildingsConfig = {
     corpse_pit: { id: 'corpse_pit', group: 'economy', icon: 'corpse_pit', factions: ['demons'], cost: { stone: 6 }, demolishRefund: { stone: 3 }, corpsePit: { holds: 3, keepShare: 0.25 }, build: { maxProgress: 50, hp: 100 }, arrowsPass: true },
     cage: { id: 'cage', group: 'economy', icon: 'cage', factions: ['demons'], cost: { wood: 6, iron: 2 }, demolishRefund: { wood: 3 }, cage: { captiveSeconds: 240 }, build: { maxProgress: 60, hp: 120 } },
     portal: { id: 'portal', group: 'economy', icon: 'portal', factions: ['demons'], cost: { stone: 10, iron: 2 }, demolishRefund: { stone: 5 }, portal: true, build: { maxProgress: 100, hp: 120 } },
-    grave: { id: 'grave', group: 'homes', icon: 'grave', factions: ['undead'], cost: { stone: 10 }, demolishRefund: { stone: 5 }, population: 1, healPerSecond: 20, repairPerSecond: 15, build: { maxProgress: 70, hp: 100 } },
+    grave: { id: 'grave', group: 'homes', icon: 'grave', factions: ['undead'], cost: { stone: 10 }, demolishRefund: { stone: 5 }, population: 1, healPerSecond: SHELTER_HEAL_PER_SECOND, repairPerSecond: 15, build: { maxProgress: 70, hp: 100 } },
     // crafts: where things are made (#211, #248): the workshop everything without iron in it, the smithy
     // everything with
     workshop: { id: 'workshop', group: 'homes', icon: 'workshop', cost: { wood: 10, stone: 4 }, demolishRefund: { wood: 5 }, crafts: 'workshop', build: { maxProgress: 80, hp: 80 } },

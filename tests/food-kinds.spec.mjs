@@ -44,6 +44,41 @@ test('demon food phrases do not assume a particular ingredient', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test('rot from undead corpses counts as demon food and appears in the expanded Food category', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    sides.player.faction = 'demons';
+    window.sim.start('demon-rot-food');
+    rebuildConfigHud();
+    stock.food = 0;
+    stock.rot = 0;
+    foodMix = {};
+    addFood('rot', 6);
+    const available = stockLeft('rot');
+    const taken = takeFood('rot', 2);
+    updateUI();
+    return { available, taken, food: stock.food, rotFood: foodMix.rot, rotResource: stock.rot, isFood: isFoodKind('rot') };
+  });
+  expect(result).toEqual({ available: 6, taken: 2, food: 4, rotFood: 4, rotResource: 0, isFood: true });
+  await page.click('#resource-strip');
+  await expect(page.locator('#resources-hud [id^="food-kind-"]')).toHaveCount(8);
+  await expect(page.locator('#food-kind-rot-txt')).toHaveText('4');
+  await expect(page.locator('#group-food')).toContainText('Гниль');
+});
+
+test('rot remains a resource rather than food for the undead', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(() => {
+    sides.player.faction = 'undead';
+    window.sim.start('undead-rot-resource');
+    stock.food = 0;
+    stock.rot = 6;
+    foodMix = {};
+    return { isFood: isFoodKind('rot'), available: stockLeft('rot') };
+  });
+  expect(result).toEqual({ isFood: false, available: 6 });
+});
+
 test('the watering can is made at the smithy (iron in it, #248), only for a farmer (#106)', async ({ page }) => {
   await openGame(page);
   await expect(page.locator('#craft-gear #btn-wateringCan')).toHaveCount(1);

@@ -334,12 +334,12 @@ export function drawBuildings() {
     ctx.save();
     ctx.translate(raft.x, raft.y);
     ctx.rotate(raft.angle || 0);
-    shadow(0, 3, 24, 11, 4);
-    ctx.fillStyle = '#6d4520'; ctx.fillRect(-13, -7, 26, 14);
-    ctx.fillStyle = '#a47148'; ctx.fillRect(-12, -6, 24, 11);
+    shadow(0, 3, 27, 13, 4);
+    ctx.fillStyle = '#6d4520'; ctx.fillRect(-15, -11, 30, 22);
+    ctx.fillStyle = '#a47148'; ctx.fillRect(-14, -10, 28, 20);
     ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
-    for (const x of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 5); ctx.stroke(); }
-    if (raft.passenger) {
+    for (const x of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, 9); ctx.stroke(); }
+    if (raft.passenger && raft.passenger.onRaft) {
       const carrying = raft.passenger.carrying;
       if (carrying && carrying.type) drawIcon(ctx, getResourceIconName(carrying.type), 8, 2, 8);
     } else {

@@ -5,19 +5,20 @@ import { isRangedWeapon } from '../../colony/equipment/index.js';
 import { TILE_SIZE, firstOf, game, getGridPos, isDoor, rand, someNear, townHall } from '../../../engine/world/index.js';
 import { getTerritoryMask, hasFog, inEnemyTerritory, inTerritory, isNight } from '../../world/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
-import { enemyBuildingAttack, enemyDamagePerSecond, enemyHitCooldown, findNearestEnemyTent, getEnemyDef, setEnemyLevelForWave } from './waves.rules.js';
+import { enemyBuildingAttack, enemyDamagePerSecond, enemyFactionOf, enemyHitCooldown, findNearestEnemyTent, getEnemyDef, setEnemyLevelForWave } from './waves.rules.js';
 import { getEnemyFaction } from '../../factions/index.js';
 import { stepScoutExit } from './waves.scouts.js';
 import { addUnitExperience, damageSettler, faceTowards, getUnitAttackSpeedMultiplier, getUnitHealingSpeedMultiplier, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing, tauntOnSight } from '../../colony/settlers/index.js';
-import { scheduleRespawn } from '../../economy/gathering/index.js';
+import { fellTree, scheduleRespawn } from '../../economy/gathering/index.js';
 import { isShelter } from '../healing/index.js';
 import { enemyNecromancy } from '../../factions/undead/index.js';
-import { clampEntityToBounds, collidesWithBoxList, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
-import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
+import { clampEntityToBounds, collidesWithBoxList, findPathAStar, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, meleeApproachPoint, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
 import { findTowerExit } from '../towers/index.js';
 import { playSound } from '../../../app/index.js';
 import { enemyMedicKeepsBack, enemyPanic, ghostScare, isStunned, necromancerKeepsBack, shakeMorale } from '../morale/index.js';
 import { markPlagueEnemyEscaped, plagueEnemyTarget } from '../../../modes/plague/index.js';
+import { damageTrader } from '../../colony/trader/index.js';
 
 let waveTerritoryMaskTick = -1;
 let waveTerritoryMask = null;
@@ -37,7 +38,7 @@ function blocksPlayerTerritory(gx, gy) {
 
 // Every enemy's tick, last first
 export function tickEnemies(dt) {
-  const tick = { meleeFighting: new Map() };
+  const tick = { meleeFighting: new Map(), meleeOn: new Map(), meleeAngles: new Map() };
   for (let i = game.enemies.length - 1; i >= 0; i--) tickEnemy(game.enemies[i], dt, tick);
 }
 
@@ -123,6 +124,7 @@ function campGuardTarget(en) {
 
 /** @typedef {import('../../../engine/world/types.js').Settler} Settler */
 /** @typedef {import('../../../engine/world/types.js').TownHall} TownHall */
+/** @typedef {import('../../../engine/world/types.js').Trader} Trader */
 /** @typedef {import('../../../engine/world/types.js').Enemy & { healTarget?: import('../../../engine/world/types.js').Enemy | null }} EnemyWithHealTarget */
 
 // An enemy medic (#203) follows one wounded ally at a time and heals at close range. True while it heals.
@@ -262,10 +264,56 @@ function enemyPetKeepsNear(en, dt) {
   return true;
 }
 
+function stopEnemyCorpseMeal(en) {
+  en.corpseMealTarget = null;
+  en.corpseMealTimer = 0;
+  if (en.workKind === 'devour') { en.working = 0; en.workKind = null; }
+}
+
+function enemyEatCorpse(en, dt) {
+  const recentlyStruck = en.struckBy && game.settlers.includes(en.struckBy) && en.struckBy.hp > 0 &&
+    game.pathTick - (en.struckTick ?? -Infinity) < STRUCK_TICKS;
+  const nearbySettler = game.settlers.some(s => s.hp > 0 && !isUntouchable(s) &&
+    Math.hypot(s.x - en.x, s.y - en.y) <= GAME_CONFIG.pets.guardTiles * TILE_SIZE);
+  if (enemyFactionOf(en.enemyKey).id !== 'demons' || en.hp >= en.maxHp || recentlyStruck || nearbySettler) {
+    stopEnemyCorpseMeal(en);
+    return false;
+  }
+
+  const available = corpse => game.corpses.includes(corpse) && !corpse.raising &&
+    !(corpse.raisedBy && corpse.raisedBy.hp > 0) &&
+    !game.enemies.some(other => other !== en && other.hp > 0 && other.corpseMealTarget === corpse);
+  let corpse = available(en.corpseMealTarget) ? en.corpseMealTarget : null;
+  if (!corpse) {
+    corpse = game.corpses.filter(available)
+      .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0] || null;
+  }
+  if (!corpse) { stopEnemyCorpseMeal(en); return false; }
+  en.corpseMealTarget = corpse;
+  if (Math.hypot(corpse.x - en.x, corpse.y - en.y) > 16) {
+    moveEntityTowards(en, corpse.x, corpse.y, en.speed, true, dt);
+    en.corpseMealTimer = 0;
+    return true;
+  }
+  faceTowards(en, corpse.x, corpse.y);
+  en.working = 0.1;
+  en.workKind = 'devour';
+  en.corpseMealTimer = (en.corpseMealTimer || 0) + dt;
+  if (en.corpseMealTimer >= GAME_CONFIG.eatCorpseSeconds) {
+    game.corpses.splice(game.corpses.indexOf(corpse), 1);
+    en.hp = en.maxHp;
+    stopEnemyCorpseMeal(en);
+    playSound('eat', en);
+  }
+  return true;
+}
+
 // One enemy: builds its tent, or picks a target (a settler near it or the town hall), shoots or walks up,
 // breaks through what blocks its way, and strikes
 export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   if (en.hp <= 0) return;
+  tick.meleeOn ||= new Map();
+  tick.meleeAngles ||= new Map();
   en.aimVx = 0;
   en.aimVy = 0;
   if (game.gameMode === 'menu' && game.menuScene === 'demon' && en.menuStaged) {
@@ -306,7 +354,8 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
       delete en.campSleepSpot;
       delete en.campPatrolTarget;
       if (game.buildings.includes(target)) {
-        const reach = en.radius + (target.radius || 15) + 4;
+        const { range } = enemyBuildingAttack(getEnemyDef(en));
+        const reach = range ?? en.radius + (target.radius || 15) + 4;
         if (Math.hypot(target.x - en.x, target.y - en.y) > reach) {
           moveEntityTowards(en, target.x, target.y, en.speed, true, dt);
         } else {
@@ -366,6 +415,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     if (!en.buildTarget) return; // in a panic: away to heal (#207)
     en.musterUntil = 0;
   }
+  if (enemyEatCorpse(en, dt)) return;
   if (combatPet && enemyPetKeepsNear(en, dt)) return;
   if (en.guard && holdGuardPost(en, dt)) return; // (a defender of an enemy camp, #255)
   if (en.scout) { scoutFlees(en, dt); return; } // (a scout the player pointed at: it only runs, #279)
@@ -395,23 +445,42 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     game.pathTick - (en.struckTick || -Infinity) < STRUCK_TICKS ? en.struckBy : null;
   if (struck) en.attackTarget = struck;
   const { target, minDist } = chooseEnemyTarget(en, tick);
-  const { shooting, meleeDef, moveTarget } = chooseEnemyAttack(en, enemyDef, target);
+  const { shooting, meleeDef, moveTarget: initialMoveTarget } = chooseEnemyAttack(en, enemyDef, target);
+  let moveTarget = initialMoveTarget;
   // (#326) an archer out of arrows (and tents to fill up at) draws its dagger, as the player's do
   en.weapon = enemyDef.ranged && meleeDef !== enemyDef ? 'dagger' : en.raisedWeapon || meleeDef.weapon || 'sword';
   const inMelee = !shooting && moveTarget === target;
+  const meleePathClear = !inMelee || target === townHall || hasMeleeReach(en, target);
   // an archer with no clear shot walks closer instead of standing off
   const clearShot = shooting && hasLineOfFire(en.x, en.y, target.x, target.y);
   const keepsAway = clearShot && minDist < enemyDef.ranged.keepAway;
-  if (shooting) enemyShoot(en, enemyDef, target, minDist, clearShot, dt);
 
   // a melee enemy close enough to strike stands and fights instead of walking into its target
-  // the drawn size of a settler: a big one is pushed off further (see separateSettlersFromEnemies)
+  // the drawn size of a settler: a big one keeps a wider attack distance
   const attackRange = (target === townHall ? townHall.radius : (/** @type {Settler} */ (target).visualRadius || target.radius)) + en.radius + meleeDef.reach;
+  let meleeSlotTarget = null;
+  if (inMelee) {
+    const slot = tick.meleeOn.get(target) || 0;
+    tick.meleeOn.set(target, slot + 1);
+    if (!tick.meleeAngles.has(target)) {
+      tick.meleeAngles.set(target, Math.atan2(en.y - target.y, en.x - target.x));
+    }
+    const targetRadius = target === townHall ? townHall.radius : ((/** @type {Settler} */ (target).visualRadius || target.radius));
+    const bodyDistance = targetRadius + en.radius;
+    const slotRadius = Math.max(bodyDistance, Math.min(attackRange - 1, bodyDistance + 8));
+    if (meleePathClear) {
+      meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius, true);
+      moveTarget = meleeSlotTarget;
+    }
+  }
   // (#326: not through a shut door or a wall: it walks on, breaking its way to it, instead)
-  const canStrike = inMelee && minDist < attackRange && (target === townHall || hasMeleeReach(en, target));
+  const canStrike = inMelee && minDist < attackRange && meleePathClear;
   const canShoot = shooting && clearShot && minDist < shotOf(enemyDef).range;
-  const holdsGround = keepsAway || canStrike || canShoot;
-  walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, !!struck && target === struck, canStrike || canShoot);
+  const atMeleeSlot = !meleeSlotTarget || Math.hypot(meleeSlotTarget.x - en.x, meleeSlotTarget.y - en.y) <= 8;
+  const holdsGround = keepsAway || (canStrike && atMeleeSlot) || canShoot;
+  const breakingThrough = walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, !!struck && target === struck, canStrike || canShoot);
+  if (breakingThrough) return;
+  if (shooting) enemyShoot(en, enemyDef, target, minDist, clearShot, dt);
   if (canStrike) {
     if (target !== townHall) tick.meleeFighting.set(target, (tick.meleeFighting.get(target) || 0) + 1);
     enemyStrike(en, enemyDef, meleeDef, target, dt);
@@ -532,19 +601,52 @@ function tickPlagueEnemy(en, dt) {
 // near it, it shoots from there, farther and over the walls, as the player's archers do from theirs. True
 // while it's on its way up or on it
 const PLATFORM_TILES = 12;
+function findEnemyPlatformEntry(en, tower) {
+  const centre = getGridPos(tower.x, tower.y);
+  for (let ring = 1; ring <= 4; ring++) {
+    const candidates = [];
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const gx = centre.gx + dx, gy = centre.gy + dy;
+        if (isTileBlockedForEnemyStrict(gx, gy)) continue;
+        candidates.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+      }
+    }
+    candidates.sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y));
+    for (const point of candidates) {
+      const path = findPathAStar(en.x, en.y, point.x, point.y, true);
+      if (path.reached) return point;
+    }
+  }
+  return null;
+}
+
 function enemyOnPlatform(en, enemyDef, dt) {
-  if (game.gameMode !== 'battle' || !game.settlers.length) { en.platform = null; return false; }
-  if (en.platform && !game.buildings.includes(en.platform)) en.platform = null;
+  if (game.gameMode !== 'battle' || !game.settlers.length) { en.platform = null; en.platformEntry = null; return false; }
+  if (en.platform && !game.buildings.includes(en.platform)) { en.platform = null; en.platformEntry = null; }
   if (!en.platform && game.pathTick < (en.platformRestUntil || 0)) return false; // (down a while ago with nothing in reach)
   if (!en.platform) {
     const taken = new Set(game.enemies.map(o => o.platform).filter(Boolean));
     en.platform = game.buildings.filter(b => b.type === 'watchtower' && b.side === 'red' && !taken.has(b) && Math.hypot(b.x - en.x, b.y - en.y) < PLATFORM_TILES * 30)
       .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0] || null;
+    en.platformEntry = null;
     if (!en.platform) return false;
   }
   const tower = /** @type {any} */ (en.platform);
-  if (Math.hypot(tower.x - en.x, tower.y - en.y) > 32) {
-    moveEntityTowards(en, tower.x, tower.y, en.speed, true, dt);
+  if (!en.platformEntry || en.platformEntry.tower !== tower) {
+    const point = findEnemyPlatformEntry(en, tower);
+    if (!point) {
+      en.platform = null;
+      en.platformEntry = null;
+      en.platformRestUntil = game.pathTick + (tower.tower.restSeconds || 10) * 60;
+      return false;
+    }
+    en.platformEntry = { tower, ...point };
+  }
+  const entry = en.platformEntry;
+  if (Math.hypot(tower.x - en.x, tower.y - en.y) > 1 && Math.hypot(entry.x - en.x, entry.y - en.y) > 8) {
+    moveEntityTowards(en, entry.x, entry.y, en.speed, true, dt);
     return true;
   }
   en.x = tower.x; en.y = tower.y;
@@ -557,7 +659,7 @@ function enemyOnPlatform(en, enemyDef, dt) {
     en.platformIdle = (en.platformIdle || 0) + dt;
     if (en.platformIdle > (tower.tower.idleSeconds || 4)) {
       const down = findTowerExit(tower, en);
-      Object.assign(en, { x: down.x, y: down.y, path: null, platformIdle: 0, platform: null, platformRestUntil: game.pathTick + (tower.tower.restSeconds || 10) * 60 });
+      Object.assign(en, { x: down.x, y: down.y, path: null, platformIdle: 0, platform: null, platformEntry: null, platformRestUntil: game.pathTick + (tower.tower.restSeconds || 10) * 60 });
       return false;
     }
     return true;
@@ -817,10 +919,18 @@ function buildEnemyTent(en, dt) {
   }
 }
 
-// What the enemy goes for: the settler it locked onto (unless another is much closer), the closest
-// settler, or the town hall; and how far that is
-/** @returns {{ target: Settler | TownHall, minDist: number }} */
+// What the enemy goes for: a locked or nearest settler/trader, or the town hall; and how far that is
+/** @returns {{ target: Settler | Trader | TownHall, minDist: number }} */
 function chooseEnemyTarget(en, tick) {
+  if (game.gameMode === 'menu' && game.menuScene === 'fight') {
+    const target = game.settlers
+      .filter(s => s.hp > 0 && !isUntouchable(s) && !isEnemyTargetFull(s, tick))
+      .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0];
+    if (target) {
+      en.attackTarget = target;
+      return { target, minDist: Math.hypot(en.x - target.x, en.y - target.y) };
+    }
+  }
   if (game.plagueMode) {
     let target = plagueEnemyTarget(en);
     if (target && isEnemyTargetFull(target, tick)) {
@@ -830,7 +940,7 @@ function chooseEnemyTarget(en, tick) {
     }
     return { target: target || en.plagueGoal || townHall, minDist: target ? Math.hypot(en.x - target.x, en.y - target.y) : Math.hypot(en.x - (en.plagueGoal || townHall).x, en.y - (en.plagueGoal || townHall).y) };
   }
-  /** @type {Settler | TownHall} */
+  /** @type {Settler | Trader | TownHall} */
   let target = townHall;
   let minDist = Math.hypot(en.x - townHall.x, en.y - townHall.y);
   let closestSettler = /** @type {Settler | null} */ (null);
@@ -851,8 +961,19 @@ function chooseEnemyTarget(en, tick) {
     if (sees(s, d)) { minDist = d; closestSettler = s; }
   }
 
+  const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
+  if (trader) {
+    const distance = Math.hypot(en.x - trader.x, en.y - trader.y);
+    if (distance < minDist && !isFull(trader) && sees(trader, distance)) {
+      target = trader;
+      minDist = distance;
+    }
+  }
+
   let lockedTarget = en.attackTarget;
-  if (lockedTarget && (!game.settlers.includes(lockedTarget) || isUntouchable(lockedTarget) || isFull(lockedTarget) ||
+  const lockedSettler = game.settlers.find(settler => settler === lockedTarget) || null;
+  if (lockedTarget && ((!lockedSettler && lockedTarget !== trader) || lockedTarget.hp <= 0 ||
+      (lockedSettler && isUntouchable(lockedSettler)) || isFull(lockedTarget) ||
       (!en.scoutChasing && en.campIntruderTarget !== lockedTarget &&
         !sees(lockedTarget, Math.hypot(en.x - lockedTarget.x, en.y - lockedTarget.y) * (foggy ? 0.7 : 1))))) lockedTarget = null;
   if (lockedTarget) {
@@ -971,20 +1092,20 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = 
   if (touchingBuilding) {
     if (touchingBuilding.battleMazeWall) {
       if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
-      return;
+      return false;
     }
     if (game.plagueMode && touchingBuilding.plagueCemetery) {
       moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
-      return;
+      return false;
     }
     // (#326) its own it never breaks: round it
     const own = touchingBuilding.side === 'red';
     if (!prioritizeTarget && !own && isShelter(touchingBuilding) && !turned) {
-      breakBuilding(en, touchingBuilding, enemyDef, dt);
-    } else if (!own && en.isBlockedPath) {
+      return breakBuilding(en, touchingBuilding, enemyDef, dt);
+    } else if (!prioritizeTarget && !own && en.isBlockedPath) {
       // Break only when the chosen path actually goes through it. Once a breach opens, connected
       // neighbouring walls are no longer treated as obstacles if the replanned route goes around.
-      breakBuilding(en, touchingBuilding, enemyDef, dt);
+      return breakBuilding(en, touchingBuilding, enemyDef, dt);
     } else {
       let dx = en.x - touchingBuilding.x;
       let dy = en.y - touchingBuilding.y;
@@ -996,20 +1117,32 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = 
       }
       if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
     }
-    return;
+    return false;
+  }
+  const { range } = enemyBuildingAttack(enemyDef);
+  const pathBuilding = !prioritizeTarget && range != null && en.isBlockedPath && en.path?.length
+    ? en.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1, b =>
+      b.side !== 'red' && !b.battleMazeWall && !(game.plagueMode && b.plagueCemetery) &&
+      !(getDefinition('buildings', b.type) || {}).walkable))
+      .find(Boolean)
+    : null;
+  if (pathBuilding && Math.hypot(pathBuilding.x - en.x, pathBuilding.y - en.y) <= range) {
+    return breakBuilding(en, pathBuilding, enemyDef, dt);
   }
   const blockedRes = en.isBlockedPath ? findBlockingResource(en, contactRadius) : null;
-  if (blockedRes && !prioritizeTarget) breakResource(en, blockedRes, enemyDef, dt);
-  else if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
+  if (blockedRes && !prioritizeTarget) return breakResource(en, blockedRes, enemyDef, dt);
+  if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
+  return false;
 }
 
 function breakBuilding(en, building, enemyDef, dt) {
-  if (building.battleMazeWall) return;
-  const { damage, cooldown } = enemyBuildingAttack(enemyDef);
+  if (building.battleMazeWall) return false;
+  const { damage, cooldown, range } = enemyBuildingAttack(enemyDef);
+  if (range != null && Math.hypot(building.x - en.x, building.y - en.y) > range) return false;
   en.siegeTarget = building;
   en.siegeTargetTick = game.pathTick;
   if (game.gameMode === 'battle' && en.nextStrikeTick == null) en.nextStrikeTick = game.pathTick + 1;
-  if (game.pathTick < (en.nextStrikeTick || 0)) return;
+  if (game.pathTick < (en.nextStrikeTick || 0)) return damage > 0;
   en.nextStrikeTick = game.pathTick + Math.max(1, Math.round(cooldown / getUnitAttackSpeedMultiplier(en, 'melee') / dt));
   if (enemyDef.ranged) { en.weapon = 'dagger'; en.swingWeapon = 'dagger'; }
   faceTowards(en, building.x, building.y);
@@ -1018,6 +1151,7 @@ function breakBuilding(en, building, enemyDef, dt) {
   en.struckAt = game.pathTick;
   building.hp -= damage;
   if (building.hp <= 0) removeBuilding(building);
+  return damage > 0;
 }
 
 // The resource in the way on a blocked path: trees, boulders, bushes and grass; a big one breaks cacti
@@ -1036,29 +1170,52 @@ function findBlockingResource(en, contactRadius) {
 
 // Trees and boulders take a while and grow back; bushes and grass go at once; a big one wears down the rest
 function breakResource(en, blockedRes, enemyDef, dt) {
-  if (game.trees.includes(blockedRes)) {
+  const isTree = game.trees.includes(blockedRes);
+  if (isTree && blockedRes.fallen &&
+      game.pathTick - (blockedRes.fallAt ?? game.pathTick) < GAME_CONFIG.mapResources.tree.fellInTwo.fallSeconds * 60) return true;
+  if (en.resourceStrikeTarget !== blockedRes) {
+    en.resourceStrikeTarget = blockedRes;
+    en.resourceStrikeTick = game.pathTick;
+  }
+  if (game.pathTick >= en.resourceStrikeTick) {
+    if (enemyDef.ranged) { en.weapon = 'dagger'; en.swingWeapon = 'dagger'; }
+    faceTowards(en, blockedRes.x, blockedRes.y);
+    startSwing(en, 0.3);
+    playSound('swing', en);
+    en.struckAt = game.pathTick;
+    en.resourceStrikeTick = game.pathTick + 30;
+  }
+  if (isTree) {
+    if (enemyDef.siege.resources <= 0) return false;
     blockedRes.hp -= dt * enemyDef.siege.resources;
     if (blockedRes.hp <= 0) {
+      if (fellTree(blockedRes, en.x, en.y)) return true;
       game.trees.splice(game.trees.indexOf(blockedRes), 1);
-      scheduleRespawn('tree');
+      scheduleRespawn('tree', blockedRes.x, blockedRes.y, blockedRes.stump, blockedRes);
       invalidateAllPaths();
     }
+    return true;
   } else if (game.boulders.includes(blockedRes)) {
+    if (enemyDef.siege.resources <= 0) return false;
     blockedRes.hp -= dt * enemyDef.siege.resources;
     if (blockedRes.hp <= 0) {
       game.boulders.splice(game.boulders.indexOf(blockedRes), 1);
       scheduleRespawn('boulder');
       invalidateAllPaths();
     }
+    return true;
   } else if (game.berryBushes.includes(blockedRes)) {
     game.berryBushes.splice(game.berryBushes.indexOf(blockedRes), 1);
     scheduleRespawn('berry_bush');
     invalidateAllPaths();
+    return true;
   } else if (game.grassList.includes(blockedRes)) {
     game.grassList.splice(game.grassList.indexOf(blockedRes), 1);
     scheduleRespawn('grass');
     invalidateAllPaths();
+    return true;
   } else if (en.type === 'big') {
+    if (enemyDef.siege.resources <= 0) return false;
     blockedRes.hp -= dt * enemyDef.siege.resources;
     if (blockedRes.hp <= 0) {
       const resourceLists = [game.cacti, game.ironOres, game.coalOres, game.naturalRocks];
@@ -1066,7 +1223,9 @@ function breakResource(en, blockedRes, enemyDef, dt) {
       if (list) list.splice(list.indexOf(blockedRes), 1);
       invalidateAllPaths();
     }
+    return true;
   }
+  return false;
 }
 
 // A melee strike at its target; a big one hits the nearest others round it (or the hall) too, up to
@@ -1093,10 +1252,12 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
   en.swingWeapon = dagger ? 'dagger' : null;
   startSwing(en, enemyDef.healer ? 0.3 : Math.min(0.5, cooldown)); en.struckAt = game.pathTick; // (#326: a dog's bite drawn from its swing)
   const blow = cooldown * shaken;
+  const trader = game.trader?.status === 'waiting' && game.trader.hp > 0 ? game.trader : null;
   if (en.type === 'big') {
     let splashRadius = enemyDef.splash.radius;
     let splashDamage = blow * en.damage * enemyDef.splash.share;
     if (target === townHall) townHall.hp -= blow * en.damage;
+    else if (target === trader) damageTrader(target, blow * en.damage);
     else {
       damageSettler(target, blow * en.damage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);
@@ -1105,9 +1266,11 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     /** @type {any[]} */
     const around = game.settlers.filter(s => s !== target && Math.hypot(en.x - s.x, en.y - s.y) < splashRadius + s.radius);
     if (target !== townHall && Math.hypot(en.x - townHall.x, en.y - townHall.y) < splashRadius + townHall.radius) around.push(townHall);
+    if (trader && trader !== target && Math.hypot(en.x - trader.x, en.y - trader.y) < splashRadius + trader.radius) around.push(trader);
     const edge = o => Math.hypot(en.x - o.x, en.y - o.y) - (o.radius || 0);
     for (const o of around.sort((a, b) => edge(a) - edge(b)).slice(0, GAME_CONFIG.combatAI.splashMax - 1)) {
       if (o === townHall) townHall.hp -= splashDamage;
+      else if (o === trader) damageTrader(o, splashDamage);
       else {
         damageSettler(o, splashDamage, en, getUnitWeaponProgressionTrack(en));
         tryGolemStun(en, o);
@@ -1115,6 +1278,7 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     }
   } else {
     if (target === townHall) townHall.hp -= cooldown * meleeDamage;
+    else if (target === trader) damageTrader(target, cooldown * meleeDamage);
     else {
       damageSettler(target, cooldown * meleeDamage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);

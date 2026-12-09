@@ -26,7 +26,11 @@ Free, no sign-up. It runs in any modern browser, on a computer or a phone. The A
 - **Battles**: set up two armies and watch who wins.
 - **Map editor**: draw your own map (or start from a generated one) and play it in Endless.
 
-Games save on the device; saves and maps can be exported to a file and imported back.
+In Endless, you can turn the trader and weather on or off when starting a game. Rain waters crops, and wind changes direction during play. In the map generator, you can choose whether to guarantee ore, boars and ruins in the player's starting area.
+
+The main menu runs live scenes from the game. In the islands scene, a settler uses a dock and a raft to gather resources across the lake and bring them back. Open the Music player in Settings to preview tracks or turn off individual tracks, including those used in the menu scenes.
+
+Games save on the device. You can export saves and maps to a file and import them back.
 
 ## Controls
 

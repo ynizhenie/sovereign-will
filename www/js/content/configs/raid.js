@@ -13,6 +13,7 @@ export const raidConfig = {
     defenders: { perSoldier: 2, extraEveryWaves: 3, min: 6 },
     guardTiles: 8,
     reward: { wood: 30, stone: 20, iron: 6, leather: 6, food: 25 }, rewardPerDefender: 0.1,
+    coinsReward: { min: 15, max: 20 },
     failWaveSeconds: 15, marchSeconds: 45,
     // A scout looks for scoutSeconds before it is spotted (or one of them comes within scoutSeenTiles) and runs home.
     scoutSeconds: 30, scoutSeenTiles: 3,

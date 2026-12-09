@@ -1,7 +1,7 @@
 // Fishers fetch bait, fish at the marked spots, collect worms
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { game } from '../../../engine/world/index.js';
+import { game, getGridPos } from '../../../engine/world/index.js';
 import { addCarryLoad, findNearestStorage, giveResourceToSettler, isAtStorage, walkToStorage } from '../../colony/storage/index.js';
 import { moveEntityTowards } from '../../../engine/movement/index.js';
 import { isInSafeArea } from '../../conflict/combat/index.js';
@@ -42,8 +42,9 @@ export function fish(s, tick) {
 
 // Walk to a fishing spot and fish there (the settler has bait)
 export function fishAt(s, fishSpot, dt) {
-  let dist = Math.hypot(fishSpot.x - s.x, fishSpot.y - s.y);
-  if (dist > 32) {
+  const fisherTile = getGridPos(s.x, s.y), spotTile = getGridPos(fishSpot.x, fishSpot.y);
+  const tileDistance = Math.abs(fisherTile.gx - spotTile.gx) + Math.abs(fisherTile.gy - spotTile.gy);
+  if (tileDistance > 1) {
     moveEntityTowards(s, fishSpot.x, fishSpot.y, s.speed, false, dt);
   } else {
     if (!(fishSpot.fishCount > 0)) {

@@ -141,7 +141,10 @@ export function drawSpeech(ctx, unit, top) {
 export function drawAllSpeech(ctx) {
   // (#279) over a panic's or a fright's mark, not under it
   const marked = u => u.panic || (u.morale !== undefined && u.morale < GAME_CONFIG.morale.calmAbove);
-  for (const u of /** @type {any[]} */ ([...game.settlers, ...game.enemies.filter(en => isVisible(en.x, en.y))])) drawSpeech(ctx, u, u.y - (u.visualRadius || u.radius || 11) * 1.45 - (marked(u) ? 14 : 0));
+  const trader = game.trader?.status === 'waiting' && isVisible(game.trader.x, game.trader.y) ? [game.trader] : [];
+  for (const u of /** @type {any[]} */ ([...game.settlers, ...game.enemies.filter(en => isVisible(en.x, en.y)), ...trader])) {
+    drawSpeech(ctx, u, u.y - (u.visualRadius || u.radius || 11) * 1.45 - (marked(u) ? 14 : 0));
+  }
 }
 
 // A settler of the colony says it (its faction's phrases)

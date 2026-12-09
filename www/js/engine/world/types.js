@@ -7,12 +7,18 @@
  */
 
 /**
+ * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, straightShore?: boolean, fishTimer?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
+ */
+
+/**
  * A visiting merchant. Its boat path and offers are part of the saved world so a visit resumes consistently.
  * @typedef {Object} Trader
  * @property {number} x
  * @property {number} y
  * @property {number} radius
  * @property {number} visualRadius
+ * @property {number} hp
+ * @property {number} maxHp
  * @property {number} speed
  * @property {string} faction
  * @property {string} type
@@ -25,10 +31,12 @@
  * @property {Point} shore
  * @property {Point} hallStop
  * @property {number} stayLeft
- * @property {number} phraseIndex
  * @property {number} phraseLeft
+ * @property {{ text: string, until: number }} [say]
  * @property {Point | null} packSpot
- * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number> }[]} offers
+ * @property {{ id: string, goods: string, itemId: string, amount: number, remaining: number, cost: Object<string, number>, originalCost?: Object<string, number>, discountPercent?: number }[]} offers
+ * @property {string[]} [salePenalties] items whose sale rate is temporarily worse for this visit
+ * @property {Object<string, number>} [saleCounts] successful sale packages this visit, by item id
  * @property {Object} boat
  * @property {Point[] | null} [path]
  * @property {Point | null} [pathTarget]
@@ -204,6 +212,9 @@
  * @property {number} [petHunger]   a pet's hunger (#314): 1 and more, hungry
  * @property {boolean} [petHungry]
  * @property {number} [petSleep]    a pet's sleep, seconds left
+ * @property {boolean} [petHealing] a dog or beast sleeping to recover health
+ * @property {Object | null} [petHealHome] the shelter or town hall it rests beside
+ * @property {Point | null} [petHealSpot] its reserved place to sleep
  * @property {boolean} [petFollowing] a pet closing the last distance to its keeper
  * @property {number} [ghostGone]   a ghost gone after flying into an enemy, seconds till it's back
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
@@ -224,6 +235,7 @@
 /**
  * A wave's unit (GAME_CONFIG.enemies): created by createConfiguredEnemy, driven by tickEnemy.
  * @typedef {Object} Enemy
+ * @property {Object | null} [corpseMealTarget] a corpse claimed for healing
  * @property {string} [name]       generated from faction and look; optional for older saves
  * @property {boolean} [nameGenerated]
  * @property {Object} [struckBy]   (#326) the last settler that hit it, and when (struckTick): in the fog it turns on that one
@@ -249,6 +261,7 @@
  * @property {number} [level]
  * @property {Object<string, number>} [progression] XP by skill track
  * @property {Building | null} [platform] (#326) the red side's platform it's going up, or shooting from
+ * @property {(Point & { tower: Building }) | null} [platformEntry] the reachable tile it climbs from
  * @property {number} [treatedAt]  (#326) the tick a medic last worked on it
  * @property {number} [necroTreatedAt] the tick a necromancer last healed it
  * @property {Object | null} [supportAnchor] the fighter this medic/necromancer follows
@@ -321,7 +334,7 @@
  * @property {string} weapon
  * @property {number} [shotCooldown] seconds between its shots, a bow's in a settler's hands (#255)
  * @property {Object<string, number>} reward   what killing it adds to the stock
- * @property {Settler | null} [attackTarget]
+ * @property {Settler | Trader | null} [attackTarget]
  * @property {boolean} [menuStaged]
  * @property {Point | null} [menuEntryTarget]
  * @property {Object | null} buildTarget     the tent site it's building
@@ -472,9 +485,10 @@
  * @property {boolean} isPaused
  * @property {string} gameDifficulty
  * @property {boolean} cardMode  Endless with cards (#255)
+ * @property {boolean} traderEnabled
  * @property {boolean} plagueMode
  * @property {Object | null} plague
- * @property {{ difficulty: string, interval: { custom: boolean, from: number, to: number }, groups: { custom: boolean, from: number, to: number } }} [plagueSettings] (Plague) what was picked for this run
+ * @property {{ difficulty: string, groupCount: number, groupCountCustom?: boolean, groupDelay: number, groupDelayCustom?: boolean, groupGrowthLevels: number, groupGrowthLevelsCustom?: boolean }} [plagueSettings] (Plague) what was picked for this run
  * @property {{ cols: number, rows: number }} mapSettings
  * @property {Object | null} customMap
  * @property {Point[]} editorOutposts up to three enemy camp markers in a custom map
@@ -499,6 +513,8 @@
  * @property {Settler[]} settlers
  * @property {Trader | null} trader
  * @property {number} traderLastVisitNightId
+ * @property {string[]} traderSalePenalties items with worse sale rates on the next visit
+ * @property {boolean} weatherEnabled
  * @property {{ pinkHair: boolean, demonSingleHorn: boolean, undeadCrossEyes: boolean }} rareAppearances
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
@@ -516,13 +532,13 @@
  * @property {Object[]} blightZones
  * @property {boolean} [battleBlight]  (#326) a battle on blighted ground
  * @property {Object[]} naturalRocks
- * @property {Object[]} waterTiles
+ * @property {WaterTile[]} waterTiles
  * @property {number} [fishCount] fish remaining in this shoal
  * @property {number} [fishRegrowTimer] seconds until another fish returns
  * @property {Object[]} desertTiles
  * @property {Object | null} desertRegion
  * @property {Object[]} savannaTiles
- * @property {Object[]} beachTiles
+ * @property {Point[]} beachTiles
  * @property {Object[]} sticks
  * @property {Object[]} pebbles
  * @property {Object[]} logs
@@ -542,6 +558,7 @@
  * @property {Object | null} [demonWaveTransit] demons entering and leaving their wave portals
  * @property {{ x: number, y: number, type: string, amount: number, layer?: number }[]} piles  stock on the ground by a full storage (#248), in packs (#279)
  * @property {Object<string, number>} armory  tools, weapons, gear in store, by '<category>:<id>'
+ * @property {number} coins  the player's currency balance
  * @property {Object[]} ironOres
  * @property {Object[]} coalOres
  * @property {Object[]} boars

@@ -101,9 +101,11 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  function raidOutcome({ win = true, seed = 'raid-test', faction = 'humans' } = {}) {
+  function raidOutcome({ win = true, seed = 'raid-test', faction = 'humans', traderEnabled = true } = {}) {
     const previousFaction = sides.player.faction;
+    const previousTraderEnabled = game.traderEnabled;
     sides.player.faction = faction;
+    game.traderEnabled = traderEnabled;
     const state = intoCamp({ seed, soldiers: win ? 8 : 2 });
     sides.player.faction = faction;
     const party = raid.raiders.slice();
@@ -118,9 +120,11 @@ Object.assign(window.sim, (() => {
     if (win) step(60, () => { waveTimer = 999; return raid.phase === null; });
     const reward = {
       defenders,
+      coins: game.coins,
       notice: recentNotifications.slice(notificationStart).find(note => note.includes('Лагерь разгромлен')) || ''
     };
     sides.player.faction = previousFaction;
+    game.traderEnabled = previousTraderEnabled;
     return { state, result, ended: raid.phase === null, campDestroyed: enemyCampDestroyed, reward };
   }
 
@@ -404,7 +408,8 @@ Object.assign(window.sim, (() => {
     buildings.push(playerBuilding);
     const playerBuildingExpandedTerritory = inTerritory(spot.x, spot.y);
 
-    intruder.x = spot.x + 8;
+    intruder.isPossessed = true;
+    intruder.x = spot.x + TILE_SIZE;
     intruder.y = spot.y;
     const intruderInPlayerTerritory = inTerritory(intruder.x, intruder.y);
     const hpBeforeTerritoryAttack = intruder.hp;
@@ -650,8 +655,7 @@ Object.assign(window.sim, (() => {
     Object.assign(stock, { wood: 80, stone: 80, arrows: 30, herbs: 20 });
     openRaidPicker();
     const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');
-    buildCamp.checked = false;
-    buildCamp.dispatchEvent(new Event('change', { bubbles: true }));
+    buildCamp.click();
     document.querySelector(`#raid-picker [data-unit="${medic.id}"]`).click();
     document.querySelector('#raid-picker [data-raid="go"]').click();
     const sent = raid.phase === 'march';

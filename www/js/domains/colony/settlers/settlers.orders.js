@@ -374,7 +374,7 @@ export function followOrder(s, tick) {
   const target = s.order.target;
   if (order && Number.isFinite(target?.x) && Number.isFinite(target?.y) &&
       getReachDistanceToResource(getSettlerReach(s), target) === Infinity && !canReachByRaft(s, target)) {
-    showNotification(t('raft.noRoute'), true);
+    showNotification(t('order.noRoute'), true);
     return false;
   }
   const ongoing = !!order && order.step(s, s.order.target, tick);

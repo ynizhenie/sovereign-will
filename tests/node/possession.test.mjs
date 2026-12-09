@@ -32,3 +32,12 @@ test('tapping an enemy sends the possessed soldier to fight it to the end (#16)'
 test('tapping a blueprint sends the possessed worker to build it (#16)', async () => {
   expect(await sim.possessBuild()).toEqual({ built: true, orderDone: true });
 });
+
+test('an unreachable target on the same land reports a generic path warning, not a raft warning', async () => {
+  expect(await sim.possessInaccessibleSameLand()).toEqual({
+    ordered: true,
+    reachable: false,
+    continued: false,
+    note: '[[no]] Нет доступного пути к выбранной цели.'
+  });
+});

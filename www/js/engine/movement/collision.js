@@ -1,4 +1,4 @@
-// Bodies and what stops them: walls, water, natural obstacles, the map's edge, and units pushed apart
+// Bodies and what stops them: walls, water, natural obstacles, and the map's edge
 
 import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, getTileIndex, townHall } from '../world/index.js';
 import { forEachEnemyNear, forEachSettlerNear, refreshMovingBuckets } from './neighbours.js';
@@ -119,7 +119,7 @@ export function collidesWithWater(x, y, radius) {
 export function getSettlerAvoidance(entity) {
   let avoidX = 0;
   let avoidY = 0;
-  // (#306) only those close enough to push it, out of the tick's picture of where everyone is: asking all of
+  // (#306) only nearby units, out of the tick's picture of where everyone is: asking all of
   // them for each of them was the most expensive thing in a big colony's tick
   forEachSettlerNear(entity.x, entity.y, 38, other => {
     if (other === entity || other.asleep) return; // (#279: one asleep lies on the ground: stepped over, not walked round; round a tent they hemmed everyone in)
@@ -144,12 +144,13 @@ export function collidesWithEnemyNaturalResource(x, y, radius) {
 }
 
 export function separateSettlersFromEnemies() {
+  if (!game.enemies.length || !game.settlers.length) return;
   for (let round = 0; round < 4; round++) {
     if (!separateSettlersFromEnemiesOnce()) return;
   }
 }
 
-export function separateSettlersFromEnemiesOnce() {
+function separateSettlersFromEnemiesOnce() {
   refreshMovingBuckets();
   let maxEnemyRadius = 0;
   for (const en of game.enemies) maxEnemyRadius = Math.max(maxEnemyRadius, en.radius || 0);
@@ -171,72 +172,24 @@ export function separateSettlersFromEnemiesOnce() {
       let settlerShare = 0.5, enemyShare = 0.5;
       if (!canMove(s, 0.5, 1)) { settlerShare = 0; enemyShare = canMove(en, 1, -1) ? 1 : 0; }
       else if (!canMove(en, 0.5, -1)) { enemyShare = 0; settlerShare = canMove(s, 1, 1) ? 1 : 0; }
+      if (!settlerShare && !enemyShare) {
+        // Both are pinned along the line between them. Make room along the wall instead.
+        const step = Math.min(overlap, 5);
+        for (const sign of [-1, 1]) {
+          const x = en.x - ny * step * sign, y = en.y + nx * step * sign;
+          if (collidesWithWall(x, y, Math.min(en.radius, 13), true)) continue;
+          en.x = x; en.y = y;
+          moved = true;
+          return;
+        }
+        return;
+      }
       s.x += nx * overlap * settlerShare; s.y += ny * overlap * settlerShare;
       en.x -= nx * overlap * enemyShare; en.y -= ny * overlap * enemyShare;
       moved = true;
     });
   }
   return moved;
-}
-
-// (#326) Allies don't stand inside each other either (a fight's crowd went into one another): each overlapping
-// pair of one side pushed apart, a part of the way a tick (gently: one walking past another isn't shoved), not
-// one asleep (lying), up in a tower, or a ghost; not into a wall. fightingOnly: only those that struck in the last
-// few seconds (settlers: two working at one tuft of grass were pushed out of its reach, both, for good)
-const ALLY_PUSH = 0.35, FIGHTING_TICKS = 180, ALLY_SPATIAL_THRESHOLD = 100;
-export function separateAllies(units, fightingOnly = false) {
-  const live = units.filter(u => !(game.plagueMode && (u.plagueUnit || u.plagueHero))
-    && !u.asleep && !u.towerAssignment && !u.ghostly && !(u.hp <= 0)
-    && (!fightingOnly || (u.struckAt !== undefined && game.pathTick - u.struckAt < FIGHTING_TICKS)));
-  const separatePair = (a, b, i, j) => {
-    const ar = Math.min(a.visualRadius || a.radius, 13) * 0.85, br = Math.min(b.visualRadius || b.radius, 13) * 0.85;
-    if (fightingOnly && game.gameMode === 'battle' && a.fightTarget &&
-      a.fightTarget === b.fightTarget && game.enemies.includes(a.fightTarget) && a.fightTarget.hp > 0) return;
-    let dx = a.x - b.x, dy = a.y - b.y;
-    if (Math.abs(dx) > ar + br || Math.abs(dy) > ar + br) return;
-    let dist = Math.hypot(dx, dy);
-    const overlap = ar + br - dist;
-    if (overlap <= 0) return;
-    if (dist === 0) { dx = (i % 2 ? 1 : -1); dy = 0; dist = 1; }
-    const push = overlap * ALLY_PUSH;
-    const nx = dx / dist * push, ny = dy / dist * push;
-    if (!a.isPossessed && !collidesWithWall(a.x + nx, a.y + ny, Math.min(a.radius, 13))) { a.x += nx; a.y += ny; }
-    if (!b.isPossessed && !collidesWithWall(b.x - nx, b.y - ny, Math.min(b.radius, 13))) { b.x -= nx; b.y -= ny; }
-  };
-
-  if ((units === game.settlers || units === game.enemies) && live.length > ALLY_SPATIAL_THRESHOLD) {
-    refreshMovingBuckets();
-    const order = new Map(live.map((unit, i) => [unit, i]));
-    if (units === game.settlers) {
-      const nearby = [];
-      for (let i = 0; i < live.length; i++) {
-        const a = live[i];
-        nearby.length = 0;
-        forEachSettlerNear(a.x, a.y, 48, b => {
-          const j = order.get(b);
-          if (j !== undefined && j > i) nearby.push(b);
-        });
-        nearby.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
-        for (const b of nearby) separatePair(a, b, i, order.get(b));
-      }
-    } else {
-      for (let i = 0; i < live.length; i++) {
-        const a = live[i];
-        forEachEnemyNear(a.x, a.y, 48, b => {
-          const j = order.get(b);
-          if (j !== undefined && j > i) separatePair(a, b, i, j);
-        });
-      }
-    }
-    return;
-  }
-
-  for (let i = 0; i < live.length; i++) {
-    const a = live[i];
-    for (let j = i + 1; j < live.length; j++) {
-      separatePair(a, live[j], i, j);
-    }
-  }
 }
 
 // In the world; (#326) in a battle, off the red strip round the field too, but for one fleeing in a panic

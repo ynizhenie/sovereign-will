@@ -5,4 +5,4 @@ export { fpsCounter, loop } from './main.js';
 export { perf, perfMark, setPerfMonitor } from './perfmon.js';
 export { prewarmMenuScene } from './render.js';
 export { exitToMainMenu, resetGame, resetGameSteps, setPaused, togglePause } from './session.js';
-export { MUSIC_STYLES, SOUND, isTrackOn, musicCatalog, musicPreview, playSound, playWorkSound, previewTrack, setTrackOn } from './sounds.js';
+export { MENU_SCENE_MUSIC, MUSIC_STYLES, SOUND, isTrackOn, musicCatalog, musicPreview, playSound, playWorkSound, previewTrack, setTrackOn } from './sounds.js';

@@ -17,6 +17,8 @@ import { isSelectedCardVisible, isSelectedNameEditing } from './selected-card-st
 export function updateUI() {
   updateWave();
   updateResourcePanel(); // (#279)
+  const coinsChip = document.getElementById(resourceHudId('coins'))?.closest('.res-chip');
+  if (coinsChip) coinsChip.hidden = game.gameMode === 'endless' && game.traderEnabled === false;
   renderBuildingCard();
   updateCraftLists();
   updateUnitsTab(); // (#326, 27.10, 7)
@@ -308,21 +310,21 @@ export function updateSeedHud() {
   }
 }
 
-// (#279) the drop-down made plainer: a thing there's none of is hidden (and a group with none of anything);
+// (#279) the drop-down made plainer: empty resources are hidden except in its always-visible first row;
 // each resource says how much it's gone up or down in the last minute of play
 /** @type {{ t: number, stock: Object<string, number> }[]} */
 const samples = [];
 function updateResourcePanel() {
   const now = game.pathTick / 60;
   if (!samples.length || now - samples[samples.length - 1].t >= 10) {
-    samples.push({ t: now, stock: { ...stock } });
+    samples.push({ t: now, stock: { ...stock, coins: game.coins || 0 } });
     while (samples.length > 7) samples.shift();
   }
   if (!document.body.classList.contains('resources-open')) return;
   const old = samples[0];
   for (const em of document.querySelectorAll('#resources-hud .res-rate')) {
     const id = /** @type {HTMLElement} */ (em).dataset.rate || '';
-    const span = now - old.t, change = span >= 20 ? Math.round(((stock[id] || 0) - (old.stock[id] || 0)) * 60 / span) : 0;
+    const span = now - old.t, change = span >= 20 ? Math.round((getResourceAmount(id) - (old.stock[id] || 0)) * 60 / span) : 0;
     setText(em, change ? `${change > 0 ? '+' : '−'}${Math.abs(change)}/${t('hud.perMinute')}` : '');
     em.classList.toggle('down', change < 0);
   }
@@ -341,8 +343,8 @@ function updateResourcePanel() {
 }
 
 // The stock's drop-down (#248: a drop-down of tiles that opened rows of their own was a menu in a menu in a
-// menu): the base and the population, then one line a group (GAME_CONFIG.resourceGroups) with its name and
-// every resource in it, an icon and a number each, all in sight at once
+// menu): the base, population and currency balances, then one line a group (GAME_CONFIG.resourceGroups) with its
+// name and every resource in it, an icon and a number each, all in sight at once
 export function renderResourceTiles() {
   const resourcesHud = document.getElementById('resources-hud');
   if (!resourcesHud) return;
@@ -389,8 +391,15 @@ export function renderResourceTiles() {
   const top = line('');
   /** @type {HTMLElement} */ (top.querySelector('.res-line-items')).innerHTML = `<span class="res-chip">${iconHtml('hall')} ${escapeHtml(t('hud.base'))} <b id="base-hp-txt">100/100</b></span>` +
     `<span class="res-chip population-tile"><span id="population-icon"></span> <b id="pop-txt" style="color: #2ecc71;">2/5</b></span>`;
+  const coins = GAME_CONFIG.resources.coins;
+  chip(top, coins.icon, coins.label, resourceHudId(coins.id), coins.id);
+  if (getPlayerFaction().id === 'undead') {
+    const souls = GAME_CONFIG.resources.souls;
+    chip(top, souls.icon, souls.label, resourceHudId(souls.id), souls.id);
+  }
   const grouped = new Set();
   const singles = [];
+  let undeadResources = null;
   for (const group of GAME_CONFIG.resourceGroups) {
     const members = group.members.filter(id => GAME_CONFIG.resources[id]);
     members.forEach(id => grouped.add(id));
@@ -399,7 +408,9 @@ export function renderResourceTiles() {
       // food, and what it's made of
       const resource = GAME_CONFIG.resources[members[0]];
       const row = line(resource.label, group.id, group.id, '', resource.id, resource.id);
-      for (const kind of Object.values(GAME_CONFIG[group.kinds])) chip(row, kind.icon, kind.label, `food-kind-${kind.id}-txt`);
+      for (const kind of Object.values(GAME_CONFIG[group.kinds]).filter(isForPlayerFaction)) {
+        chip(row, kind.icon, kind.label, `food-kind-${kind.id}-txt`);
+      }
       continue;
     }
     if (group.held) {
@@ -407,11 +418,24 @@ export function renderResourceTiles() {
       for (const [category, id] of getHeldItems(group)) chip(row, GAME_CONFIG[category][id].icon, GAME_CONFIG[category][id].label, `held-${category}-${id}-txt`);
       continue;
     }
-    if (members.length === 1) { singles.push(GAME_CONFIG.resources[members[0]]); continue; }
+    if (getPlayerFaction().id === 'undead' && (group.id === 'bones' || group.id === 'rot')) {
+      if (!undeadResources) {
+        const label = `${GAME_CONFIG.resources.bones.label} / ${GAME_CONFIG.resources.rot.label}`;
+        undeadResources = line(label, 'undead-resources');
+      }
+      members.filter(id => isForPlayerFaction(GAME_CONFIG.resources[id]))
+        .forEach(id => chip(undeadResources, GAME_CONFIG.resources[id].icon, GAME_CONFIG.resources[id].label, resourceHudId(id), id));
+      continue;
+    }
+    if (members.length === 1) {
+      const resource = GAME_CONFIG.resources[members[0]];
+      if (resource.id !== 'souls') singles.push(resource);
+      continue;
+    }
     const row = line(group.label, group.id, group.id);
     members.filter(id => isForPlayerFaction(GAME_CONFIG.resources[id])).forEach(id => chip(row, GAME_CONFIG.resources[id].icon, GAME_CONFIG.resources[id].label, resourceHudId(id), id));
   }
-  singles.push(...Object.values(GAME_CONFIG.resources).filter(r => !grouped.has(r.id) && isForPlayerFaction(r)));
+  singles.push(...Object.values(GAME_CONFIG.resources).filter(r => r.id !== 'coins' && !grouped.has(r.id) && isForPlayerFaction(r)));
   if (singles.length) {
     const row = line('');
     resourcesHud.insertBefore(row, resourcesHud.children[1] || null);

@@ -7,7 +7,7 @@ import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSet
 import { drawPiles, drawStoreContents } from '../domains/colony/storage/index.js';
 import { drawBoars, drawWallows } from '../domains/economy/hunting/index.js';
 import { drawBaseZoneBoundary, drawFarmPlots, drawFarmZones } from '../domains/economy/farming/index.js';
-import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees, stillShadowsVersion } from '../domains/economy/gathering/index.js';
+import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, drawWindLeaves, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees, stillShadowsVersion } from '../domains/economy/gathering/index.js';
 import { drawBlueprints, drawBuildGrid, drawBuildings, drawLitWindows, drawMenuOutpostHealthBar, drawTownHall, drawUpgrades } from '../domains/economy/building/index.js';
 import { drawBloodOnGround, drawCorpses, drawProjectiles } from '../domains/conflict/combat/index.js';
 import { drawBlight, drawPlagueReviveEffects, drawRaising, drawSouls } from '../domains/factions/undead/index.js';
@@ -100,6 +100,7 @@ export function render() {
   drawEnemyTentSites();
   perfMark('d:buildings');
   drawDepthSortedScene();
+  drawWindLeaves();
   perfMark('d:units');
   drawMenuOutpostHealthBar();
   drawUnitLevelIndicators();

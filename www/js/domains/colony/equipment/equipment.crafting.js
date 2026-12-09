@@ -5,12 +5,11 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { t } from '../../../engine/platform/index.js';
-import { game, getGridPos, onceThisTick, TILE_SIZE, townHall } from '../../../engine/world/index.js';
-import { addResources, findNearestStorage, getFreeStock, goDeliver, isAtStorage, payCost, stock, walkToStorage } from '../storage/index.js';
+import { game, onceThisTick, townHall } from '../../../engine/world/index.js';
+import { findNearestStorage, getFreeStock, goDeliver, giveResourceToSettler, isAtStorage, payCost, stock, walkToStorage } from '../storage/index.js';
 import { faceTowards, noteDay } from '../settlers/index.js';
-import { createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, isTileBlockedForSettler, moveEntityTowards, moveEntityTowardsFoot, moveEntityWithRaft } from '../../../engine/movement/index.js';
+import { createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, moveEntityTowards } from '../../../engine/movement/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
-import { isDefenseAlert } from '../../conflict/combat/index.js';
 import { isLocked } from '../../../modes/endless/index.js';
 import { isForPlayerFaction } from '../../factions/index.js';
 import { hasToolFamily } from './equipment.rules.js';
@@ -103,23 +102,6 @@ function craftOrderPlan(category, id) {
   return craftCostPlan(GAME_CONFIG[category][id].cost || {});
 }
 
-function getTownHallWorkPoint() {
-  const { gx, gy } = getGridPos(townHall.x, townHall.y);
-  for (let radius = 1; radius <= 4; radius++) {
-    const candidates = [];
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
-        const x = (gx + dx) * TILE_SIZE + TILE_SIZE / 2;
-        const y = (gy + dy) * TILE_SIZE + TILE_SIZE / 2;
-        if (!isTileBlockedForSettler(gx + dx, gy + dy)) candidates.push({ x, y, distance: Math.hypot(x - townHall.x, y - townHall.y) });
-      }
-    }
-    if (candidates.length) return candidates.sort((a, b) => a.distance - b.distance)[0];
-  }
-  return null;
-}
-
 export function getCraftOrderPlan(category, id) {
   return craftOrderPlan(category, id);
 }
@@ -155,8 +137,8 @@ export function orderCraft(category, id) {
 // it's made, and at it until it's done
 const archersOnce = onceThisTick();
 export function craftItem(s, tick) {
-  // a worker; a soldier or archer too between waves (a colony of soldiers still makes its things)
-  if (s.isPossessed || s.towerAssignment || (s.role !== 'worker' && (tick.isWaveActive || isDefenseAlert()))) return false;
+  // a worker; a soldier or archer too while no wave is actively fighting
+  if (s.isPossessed || s.towerAssignment || (s.role !== 'worker' && tick.isWaveActive)) return false;
   if (s.carrying?.forCraftDelivery) { goDeliver(s, tick); return true; }
   let order = game.craftOrders.find(o => o.crafter === s);
   if (order && order.category === 'rafts' && order.id === 'dismantle') return dismantleRaftForOrder(s, tick, order);
@@ -165,7 +147,7 @@ export function craftItem(s, tick) {
     if (s.carrying && !s.carrying.forFire) return false;
     // its own first; one for someone else only once that one's gone (#232: who it's for makes it)
     const canCraft = unit => !unit.isPossessed && !unit.towerAssignment && unit.role !== 'pet' &&
-      (unit.role === 'worker' || (!tick.isWaveActive && !isDefenseAlert()));
+      (unit.role === 'worker' || !tick.isWaveActive);
     const open = o => !o.crafter || !game.settlers.includes(o.crafter) || !canCraft(o.crafter);
     order = game.craftOrders.find(o => o.category === 'rafts' && o.id === 'dismantle' && !o.crafter &&
       game.rafts.includes(o.raft) && !o.raft.passenger && !isRaftNeededForSettlerReturn(o.raft) && !s.carrying);
@@ -225,8 +207,9 @@ export function craftItem(s, tick) {
     if (raft.passenger && raft.passenger !== s) { order.crafter = null; return false; }
     order.crafter = s;
     s.patrolTarget = null;
-    const workPoint = getTownHallWorkPoint();
-    if (!workPoint) { order.crafter = null; return false; }
+    if (order.stage === 'returnRaft') {
+      order.stage = 'fetchRaft';
+    }
     if (order.stage === 'fetchRaft') {
       const approach = getRaftApproachPoint(s, raft);
       if (!approach) { order.crafter = null; return false; }
@@ -238,24 +221,11 @@ export function craftItem(s, tick) {
         moveEntityTowards(s, approach.x, approach.y, s.speed, false, tick.dt);
         return true;
       }
-      order.stage = 'returnRaft';
-    }
-    if (order.stage === 'returnRaft') {
-      if (s.raftTrip) {
-        order.tripStarted = true;
-        moveEntityWithRaft(s, raft, workPoint.x, workPoint.y, tick.dt, moveEntityTowardsFoot);
-        return true;
-      }
-      if (!order.tripStarted) {
-        if (!moveEntityWithRaft(s, raft, workPoint.x, workPoint.y, tick.dt, moveEntityTowardsFoot)) {
-          order.crafter = null;
-          return false;
-        }
-        order.tripStarted = true;
-        return true;
-      }
       order.stage = 'dismantle';
+      order.workPoint = { x: approach.x, y: approach.y };
     }
+    const workPoint = order.workPoint || getRaftApproachPoint(s, raft);
+    if (!workPoint) { order.crafter = null; return false; }
     if (Math.hypot(workPoint.x - s.x, workPoint.y - s.y) > 8) {
       moveEntityTowards(s, workPoint.x, workPoint.y, s.speed, false, tick.dt);
       return true;
@@ -267,9 +237,11 @@ export function craftItem(s, tick) {
     if (order.progress < 1) return true;
     game.rafts.splice(game.rafts.indexOf(raft), 1);
     game.craftOrders.splice(game.craftOrders.indexOf(order), 1);
-    addResources(GAME_CONFIG.buildings.dock.raft.demolishRefund);
-    s.carrying = null;
-    playSound('craftDone', townHall);
+    for (const [type, amount] of Object.entries(GAME_CONFIG.buildings.dock.raft.demolishRefund)) {
+      giveResourceToSettler(s, type, amount);
+    }
+    if (s.carrying) s.carrying.forCraftDelivery = true;
+    playSound('craftDone', raft);
     showNotification(t('craft.raftDismantled'), false);
     return true;
   }

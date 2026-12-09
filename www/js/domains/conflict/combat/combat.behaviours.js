@@ -7,7 +7,7 @@ import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStoc
 import { faceTowards, getRecentAttacker, getRetaliationTarget } from '../../colony/settlers/index.js';
 import { collidesWithBoxList, moveEntityTowards } from '../../../engine/movement/index.js';
 import { inTerritory } from '../../world/index.js';
-import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, performAttack, shouldUseRangedDagger } from './combat.rules.js';
+import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
 
@@ -130,7 +130,8 @@ export function strikeBack(s, tick) {
   const recentAttacker = getRetaliationTarget(s);
   if (recentAttacker?.ancientStoneGolem && recentAttacker.golemActive &&
       game.gameMode !== 'battle' && !recentAttacker.markedTarget && !golemBlocksSettlerPath(s, recentAttacker)) return false;
-  const canRetaliateAgainst = enemy => canDefendEnemy(enemy) || (enemy.ancientStoneGolem && enemy.golemActive);
+  const canRetaliateAgainst = enemy => enemy === recentAttacker || canDefendEnemy(enemy) ||
+    (enemy.ancientStoneGolem && enemy.golemActive);
   const attacker = recentAttacker && !isCampGuardUnavailable(recentAttacker) && canRetaliateAgainst(recentAttacker)
     ? recentAttacker : getPetAttackTarget(s);
   if (attacker && isCampGuardUnavailable(attacker)) return false;
@@ -149,6 +150,10 @@ export function strikeBack(s, tick) {
   // (another only if it's a tile nearer: two shooting from about as far, it keeps to the one it's after)
   if (target !== attacker && (nearestDistance >= attackerDistance - TILE_SIZE ||
       (!isRangedWeapon(s.weapon) && meleeFull(target, tick)))) target = attacker;
+  if (s.fightTarget !== target && game.gameMode === 'battle') {
+    s.moveVx = 0;
+    s.moveVy = 0;
+  }
   s.fightTarget = target;
   return engageEnemy(s, tick, target, target === attacker ? attacker : null, tick.dt);
 }
@@ -163,6 +168,7 @@ export function fightEnemies(s, tick) {
       .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
     if (target) {
       s.patrolTarget = null;
+      s.fightTarget = target;
       return engageEnemy(s, tick, target, target, dt);
     }
   }
@@ -335,10 +341,14 @@ function enemyBreachingBuildingBetween(s, enemy) {
       game.pathTick - (enemy.siegeTargetTick ?? -Infinity) > 2 ||
       (getDefinition('buildings', building.type) || {}).walkable ||
       !collidesWithBoxList(enemy.x, enemy.y, enemy.radius + 2, [building], 15)) return false;
+  return lineCrossesBuilding(s.x, s.y, enemy.x, enemy.y, building);
+}
+
+function lineCrossesBuilding(startX, startY, endX, endY, building) {
   let first = 0, last = 1;
   for (const [start, delta, min, max] of [
-    [s.x, enemy.x - s.x, building.x - 15, building.x + 15],
-    [s.y, enemy.y - s.y, building.y - 15, building.y + 15]
+    [startX, endX - startX, building.x - 15, building.x + 15],
+    [startY, endY - startY, building.y - 15, building.y + 15]
   ]) {
     if (Math.abs(delta) < 1e-9) {
       if (start < min || start > max) return false;
@@ -362,7 +372,12 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       game.pathTick - (s.lastAttackedTick ?? -Infinity) < 90
   );
   const closeDagger = daggerTriggered && !s.towerAssignment;
-  if (closeDagger && !wasCloseDagger) s.attackCooldown = 0;
+  if (closeDagger && !wasCloseDagger) {
+    s.attackCooldown = 0;
+    s.path = null;
+    s.pathTarget = null;
+    s.isBlockedPath = false;
+  }
   s.closeDaggerActive = closeDagger;
   if (s.towerAssignment) s.daggerTarget = null;
   const emptyQuiverDagger = usesDagger(s); // (#326: out of arrows, a dagger: melee)
@@ -405,8 +420,8 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       : rangedStats;
     const approach = stats.approach;
     // bows need a clear line of fire too, or they walk closer. Melee approach is set for a normal settler
-    // against a normal enemy (bodies 21 px apart): bigger bodies keep their centres further apart (see
-    // separateSettlersFromEnemies), so a big settler or a brute counts as in reach that much sooner
+    // against a normal enemy (bodies 21 px apart): bigger bodies keep their centres further apart, so a big
+    // settler or a brute counts as in reach that much sooner
     const extraBody = Math.max(0, (s.visualRadius || s.radius) + targetEnemy.radius - NORMAL_BODIES);
     // (#326, 27.10, 16) and as far past the bodies as an enemy with that weapon strikes (its reach, a sword's 12 px:
     // the weapon's range less 30, as presetEnemyKey makes it): it struck from 33 px, this one from 22, and won every
@@ -415,22 +430,31 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     const inReach = shoots
       ? dist < approach && hasLineOfFire(s.x, s.y, targetEnemy.x, targetEnemy.y)
       : dist <= Math.max(approach + extraBody, pastBodies) && hasMeleeReach(s, targetEnemy);
+    let meleeSlotTarget = null;
+    if (!shoots) {
+      const slot = tick.meleeOn.get(targetEnemy) || 0;
+      if (!tick.meleeAngles.has(targetEnemy)) {
+        tick.meleeAngles.set(targetEnemy, Math.atan2(s.y - targetEnemy.y, s.x - targetEnemy.x));
+      }
+      const bodyDistance = (s.visualRadius || s.radius) + targetEnemy.radius;
+      const reach = Math.max(approach + extraBody, pastBodies);
+      // A collision at the edge of a slot can leave a fighter just outside attack reach.
+      const slotRadius = Math.max(bodyDistance + 2, reach - 4);
+      meleeSlotTarget = meleeApproachPoint(
+        targetEnemy, tick.meleeAngles.get(targetEnemy), slot, slotRadius, false
+      );
+    }
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
-      performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
-    } else if (attacker !== targetEnemy && breakWhatsInTheWay(s)) {
-      // (#326) the enemy's wall or door in its way, broken through
-    } else if (!shoots) {
-      // in melee each takes a side of its own round the enemy (#208)
-      const slot = tick.meleeOn.get(targetEnemy) || 0;
-      if (s.meleeApproachTarget !== targetEnemy) {
-        s.meleeApproachTarget = targetEnemy;
-        s.meleeApproachAngle = Math.atan2(s.y - targetEnemy.y, s.x - targetEnemy.x);
+      if (meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
+        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
       }
-      const around = s.meleeApproachAngle + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 0.9;
-      const near = dist < approach * 3;
-      moveEntityTowards(s, near ? targetEnemy.x + Math.cos(around) * approach * 0.8 : targetEnemy.x,
-        near ? targetEnemy.y + Math.sin(around) * approach * 0.8 : targetEnemy.y, s.speed, false, dt);
+      performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
+    } else if (breakWhatsInTheWay(s)) {
+      // (#326) the enemy's wall or door in its way, broken through
+    } else if (meleeSlotTarget) {
+      // in melee each takes a side of its own round the enemy (#208)
+      moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
     } else {
       moveEntityTowards(s, targetEnemy.x, targetEnemy.y, s.speed, false, dt);
     }
@@ -457,17 +481,20 @@ function isAloneMedic(s) {
 // (#326) On a way through the enemy's buildings (findPathAStar's, when the way round is long): the one next on
 // it struck once it's in reach. True while that keeps it busy
 function breakWhatsInTheWay(s) {
-  if (!s.isBlockedPath || !s.path || !s.path.length) return false;
   const ranged = isRangedWeapon(s.weapon);
   const weapon = GAME_CONFIG.weapons[s.weapon] || GAME_CONFIG.weapons.fist;
   const reach = ranged ? weapon.dagger.range : getWeaponStats(s, 'combat').range;
   // (#326: what's walked onto, spikes and iron traps, isn't broken: it's walked over, as the enemies walk onto the player's)
   // (#322: the building on that tile, not looked for through all of them for each of eight tiles, every tick)
-  const b = s.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1,
-    o => o.side === 'red' && (!o.enemyCampStructure || (game.raidActive && o.campId === game.raidCampId)) && !(getDefinition('buildings', o.type) || {}).walkable &&
-      Math.abs(o.x - next.x) < 1 && Math.abs(o.y - next.y) < 1))
-    .find(building => building && Math.hypot(building.x - s.x, building.y - s.y) <= reach);
-  if (!b) return false;
+  const canBreak = o => o.side === 'red' && (!o.enemyCampStructure || (game.raidActive && o.campId === game.raidCampId)) &&
+    !(getDefinition('buildings', o.type) || {}).walkable;
+  const pathBuilding = s.isBlockedPath && s.path?.length
+    ? s.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1,
+      o => canBreak(o) && Math.abs(o.x - next.x) < 1 && Math.abs(o.y - next.y) < 1))
+      .find(building => building && Math.hypot(building.x - s.x, building.y - s.y) <= reach)
+    : null;
+  if (!pathBuilding) return false;
+  const b = pathBuilding;
   if (ranged) s.daggerTarget = b;
   performAttack(s, b.x, b.y, ranged);
   s.patrolTarget = null;
@@ -607,7 +634,8 @@ export function restockQuiver(s, tick) {
   if (!isArrowWeapon(s.weapon) || !s.quiver || s.isPossessed || s.towerAssignment || s.carrying || !(stock.arrows > 0)) return false;
   const capacity = s.quiverCapacity || 12, have = s.arrows || 0;
   if (!(isDefenseAlert() ? have < capacity : have <= 0)) return false;
-  if (getRecentAttacker(s) || game.enemies.some(en => Math.hypot(en.x - s.x, en.y - s.y) < 160)) return false;
+  if (getRecentAttacker(s) || game.enemies.some(en => en.hp > 0 && !isPreparingWaveEnemy(en) &&
+      Math.hypot(en.x - s.x, en.y - s.y) < 160)) return false;
   const store = findNearestStorage(s);
   s.patrolTarget = null;
   if (isAtStorage(s, store)) { s.arrows = have + takeStock('arrows', capacity - have); return true; }

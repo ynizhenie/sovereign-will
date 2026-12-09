@@ -84,4 +84,9 @@
 
 @media (orientation: landscape) and (max-height: 600px) {
   #sheet-frame:has(> #bottom-panel.open) { height: 40vh; max-height: 40vh; }
+  #sheet-frame:has(> #building-card.open) { max-height: min(82vh, calc(100dvh - var(--hud-dock) - 12px)); }
+}
+
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 600px) {
+  #card-hall .sheet-group { flex-basis: calc(50% - 3px); }
 }

@@ -125,6 +125,34 @@ test('the town hall card can hire a unit and upgrade one', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the town hall card keeps its actions visible in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  await expect(page.locator('#loading-screen')).toBeHidden();
+  await page.evaluate(() => { isPaused = true; openHallCard(); });
+  await expect(page.locator('#building-card')).toBeVisible();
+  await page.waitForTimeout(400);
+
+  for (const [width, height] of [[568, 320], [844, 390], [844, 300]]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.evaluate(() => {
+      const frame = document.getElementById('sheet-frame');
+      const bounds = frame.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('#building-card button')].filter(button => !button.hidden);
+      return {
+        contentFits: frame.scrollHeight <= frame.clientHeight,
+        buttonsFit: buttons.every(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+        })
+      };
+    });
+    expect(layout, `town hall card at ${width}x${height}`).toEqual({ contentFits: true, buttonsFit: true });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the Units tab orders worn gear removed through the existing delayed mechanic', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');

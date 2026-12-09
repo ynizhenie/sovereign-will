@@ -48,8 +48,7 @@ test('at night the asleep can be picked for a raid: they wake and go (#298, 12)'
     openRaidPicker();
     const listed = !!document.querySelector(`#raid-picker .raid-unit[data-unit="${sleeper.id}"]`);
     const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');
-    buildCamp.checked = false;
-    buildCamp.dispatchEvent(new Event('change', { bubbles: true }));
+    buildCamp.click();
     document.querySelector('#raid-picker [data-raid="go"]').click();
     return { listed, going: raid.raiders.includes(sleeper), awake: !sleeper.asleep };
   });
@@ -65,8 +64,7 @@ test('a raid can begin without building a staging camp', async ({ page }) => {
     openRaidPicker();
     document.querySelector('#raid-picker [data-raid="all"]').click();
     const buildCamp = document.querySelector('#raid-picker [data-raid="build-camp"]');
-    buildCamp.checked = false;
-    buildCamp.dispatchEvent(new Event('change', { bubbles: true }));
+    buildCamp.click();
     document.querySelector('#raid-picker [data-raid="go"]').click();
     const button = () => document.querySelector('#raid-bar [data-raid-act="attack"]');
     for (let frame = 0; frame < 3600 && (!button() || button().disabled); frame++) update(1 / 60);
