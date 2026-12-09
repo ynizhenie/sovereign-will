@@ -1079,6 +1079,7 @@ function fillPlagueGrasslandShare(includeBlockingBiomes = false) {
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
 
+  /** @type {{ x: number, y: number, lobes: { x: number, y: number, r: number }[] } | null} */
   let filledForest = null;
   let added = 0;
   const unavailableBiomes = new Set();

@@ -139,7 +139,9 @@ function drawPlaguePreview(canvas, seedText) {
     }
     GAME_CONFIG.map.plagueBiomeShares = settings.biomes;
     GAME_CONFIG.map.plagueNature = settings.nature;
-    for (const _ of generateMapSteps()) {}
+    for (const _ of generateMapSteps()) {
+      // The preview needs the finished map. Progress updates are for the loading screen.
+    }
 
     const tileKey = (x, y) => `${Math.floor(x / TILE_SIZE)},${Math.floor(y / TILE_SIZE)}`;
     const water = new Set(game.waterTiles.map(tile => tileKey(tile.x, tile.y)));
