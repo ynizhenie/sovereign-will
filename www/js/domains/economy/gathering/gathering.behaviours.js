@@ -169,7 +169,7 @@ function refreshMarkedResourceAccess(resource) {
     const hasTorch = getFreeStock('torches') > 0;
     const hasEscort = !hasTorch && game.settlers.some(settler =>
       settler.role === 'worker' && settler.hp > 0 &&
-      (nightReach(settler, resource) === Infinity || findEscort(settler))
+      (nightReach(settler, resource) === Infinity || findEscort(settler, true))
     );
     if (hasTorch || hasEscort) delete resource.nightOrderBlocked;
   }
@@ -221,7 +221,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     const night = nightReach(s, r);
     return night === Infinity || Math.hypot(r.x - townHall.x, r.y - townHall.y) <= night;
   };
-  if (isNight() && nightLimited && getFreeStock('torches') <= 0 && !(s.role === 'worker' && findEscort(s))) {
+  if (isNight() && nightLimited && getFreeStock('torches') <= 0 && !(s.role === 'worker' && findEscort(s, true))) {
     for (const r of tick.markedResources) {
       if (r.priority > 0 && !canHuntMarkedBoarAtNight(r) && !withinNight(r) && canSettlerHarvest(s, r, tick)) {
         r.nightOrderBlocked = true;

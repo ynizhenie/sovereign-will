@@ -241,6 +241,12 @@ export function finishHarvest(settler, resource, kind) {
   const list = game[def.list];
   const index = list.indexOf(resource);
   if (index !== -1) list.splice(index, 1);
+  if (kind === 'boar' && resource.isCarcass) {
+    game.corpses.push({
+      x: resource.x, y: resource.y, radius: resource.radius || 11, side: 'neutral', kind: 'boar',
+      age: 0, big: false, wormsTaken: true, boarSkeleton: true, faceX: resource.faceX || 1
+    });
+  }
   if (def.regrow) scheduleRespawn(kind, resource.x, resource.y, resource.stump, resource);
   if (def.clearsPath) invalidateAllPaths();
   if (kind === 'farm') addUnitExperience(settler, 1, 'farming');

@@ -355,13 +355,12 @@ Object.assign(window.sim, (() => {
     settlers.length = 0;
     stock.torches = 0;
     const worker = makeSettler(9120, townHall.x + 500, townHall.y, { role: 'worker', tool: 'axe' });
-    const onWatch = makeSettler(9121, worker.x + 10, worker.y, { weapon: 'sword', role: 'soldier' });
-    const guard = makeSettler(9122, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+    const guard = makeSettler(9121, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
     guard.asleep = true;
     const tree = { x: worker.x + 55, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
     const boar = { x: worker.x + 90, y: worker.y, hp: 10000, maxHp: 10000, priority: 1,
       wanderTimer: 99, wanderInterval: 99, targetX: worker.x + 90, targetY: worker.y };
-    settlers.push(worker, onWatch, guard);
+    settlers.push(worker, guard);
     trees.push(tree);
     boars.push(boar);
     game.waveTimer = 999;
@@ -374,11 +373,87 @@ Object.assign(window.sim, (() => {
     });
     return {
       escortAssigned: worker.escortId === guard.id && guard.escortingId === worker.id,
+      escortWasOnWatch: onWatch(guard),
       guardAwake: !guard.asleep,
       workerWorking: tree.hp < tree.maxHp,
       escortStayedAssigned: assignedOnce && !assignmentLost,
       guardDidNotHunt: boar.hp === boar.maxHp,
       notBlocked: !tree.nightOrderBlocked
+    };
+  }
+
+  async function nightSelectedResourceOrder({ seed = 'night-selected-resource-order' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9140, townHall.x + 20, townHall.y, { role: 'worker', tool: 'axe' });
+    const escort = makeSettler(9141, townHall.x + 40, townHall.y, { weapon: 'sword', role: 'soldier' });
+    escort.asleep = true;
+    settlers.push(worker, escort);
+    game.selectedSettler = worker;
+    game.selectedGroup = [];
+    game.waveTimer = 999;
+    night();
+    const escortWasOnWatch = onWatch(escort);
+    const torchReach = nightReach(worker, { x: townHall.x + 1000, y: townHall.y });
+    const targetX = townHall.x + torchReach + TILE_SIZE * 4;
+    const tree = { x: targetX, y: townHall.y, hp: 100000, maxHp: 100000, priority: 0, isGrowing: false };
+    trees.push(tree);
+    resetTileIndex();
+    game.buildMode = 'interact';
+    mouse.x = tree.x;
+    mouse.y = tree.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const accepted = worker.order?.kind === 'harvest' && worker.order.target === tree;
+    let escortAssigned = false;
+    step(45, () => {
+      if (worker.escortId === escort.id && escort.escortingId === worker.id) escortAssigned = true;
+    });
+    return {
+      accepted,
+      outsideTorchRange: targetX - townHall.x > torchReach,
+      escortAssigned: escortAssigned && worker.escortId === escort.id && escort.escortingId === worker.id,
+      escortWasOnWatch,
+      escortAwake: !escort.asleep,
+      worked: tree.hp < tree.maxHp,
+      stayedPersonal: tree.priority === 0
+    };
+  }
+
+  async function nightSelectedMoveOrder({ seed = 'night-selected-move-order' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9150, townHall.x + 20, townHall.y, { role: 'worker' });
+    const escort = makeSettler(9151, townHall.x + 40, townHall.y, { weapon: 'sword', role: 'soldier' });
+    escort.asleep = true;
+    settlers.push(worker, escort);
+    game.selectedSettler = worker;
+    game.selectedGroup = [];
+    game.waveTimer = 999;
+    night();
+    const escortWasOnWatch = onWatch(escort);
+    const torchReach = nightReach(worker, { x: townHall.x + 1000, y: townHall.y });
+    const target = { x: townHall.x + torchReach + TILE_SIZE * 4, y: townHall.y };
+    game.buildMode = 'interact';
+    mouse.x = target.x;
+    mouse.y = target.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const accepted = worker.orderSpot?.x === target.x && worker.orderSpot?.y === target.y;
+    resetTileIndex();
+    let escortAssigned = false;
+    step(30, () => {
+      if (worker.escortId === escort.id && escort.escortingId === worker.id) escortAssigned = true;
+    });
+    return {
+      accepted,
+      outsideTorchRange: target.x - townHall.x > torchReach,
+      escortAssigned: escortAssigned && worker.escortId === escort.id && escort.escortingId === worker.id,
+      escortWasOnWatch,
+      escortAwake: !escort.asleep,
+      movedTowardOrder: worker.x > townHall.x + 100
     };
   }
 
@@ -553,5 +628,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightSelectedResourceOrder, nightSelectedMoveOrder, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

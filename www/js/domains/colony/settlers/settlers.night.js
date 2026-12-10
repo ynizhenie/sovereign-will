@@ -29,16 +29,16 @@ export const needsTorches = () => !!GAME_CONFIG.resources.torches.factions && GA
 
 // A soldier to cover a settler who has no torch: they go with them into the dark instead
 // Only workers need an escort; fighters follow the same torch limit as everyone else
-export function findEscort(s) {
+export function findEscort(s, allowOnWatch = false) {
   if (!s || s.role !== 'worker') return null;
   const assigned = s.escortId != null && game.settlers.find(o => o.id === s.escortId);
   if (assigned && hasActiveEscort(s)) return assigned;
-  return game.settlers.find(o =>
+  const candidates = game.settlers.filter(o =>
     o !== s && (o.role === 'soldier' || o.role === 'archer') &&
-    !o.isPossessed && !o.towerAssignment && !o.carrying && !onWatch(o) &&
-    !o.escortingId &&
+    !o.isPossessed && !o.towerAssignment && !o.carrying && !o.escortingId &&
     Math.hypot(o.x - s.x, o.y - s.y) < ((GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120) * 2
   );
+  return candidates.find(o => !onWatch(o)) || (allowOnWatch ? candidates.find(onWatch) : null);
 }
 
 function releaseEscort(s) {
@@ -58,7 +58,24 @@ function releaseEscort(s) {
 function hasActiveEscort(s) {
   const escort = s.escortId != null && game.settlers.find(o => o.id === s.escortId);
   return !!escort && escort.escortingId === s.id && escort.hp > 0 &&
-    !escort.isPossessed && !escort.towerAssignment && !escort.carrying && !onWatch(escort);
+    !escort.isPossessed && !escort.towerAssignment && !escort.carrying;
+}
+
+function selectedNightOrderTarget(s) {
+  if (s.orderTarget) return s.orderTarget;
+  if (['harvest', 'apples', 'coconuts'].includes(s.order?.kind)) return s.order.target;
+  if (s.orderSpot && (s.holdOrder || game.selectedSettler === s || game.selectedGroup.includes(s))) return s.orderSpot;
+  return null;
+}
+
+function hasSelectedNightOrder(s) {
+  return !!selectedNightOrderTarget(s);
+}
+
+export function prepareSelectedNightOrder(s, tick) {
+  if (!isNight() || !hasSelectedNightOrder(s)) return false;
+  if (sleepAtNight(s, tick)) return true;
+  return fetchNightTorch(s, tick);
 }
 
 function hasTwoFreeRafts() {
@@ -187,6 +204,8 @@ export function fetchNightTorch(s, tick) {
         ? tick.markedResources.filter(r => r.priority > 0 && !r.unreachableOrderBlocked)
         : [];
       if (orders.length && !game.blueprints.length && orders.every(r => r.raftRequired) && !hasTwoFreeRafts()) return false;
+      const manualTarget = selectedNightOrderTarget(s);
+      const manualTargetReach = manualTarget && nightReach(s, manualTarget);
       const needsEscortForOrder = s.role === 'worker' && s.drowsy && (
         tick.markedResources.some(r => {
           if (!(r.priority > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) return false;
@@ -195,13 +214,15 @@ export function fetchNightTorch(s, tick) {
         }) || game.blueprints.some(bp => {
           const reach = nightReach(s, bp);
           return reach !== Infinity && Math.hypot(bp.x - townHall.x, bp.y - townHall.y) > reach;
-        })
+        }) || (manualTarget && manualTargetReach !== Infinity &&
+          Math.hypot(manualTarget.x - townHall.x, manualTarget.y - townHall.y) > manualTargetReach)
       );
       if (lit && !needsEscortForOrder) return false;
-      const escort = findEscort(s);
+      const escort = findEscort(s, needsEscortForOrder);
       if (escort) {
         s.escortId = escort.id;
         escort.escortingId = s.id;
+        says(escort, 'nightEscort');
         return true;
       }
       return needsEscortForOrder;
@@ -269,10 +290,11 @@ function upForTents(s) {
   return isFighter(s) || !game.settlers.some(isFighter);
 }
 
-// (#279) the player ordered something done at night (a build, a resource or a boar marked): one it's for
+// (#279) the player ordered something done at night (a build, a marked resource, or a personal order): one it's for
 // stays up to do it, slowly (drowsy, half its pace) and grumbling it wants to sleep
 function upForOrder(s, tick) {
   if (s.isPossessed) return false;
+  if (hasSelectedNightOrder(s)) return true;
   if (s.carrying && s.carrying.forBlueprint && game.blueprints.includes(s.carrying.forBlueprint)) {
     nightCrew(tick);
     return !s.carrying.forBlueprint.nightOrderBlocked;
@@ -312,7 +334,7 @@ function nightCrew(tick) {
   for (const bp of game.blueprints) {
     const builder = take(bp.x, bp.y, null, s => {
       if (!isNight() || !needsTorches() || s.torchInHand || getFreeStock('torches') > 0) return true;
-      return !!findEscort(s);
+      return !!findEscort(s, true);
     });
     if (builder || !isNight()) delete bp.nightOrderBlocked;
     else bp.nightOrderBlocked = true;
@@ -505,7 +527,7 @@ export function lightTorches(s, tick) {
 // A soldier covering a settler who has no torch: follows them into the dark, releasing on a wave or alert
 export function escortSettler(s, tick) {
   if ((s.role !== 'soldier' && s.role !== 'archer') || s.isPossessed || s.towerAssignment || !s.escortingId ||
-    s.carrying || onWatch(s) || tick.isWaveActive || waveDue() || upForTents(s) || isDefenseAlert()) {
+    s.carrying || tick.isWaveActive || waveDue() || upForTents(s) || isDefenseAlert()) {
     if (s.escortingId) releaseEscort(s);
     return false;
   }

@@ -36,7 +36,7 @@ import { goEat } from './settlers.meals.js';
 import { isPet, petKindOf } from './settlers.rules.js';
 import { tauntOnSight } from './settlers.voices.js';
 import { feedPet, tickPet } from '../pets/index.js';
-import { escortSettler, fetchNightTorch, lightTorches, nightReach, nightTravelPace, onWatch, returnNightTorch, sleepAtNight } from './settlers.night.js';
+import { escortSettler, fetchNightTorch, lightTorches, nightReach, nightTravelPace, onWatch, prepareSelectedNightOrder, returnNightTorch, sleepAtNight } from './settlers.night.js';
 import { captainArms, captainOrders, foremanOrders } from './settlers.commanders.js';
 import { baitTrap } from '../../economy/hunting/index.js';
 import { raidOrders, restWhileRaid } from '../../../modes/endless/index.js';
@@ -341,6 +341,7 @@ export const SETTLER_BEHAVIOURS = [
   raidOrders, // (a raid on an enemy camp, #255: the party...)
   restWhileRaid, // (...and the base resting)
   panic,
+  prepareSelectedNightOrder,
   followCommand, // (#326: the player's orders by tap, in Endless)
   followSelectedResource,
   shelterFromEnemy,
@@ -407,11 +408,11 @@ export const SETTLER_BEHAVIOURS = [
   patrol
 ];
 
-// (#298) one got up at night for the player's order does that and nothing else: what was marked, the build,
+// (#298) one up at night for the player's order does that and nothing else: selected or marked work, the build,
 // bringing it what it needs; the rest (cooking, firewood, gathering what wasn't marked...) waits for the day
-const NIGHT_ORDER_ONLY = new Set([playerControlled, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
+const NIGHT_ORDER_ONLY = new Set([playerControlled, prepareSelectedNightOrder, followCommand, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
   fetchNightTorch, escortSettler, returnNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
-const NIGHT_WATCH_ONLY = new Set([leaveColony, playerControlled, raidOrders, restWhileRaid, panic, followCommand, shelterFromEnemy,
+const NIGHT_WATCH_ONLY = new Set([leaveColony, playerControlled, raidOrders, restWhileRaid, panic, prepareSelectedNightOrder, followCommand, shelterFromEnemy,
   strikeBack, escortSettler, followMaster, returnNightTorch, sleepAtNight, fetchNightTorch, deliverMaterials, deliverCarrying,
   carryCaptive, restockQuiver, guardTower, holdPost, fightEnemies, breakOutOfSealedBase, clearEnemyTents, build, cook, patrol]);
 

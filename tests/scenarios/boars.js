@@ -33,5 +33,26 @@ Object.assign(window.sim, (() => {
     return { waryOfEnemy, runsFromEnemyInPanic: boar.fleeTimer > 0 && boar.sprinting };
   }
 
-  return { boarChase, boarFearsEnemy };
+  function butcheredBoarLeavesSkeleton({ seed = 'boar-skeleton-remains' } = {}) {
+    start(seed);
+    clearResources();
+    settlers = [makeSettler(91, townHall.x + 40, townHall.y, { role: 'soldier', weapon: 'spear' })];
+    corpses = [];
+    const boar = { x: townHall.x + 80, y: townHall.y, radius: 13, hp: 0, maxHp: 40, isCarcass: true, faceX: -1 };
+    boars = [boar];
+    finishHarvest(settlers[0], boar, 'boar');
+    const skeleton = corpses.find(corpse => corpse.boarSkeleton);
+    const ordinary = { x: boar.x + 40, y: boar.y, radius: 11, side: 'settler', kind: 'normal', age: 0 };
+    corpses.push(ordinary);
+    updateCorpses(GAME_CONFIG.corpses.seconds - 1);
+    const bothRemain = !!skeleton && corpses.includes(skeleton) && corpses.includes(ordinary);
+    updateCorpses(1);
+    return {
+      boarRemoved: !boars.includes(boar),
+      skeletonCreated: !!skeleton && skeleton.x === boar.x && skeleton.y === boar.y && skeleton.age === GAME_CONFIG.corpses.seconds - 1,
+      sameLifetime: bothRemain && !corpses.includes(skeleton) && !corpses.includes(ordinary)
+    };
+  }
+
+  return { boarChase, boarFearsEnemy, butcheredBoarLeavesSkeleton };
 })());

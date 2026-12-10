@@ -4,11 +4,12 @@ import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, firstOf, game, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
 import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
-import { faceTowards, getRecentAttacker, getRetaliationTarget } from '../../colony/settlers/index.js';
+import { faceTowards, getRecentAttacker, getRetaliationTarget, says } from '../../colony/settlers/index.js';
 import { canReachByRaft, collidesWithBoxList, getReachDistanceToResource, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
+import { isNight } from '../../world/index.js';
 
 const isCampGuardUnavailable = en => en.campGuard &&
   !(game.gameMode === 'battle' || (game.raidActive && en.campId === game.raidCampId));
@@ -636,6 +637,7 @@ const guard = (state, s, id) => {
   if (s.guardingId) state.guarded.set(s.guardingId, (state.guarded.get(s.guardingId) || 1) - 1);
   if (id) state.guarded.set(id, (state.guarded.get(id) || 0) + 1);
   s.guardingId = id;
+  if (id && game.gameMode === 'endless' && !isNight()) says(s, 'dayGuard');
 };
 
 export function escortGatherers(s, tick) {

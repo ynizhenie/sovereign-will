@@ -92,11 +92,39 @@ test('a marked night order wakes an available sleeping soldier for escort', asyn
   const errors = await openGame(page);
   expect(await sim(page, 'nightMarkedOrderWakesSleepingEscort', {})).toEqual({
     escortAssigned: true,
+    escortWasOnWatch: true,
     guardAwake: true,
     workerWorking: true,
     escortStayedAssigned: true,
     guardDidNotHunt: true,
     notBlocked: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a selected worker keeps a personal night gathering order and gets an escort outside torch range', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightSelectedResourceOrder', {})).toEqual({
+    accepted: true,
+    outsideTorchRange: true,
+    escortAssigned: true,
+    escortWasOnWatch: true,
+    escortAwake: true,
+    worked: true,
+    stayedPersonal: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a selected worker follows a personal night movement order with an escort', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightSelectedMoveOrder', {})).toEqual({
+    accepted: true,
+    outsideTorchRange: true,
+    escortAssigned: true,
+    escortWasOnWatch: true,
+    escortAwake: true,
+    movedTowardOrder: true
   });
   expect(errors).toEqual([]);
 });
