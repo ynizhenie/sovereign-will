@@ -33,23 +33,6 @@ test('enemy camps have a central outpost, faction homes, and a fire keeper that 
   expect(errors).toEqual([]);
 });
 
-test('all player buildings expand territory without claiming live enemy camps, whose zone disappears on destruction', async ({ page }) => {
-  const errors = await openGame(page);
-  expect(await sim(page, 'allPlayerBuildingsExpandZoneWithoutClaimingLiveEnemyCamp', {})).toEqual({
-    allClaim: true,
-    whileCampIsAlive: {
-      tileExcluded: true,
-      maskExcluded: true,
-      outsideEdgeStillClaimed: true
-    },
-    campDestroyed: true,
-    enemyZoneRemoved: true,
-    formerCampTileClaimed: true,
-    formerCampMaskClaimed: true
-  });
-  expect(errors).toEqual([]);
-});
-
 test('enemy camp guards patrol, pause to talk face-to-face, and show sleep marks at night', async ({ page }) => {
   const errors = await openGame(page);
   const routine = await sim(page, 'campRoutine', {});

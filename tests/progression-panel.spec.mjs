@@ -9,7 +9,7 @@ test('selected settler can open all progression tracks and return to the details
     settler.progression = {};
     selectedSettler = settler;
     updateUI();
-    return document.getElementById('selected-bar').getBoundingClientRect().height;
+    return document.getElementById('selected-bar').offsetHeight;
   });
 
   const rows = page.locator('#selected-info .progression-row');
@@ -23,7 +23,7 @@ test('selected settler can open all progression tracks and return to the details
   await expect(rows).toHaveCount(9);
   await expect(page.locator('#selected-info')).toHaveAttribute('data-view', 'progression');
   await expect(page.locator('#selected-info .progression-view-title')).toBeVisible();
-  await expect.poll(() => page.locator('#selected-bar').evaluate(card => card.getBoundingClientRect().height)).toBe(initialCardHeight);
+  await expect.poll(() => page.locator('#selected-bar').evaluate(card => card.offsetHeight)).toBe(initialCardHeight);
   const pinnedHeader = await page.evaluate(() => {
     const header = document.querySelector('.sel-head');
     const content = document.querySelector('.selected-unit-content');
@@ -43,6 +43,6 @@ test('selected settler can open all progression tracks and return to the details
   await page.locator('#selected-info .progression-button').click();
   await expect(rows).toHaveCount(1);
   await expect(page.locator('#selected-info')).toHaveAttribute('data-view', 'details');
-  await expect.poll(() => page.locator('#selected-bar').evaluate(card => card.getBoundingClientRect().height)).toBe(initialCardHeight);
+  await expect.poll(() => page.locator('#selected-bar').evaluate(card => card.offsetHeight)).toBe(initialCardHeight);
   expect(errors).toEqual([]);
 });

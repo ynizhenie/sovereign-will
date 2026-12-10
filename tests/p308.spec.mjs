@@ -4,6 +4,7 @@ import { openGame } from './helpers.mjs';
 // The friend's #308: weather
 test('the weather changes by spells, comes on and goes off; rain waters the crops and burns the fires faster; the wind sways the grass; every kind drawn (#308)', async ({ page }) => {
   const errors = await openGame(page);
+  await page.fill('#seed-input', 'weather-spells-and-effects');
   await page.click('#play-button');
   const r = await page.evaluate(() => {
     const kinds = new Set(), levels = new Set();
@@ -21,8 +22,8 @@ test('the weather changes by spells, comes on and goes off; rain waters the crop
     const burntWet = 5 - fire.fuelLeft;
     weather = { ...weather, kind: 'clear', level: 0 }; fire.fuelLeft = 5; tickCampfires(6);
     const burntDry = 5 - fire.fuelLeft;
-    weather = { ...weather, wind: 1 };
-    const sways = new Set(Array.from({ length: 20 }, (_, i) => Math.round(windSway(i * 37, 0, 10) * 10)));
+    weather = { ...weather, wind: 1, windAngle: 0 };
+    const sways = new Set(Array.from({ length: 20 }, (_, i) => Math.round(windSway(i * 37, 0, 10, 0) * 10)));
     isPaused = true;
     for (const kind of ['rain', 'fog', 'storm']) {
       weather = { ...weather, kind, level: 1, flash: kind === 'storm' ? 1 : 0, bolt: { x: 0.5, seed: 7 } };

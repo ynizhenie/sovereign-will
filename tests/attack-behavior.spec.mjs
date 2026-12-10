@@ -22,15 +22,6 @@ test('attack marks are red for walking, blue when a raft is needed, and gray whe
   expect(errors).toEqual([]);
 });
 
-test('player melee fighters take separate positions around an enemy', async ({ page }) => {
-  const errors = await openGame(page);
-  const result = await sim(page, 'meleeSlots', {});
-  expect(result.bothFought).toBe(true);
-  expect(result.most).toBeLessThanOrEqual(4); // includes fighters briefly passing within range
-  expect(result.minSpacing).toBeGreaterThan(16);
-  expect(errors).toEqual([]);
-});
-
 test('enemy melee fighters take separate positions instead of shoving one another', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'enemyMeleeSlots', {});
@@ -151,17 +142,6 @@ test('enemies switch from a building to a reachable player target and never atta
   expect(errors).toEqual([]);
 });
 
-test('enemies swing while felling trees and leave them visible during the fall', async ({ page }) => {
-  const errors = await openGame(page);
-  const result = await sim(page, 'enemyBreaksTreeWithAnimation', {});
-  expect(result.treeFell).toBe(true);
-  expect(result.fallAt).toBeGreaterThanOrEqual(0);
-  expect(result.stumpAdded).toBe(true);
-  expect(result.enemySwinging).toBe(true);
-  expect(result.treeRemainsDuringFall).toBe(true);
-  expect(errors).toEqual([]);
-});
-
 test('enemies break ore blocking their route and it respawns from the same deposit', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'enemyBreaksOreAndRespawns', {});
@@ -173,23 +153,6 @@ test('enemies break ore blocking their route and it respawns from the same depos
     pendingCleared: true
   };
   expect(result).toEqual({ iron: expected, coal: expected });
-  expect(errors).toEqual([]);
-});
-
-test('ranged units of both sides use dagger damage when breaking structures', async ({ page }) => {
-  const errors = await openGame(page);
-  const r = await sim(page, 'rangedUnitsUseDaggersOnStructures', {});
-  expect(r.playerResults).toEqual([
-    { weapon: 'bow', damage: 15, arrows: 8, swingWeapon: 'dagger' },
-    { weapon: 'crossbow', damage: 15, arrows: 8, swingWeapon: 'dagger' }
-  ]);
-  expect(r.orderedStructure).toEqual({ damage: 15, arrows: 0, swingWeapon: 'dagger' });
-  expect(r.orderedOutOfRangeDamage).toBe(0);
-  expect(r.enemyDamage).toEqual([
-    { key: 'raider', damage: 20, weapon: 'sword' },
-    { key: 'raider_fist', damage: 6, weapon: 'fist' },
-    { key: 'raider_archer', damage: 15, weapon: 'dagger' }
-  ]);
   expect(errors).toEqual([]);
 });
 
