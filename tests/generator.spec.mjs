@@ -30,7 +30,7 @@ test('the generator exposes ore, beach wreck, and regrowth settings (#20; #326, 
       wreckRange: GAME_CONFIG.map.raftWrecks,
       wreckFields: wreckFields.map(input => ({ value: input.value, min: input.min, max: input.max })),
       wreckCard: wreckFields[0]?.closest('[data-card]')?.dataset.card,
-      wreckGroup: wreckGrid?.previousElementSibling?.textContent };
+      wreckGroup: wreckGrid?.previousElementSibling?.textContent, beachLabel: t('gen.group.grow.beach') };
   });
   expect(r.keys).toEqual(['ironSpawners', 'coalSpawners', 'orePerSpawner', 'oreSpawnerRadius', 'respawnDelay', 'oreRespawnDelay']);
   expect(r.fields).toBe(r.keys.length + 1);
@@ -49,7 +49,7 @@ test('the generator exposes ore, beach wreck, and regrowth settings (#20; #326, 
     { value: '2', min: '0', max: '2' }
   ]);
   expect(r.wreckCard).toBe('nature');
-  expect(r.wreckGroup).toBe('Beach');
+  expect(r.wreckGroup).toBe(r.beachLabel);
 });
 
 test('the generator preview expands to both menu edges and toggles back', async ({ page }) => {
@@ -92,6 +92,7 @@ test('the generator preview expands to both menu edges and toggles back', async 
 test('raft wreck count range is bounded and migrates older saved settings', async ({ page }) => {
   await openGame(page);
   await page.click('#endless-world-preview');
+  await page.locator('#generator-fields [data-card="nature"] > summary').click();
   const fields = () => page.locator('#generator-fields input[type="number"][data-key="raftWrecks"]');
   await expect(fields()).toHaveCount(2);
   for (const field of [fields().nth(0), fields().nth(1)]) {

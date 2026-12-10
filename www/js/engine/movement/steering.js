@@ -519,7 +519,7 @@ export function getResourceApproachPoint(entity, resource) {
     entityCache = new WeakMap();
     approachCaches.set(entity, entityCache);
   }
-  const cache = reach && entityCache.get(resource);
+  const cache = entityCache?.get(resource);
   if (cache && cache.reach === reach && cache.x === resource.x && cache.y === resource.y &&
       game.pathTick - cache.tick < 30) return cache.point;
 
@@ -552,12 +552,12 @@ export function getResourceApproachPoint(entity, resource) {
     }
 
     if (best) {
-      if (reach) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: best });
+      if (reach && entityCache) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: best });
       return best;
     }
   }
 
-  if (reach) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: null });
+  if (reach && entityCache) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: null });
   return null;
 }
 

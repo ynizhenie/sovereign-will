@@ -1,6 +1,6 @@
 // Who a blow hits (#144)
 Object.assign(window.sim, (() => {
-  const { start, run, helpers: { makeSettler, clearResources, placeBuilding } } = window.sim;
+  const { start, run, helpers: { makeSettler, clearResources, placeBuilding, tileCenter } } = window.sim;
 
   // Two enemies within reach of a swordsman: one blow at the first. Returns which of them got hurt.
   function oneBlow({ seed = 'one-blow', type = 'normal' } = {}) {

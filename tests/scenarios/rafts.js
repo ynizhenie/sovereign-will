@@ -648,6 +648,9 @@ Object.assign(window.sim, (() => {
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
     window.sim.helpers.clearResources();
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.enemies = [];
     buildings = [];
     blueprints = [];
     rafts = [];
@@ -675,10 +678,10 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     invalidateAllPaths();
 
-    const { sleepAtNight } = await import('/js/domains/colony/settlers/settlers.night.js');
-    sleepAtNight(settler, { dt: 1 / 60, markedResources: [], resourceKind: new Map(), isWaveActive: false });
-    const returnStarted = settler.raftTrip?.returningHome === true && settler.raftTrip.stage === 'approach' && !settler.asleep;
-    run(30);
+    let returnStarted = false;
+    run(30, { each: () => {
+      returnStarted ||= settler.raftTrip?.returningHome === true && !settler.asleep;
+    } });
     setTerritoryEnabled(true);
     return {
       returnStarted,
@@ -693,6 +696,9 @@ Object.assign(window.sim, (() => {
       game.gameMode = 'endless';
       setTerritoryEnabled(false);
       window.sim.helpers.clearResources();
+      game.enemyCamps = [];
+      game.enemyCamp = null;
+      game.enemies = [];
       buildings = [];
       blueprints = [];
       rafts = [];
@@ -704,9 +710,9 @@ Object.assign(window.sim, (() => {
       }
       const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
       for (let i = 0; i < raftCount; i++) createDockRaft(dock);
-      const watch = makeSettler(801, ...Object.values(tileCenter(8, 19)), { weapon: 'sword', role: 'soldier' });
-      const worker = makeSettler(802, ...Object.values(tileCenter(8, 20)), { tool: 'axe', role: 'worker' });
-      const guard = makeSettler(803, ...Object.values(tileCenter(8, 21)), { weapon: 'sword', role: 'soldier' });
+      const watch = makeSettler(801, ...Object.values(tileCenter(10, 19)), { weapon: 'sword', role: 'soldier' });
+      const worker = makeSettler(802, ...Object.values(tileCenter(10, 20)), { tool: 'axe', role: 'worker' });
+      const guard = makeSettler(803, ...Object.values(tileCenter(10, 21)), { weapon: 'sword', role: 'soldier' });
       settlers.push(watch, worker, guard);
       stock.torches = 0;
       const tree = { ...tileCenter(22, 20), hp: 1000, maxHp: 1000, isGrowing: false, priority: 1 };
@@ -824,6 +830,9 @@ Object.assign(window.sim, (() => {
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
     window.sim.helpers.clearResources();
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.enemies = [];
     buildings = [];
     blueprints = [];
     rafts = [];
@@ -841,6 +850,9 @@ Object.assign(window.sim, (() => {
     spot.fishCount = 1;
     resetTileIndex();
     invalidateAllPaths();
+    const fisher = makeSettler(910, ...Object.values(tileCenter(8, 20)), { tool: 'rod' });
+    fisher.bait = true;
+    settlers.push(fisher);
     buildMode = 'interact';
     mouse.x = spot.x;
     mouse.y = spot.y;
@@ -860,9 +872,6 @@ Object.assign(window.sim, (() => {
     setMode('zone_fishing');
     handleCanvasClick();
 
-    const fisher = makeSettler(910, ...Object.values(tileCenter(8, 20)), { tool: 'rod' });
-    fisher.bait = true;
-    settlers.push(fisher);
     let fished = false, fishedOnRaft = false, fisherWasFishingOnRaft = false, crossed = false;
     let nightfallSet = false, returnedToDock = false;
     waveTimer = 999999;
@@ -874,7 +883,7 @@ Object.assign(window.sim, (() => {
       }
       update(1 / 60);
       crossed ||= fisher.x > tileCenter(19, 20).x - 5;
-      if (!fished && spot.fishCount === 0) {
+      if (!fished && fisher.carrying?.type === 'rawFish') {
         fished = true;
         fishedOnRaft = fisher.onRaft;
         fisherWasFishingOnRaft = !!(fisher.onRaft && fisher.activity === 'fish' && fisher.working > 0);
@@ -895,6 +904,9 @@ Object.assign(window.sim, (() => {
     game.gameMode = 'endless';
     setTerritoryEnabled(false);
     window.sim.helpers.clearResources();
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.enemies = [];
     buildings = [];
     blueprints = [];
     rafts = [];

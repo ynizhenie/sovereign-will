@@ -460,7 +460,7 @@ function showSaveStatus(text, ok) {
   setRichText(status, text);
   status.classList.toggle('save-ok', ok);
   status.classList.toggle('save-no', !ok);
-  clearTimeout(saveStatusTimer);
+  if (saveStatusTimer !== null) clearTimeout(saveStatusTimer);
   if (ok) {
     saveStatusTimer = setTimeout(() => {
       status.textContent = '';

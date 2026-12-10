@@ -170,6 +170,10 @@ export function fetchNightTorch(s, tick) {
   if (!s.torchPickup) {
     const lit = getLights().some(l => l.r > 0 && Math.hypot(l.x - s.x, l.y - s.y) < l.r * 0.8);
     if (!(getFreeStock('torches') > 0)) {
+      const orders = s.role === 'worker' && s.drowsy
+        ? tick.markedResources.filter(r => r.priority > 0 && !r.unreachableOrderBlocked)
+        : [];
+      if (orders.length && !game.blueprints.length && orders.every(r => r.raftRequired) && !hasTwoFreeRafts()) return false;
       const needsEscortForOrder = s.role === 'worker' && s.drowsy && tick.markedResources.some(r => {
         if (!(r.priority > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) return false;
         const reach = nightReach(s, r);
@@ -300,6 +304,10 @@ function nightCrew(tick) {
 
 // A settler's place is one of the eight tiles immediately around its shelter.
 const SLEEP_NEIGHBOURS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+const HALL_SLEEP_NEIGHBOURS = SLEEP_NEIGHBOURS.concat(
+  [-2, -1, 0, 1, 2].flatMap(d => [[d, -2], [d, 2]]),
+  [-1, 0, 1].flatMap(d => [[-2, d], [2, d]])
+);
 function sleepSpotFor(s) {
   const homes = game.buildings
     .filter(b => { const def = getDefinition('buildings', b.type) || {}; return b.side !== 'red' && (def.population || def.healPerSecond); })
@@ -319,8 +327,9 @@ function sleepSpotFor(s) {
 
   if (s.sleepAt && s.sleepSpot) {
     const tile = getGridPos(s.sleepSpot.x, s.sleepSpot.y);
-    if (candidates.includes(s.sleepAt) && Math.abs(tile.gx - getGridPos(s.sleepAt.x, s.sleepAt.y).gx) <= 1 &&
-      Math.abs(tile.gy - getGridPos(s.sleepAt.x, s.sleepAt.y).gy) <= 1 &&
+    const radius = s.sleepAt === townHall ? 2 : 1;
+    if (candidates.includes(s.sleepAt) && Math.abs(tile.gx - getGridPos(s.sleepAt.x, s.sleepAt.y).gx) <= radius &&
+      Math.abs(tile.gy - getGridPos(s.sleepAt.x, s.sleepAt.y).gy) <= radius &&
       (tile.gx !== getGridPos(s.sleepAt.x, s.sleepAt.y).gx || tile.gy !== getGridPos(s.sleepAt.x, s.sleepAt.y).gy) &&
       canUse(s.sleepAt, tile.gx, tile.gy)) {
       return { home: s.sleepAt, spot: s.sleepSpot };
@@ -332,7 +341,7 @@ function sleepSpotFor(s) {
     const grid = getGridPos(home.x, home.y);
     const desiredX = Math.cos(angle), desiredY = Math.sin(angle);
     let best = null, bestScore = Infinity;
-    for (const [dx, dy] of SLEEP_NEIGHBOURS) {
+    for (const [dx, dy] of (home === townHall ? HALL_SLEEP_NEIGHBOURS : SLEEP_NEIGHBOURS)) {
       const gx = grid.gx + dx, gy = grid.gy + dy, spot = canUse(home, gx, gy);
       if (!spot) continue;
       const steps = getReachSteps(reachable, gx, gy);

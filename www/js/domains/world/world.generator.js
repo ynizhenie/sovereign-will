@@ -656,7 +656,7 @@ function placePalms() {
 }
 
 function placeRaftWreck() {
-  if (game.plagueMode || game.gameMode === 'plague') return;
+  if (game.plagueMode) return;
   const count = getMapCount('raftWrecks', 0);
   if (count <= 0) return;
   const occupied = new Set();

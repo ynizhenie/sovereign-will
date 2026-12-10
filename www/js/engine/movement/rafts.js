@@ -1,8 +1,8 @@
 // Settlers can use a dock's rafts to cross connected water, then return them after their work.
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { TILE_SIZE, game, getGridPos, getTileIndex, worldEpoch } from '../world/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerBlockedGrid, getSettlerReach, isTileBlockedForSettler } from './pathfinding.js';
+import { TILE_SIZE, game, getGridPos, getTileIndex, townHall, worldEpoch } from '../world/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerBlockedGrid, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile } from './pathfinding.js';
 
 let indexedWater = null;
 let indexedWaterStamp = '';
@@ -128,13 +128,30 @@ function getLandComponent(gx, gy) {
   return landComponents[gy * game.COLS + gx];
 }
 
+function hallExitTiles() {
+  const hall = getGridPos(townHall.x, townHall.y);
+  const ring = Math.ceil((townHall.radius + 12) / TILE_SIZE) + 1;
+  const exits = [];
+  for (let gy = hall.gy - ring; gy <= hall.gy + ring; gy++) {
+    for (let gx = hall.gx - ring; gx <= hall.gx + ring; gx++) {
+      if (!isTileBlockedForSettler(gx, gy) &&
+          WATER_DIRECTIONS.some(([dx, dy]) => isTownHallFootprintTile(gx + dx, gy + dy))) {
+        exits.push({ gx, gy });
+      }
+    }
+  }
+  return exits;
+}
+
 function hasLandComponentNear(point, components) {
   const { gx, gy } = getGridPos(point.x, point.y);
-  for (const [dx, dy] of LAND_NEIGHBOURS) {
-    const component = getLandComponent(gx + dx, gy + dy);
-    if (component && (typeof components === 'number' ? component === components : components.has(component))) return true;
-  }
-  return false;
+  const matches = (x, y) => {
+    const component = getLandComponent(x, y);
+    return component && (typeof components === 'number' ? component === components : components.has(component));
+  };
+  if (LAND_NEIGHBOURS.some(([dx, dy]) => matches(gx + dx, gy + dy))) return true;
+  return !game.plagueMode && isTownHallFootprintTile(gx, gy) &&
+    hallExitTiles().some(tile => matches(tile.gx, tile.gy));
 }
 
 function pointsShareLandComponent(first, second) {
@@ -167,7 +184,8 @@ function getLandApproach(water, reach) {
 
 function getTargetReaches(targetX, targetY) {
   const { gx, gy } = getGridPos(targetX, targetY);
-  const startTiles = isTileBlockedForSettler(gx, gy)
+  const startTiles = !game.plagueMode && isTownHallFootprintTile(gx, gy) ? hallExitTiles()
+    : isTileBlockedForSettler(gx, gy)
     ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
       .map(([dx, dy]) => ({ gx: gx + dx, gy: gy + dy }))
       .filter(tile => !isTileBlockedForSettler(tile.gx, tile.gy))
@@ -191,11 +209,11 @@ function waterPathsFrom(from) {
   }
   const previous = /** @type {Map<string, string | null>} */ (new Map([[startKey, null]]));
   const distance = new Map([[startKey, 0]]);
-  const queue = [start];
+  const queue = [{ tile: start, steps: 0 }];
   for (let i = 0; i < queue.length; i++) {
-    const current = queue[i];
+    const { tile: current, steps } = queue[i];
     const currentKey = tileKey(current.x, current.y);
-    const nextDistance = distance.get(currentKey) + 1;
+    const nextDistance = steps + 1;
     for (const [dx, dy] of WATER_DIRECTIONS) {
       const next = waterByKey.get(tileKey(current.x + dx * TILE_SIZE, current.y + dy * TILE_SIZE));
       if (!next) continue;
@@ -203,7 +221,7 @@ function waterPathsFrom(from) {
       if (previous.has(key)) continue;
       previous.set(key, currentKey);
       distance.set(key, nextDistance);
-      queue.push(next);
+      queue.push({ tile: next, steps: nextDistance });
     }
   }
   const routes = { previous, distance };
@@ -380,10 +398,16 @@ export function canReachByRaft(settler, target, ignorePassenger = false) {
     const currentWater = currentRaft && nearestWater(currentRaft);
     if (currentWater && targetComponent &&
         waterComponents.get(tileKey(currentWater.x, currentWater.y)) === targetComponent) return true;
-    const reach = getSettlerReach(settler, true);
+    const start = getGridPos(settler.x, settler.y);
+    const reach = !game.plagueMode && isTownHallFootprintTile(start.gx, start.gy)
+      ? getTargetReaches(settler.x, settler.y)
+      : getSettlerReach(settler, true);
     for (const raft of game.rafts) {
       if (hasRaftDismantleOrder(raft) || (!ignorePassenger && raft.passenger && raft.passenger !== settler)) continue;
-      const source = sourceFor(raft, reach);
+      // For a planned order, a raft already in use can be collected once it is back at its dock.
+      const dock = ignorePassenger && game.buildings.includes(raft.dock) ? raft.dock : null;
+      const source = sourceFor(raft, reach) ||
+        (dock?.pierWater && sourceFor({ ...raft, ...dock.pierWater }, reach));
       if (!source || waterComponents.get(tileKey(source.water.x, source.water.y)) !== targetComponent) continue;
       const sourceGrid = getGridPos(source.land.x, source.land.y);
       const sourceLand = getLandComponent(sourceGrid.gx, sourceGrid.gy);
@@ -642,7 +666,7 @@ export function destroyLostRaft(raft) {
   const passenger = raft.passenger;
   const cost = GAME_CONFIG.buildings.dock.raft.cost;
   const yieldItems = Object.fromEntries(Object.entries(cost)
-    .map(([item, amount]) => [item, Math.floor(amount / 2)])
+    .map(/** @returns {[string, number]} */ ([item, amount]) => [item, Math.floor(amount / 2)])
     .filter(([, amount]) => amount > 0));
   game.rafts.splice(index, 1);
   game.craftOrders = game.craftOrders.filter(order => order.raft !== raft);

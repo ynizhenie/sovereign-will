@@ -36,7 +36,7 @@ Object.assign(window.sim, (() => {
     const grassAt = grassList.map(g => ({ x: g.x, y: g.y })); // the settler may well pick the grass later
     placeBuilding('tent', nearHall(2, 2).x, nearHall(2, 2).y);
     invalidateAllPaths();
-    const s = makeSettler(1, townHall.x + 50, townHall.y + 50);
+    const s = makeSettler(1, townHall.x + 50, townHall.y + 50, { tool: 'axe' });
     settlers = [s];
     stock.food = 100;
     for (let meal = 0; meal < GAME_CONFIG.relief.mealsBefore; meal++) {
