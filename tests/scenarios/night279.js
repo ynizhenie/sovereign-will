@@ -46,6 +46,7 @@ Object.assign(window.sim, (() => {
     start(seed); clearResources();
     settlers.length = 1;
     const s = settlers[0];
+    s.torchInHand = true;
     night();
     step(8);
     const sleptFirst = !!s.asleep;
@@ -56,6 +57,89 @@ Object.assign(window.sim, (() => {
     const built = buildings.some(b => b.type === 'wall_wood');
     step(6);
     return { sleptFirst, drowsy, said: t('voice.humans.sleepy').split('|').some(p => said.has(p)), built, backToSleep: !!s.asleep };
+  }
+
+  function nightBuildWaitsForMaterials({ seed = 'night-build-wait' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    const builder = makeSettler(9100, townHall.x + 180, townHall.y, { role: 'worker' });
+    const carrier = makeSettler(9101, townHall.x + 180, townHall.y, { role: 'worker' });
+    builder.torchInHand = true;
+    const bp = createBuildingBlueprint('workshop', townHall.x + 180, townHall.y);
+    bp.needs = { stone: 4 };
+    bp.maxProgress = 1;
+    blueprints.push(bp);
+    carrier.carrying = { type: 'stone', amount: 4, forBlueprint: bp };
+    settlers.push(builder, carrier);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    game.pathTick++;
+    step(1 / 60);
+    const waitedAtBuild = builder.activity === 'build';
+    step(2);
+    return { waitedAtBuild, built: buildings.some(b => b.type === 'workshop') };
+  }
+
+  function nightBuildEscortedWithoutTorch({ seed = 'night-build-escort' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    stock.wood = 0;
+    const worker = makeSettler(9120, townHall.x + 20, townHall.y, { role: 'worker' });
+    const watcher = makeSettler(9121, townHall.x + 30, townHall.y, { weapon: 'sword', role: 'soldier' });
+    const escort = makeSettler(9122, townHall.x + 40, townHall.y, { weapon: 'sword', role: 'soldier' });
+    settlers.push(worker, watcher, escort);
+    game.waveTimer = 999;
+    night();
+    const reach = nightReach(worker);
+    const bp = createBuildingBlueprint('wall_wood', townHall.x + reach + TILE_SIZE * 4, townHall.y);
+    bp.needs = { wood: 1 };
+    bp.maxProgress = 1;
+    blueprints.push(bp);
+    worker.carrying = { type: 'wood', amount: 1, forBlueprint: bp };
+    resetTileIndex();
+    game.pathTick++;
+    step(1 / 60);
+    const assignedAtStart = worker.escortId === escort.id && escort.escortingId === worker.id;
+    let escorted = false, built = false, stable = true;
+    let minGap = Infinity;
+    for (let frame = 0; frame < 60 * 50 && !built; frame++) {
+      update(1 / 60);
+      waveTimer = 999;
+      if (worker.escortId === escort.id && escort.escortingId === worker.id) {
+        escorted = true;
+        minGap = Math.min(minGap, Math.hypot(worker.x - escort.x, worker.y - escort.y));
+        if (worker.asleep || bp.nightOrderBlocked) stable = false;
+      }
+      built = buildings.some(b => b.type === 'wall_wood');
+    }
+    return { outsideTorchRange: bp.x - townHall.x > reach, assignedAtStart, escorted, keptClear: minGap > GAME_CONFIG.idle.guardRange * 0.5, stable, built };
+  }
+
+  function nightBuildSleepsWithoutTorchOrEscort({ seed = 'night-build-no-support' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    stock.wood = 0;
+    const worker = makeSettler(9130, townHall.x + 20, townHall.y, { role: 'worker' });
+    settlers.push(worker);
+    game.waveTimer = 999;
+    night();
+    const reach = nightReach(worker);
+    const bp = createBuildingBlueprint('wall_wood', townHall.x + reach + TILE_SIZE * 4, townHall.y);
+    bp.needs = { wood: 1 };
+    blueprints.push(bp);
+    worker.carrying = { type: 'wood', amount: 1, forBlueprint: bp };
+    resetTileIndex();
+    game.pathTick++;
+    step(2);
+    return {
+      outsideTorchRange: bp.x - townHall.x > reach,
+      asleep: worker.asleep,
+      keptMaterials: worker.carrying?.forBlueprint === bp,
+      blueprintStillWaiting: blueprints.includes(bp) && bp.needs.wood === 1
+    };
   }
 
   function nightCancelledOrderSleeps({ seed = 'night-cancelled-order' } = {}) {
@@ -469,5 +553,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

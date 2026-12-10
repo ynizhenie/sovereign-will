@@ -662,10 +662,10 @@ export function escortGatherers(s, tick) {
   if (!w) { s.guardFollowing = false; return false; }
   const range = GAME_CONFIG.idle.guardRange;
   const d = Math.max(1, Math.hypot(w.x - townHall.x, w.y - townHall.y));
-  const spot = { x: w.x + (townHall.x - w.x) / d * range * 0.6, y: w.y + (townHall.y - w.y) / d * range * 0.6 };
+  const spot = { x: w.x + (townHall.x - w.x) / d * range, y: w.y + (townHall.y - w.y) / d * range };
   s.patrolTarget = null;
   const distance = Math.hypot(spot.x - s.x, spot.y - s.y);
-  if (s.guardFollowing ? distance > range * 0.25 : distance > range * 0.5) {
+  if (s.guardFollowing ? distance > range * 0.2 : distance > range * 0.4) {
     s.guardFollowing = true;
     moveEntityTowards(s, spot.x, spot.y, s.speed, false, tick.dt, true);
   } else {

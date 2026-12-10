@@ -223,25 +223,39 @@ export function drawWeatherWorld() {
     // and half of them (the other half's alike) when the view's not close
     const WAVES = 6, waves = Array.from({ length: WAVES }, () => new Path2D());
     const sparse = scale < 1.2;
+    const RAIN_STEPS = 8;
+    const rainPaths = rain > 0.05 ? Array.from({ length: RAIN_STEPS }, () => new Path2D()) : null;
+    const rainCounts = rainPaths ? new Uint32Array(RAIN_STEPS) : null;
+    const rainEvery = Math.max(lowDetail ? 2 : 1, scale >= 1.2 ? 1 : scale >= 0.9 ? 2 : 4);
     // (with the trial on the wavelets are kept on the graphics card's canvas and move there: only the rain's rings are drawn here)
     const onCard = glReady(), weather = getWeather(), wind = Number.isFinite(weather.wind) ? weather.wind : 0;
     const windX = Math.cos(weather.windAngle || 0), windY = Math.sin(weather.windAngle || 0);
     if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse, wind, windX, windY);
     if (!onCard || rain > 0.05) for (const tile of seen(game.waterTiles)) {
       const h = (tile.x * 73856093) ^ (tile.y * 19349663);
+      if (rainPaths && !(h & (rainEvery - 1))) {
+        for (let k = 0; k < (lowDetail ? 1 : 2); k++) {
+          const q = (t * 1.3 + ((h >>> (k * 5)) & 63) / 63) % 1;
+          const step = Math.min(RAIN_STEPS - 1, Math.floor((1 - q) * RAIN_STEPS));
+          const x = tile.x - 8 + ((h >>> (k * 7)) % 16), y = tile.y - 8 + ((h >>> (k * 9 + 3)) % 16);
+          const radiusX = 1 + q * 5, radiusY = 0.6 + q * 2.5;
+          rainPaths[step].moveTo(x + radiusX, y);
+          rainPaths[step].ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
+          rainCounts[step]++;
+        }
+      }
       if ((lowDetail || sparse) && (h & 1)) continue;
       // a light wavelet drifting across it
       const p = ((t * 0.25 + (h & 255) / 255) % 1);
       const wx = tile.x - 12 + p * (14 + windX * wind * 10), wy = tile.y - 6 + ((h >>> 8) % 12) + p * windY * wind * 10;
       const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
       if (!onCard) { path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy); }
-      // rain's rings, each spreading and fading
-      if (rain > 0.05) {
-        for (let k = 0; k < (lowDetail ? 1 : 2); k++) {
-          const q = (t * 1.3 + ((h >>> (k * 5)) & 63) / 63) % 1;
-          ctx.strokeStyle = `rgba(220, 240, 255, ${0.45 * rain * (1 - q)})`; ctx.lineWidth = 0.8;
-          ctx.beginPath(); ctx.ellipse(tile.x - 8 + ((h >>> (k * 7)) % 16), tile.y - 8 + ((h >>> (k * 9 + 3)) % 16), 1 + q * 5, 0.6 + q * 2.5, 0, 0, Math.PI * 2); ctx.stroke();
-        }
+    }
+    if (rainPaths) {
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < RAIN_STEPS; i++) if (rainCounts[i]) {
+        ctx.strokeStyle = `rgba(220, 240, 255, ${0.45 * rain * (i + 0.5) / RAIN_STEPS})`;
+        ctx.stroke(rainPaths[i]);
       }
     }
     ctx.lineWidth = 1.2;

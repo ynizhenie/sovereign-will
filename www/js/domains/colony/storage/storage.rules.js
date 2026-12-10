@@ -7,7 +7,7 @@ import { t } from '../../../engine/platform/index.js';
 import { game, getGridPos, rand, TILE_SIZE, townHall } from '../../../engine/world/index.js';
 import { getReservedForBlueprints } from '../../economy/building/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
-import { isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 
 // ---- The colony's stock: amount per resource id of GAME_CONFIG.resources, shared by the
 // whole colony (set from GAME_CONFIG.start by resetGame). The town hall and warehouses are where
@@ -199,18 +199,21 @@ export function hasRoomToCarry(s) {
 export function getTownHallApproachPoint(settler) {
   const hall = getGridPos(townHall.x, townHall.y);
   const maxRing = Math.ceil((townHall.radius + 12) / TILE_SIZE) + 3;
+  const reachable = getSettlerReach(settler);
   for (let ring = 0; ring <= maxRing; ring++) {
     let bestPoint = null;
-    let bestDistance = Infinity;
+    let bestScore = Infinity;
     for (let gy = hall.gy - ring; gy <= hall.gy + ring; gy++) {
       for (let gx = hall.gx - ring; gx <= hall.gx + ring; gx++) {
         if (Math.max(Math.abs(gx - hall.gx), Math.abs(gy - hall.gy)) !== ring ||
             isTileBlockedForSettler(gx, gy)) continue;
+        const steps = getReachSteps(reachable, gx, gy);
+        if (steps < 0) continue;
         const point = { x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 };
-        const distance = Math.hypot(point.x - settler.x, point.y - settler.y);
-        if (distance < bestDistance) {
+        const score = steps * TILE_SIZE + Math.hypot(point.x - settler.x, point.y - settler.y);
+        if (score < bestScore) {
           bestPoint = point;
-          bestDistance = distance;
+          bestScore = score;
         }
       }
     }

@@ -4,6 +4,9 @@ import { GAME_CONFIG } from '../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, getTileIndex, townHall, worldEpoch } from '../world/index.js';
 import { getReachDistanceToResource, getReachSteps, getSettlerBlockedGrid, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile } from './pathfinding.js';
 
+/** @typedef {import('../world/types.js').Settler} Settler */
+/** @typedef {import('../world/types.js').Point} Point */
+
 let indexedWater = null;
 let indexedWaterStamp = '';
 let waterByKey = new Map();
@@ -24,6 +27,7 @@ const tileKey = (x, y) => {
   return `${gx},${gy}`;
 };
 const tileAt = (gx, gy) => ({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
+const isNecromancerZombie = entity => entity.temporary !== undefined && entity.masterId !== undefined;
 
 function indexWater() {
   const first = game.waterTiles[0], last = game.waterTiles[game.waterTiles.length - 1];
@@ -336,6 +340,89 @@ function planRaftDockReturn(settler, raft, dock, targetX, targetY) {
   return { raft, source, shore: { water: dockWater, land }, route, score: route.length };
 }
 
+/** @param {Settler} settler */
+function raftCompanions(settler) {
+  return game.settlers.filter(pet => pet.raftCompanionId === settler.id);
+}
+
+/** @param {Settler} pet */
+function releaseRaftCompanion(pet) {
+  pet.onRaft = false;
+  delete pet.raftCompanionId;
+  pet.path = null;
+}
+
+/** @param {Settler} settler */
+function releaseRaftCompanions(settler) {
+  for (const pet of raftCompanions(settler)) releaseRaftCompanion(pet);
+}
+
+/** @param {Settler} settler @param {Point} land */
+function attachRaftCompanions(settler, land) {
+  const { gx, gy } = getGridPos(land.x, land.y);
+  for (const pet of game.settlers) {
+    if (pet === settler || pet.role !== 'pet' || !['dog', 'beast'].includes(pet.type) ||
+        pet.hp <= 0 || pet.isPossessed || pet.raftCompanionId === settler.id ||
+        (pet.raftCompanionId != null && pet.raftCompanionId !== settler.id)) continue;
+    const keeper = game.settlers
+      .filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0)
+      .reduce((best, candidate) =>
+        !best || Math.hypot(candidate.x - pet.x, candidate.y - pet.y) < Math.hypot(best.x - pet.x, best.y - pet.y)
+          ? candidate : best, null);
+    if (keeper !== settler || Math.hypot(settler.x - pet.x, settler.y - pet.y) >= 20 * TILE_SIZE) continue;
+    if (getReachSteps(getSettlerReach(pet, true), gx, gy) < 0) continue;
+    pet.raftCompanionId = settler.id;
+    pet.petSleep = 0;
+    pet.petHealing = false;
+    pet.petHealHome = null;
+    pet.petHealSpot = null;
+  }
+}
+
+/**
+ * @param {Settler} settler
+ * @param {{ originLand: Point }} trip
+ * @param {number} dt
+ * @param {(entity: Settler, x: number, y: number, speed: number, dt: number) => void} walkOnLand
+ */
+function moveRaftCompanionsToOrigin(settler, trip, dt, walkOnLand) {
+  attachRaftCompanions(settler, trip.originLand);
+  let ready = true;
+  for (const pet of raftCompanions(settler)) {
+    if (pet.hp <= 0 || pet.isPossessed) {
+      releaseRaftCompanion(pet);
+      continue;
+    }
+    if (Math.hypot(pet.x - trip.originLand.x, pet.y - trip.originLand.y) > 28) {
+      walkOnLand(pet, trip.originLand.x, trip.originLand.y, pet.speed, dt);
+      if (Math.hypot(pet.x - trip.originLand.x, pet.y - trip.originLand.y) > 28) ready = false;
+    }
+  }
+  return ready;
+}
+
+/** @param {Settler} settler */
+function syncRaftCompanions(settler) {
+  const trip = settler.raftTrip;
+  if (!trip) return;
+  const sideOffset = 20;
+  const angle = Number.isFinite(trip.raft.angle) ? trip.raft.angle : 0;
+  for (const pet of raftCompanions(settler)) {
+    if (pet.hp <= 0 || pet.isPossessed) {
+      releaseRaftCompanion(pet);
+      continue;
+    }
+    const side = pet.id % 2 ? 1 : -1;
+    const oldX = pet.x, oldY = pet.y;
+    pet.x = settler.x - Math.sin(angle) * sideOffset * side;
+    pet.y = settler.y + Math.cos(angle) * sideOffset * side;
+    pet.aimVx = pet.x - oldX;
+    pet.aimVy = pet.y - oldY;
+    pet.onRaft = true;
+    pet.path = null;
+  }
+}
+
 function startRaftTripToWater(settler, targetX, targetY) {
   indexWater();
   const destination = waterByKey.get(tileKey(targetX, targetY));
@@ -368,6 +455,7 @@ function startRaftTripToWater(settler, targetX, targetY) {
     target: { x: targetX, y: targetY },
     waterTarget: true
   };
+  attachRaftCompanions(settler, source.land);
   return true;
 }
 
@@ -388,6 +476,7 @@ function targetIsOnSettlerLand(settler, target) {
 }
 
 export function canReachByRaft(settler, target, ignorePassenger = false) {
+  if (settler.role === 'pet' || settler.ghostly || isNecromancerZombie(settler)) return false;
   if (!game.rafts.length || !game.waterTiles.length) return false;
   indexWater();
   indexLandComponents();
@@ -481,6 +570,7 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     target: { x: targetX, y: targetY },
     returningHome
   };
+  if (!alreadyAboard) attachRaftCompanions(settler, source.land);
   return true;
 }
 
@@ -491,6 +581,7 @@ function setPassengerPosition(settler, raft, dx, dy) {
   settler.onRaft = true;
   settler.aimVx = settler.x - oldX;
   settler.aimVy = settler.y - oldY;
+  syncRaftCompanions(settler);
 }
 
 function startShoreTransition(trip, stage, from, to) {
@@ -515,6 +606,7 @@ function tickShoreTransition(settler, trip, dt) {
     settler.aimVx = (settler.x - oldX) / (dt * 60);
     settler.aimVy = (settler.y - oldY) / (dt * 60);
   }
+  syncRaftCompanions(settler);
   return progress >= 1;
 }
 
@@ -569,6 +661,7 @@ function isFreeLanding(land, settler) {
   const { gx, gy } = getGridPos(land.x, land.y);
   if (isTileBlockedForSettler(gx, gy)) return false;
   return !game.settlers.some(other => other !== settler &&
+    other.raftCompanionId !== settler.id &&
     Math.hypot(other.x - land.x, other.y - land.y) < (other.radius || 10) + 10);
 }
 
@@ -589,6 +682,7 @@ function finishTrip(settler, water, land) {
   settler.path = null;
   settler.onRaft = false;
   settler.raftTrip = null;
+  releaseRaftCompanions(settler);
   if (trip.returningHome || targetIsOnDockLand(trip.dock, trip.target)) delete raft.currentPassengerId;
 }
 
@@ -603,13 +697,17 @@ function finishOutboundTrip(settler, trip) {
   } else if (targetIsOnDockLand(trip.dock, trip.target)) {
     const completedTrip = settler.raftTrip;
     returnRaftToDock(settler);
-    if (settler.raftTrip !== completedTrip && settler.raftTrip && settler.raftTrip.returningHome) return true;
+    if (settler.raftTrip !== completedTrip && settler.raftTrip && settler.raftTrip.returningHome) {
+      for (const pet of raftCompanions(settler)) pet.onRaft = false;
+      return true;
+    }
     trip.stage = 'working';
     trip.behaviour = null;
   } else {
     trip.stage = 'working';
     trip.behaviour = null;
   }
+  if (settler.raftTrip === trip || !settler.raftTrip) releaseRaftCompanions(settler);
   return false;
 }
 
@@ -673,6 +771,7 @@ export function destroyLostRaft(raft) {
   if (passenger && passenger.raftTrip?.raft === raft) {
     passenger.raftTrip = null;
     passenger.onRaft = false;
+    releaseRaftCompanions(passenger);
   }
   raft.passenger = null;
   if (location) {
@@ -707,6 +806,7 @@ export function returnRaftToDock(settler) {
   const dock = trip.dock;
   if (!game.buildings.includes(dock) || dock.type !== 'dock') {
     settler.raftTrip = null;
+    releaseRaftCompanions(settler);
     return;
   }
   if (trip.raft.passenger && trip.raft.passenger !== settler) return;
@@ -730,6 +830,7 @@ export function returnRaftToDock(settler) {
     target: { x: dock.x, y: dock.y },
     returningHome: true
   };
+  if (!alreadyAboard) attachRaftCompanions(settler, source.land);
 }
 
 export function tickRaftTrip(settler, dt, walkOnLand) {
@@ -739,15 +840,18 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
   if (!game.rafts.includes(raft) || !game.settlers.includes(settler)) {
     settler.raftTrip = null;
     settler.onRaft = false;
+    releaseRaftCompanions(settler);
     if (raft.passenger === settler) raft.passenger = null;
     return false;
   }
   if (trip.stage === 'working') return false;
   if (trip.stage === 'approach') {
+    const companionsReady = moveRaftCompanionsToOrigin(settler, trip, dt, walkOnLand);
     if (Math.hypot(trip.originLand.x - settler.x, trip.originLand.y - settler.y) > 8) {
       walkOnLand(settler, trip.originLand.x, trip.originLand.y, settler.speed, dt);
       return true;
     }
+    if (!companionsReady) return true;
     startShoreTransition(trip, 'boarding', settler, raft);
     return true;
   }
@@ -786,6 +890,7 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
       raft.passenger = null;
       settler.raftTrip = null;
       settler.onRaft = false;
+      releaseRaftCompanions(settler);
       return false;
     }
     const land = landingAtWater(water, settler, preferred, trip.target);
@@ -820,7 +925,7 @@ function nearestWater(point) {
 
 export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, walkOnLand) {
   const raftMode = game.gameMode === 'endless' || (game.gameMode === 'menu' && game.menuScene === 'islands');
-  if (isEnemy || !raftMode || entity.ghostly || entity.role === undefined) return false;
+  if (isEnemy || !raftMode || entity.ghostly || entity.role === undefined || entity.role === 'pet' || isNecromancerZombie(entity)) return false;
   indexWater();
   const targetWater = waterByKey.get(tileKey(targetX, targetY));
   if (entity.onRaft && entity.raftTrip && (entity.isPossessed || entity.orderSpot || entity.order?.kind === 'walk')) {
@@ -899,6 +1004,7 @@ export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, w
 }
 
 export function moveEntityWithRaft(entity, raft, targetX, targetY, dt, walkOnLand) {
+  if (entity.role === 'pet' || entity.ghostly || isNecromancerZombie(entity)) return false;
   if (!game.rafts.includes(raft) || (raft.passenger && raft.passenger !== entity)) return false;
   if (entity.raftTrip) {
     if (entity.raftTrip.stage === 'working') return false;

@@ -23,7 +23,7 @@ import { isInCamp, normalizeEnemyCamp, resetRaid } from './endless.raid.js';
 
 // caches, worked out again after loading rather than saved
 // (#298) and a raid's marks on its party: saved on the way, loaded they're home, the raid over
-export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep', 'nightTravelPace', 'nightResting', 'raftRequired']);
+export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep', 'lastWorkSound', 'nightTravelPace', 'nightResting', 'raftRequired']);
 
 /** @typedef {'endless' | 'plague'} SaveMode */
 /** @type {Record<SaveMode, string | null>} */
@@ -545,10 +545,12 @@ export function renderSaveList(mode = saveManagerMode) {
     del.dataset.deleteSave = key;
     del.setAttribute('aria-label', t('list.deleteQuestion', { name }));
     del.textContent = t('list.delete');
+    const rename = renameButton(wrap, nameInput, 'renameSave', key);
     let confirmation = null;
     onTap(del, () => {
       if (confirmation) return;
       del.hidden = true;
+      rename.hidden = true;
       exportButton.hidden = true;
       const question = document.createElement('span');
       question.className = 'item-question';
@@ -589,7 +591,7 @@ export function renderSaveList(mode = saveManagerMode) {
     // (#420) laid out as the saved maps are: the tile, its name, then Export and the × side by side
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.append(renameButton(wrap, nameInput, 'renameSave', key), exportButton, del);
+    actions.append(rename, exportButton, del);
     wrap.append(tile, nameInput, actions);
     list.appendChild(wrap);
   }

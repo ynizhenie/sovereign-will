@@ -1,17 +1,33 @@
 // Hunting a boar and carrying its carcass home
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
-import { TILE_SIZE, rand } from '../../../engine/world/index.js';
+import { TILE_SIZE, game, rand } from '../../../engine/world/index.js';
 import { hasFog, isVisible } from '../../world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { finishHarvest } from '../gathering/index.js';
 import { moveEntityTowards } from '../../../engine/movement/index.js';
 import { woundBoar } from './hunting.rules.js';
 import { hasLineOfFire, performAttack } from '../../conflict/combat/index.js';
-import { faceTowards, getUnitAttackSpeedMultiplier, getUnitHuntingDamageMultiplier, startSwing } from '../../colony/settlers/index.js';
+import { faceTowards, getUnitAttackSpeedMultiplier, getUnitHuntingDamageMultiplier, petKindOf, startSwing } from '../../colony/settlers/index.js';
 import { playWorkSound } from '../../../app/index.js';
 
 const SEARCH_ROUND = 4 * TILE_SIZE; // (how far off where it really is a soldier looks for a boar in the dark)
+
+/** @param {import('../../../engine/world/types.js').Settler} hunter */
+function hasReadyFlushCompanion(hunter) {
+  const keepers = game.settlers.filter(s => (s.role === 'soldier' || s.role === 'archer') && !s.leaving && s.hp > 0);
+  return game.settlers.some(pet => {
+    const kind = petKindOf(pet);
+    if ((kind !== 'dog' && kind !== 'beast') || pet.isPossessed || pet.leaving || pet.hp <= 0 ||
+        pet.petHealing || (pet.petHunger || 0) >= 1 || game.pathTick < (pet.flushAfter || 0)) return false;
+    let keeper = null, nearest = Infinity;
+    for (const candidate of keepers) {
+      const distance = Math.hypot(candidate.x - pet.x, candidate.y - pet.y);
+      if (distance < nearest) { nearest = distance; keeper = candidate; }
+    }
+    return keeper === hunter && nearest < 20 * TILE_SIZE;
+  });
+}
 
 // Hunt a boar or collect its carcass
 export function huntBoar(s, boar, tick) {
@@ -33,7 +49,7 @@ export function huntBoar(s, boar, tick) {
     s.patrolTarget = null;
     return;
   }
-  if (boar.hidden || boar.hideTarget) {
+  if ((boar.hidden || boar.hideTarget) && hasReadyFlushCompanion(s)) {
     s.path = null;
     s.pathTarget = null;
     s.patrolTarget = null;

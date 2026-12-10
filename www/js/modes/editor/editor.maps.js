@@ -375,9 +375,10 @@ export function renderMapManager(list, options) {
     exportButton.dataset.exportMap = name;
     exportButton.textContent = t('list.export');
     onTap(exportButton, () => exportMap(loadSavedMaps()[name]));
+    const rename = renameButton(wrap, nameInput, 'renameMap', name);
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.append(renameButton(wrap, nameInput, 'renameMap', name), exportButton);
+    actions.append(rename, exportButton);
     const removeButton = document.createElement('button');
     removeButton.className = 'btn tile-act save-delete';
     removeButton.dataset.deleteMap = name;
@@ -388,6 +389,8 @@ export function renderMapManager(list, options) {
     onTap(removeButton, () => {
       if (confirmation) return;
       removeButton.hidden = true;
+      rename.hidden = true;
+      exportButton.hidden = true;
       const question = document.createElement('span');
       question.className = 'item-question';
       question.textContent = t('list.deleteQuestion', { name: `${name} · ${map.cols}×${map.rows}` });

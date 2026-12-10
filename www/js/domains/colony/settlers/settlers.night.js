@@ -21,6 +21,9 @@ import { playSound, playWorkSound } from '../../../app/index.js';
 const config = () => GAME_CONFIG.daytime;
 const hasCampfireFuel = () => Object.keys(GAME_CONFIG.cooking.fuel).some(fuel => (stock[fuel] || 0) > 0);
 const isFighter = s => (s.role === 'soldier' || s.role === 'archer') && !s.towerAssignment;
+const isFisher = s => s.role === 'worker' && s.tool === 'rod';
+// Even-id fishers take the first half; odd-id fishers take the second.
+const fisherNightShift = s => (Math.floor(s.id) % 2 === 0) === (nightProgress() < 0.5);
 // a faction with hand torches needs them at night (the undead see in the dark; their torch posts still burn firewood, #326)
 export const needsTorches = () => !!GAME_CONFIG.resources.torches.factions && GAME_CONFIG.resources.torches.factions.includes(getPlayerFaction().id);
 
@@ -28,6 +31,8 @@ export const needsTorches = () => !!GAME_CONFIG.resources.torches.factions && GA
 // Only workers need an escort; fighters follow the same torch limit as everyone else
 export function findEscort(s) {
   if (!s || s.role !== 'worker') return null;
+  const assigned = s.escortId != null && game.settlers.find(o => o.id === s.escortId);
+  if (assigned && hasActiveEscort(s)) return assigned;
   return game.settlers.find(o =>
     o !== s && (o.role === 'soldier' || o.role === 'archer') &&
     !o.isPossessed && !o.towerAssignment && !o.carrying && !onWatch(o) &&
@@ -65,13 +70,20 @@ function hasTwoFreeRafts() {
   return false;
 }
 
-function fishingFromRaftAtZone(s) {
-  if (s.role !== 'worker' || s.tool !== 'rod' || !s.onRaft || !s.bait || s.carrying ||
-      s.raftTrip?.stage !== 'working' || !s.raftTrip.raft) return false;
-  const raft = getGridPos(s.raftTrip.raft.x, s.raftTrip.raft.y);
-  return getFishingSpots().some(w => {
+function fishingAtZone(s) {
+  if (!isNight() || !isFisher(s) || !fisherNightShift(s) || s.carrying ||
+      (!s.bait && !GAME_CONFIG.fishing.bait.some(cost => Object.entries(cost).every(([id, amount]) => getFreeStock(id) >= amount)))) return false;
+  const spots = getFishingSpots().filter(w => {
     if ((w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) <= 0 || inEnemyTerritory(w.x, w.y) ||
         game.buildings.some(b => b.x === w.x && b.y === w.y)) return false;
+    return true;
+  });
+  if (!spots.length) return false;
+  if (!s.onRaft) return true;
+  if (!s.raftTrip?.raft) return false;
+  if (s.raftTrip.stage !== 'working') return true;
+  const raft = getGridPos(s.raftTrip.raft.x, s.raftTrip.raft.y);
+  return spots.some(w => {
     const spot = getGridPos(w.x, w.y);
     return Math.abs(raft.gx - spot.gx) + Math.abs(raft.gy - spot.gy) <= 1;
   });
@@ -113,7 +125,7 @@ function nearbyEnemyThreat(s) {
 export function nightReach(s, target) {
   const hasTarget = target !== undefined;
   target = target || s || townHall;
-  if (!isNight() || !needsTorches() || (s && (s.torchInHand || onFuelDuty(s)))) return Infinity;
+  if (!isNight() || !needsTorches() || (s && ((isFisher(s) && fisherNightShift(s)) || s.torchInHand || onFuelDuty(s)))) return Infinity;
   if (getFreeStock('torches') > 0) return Infinity;
   if (s && hasActiveEscort(s) &&
       (hasTwoFreeRafts() || (hasTarget && getReachDistanceToResource(getSettlerReach(s), target) !== Infinity))) return Infinity;
@@ -126,7 +138,7 @@ export function nightTravelPace(s) {
   const worker = s.role === 'worker'
     ? s
     : s.escortingId != null ? game.settlers.find(o => o.id === s.escortingId) : null;
-  if (!worker || (!worker.torchInHand && !hasActiveEscort(worker))) return 1;
+  if (!worker || (isFisher(worker) && fisherNightShift(worker)) || (!worker.torchInHand && !hasActiveEscort(worker))) return 1;
   const angle = Math.atan2(worker.y - townHall.y, worker.x - townHall.x);
   const boundary = baseRadiusToward(angle, TILE_SIZE) + TILE_SIZE;
   return Math.hypot(worker.x - townHall.x, worker.y - townHall.y) > boundary
@@ -146,7 +158,8 @@ export function tickNight() {
     const resourceLists = new Set([
       ...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]),
       game.farmPlots,
-      game.boars
+      game.boars,
+      game.blueprints
     ]);
     for (const list of resourceLists) for (const resource of list) delete resource.nightOrderBlocked;
     for (const s of game.settlers) {
@@ -164,7 +177,7 @@ export function tickNight() {
 // Settlers awake outside the light go to a storage for a crafted torch before heading back out.
 export function fetchNightTorch(s, tick) {
   if (!isNight() || !needsTorches() || s.asleep || s.torchInHand || s.torchNight === game.nightId ||
-    s.isPossessed || s.carrying || !(onWatch(s) || onFuelDuty(s) || waveDue() || upForTents(s) || s.drowsy || s.temporary !== undefined)) return false;
+    s.isPossessed || !(onWatch(s) || onFuelDuty(s) || waveDue() || upForTents(s) || s.drowsy || s.temporary !== undefined)) return false;
   if (s.escortId && hasActiveEscort(s)) return false;
   if (s.escortId) releaseEscort(s);
   if (!s.torchPickup) {
@@ -174,11 +187,16 @@ export function fetchNightTorch(s, tick) {
         ? tick.markedResources.filter(r => r.priority > 0 && !r.unreachableOrderBlocked)
         : [];
       if (orders.length && !game.blueprints.length && orders.every(r => r.raftRequired) && !hasTwoFreeRafts()) return false;
-      const needsEscortForOrder = s.role === 'worker' && s.drowsy && tick.markedResources.some(r => {
-        if (!(r.priority > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) return false;
-        const reach = nightReach(s, r);
-        return reach !== Infinity && Math.hypot(r.x - townHall.x, r.y - townHall.y) > reach;
-      });
+      const needsEscortForOrder = s.role === 'worker' && s.drowsy && (
+        tick.markedResources.some(r => {
+          if (!(r.priority > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) return false;
+          const reach = nightReach(s, r);
+          return reach !== Infinity && Math.hypot(r.x - townHall.x, r.y - townHall.y) > reach;
+        }) || game.blueprints.some(bp => {
+          const reach = nightReach(s, bp);
+          return reach !== Infinity && Math.hypot(bp.x - townHall.x, bp.y - townHall.y) > reach;
+        })
+      );
       if (lit && !needsEscortForOrder) return false;
       const escort = findEscort(s);
       if (escort) {
@@ -186,9 +204,9 @@ export function fetchNightTorch(s, tick) {
         escort.escortingId = s.id;
         return true;
       }
-      return false;
+      return needsEscortForOrder;
     }
-    if (lit) return false;
+    if (s.carrying || lit) return false;
     s.torchPickup = true;
   }
   if (!(getFreeStock('torches') > 0)) { s.torchPickup = false; return false; }
@@ -255,6 +273,10 @@ function upForTents(s) {
 // stays up to do it, slowly (drowsy, half its pace) and grumbling it wants to sleep
 function upForOrder(s, tick) {
   if (s.isPossessed) return false;
+  if (s.carrying && s.carrying.forBlueprint && game.blueprints.includes(s.carrying.forBlueprint)) {
+    nightCrew(tick);
+    return !s.carrying.forBlueprint.nightOrderBlocked;
+  }
   if (s.drowsy && s.carrying) return true; // (what it was bringing, first)
   // torch posts alone: a soldier on watch builds those (build), no one's got up for them
   if (s.role === 'worker' && game.blueprints.length && game.blueprints.every(bp => bp.type === 'torch') &&
@@ -278,16 +300,23 @@ function nightCrew(tick) {
     const tool = getDefinition('tools', o.tool);
     return !!tool && (tool.family || o.tool) === need;
   };
-  const take = (x, y, need) => {
-    const pick = free.filter(o => !crew.has(o) && fits(o, need))
+  const take = (x, y, need, canTake = () => true) => {
+    const pick = free.filter(o => !crew.has(o) && fits(o, need) && canTake(o))
       .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (pick) {
       crew.add(pick);
-      return true;
+      return pick;
     }
-    return false;
+    return null;
   };
-  for (const bp of game.blueprints) take(bp.x, bp.y, null);
+  for (const bp of game.blueprints) {
+    const builder = take(bp.x, bp.y, null, s => {
+      if (!isNight() || !needsTorches() || s.torchInHand || getFreeStock('torches') > 0) return true;
+      return !!findEscort(s);
+    });
+    if (builder || !isNight()) delete bp.nightOrderBlocked;
+    else bp.nightOrderBlocked = true;
+  }
   for (const r of tick.markedResources) {
     const markedBoar = game.boars.includes(r);
     if (!((r.priority || 0) > 0) || (r.nightOrderBlocked && !markedBoar) || r.unreachableOrderBlocked) continue;
@@ -372,7 +401,7 @@ export function sleepAtNight(s, tick) {
   const threat = waveDue() || tick.isWaveActive || nearbyEnemyThreat(s);
   const duty = onWatch(s) || onFuelDuty(s);
   const hasNightWork = s.isPossessed || s.temporary !== undefined || upForTents(s) || ordered || escortDuty ||
-    hasEquipmentWork || fishingFromRaftAtZone(s);
+    hasEquipmentWork || fishingAtZone(s);
   const awake = !night || threat || duty || hasNightWork;
   s.nightResting = night && !threat && !duty && !hasNightWork;
   if (awake) {
@@ -391,7 +420,8 @@ export function sleepAtNight(s, tick) {
     return false;
   }
   if (tick.isWaveActive) return false;
-  if (s.carrying) { s.nightResting = true; return false; } // (its load home first)
+  const blockedBlueprintLoad = s.carrying?.forBlueprint?.nightOrderBlocked;
+  if (s.carrying && !blockedBlueprintLoad) { s.nightResting = true; return false; } // (its load home first)
   if (night && s.raftTrip?.stage === 'working' && !s.isPossessed) {
     const trip = s.raftTrip;
     returnRaftToDock(s);
@@ -412,7 +442,8 @@ export function sleepAtNight(s, tick) {
   if (!s.asleep && clearSleepingPlace(s, home, tick)) return true;
   s.sleepSpot = spot;
   s.sleepAt = home;
-  if (Math.hypot(s.sleepSpot.x - s.x, s.sleepSpot.y - s.y) > 12) {
+  const sleepTolerance = Math.max(12, Math.min(s.radius || 0, 13) * 2);
+  if (Math.hypot(s.sleepSpot.x - s.x, s.sleepSpot.y - s.y) > sleepTolerance) {
     if (home === townHall && Math.hypot(townHall.x - s.x, townHall.y - s.y) > townHall.radius + 40) moveSettlerToTownHall(s, s.speed, tick.dt);
     else moveEntityTowards(s, s.sleepSpot.x, s.sleepSpot.y, s.speed, false, tick.dt);
     return true;
@@ -493,10 +524,16 @@ export function escortSettler(s, tick) {
   const range = (GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120;
   s.patrolTarget = null;
   s.idle = null;
+  const fromHall = Math.max(1, Math.hypot(w.x - townHall.x, w.y - townHall.y));
+  const spot = {
+    x: w.x + (townHall.x - w.x) / fromHall * range,
+    y: w.y + (townHall.y - w.y) / fromHall * range
+  };
+  const distance = Math.hypot(spot.x - s.x, spot.y - s.y);
   const d = Math.hypot(w.x - s.x, w.y - s.y);
-  if (s.escortFollowing ? d > range * 0.25 : d > range * 0.5) {
+  if (s.escortFollowing ? distance > range * 0.2 : distance > range * 0.4) {
     s.escortFollowing = true;
-    moveEntityTowards(s, w.x, w.y, w.speed, false, tick.dt);
+    moveEntityTowards(s, spot.x, spot.y, w.speed, false, tick.dt, true);
   } else {
     s.escortFollowing = false;
     if (d > range * 0.1) faceTowards(s, w.x + (w.x - townHall.x), w.y + (w.y - townHall.y));

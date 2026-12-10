@@ -130,6 +130,29 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
   });
 }
 
+test('a soldier attacks a hidden boar immediately when no dog or hellhound follows', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(async () => {
+    const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+    window.sim.helpers.clearResources();
+    game.enemies = [];
+    const soldier = settlers.find(s => s.type === 'normal');
+    Object.assign(soldier, { role: 'soldier', weapon: 'sword', attackCooldown: 0 });
+    const grass = addMapResource('grass', soldier.x + 20, soldier.y);
+    const boar = {
+      x: soldier.x + 5, y: soldier.y, hp: 100, maxHp: 100,
+      hidden: true, hideTarget: grass, hideTimer: 99
+    };
+    game.settlers = [soldier];
+    game.boars = [boar];
+    const hp = boar.hp;
+    huntBoar(soldier, boar, { dt: 1 / 60, isWaveActive: false });
+    return { attacked: boar.hp < hp, selectedTarget: soldier.huntingBoar === boar };
+  });
+  expect(result).toEqual({ attacked: true, selectedTarget: true });
+  expect(errors).toEqual([]);
+});
+
 test('a dog without allied soldiers advances toward an enemy instead of wandering off', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(() => {

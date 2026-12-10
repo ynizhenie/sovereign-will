@@ -76,6 +76,33 @@ test('a soldier waits for an occupied raft before hunting a remote boar', async 
   expect(errors).toEqual([]);
 });
 
+for (const { type, faction } of [{ type: 'dog', faction: 'humans' }, { type: 'beast', faction: 'demons' }]) {
+  test(`a ${type} waits for its keeper and crosses on the keeper's raft`, async ({ page }) => {
+    const errors = await openGame(page);
+    expect(await sim(page, 'petRaftCrossing', { type, faction })).toEqual({
+      petDidNotTakeOwnRaft: true,
+      waitedForPet: true,
+      petStayedOnWait: true,
+      petWasCarried: true,
+      petWasLinked: true,
+      crossed: true,
+      petHasNoTrip: true,
+      enemyUntouched: true
+    });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a ghost follows a necromancer across water without using the raft', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'ghostFollowsRaftRidingNecromancer', {})).toEqual({
+    necromancerCrossed: true,
+    ghostFollowedAcrossWater: true,
+    ghostNeverUsedRaft: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a settler walks to a target on its current island instead of boarding the raft again', async ({ page }) => {
   const errors = await openGame(page);
   expect(await sim(page, 'raftWorkerDoesNotReboardOnSameIsland', {})).toEqual({
@@ -249,6 +276,28 @@ test('a fisher disembarks on a remote shore to fish from land', async ({ page })
     fishedAfterNightfall: false,
     returnedToDock: true,
     crossed: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a shore fisher works through the night without a torch or escort', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'fishingZoneByRaft', { shore: true, night: true })).toEqual({
+    waterClickDidNotMark: true,
+    zoneToolAvailable: true,
+    zoneMarked: true,
+    zoneRemainsAfterOrdinaryClick: true,
+    zoneRemovedFromZonesTab: true,
+    fished: true,
+    fishedOnRaft: false,
+    fisherWasFishingOnRaft: false,
+    nightfallSet: true,
+    fishedAfterNightfall: true,
+    returnedToDock: true,
+    crossed: true,
+    nightTorchFree: true,
+    nightEscortFree: true,
+    nightReachFree: true
   });
   expect(errors).toEqual([]);
 });

@@ -1465,7 +1465,8 @@ button.armed { outline: 2px solid #f1c40f; outline-offset: 1px; }
 .save-map-actions .save-export,
 .save-map-actions .save-delete { width: 100%; min-width: 0; }
 .save-map-actions .save-delete { min-height: 30px; padding: 0 4px; }
-.save-map-actions .save-delete[hidden] { display: none; }
+.save-map-actions .save-rename[hidden],
+.save-map-actions .save-delete[hidden],
 .save-map-actions .save-export[hidden] { display: none; }
 .save-map-confirm { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
 .save-map-confirm .item-question { font-size: 12px; line-height: 1.2; text-align: center; color: #f1c40f; }

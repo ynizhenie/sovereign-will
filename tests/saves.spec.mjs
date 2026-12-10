@@ -152,6 +152,8 @@ test('save slots are independent, keep the seed as their default name, and live 
   await page.click('#endless-load');
   for (let i = 0; i < 2; i++) {
     await page.click('#save-list [data-delete-save]');
+    await expect(page.locator('#save-list .save-tile-wrap').first().locator('.save-rename')).toBeHidden();
+    await expect(page.locator('#save-list .save-tile-wrap').first().locator('.save-export')).toBeHidden();
     await expect(page.locator('#save-list [data-confirm-delete]').last()).toBeVisible();
     await expect(page.locator('#save-list [data-cancel-delete]').last()).toBeVisible();
     await page.click('#save-list [data-confirm-delete]');

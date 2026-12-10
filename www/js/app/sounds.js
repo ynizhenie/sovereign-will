@@ -141,9 +141,11 @@ export function playSound(name, at, ...args) {
 }
 
 // Steady work makes its sound on a beat of its own per unit (chopping, mining, building...)
+/** @param {{ x: number, y: number, lastWorkSound?: number }} unit */
 export function playWorkSound(unit, name, everySeconds = 0.5) {
   const now = performance.now() / 1000;
-  if (now - (unit.lastWorkSound || 0) < everySeconds) return;
+  const last = unit.lastWorkSound;
+  if (Number.isFinite(last) && now >= last && now - last < everySeconds) return;
   unit.lastWorkSound = now;
   playSound(name, unit);
 }

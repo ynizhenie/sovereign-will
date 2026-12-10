@@ -262,8 +262,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#map-manager-list [data-map]')).toHaveCount(2);
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeHidden();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeHidden();
   await page.locator('#map-manager-list [data-cancel-delete="Пруд (2)"]').click();
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-rename-map]').click();

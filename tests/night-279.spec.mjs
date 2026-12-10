@@ -17,6 +17,36 @@ test('ordered to build at night: up for it, drowsy, grumbling, then back to slee
   expect(await sim(page, 'nightOrder', {})).toEqual({ sleptFirst: true, drowsy: true, said: true, built: true, backToSleep: true });
 });
 
+test('a night builder stays at the blueprint while another settler brings its remaining materials', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightBuildWaitsForMaterials', {})).toEqual({ waitedAtBuild: true, built: true });
+  expect(errors).toEqual([]);
+});
+
+test('a night builder without a torch gets an escort and completes a distant blueprint', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightBuildEscortedWithoutTorch', {})).toEqual({
+    outsideTorchRange: true,
+    assignedAtStart: true,
+    escorted: true,
+    keptClear: true,
+    stable: true,
+    built: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a night builder sleeps with its materials when no torch or escort is available', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightBuildSleepsWithoutTorchOrEscort', {})).toEqual({
+    outsideTorchRange: true,
+    asleep: true,
+    keptMaterials: true,
+    blueprintStillWaiting: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a worker goes back to sleep when its night order is removed', async ({ page }) => {
   await openGame(page);
   expect(await sim(page, 'nightCancelledOrderSleeps', {})).toEqual({

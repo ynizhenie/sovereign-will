@@ -1048,6 +1048,22 @@ export function drawSettlers(only = null, bare = false) {
       drawPet(s);
       return;
     } // (#314)
+    if (s.drowning) {
+      const progress = Math.min(1, s.drowning.elapsed / s.drowning.duration);
+      const r = s.visualRadius, faction = unitKin(s);
+      ctx.save();
+      ctx.globalAlpha *= 0.7 * (1 - progress);
+      ctx.translate(s.x, s.y + progress * r * 0.7);
+      ctx.scale(1 - progress * 0.25, 1 - progress * 0.25);
+      ctx.translate(-s.x, -s.y);
+      drawFigure(s, {
+        x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s),
+        camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans,
+        horns: faction === 'demons', lying: progress > 0.15, simple, shadow: false
+      });
+      ctx.restore();
+      return;
+    }
     // (#306) one or two pixels on the screen: a dab of its colour, and the ring of the one picked
     if (tiny) {
       ctx.fillStyle = s.ancientStoneGolem ? ancientStoneGolemColor(s) : getSettlerColor(s);

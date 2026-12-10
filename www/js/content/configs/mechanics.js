@@ -186,7 +186,7 @@ export const mechanicsConfig = {
   // riseSeconds. A blighted zone the player takes away fades over clearSeconds, blighted till then.
   // crumbled, a raised zombie of the colony's leaves `rot` and `bones` on the ground where it was (big:
   // bigTimes as much, #253)
-  temporaryZombie: { lifeSeconds: 60, rot: 1, bones: 1, bigTimes: 2 },
+  temporaryZombie: { lifeSeconds: 60, drownSeconds: 1.5, rot: 1, bones: 1, bigTimes: 2 },
   // graves (#253): a necromancer works one for `bones` and `rot` in `seconds`, then it rests restSeconds;
   // with a corpse lying by it (within nearTiles), no rest. Undead workers carry the corpses about to the
   // graves, corpsesBy a grave at most

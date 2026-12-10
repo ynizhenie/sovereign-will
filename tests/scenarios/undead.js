@@ -353,5 +353,56 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { undeadRaiseFromAfar: raiseFromAfar, undeadRotSpent: rotSpent, undeadColony, bowMakesSkeleton, necromancerRaises, necromancerControl, soulsAndGhosts, necromancerHeals, undeadBlight: blight, undeadEnemies, undeadGhostFlight: ghostFlight };
+  function zombiesDrownFollowingNecromancer({ seed = 'undead-zombie-drowning' } = {}) {
+    asUndead(seed);
+    clearResources();
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    enemies = [];
+    corpses = [];
+    loot = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const necromancer = necromancerAt(801, tileCenter(8, 20));
+    necromancer.raftTrip = { stage: 'boarding' };
+    const zombie = createSettler('zombie', 802, ...Object.values(tileCenter(9, 20)), {
+      masterId: necromancer.id, temporary: 30
+    });
+    settlers = [necromancer, zombie];
+    resetTileIndex();
+    invalidateAllPaths();
+
+    const target = tileCenter(22, 20);
+    const raftRouteAvailable = canReachByRaft(necromancer, target);
+    const zombieCannotUseRaft = !canReachByRaft(zombie, target);
+    moveEntityTowards(zombie, target.x, target.y, zombie.speed, false, 1 / 60);
+    const didNotBoardAlone = !zombie.raftTrip && !zombie.onRaft && rafts[0].passenger !== zombie;
+
+    const tick = { dt: 1 / 60, isWaveActive: false };
+    for (let frame = 0; frame < 60 * 20 && !zombie.drowning; frame++) {
+      game.pathTick++;
+      followMaster(zombie, tick);
+    }
+    const enteredWater = !!zombie.drowning && !!waterTileAt(zombie.x, zombie.y);
+    updateTemporaryZombies(GAME_CONFIG.temporaryZombie.drownSeconds + 0.1);
+    return {
+      raftRouteAvailable,
+      zombieCannotUseRaft,
+      didNotBoardAlone,
+      enteredWater,
+      disappeared: !settlers.includes(zombie),
+      noCorpseOrLoot: corpses.length === 0 && loot.length === 0
+    };
+  }
+
+  return { undeadRaiseFromAfar: raiseFromAfar, undeadRotSpent: rotSpent, undeadColony, bowMakesSkeleton, necromancerRaises, necromancerControl, soulsAndGhosts, necromancerHeals, undeadBlight: blight, undeadEnemies, undeadGhostFlight: ghostFlight, zombiesDrownFollowingNecromancer };
 })());

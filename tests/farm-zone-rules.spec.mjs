@@ -89,3 +89,35 @@ test('ripe rice plots draw rice grains instead of wheat heads', async ({ page })
   expect(grainColors.rice).toContain('#7fae48');
   expect(grainColors.rice).not.toContain('#f4d03f');
 });
+
+test('farmers skip routine farm work at night but can harvest a marked ripe plot', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    window.sim.start('night-farmer-routine');
+    game.gameMode = 'endless';
+    game.daytimeScale = 1;
+    setSideFaction('player', 'humans');
+    stock.torches = 1;
+    const farmer = window.sim.helpers.makeSettler(920, townHall.x + 30, townHall.y, { tool: 'hoe' });
+    game.settlers = [farmer];
+    const plot = { x: townHall.x + 60, y: townHall.y, crop: 'wheat', growth: 100, priority: 0, yield: { wheat: 2 } };
+    game.farmPlots = [plot];
+    game.dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 1;
+    game.waveTimer = 99999;
+    const tick = createSettlerTick(1 / 60);
+    const routine = [
+      waterCrops(farmer, tick),
+      fertilize(farmer, tick),
+      tendFarmZones(farmer, tick),
+      farmerGathersGrass(farmer, tick),
+      pickResourceToHarvest(farmer, tick) === plot
+    ];
+    setResourcePriority(plot, 1);
+    game.pathTick++;
+    const marked = pickResourceToHarvest(farmer, createSettlerTick(1 / 60)) === plot;
+    return { routine, marked };
+  });
+  expect(result).toEqual({ routine: [false, false, false, false, false], marked: true });
+  expect(errors).toEqual([]);
+});

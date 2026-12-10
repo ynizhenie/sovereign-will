@@ -601,6 +601,127 @@ Object.assign(window.sim, (() => {
     return { waitedWhileOccupied, keptTarget, resumedWithRaft };
   }
 
+  async function petRaftCrossing({ seed = 'pet-raft-crossing', type = 'dog', faction = 'humans' } = {}) {
+    const [{ moveEntityTowards }, { tickPet }] = await Promise.all([
+      import('/js/engine/movement/index.js'),
+      import('/js/domains/colony/pets/pets.behaviours.js')
+    ]);
+    setSideFaction('player', faction);
+    start(seed);
+    game.gameMode = 'endless';
+    isPaused = true;
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    game.buildings = [];
+    blueprints = [];
+    game.rafts = [];
+    game.settlers = [];
+    game.enemies = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const raft = rafts[0];
+    const soldier = makeSettler(701, ...Object.values(tileCenter(8, 20)), { weapon: 'sword', role: 'soldier' });
+    const pet = makeSettler(702, ...Object.values(tileCenter(9, 20)), {
+      type, role: 'pet', speed: 0.4, radius: type === 'dog' ? 9 : 10, petKeeperId: 701, petSleep: 20
+    });
+    const enemy = { ...tileCenter(9, 20), hp: 100, maxHp: 100, radius: 8, type: 'raider', speed: 0 };
+    soldier.fightTarget = enemy;
+    game.settlers.push(soldier, pet);
+    game.enemies.push(enemy);
+    resetTileIndex();
+    invalidateAllPaths();
+    const tick = { dt: 1 / 60, isWaveActive: false };
+    const target = tileCenter(22, 20);
+    moveEntityTowards(pet, target.x, target.y, pet.speed, false, tick.dt);
+    const petDidNotTakeOwnRaft = !pet.raftTrip && !pet.onRaft && pet.x < tileCenter(15, 20).x;
+    let waitedForPet = false, petStayedOnWait = false, petWasCarried = false, petWasLinked = false;
+    let crossed = false;
+    for (let frame = 0; frame < 60 * 90; frame++) {
+      game.pathTick++;
+      moveEntityTowards(soldier, target.x, target.y, soldier.speed, false, tick.dt);
+      tickPet(pet, tick);
+      const trip = soldier.raftTrip;
+      petWasLinked ||= pet.raftCompanionId === soldier.id;
+      if (trip?.stage === 'approach') {
+        const soldierAtShore = Math.hypot(soldier.x - trip.originLand.x, soldier.y - trip.originLand.y) <= 8;
+        const petAtShore = Math.hypot(pet.x - trip.originLand.x, pet.y - trip.originLand.y) <= 28;
+        if (soldierAtShore && !petAtShore) {
+          waitedForPet = true;
+          petStayedOnWait ||= pet.activity === 'petRaftWait' && enemy.hp === enemy.maxHp;
+        }
+      }
+      petWasCarried ||= soldier.onRaft && pet.onRaft && raft.passenger === soldier;
+      crossed ||= soldier.x > tileCenter(18, 20).x && pet.x > tileCenter(18, 20).x;
+      if (crossed && soldier.raftTrip?.stage === 'working') break;
+    }
+    setTerritoryEnabled(true);
+    return {
+      petDidNotTakeOwnRaft,
+      waitedForPet,
+      petStayedOnWait,
+      petWasCarried,
+      petWasLinked,
+      crossed,
+      petHasNoTrip: !pet.raftTrip,
+      enemyUntouched: enemy.hp === enemy.maxHp
+    };
+  }
+
+  async function ghostFollowsRaftRidingNecromancer({ seed = 'ghost-follows-necromancer-raft' } = {}) {
+    const [{ moveEntityTowards }, { tickPet }] = await Promise.all([
+      import('/js/engine/movement/index.js'),
+      import('/js/domains/colony/pets/pets.behaviours.js')
+    ]);
+    setSideFaction('player', 'undead');
+    start(seed);
+    game.gameMode = 'endless';
+    isPaused = true;
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    game.buildings = [];
+    blueprints = [];
+    game.rafts = [];
+    game.settlers = [];
+    game.enemies = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const raft = rafts[0];
+    const necromancer = makeSettler(711, ...Object.values(tileCenter(8, 20)), { tool: 'necro_staff' });
+    const ghost = makeSettler(712, ...Object.values(tileCenter(9, 20)), { type: 'ghost', role: 'pet', ghostly: true, speed: 1.6 });
+    game.settlers.push(necromancer, ghost);
+    resetTileIndex();
+    invalidateAllPaths();
+    const tick = { dt: 1 / 60, isWaveActive: true };
+    const target = tileCenter(22, 20);
+    let ghostOverWater = false, necromancerCrossed = false;
+    for (let frame = 0; frame < 60 * 60; frame++) {
+      game.pathTick++;
+      moveEntityTowards(necromancer, target.x, target.y, necromancer.speed, false, tick.dt);
+      tickPet(ghost, tick);
+      ghostOverWater ||= waterTiles.some(water => Math.hypot(ghost.x - water.x, ghost.y - water.y) < 18);
+      necromancerCrossed ||= necromancer.x > tileCenter(18, 20).x;
+      if (necromancerCrossed && ghost.x > tileCenter(18, 20).x) break;
+    }
+    setTerritoryEnabled(true);
+    return {
+      necromancerCrossed,
+      ghostFollowedAcrossWater: ghostOverWater && ghost.x > tileCenter(18, 20).x,
+      ghostNeverUsedRaft: !ghost.raftTrip && !ghost.onRaft && raft.passenger !== ghost
+    };
+  }
+
   async function raftWorkerDoesNotReboardOnSameIsland({ seed = 'raft-same-island-walk' } = {}) {
     start(seed);
     game.gameMode = 'endless';
@@ -873,18 +994,27 @@ Object.assign(window.sim, (() => {
     handleCanvasClick();
 
     let fished = false, fishedOnRaft = false, fisherWasFishingOnRaft = false, crossed = false;
-    let nightfallSet = false, returnedToDock = false;
+    let nightfallSet = false, returnedToDock = false, fishedAfterNightfall = false;
+    let nightTorchFree = false, nightEscortFree = false, nightReachFree = false;
+    if (night) stock.torches = 0;
     waveTimer = 999999;
     for (let frame = 0; frame < 60 * 90 && !returnedToDock; frame++) {
       waveTimer = 999;
-      if (night && !shore && !nightfallSet && fisher.raftTrip?.stage === 'working') {
+      const fishingAtNightfall = shore
+        ? fisher.activity === 'fish' && fisher.working > 0
+        : fisher.raftTrip?.stage === 'working';
+      if (night && !nightfallSet && fishingAtNightfall) {
         game.dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 1;
         nightfallSet = true;
+        nightTorchFree = !fisher.torchInHand;
+        nightEscortFree = fisher.escortId == null && fisher.escortingId == null;
+        nightReachFree = nightReach(fisher) === Infinity;
       }
       update(1 / 60);
       crossed ||= fisher.x > tileCenter(19, 20).x - 5;
       if (!fished && fisher.carrying?.type === 'rawFish') {
         fished = true;
+        fishedAfterNightfall = nightfallSet;
         fishedOnRaft = fisher.onRaft;
         fisherWasFishingOnRaft = !!(fisher.onRaft && fisher.activity === 'fish' && fisher.working > 0);
       }
@@ -892,11 +1022,13 @@ Object.assign(window.sim, (() => {
         Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) <= 8);
     }
     setTerritoryEnabled(true);
-    return {
+    const result = {
       waterClickDidNotMark, zoneToolAvailable, zoneMarked, zoneRemainsAfterOrdinaryClick, zoneRemovedFromZonesTab,
-      fished, fishedOnRaft, fisherWasFishingOnRaft, nightfallSet, fishedAfterNightfall: nightfallSet && fished,
+      fished, fishedOnRaft, fisherWasFishingOnRaft, nightfallSet, fishedAfterNightfall,
       returnedToDock, crossed
     };
+    if (shore && night) Object.assign(result, { nightTorchFree, nightEscortFree, nightReachFree });
+    return result;
   }
 
   async function markedResourceHarvestedFromRaft({ seed = 'raft-resource-work' } = {}) {
@@ -944,6 +1076,7 @@ Object.assign(window.sim, (() => {
     fishingZoneByRaft, markedResourceHarvestedFromRaft,
     hungryWorkerFinishesMarkedTreeAcrossWater, markedOrderUnblocksWhenRaftArrives,
     lostRaftLeavesGatherableWreck, nightSettlerReturnsFromIslandToSleep, nightWorkerEscortNeedsTwoRafts,
-    possessedRaftCrossing, raftCraftOrder, raftWaterOrders, raftWorkerDoesNotReboardOnSameIsland, soldierWaitsForOccupiedRaftToHuntBoar
+    possessedRaftCrossing, raftCraftOrder, raftWaterOrders, raftWorkerDoesNotReboardOnSameIsland,
+    soldierWaitsForOccupiedRaftToHuntBoar, petRaftCrossing, ghostFollowsRaftRidingNecromancer
   };
 })());

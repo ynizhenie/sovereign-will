@@ -7,7 +7,7 @@ import { game, getGridPos, onceThisTick, resetTileIndex } from '../../../engine/
 import { hasToolFamily } from '../../colony/equipment/index.js';
 import { canAfford, hasRoomToCarry, payCost } from '../../colony/storage/index.js';
 import { isTileOccupied } from '../building/index.js';
-import { isWaterReachable } from '../../world/index.js';
+import { isNight, isWaterReachable } from '../../world/index.js';
 import { addUnitExperience, getUnitWorkSpeedMultiplier } from '../../colony/settlers/index.js';
 import { getMapResourceDef, harvest, isFreeHands, pickFruitFrom, fruitTreesAmong, getTreeFruitConfig, isTreeFruitReady } from '../gathering/index.js';
 import { canBeFarmZone, makeAppleTree, makePalmTree } from './farming.rules.js';
@@ -56,7 +56,7 @@ export const pickApples = pickTreeFruit;
 // A farmer with a watering can waters growing crops (wheat plots, saplings) that aren't watered yet,
 // filling up at the nearest water it can reach; a watered crop grows faster (GAME_CONFIG.gear.wateringCan)
 export function waterCrops(s, tick) {
-  if (s.role !== 'worker' || !hasToolFamily(s.tool, 'hoe') || !s.wateringCan || s.carrying || s.isPossessed || tick.isWaveActive) return false;
+  if (isNight() || s.role !== 'worker' || !hasToolFamily(s.tool, 'hoe') || !s.wateringCan || s.carrying || s.isPossessed || tick.isWaveActive) return false;
   const can = GAME_CONFIG.gear.wateringCan;
   const thirsty = [...game.farmPlots.filter(f => f.growth < 100), ...game.trees.filter(t => t.isGrowing)]
     .filter(c => !c.watered && !tick.wateringAssignments.has(c));
@@ -92,6 +92,10 @@ export function waterCrops(s, tick) {
 export function fertilize(s, tick) {
   if (s.carrying && s.carrying.toHeap) return false; // on its way to the heap (cleanDung, #199)
   const carriesDung = !!s.carrying && s.carrying.type === 'dung';
+  if (isNight()) {
+    if (carriesDung) { game.dung.push({ x: s.x, y: s.y, age: 0, by: s, byLeft: false }); s.carrying = null; }
+    return false;
+  }
   const able = s.role === 'worker' && hasToolFamily(s.tool, 'hoe') && s.backpack && !s.isPossessed && !tick.isWaveActive;
   if (carriesDung && !able) {
     game.dung.push({ x: s.x, y: s.y, age: 0, by: s, byLeft: false });
@@ -130,7 +134,7 @@ export function fertilize(s, tick) {
 
 // A farmer with nothing to plant or harvest gathers grass (see canSettlerHarvest)
 export function farmerGathersGrass(s, tick) {
-  if (!hasToolFamily(s.tool, 'hoe')) return false;
+  if (isNight() || !hasToolFamily(s.tool, 'hoe')) return false;
   tick.idleFarmer = s;
   const busy = harvest(s, tick);
   tick.idleFarmer = null;
@@ -156,7 +160,7 @@ export function findZoneBlockers(allResources, resourceKind) {
 // Farmers (a worker with a hoe) plant the empty tiles of the player's farm zones, nearest first; one
 // farmer per tile. Planting takes GAME_CONFIG.farming.plantSeconds and costs the crop's building cost.
 export function tendFarmZones(s, tick) {
-  if (s.role !== 'worker' || !hasToolFamily(s.tool, 'hoe') || s.carrying || s.isPossessed || tick.isWaveActive) return false;
+  if (isNight() || s.role !== 'worker' || !hasToolFamily(s.tool, 'hoe') || s.carrying || s.isPossessed || tick.isWaveActive) return false;
   const farming = GAME_CONFIG.farming;
   const reach = getSettlerReach(s);
   let target = null, best = Infinity;

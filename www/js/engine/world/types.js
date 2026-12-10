@@ -67,7 +67,7 @@
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
  * @property {number} [quiverCapacity]
- * @property {string} role           'worker', 'soldier' or 'archer'
+ * @property {string} role           'worker', 'soldier', 'archer' or 'pet'
  * @property {boolean} [drowsy]      up at night for an order of the player's, working at half its pace (#279)
  * @property {number} [grumbledAt]   the tick it last said it wants to sleep
  * @property {number} [struckAt]     the tick it last struck at something (#279: a torch in hand goes to its side)
@@ -83,6 +83,7 @@
  * @property {Enemy | null} [retaliationTarget] the enemy it is briefly focusing after being hit
  * @property {number} [retaliationUntil] the tick when its retaliation target expires
  * @property {number | null} [petKeeperId] the nearby soldier or archer a dog or beast follows in Endless
+ * @property {number} [raftCompanionId] the soldier or archer carrying this dog or beast across water
  * @property {Enemy | null} [petAttackTarget] an enemy that recently attacked its pet
  * @property {number} [petAttackTick] when that enemy attacked the pet
  * @property {number} [treatedAt]   (#326) the tick a medic last worked on it
@@ -213,6 +214,8 @@
  * @property {Object | null} [corpseTarget]  the corpse it's going to carry out of the base (#199)
  * @property {number} [burning]      seconds left on fire
  * @property {number} [temporary]    a raised zombie's seconds left
+ * @property {{ elapsed: number, duration: number }} [drowning] a raised zombie sinking in water
+ * @property {{ land: Point, water: Point } | null} [waterPursuit] a raised zombie following its necromancer into water
  * @property {boolean} [leaving]     let go (#314): walking away out of the colony
  * @property {{ x: number, y: number }} [leaveTo]  where it's walking to, to be gone
  * @property {boolean} [leftColony]  gone: taken off the list after the tick
@@ -223,6 +226,7 @@
  * @property {Object | null} [petHealHome] the shelter or town hall it rests beside
  * @property {Point | null} [petHealSpot] its reserved place to sleep
  * @property {boolean} [petFollowing] a pet closing the last distance to its keeper
+ * @property {number} [flushAfter] path tick when a dog or beast can next flush a boar
  * @property {number} [ghostGone]   a ghost gone after flying into an enemy, seconds till it's back
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it

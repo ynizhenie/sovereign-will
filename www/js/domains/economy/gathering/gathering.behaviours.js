@@ -229,6 +229,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     }
   }
   const orderBlocked = r => (r.nightOrderBlocked && !canHuntMarkedBoarAtNight(r)) || r.unreachableOrderBlocked;
+  const automaticFarmPlotAtNight = r => isNight() && s.role === 'worker' &&
+    hasToolFamily(s.tool, 'hoe') && game.farmPlots.includes(r);
   // resources this settler recently found no spot next to (see harvest())
   const skipped = r => s.skippedResource === r && game.pathTick < s.skippedUntilTick;
   let assignedRes = null;
@@ -273,6 +275,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     // from the warning until the wave is beaten, nothing beyond the base's farthest building
     const usable = r => safeFromActiveRuinGolem(r) && !skipped(r) && !tick.reliefGrassReservations?.has(r) &&
       (!r.priority || r.priority === 0) &&
+      !automaticFarmPlotAtNight(r) &&
       (r.corpseDropAge !== undefined || isInSafeArea(r.x, r.y)) && withinNight(r) &&
       isSafeFromTentAssault(s, r, tick) && !claimedByOther(r, s);
     // (#306) from the list of what this gear can work, not from every resource on the base's land

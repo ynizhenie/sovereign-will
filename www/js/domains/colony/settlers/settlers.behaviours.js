@@ -478,6 +478,7 @@ export function tickSettlers(dt) {
   // (the performance monitor, when it's on: each settler's time under what it ended up doing)
   settlers.forEach(s => { tickSettler(s); if (perf.on) perfMark(`s:${s.activity || 'nothing'}`); });
   function tickSettler(s) {
+    if (s.drowning) { s.isIdle = false; s.activity = 'drowning'; return; }
     prepareSettler(s, dt);
     if (!s.leaving && s.hp > 0) tauntVisibleEnemy(s);
     if (isStunned(s)) { s.isIdle = false; s.swaying = false; s.activity = 'stunned'; return; }
@@ -513,7 +514,8 @@ export function tickSettlers(dt) {
     for (const behaviour of SETTLER_BEHAVIOURS) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
       if (onNightWatch && !NIGHT_WATCH_ONLY.has(behaviour)) continue;
-      if (s.nightResting && behaviour !== deliverCarrying && behaviour !== deliverMaterials) continue;
+      if (s.nightResting && (s.carrying?.forBlueprint?.nightOrderBlocked ||
+          (behaviour !== deliverCarrying && behaviour !== deliverMaterials))) continue;
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }
     if (s.raftTrip && s.raftTrip.stage === 'working' && !s.isPossessed) returnRaftToDock(s);

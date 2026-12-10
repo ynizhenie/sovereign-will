@@ -65,9 +65,18 @@ export function tickPet(s, tick) {
 
 function tickBeast(s, tick, kind) {
   const c = config(), speed = s.speed * (s.petHungry ? c.hungryPace : 1);
-  const keeper = nearest(game.settlers.filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0), s);
-  const nearbyKeeper = keeper && Math.hypot(keeper.x - s.x, keeper.y - s.y) < 20 * TILE_SIZE ? keeper : null;
+  const linkedKeeper = s.raftCompanionId == null ? null
+    : game.settlers.find(o => o.id === s.raftCompanionId && !o.leaving && o.hp > 0);
+  const keeper = linkedKeeper || nearest(game.settlers.filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0), s);
+  const nearbyKeeper = linkedKeeper || (keeper && Math.hypot(keeper.x - s.x, keeper.y - s.y) < 20 * TILE_SIZE ? keeper : null);
   s.petKeeperId = game.gameMode === 'endless' && nearbyKeeper ? nearbyKeeper.id : null;
+  if (s.raftCompanionId != null) {
+    const trip = linkedKeeper?.raftTrip;
+    if (trip && (trip.stage !== 'working' || linkedKeeper.onRaft)) return trip.stage === 'approach' ? 'petRaftWait' : 'petRaftRide';
+    s.onRaft = false;
+    delete s.raftCompanionId;
+    s.path = null;
+  }
   // (#326) in a battle the hall's out of the way in a corner: by the nearest of its side instead (it ran there)
   const own = game.gameMode === 'battle' ? nearest(game.settlers.filter(o => o !== s && !petKindOf(o) && o.hp > 0), s) : null;
   const anchor = nearbyKeeper || own || (game.gameMode === 'battle' ? s : townHall);
