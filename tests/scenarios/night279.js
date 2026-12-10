@@ -350,22 +350,32 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  function nightMarkedOrderWakesSleepingEscort({ seed = 'night-marked-wakes-escort' } = {}) {
+  async function nightMarkedOrderWakesSleepingEscort({ seed = 'night-marked-wakes-escort' } = {}) {
     start(seed); clearResources();
     settlers.length = 0;
     stock.torches = 0;
-    const worker = makeSettler(9120, townHall.x + 500, townHall.y, { role: 'worker', tool: 'axe' });
-    const guard = makeSettler(9121, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+    const worker = makeSettler(9120, townHall.x + 20, townHall.y, { role: 'worker', tool: 'axe' });
+    const guard = makeSettler(9121, townHall.x + 500, townHall.y, { weapon: 'sword', role: 'soldier' });
     guard.asleep = true;
-    const tree = { x: worker.x + 55, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
-    const boar = { x: worker.x + 90, y: worker.y, hp: 10000, maxHp: 10000, priority: 1,
-      wanderTimer: 99, wanderInterval: 99, targetX: worker.x + 90, targetY: worker.y };
+    game.waveTimer = 999;
+    night();
+    const torchReach = nightReach(worker, { x: townHall.x + 1000, y: townHall.y });
+    const tree = { x: townHall.x + torchReach + TILE_SIZE * 4, y: townHall.y, hp: 10000, maxHp: 10000, priority: 0, isGrowing: false };
+    const boar = { x: tree.x + 35, y: tree.y, hp: 10000, maxHp: 10000, priority: 1,
+      wanderTimer: 99, wanderInterval: 99, targetX: tree.x + 35, targetY: tree.y };
     settlers.push(worker, guard);
     trees.push(tree);
     boars.push(boar);
-    game.waveTimer = 999;
-    night();
+    game.selectedSettler = null;
+    game.selectedGroup = [];
+    const guardStartedOutsideEscortRange = guard.x - worker.x > ((GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120) * 2;
     resetTileIndex();
+    game.buildMode = 'interact';
+    mouse.x = tree.x;
+    mouse.y = tree.y;
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    handleCanvasClick();
+    const markedWithoutSelection = tree.priority > 0 && game.selectedSettler === null;
     let assignedOnce = false, assignmentLost = false;
     step(8, () => {
       if (worker.escortId === guard.id && guard.escortingId === worker.id) assignedOnce = true;
@@ -374,7 +384,10 @@ Object.assign(window.sim, (() => {
     return {
       escortAssigned: worker.escortId === guard.id && guard.escortingId === worker.id,
       escortWasOnWatch: onWatch(guard),
+      markedWithoutSelection,
+      guardStartedOutsideEscortRange,
       guardAwake: !guard.asleep,
+      guardActivity: guard.activity,
       workerWorking: tree.hp < tree.maxHp,
       escortStayedAssigned: assignedOnce && !assignmentLost,
       guardDidNotHunt: boar.hp === boar.maxHp,
@@ -394,6 +407,8 @@ Object.assign(window.sim, (() => {
     game.selectedGroup = [];
     game.waveTimer = 999;
     night();
+    game.wasNight = true;
+    worker.torchNight = game.nightId;
     const escortWasOnWatch = onWatch(escort);
     const torchReach = nightReach(worker, { x: townHall.x + 1000, y: townHall.y });
     const targetX = townHall.x + torchReach + TILE_SIZE * 4;
@@ -433,6 +448,8 @@ Object.assign(window.sim, (() => {
     game.selectedGroup = [];
     game.waveTimer = 999;
     night();
+    game.wasNight = true;
+    worker.torchNight = game.nightId;
     const escortWasOnWatch = onWatch(escort);
     const torchReach = nightReach(worker, { x: townHall.x + 1000, y: townHall.y });
     const target = { x: townHall.x + torchReach + TILE_SIZE * 4, y: townHall.y };

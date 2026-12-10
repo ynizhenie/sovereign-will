@@ -30,3 +30,18 @@ test('player and enemy ghosts pass through rocks and trees without being pushed 
   });
 });
 
+test('undead workers gather boar skeletons into bones and deliver them; other factions leave them alone', async ({ page }) => {
+  await openGame(page);
+  const r = await sim(page, 'boarSkeletonBones');
+  expect(r.undead.gone).toBe(true);
+  expect(r.undead.bonesDelivered).toBeGreaterThanOrEqual(3);
+  expect(r.humanLeavesSkeleton).toBe(true);
+});
+
+test('undead boar butchering gives rot and skeleton gathering takes butchering time', async ({ page }) => {
+  await openGame(page);
+  const r = await sim(page, 'undeadBoarButchering');
+  expect(r.butcher).toEqual({ carriedRot: 6, carriedRawMeat: 0, bonesDelivered: 0, rotDelivered: 6, skeletonCreated: true });
+  expect(r.skeleton).toEqual({ remainsAfterHalf: true, gathered: true, carrying: 'bones' });
+});
+

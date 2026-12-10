@@ -4,6 +4,7 @@ import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, getTileIndex, onceThisTick, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
 import { addUnitExperience, damageSettler, faceTowards, findEscort, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
+import { getPlayerFaction } from '../../factions/index.js';
 import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
 import { addCarryLoad, getFreeStock, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isNight, isVisible, ORE_KINDS } from '../../world/index.js';
@@ -58,6 +59,9 @@ export function canSettlerHarvest(s, r, tick) {
     let hasNothing = (s.tool === 'none' && s.weapon === 'fist');
     let hasRod = (s.tool === 'rod');
     return !hasNothing && !hasRod;
+  }
+  if (kind === 'boar_skeleton') {
+    return getPlayerFaction().id === 'undead' && (s.tool === 'none' || (r.priority || 0) > 0);
   }
 
   if (r.oreSpawner && !hasMine(r)) return false; // (#326, 27.10, 26: a mine on it first)
@@ -242,7 +246,7 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
   // is never one of the free hands), worked out once a tick
   const handsFreeOnce = onceThisTick();
   const handsFree = s.tool !== 'none' && handsFreeOnce(() => game.settlers.some(o => isFreeHands(o) && (!o.markTarget || !tick.markedResources.includes(o.markTarget))));
-  const forHands = r => !getMapResourceDef(tick.resourceKind.get(r)).tool;
+  const forHands = r => !getMapResourceDef(tick.resourceKind.get(r))?.tool;
   const marked = tick.markedResources.filter(safeFromActiveRuinGolem)
     .map(r => {
       const canWork = canSettlerHarvest(s, r, tick);
@@ -287,12 +291,12 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
       !(s.focus && s.focus.until > game.pathTick) && usable(held) && canSettlerHarvest(s, held, tick) &&
       distanceTo(held) < Infinity) return held;
     let availableRes = [];
-    for (const r of workableWithGear(s, tick)) if ((!getMapResourceDef(tick.resourceKind.get(r)).markOnly || hasMine(r)) && usable(r)) availableRes.push(r);
+    for (const r of workableWithGear(s, tick)) if ((!getMapResourceDef(tick.resourceKind.get(r))?.markOnly || hasMine(r)) && usable(r)) availableRes.push(r);
     // (the carcasses it was the one to bring in, one each, #199)
     for (const b of game.boars) if (b.isCarcass && b.collector === s && usable(b)) availableRes.push(b);
     // what its foreman said is needed most, first, while there's some of it (#248)
     if (s.focus && s.focus.until > game.pathTick) {
-      const focused = availableRes.filter(r => ((r.yield || getMapResourceDef(tick.resourceKind.get(r)).yield || {})[s.focus.resource] || 0) > 0);
+      const focused = availableRes.filter(r => ((r.yield || getMapResourceDef(tick.resourceKind.get(r))?.yield || {})[s.focus.resource] || 0) > 0);
       if (focused.length) availableRes = focused;
     }
     // (#326) a woodcutter takes up the logs of what's felled (and a fallen tree's log cut up) before felling
@@ -347,6 +351,25 @@ function isSafeFromTentAssault(settler, resource, tick) {
 export function workResource(s, assignedRes, tick) {
   const dt = tick.dt;
   const kind = tick.resourceKind.get(assignedRes);
+  if (kind === 'boar_skeleton') {
+    if (getPlayerFaction().id !== 'undead' || !game.corpses.includes(assignedRes)) {
+      s.patrolTarget = null;
+      return;
+    }
+    s.working = 0.1;
+    s.workKind = null;
+    faceTowards(s, assignedRes.x, assignedRes.y);
+    playWorkSound(s, 'rustle', 0.7);
+    assignedRes.harvestProgress = (assignedRes.harvestProgress || 0) + dt;
+    if (assignedRes.harvestProgress >= GAME_CONFIG.mapResources.boar.butcherSeconds) {
+      game.corpses.splice(game.corpses.indexOf(assignedRes), 1);
+      if (assignedRes.priority > 0) setResourcePriority(assignedRes, 0);
+      giveResourceToSettler(s, 'bones', GAME_CONFIG.idle.bones);
+      addCarryLoad(s);
+    }
+    s.patrolTarget = null;
+    return;
+  }
   const def = getMapResourceDef(kind);
   // gone already: another settler finished it earlier this tick (the tick's resource lists are a snapshot)
   if (!def || !game[def.list].includes(assignedRes)) {

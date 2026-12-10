@@ -15,22 +15,110 @@ const toPage = (page, p) => page.evaluate(({ x, y }) => {
   return { x: rect.left + rect.width / 2 + (x - camera.x) * k, y: rect.top + rect.height / 2 + (y - camera.y) * k };
 }, p);
 
-test('behind the menu the game runs a little world: a soldier with a spear, a warehouse (the hall drawn as one, #200), boars; no waves (#193)', async ({ page }) => {
+test('behind the menu the hunt scene has a random-faction spearman and visible boars; no waves (#193)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await opened(page);
   await page.evaluate(() => enterMenuWorld('hunt')); // (the boar hunt: one scene of the menu's, #256)
-  const r = await page.evaluate(() => ({
-    mode: gameMode, started: gameStarted, cls: document.body.classList.contains('menu-world'),
-    soldiers: settlers.map(s => [s.weapon, s.role]), buildings: buildings.length,
-    boars: boars.length, panelHidden: getComputedStyle(document.getElementById('bottom-panel')).display === 'none'
-  }));
-  expect(r).toEqual({ mode: 'menu', started: false, cls: true, soldiers: [['spear', 'soldier']], buildings: 0, boars: 3, panelHidden: true });
+  const r = await page.evaluate(() => {
+    const rect = canvas.getBoundingClientRect(), k = getViewScale() / screenPixelRatio;
+    const character = settlers.find(s => s.role === 'soldier');
+    const pet = settlers.find(s => s.role === 'pet');
+    const visibleBoars = boars.every(boar => {
+      const x = rect.left + rect.width / 2 + (boar.x - camera.x) * k;
+      const y = rect.top + rect.height / 2 + (boar.y - camera.y) * k;
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    });
+    return {
+      mode: gameMode, started: gameStarted, cls: document.body.classList.contains('menu-world'),
+      faction: menuWorld.faction, character: [character.type, character.weapon, character.role],
+      expectedType: GAME_CONFIG.factions[menuWorld.faction].startUnits,
+      petType: pet?.type || null, petNearCharacter: !pet || Math.hypot(pet.x - character.x, pet.y - character.y) < 20 * TILE_SIZE,
+      buildings: buildings.length, boars: boars.length, visibleBoars,
+      panelHidden: getComputedStyle(document.getElementById('bottom-panel')).display === 'none'
+    };
+  });
+  expect(['humans', 'demons', 'undead']).toContain(r.faction);
+  expect(r.character).toEqual([r.expectedType, 'spear', 'soldier']);
+  expect(r.petType === null || (r.faction === 'humans' && r.petType === 'dog') ||
+    (r.faction === 'demons' && r.petType === 'beast')).toBe(true);
+  expect(r.petNearCharacter).toBe(true);
+  expect(r).toMatchObject({ mode: 'menu', started: false, cls: true, buildings: 0, boars: 3, visibleBoars: true, panelHidden: true });
   // as the game loop runs it, for a while: no wave, no enemies
   const after = await page.evaluate(() => { for (let f = 0; f < 60 * 120; f++) stepGame(1 / 60); return { waveNum, enemies: enemies.length, mode: gameMode }; });
   expect(after).toEqual({ waveNum: 1, enemies: 0, mode: 'menu' });
   expect(errors).toEqual([]);
+});
+
+test('the hunter faction and matching pet are randomized, and menu boars stay inside the map while fleeing', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(async () => {
+    const { makeBoarFlee, tickBoarRespawn, tickBoars } = await import('/js/domains/economy/hunting/hunting.rules.js');
+    const originalRandom = Math.random;
+    const samples = [];
+    try {
+      for (const roll of [0.1, 0.4, 0.8]) {
+        Math.random = () => roll;
+        game.gameMode = 'endless';
+        enterMenuWorld('hunt');
+        const character = settlers.find(s => s.role === 'soldier');
+        const pet = settlers.find(s => s.role === 'pet');
+        samples.push({ faction: menuWorld.faction, character: character.type, pet: pet?.type || null });
+      }
+
+      Math.random = originalRandom;
+      game.gameMode = 'endless';
+      enterMenuWorld('hunt');
+      const boar = game.boars[0];
+      boar.x = BORDER_MARGIN * TILE_SIZE + 1;
+      boar.y = BORDER_MARGIN * TILE_SIZE + 1;
+      makeBoarFlee(boar, boar.x + 100, boar.y);
+      const fledFromThreat = !!boar.fleeTimer && boar.sprinting;
+      const targetInsideMap = boar.targetX >= (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.targetY >= (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.targetX <= game.WORLD_WIDTH - (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.targetY <= game.WORLD_HEIGHT - (BORDER_MARGIN + 1) * TILE_SIZE;
+      boar.fleeTimer = 1;
+      boar.sprinting = true;
+      boar.hideTarget = null;
+      boar.targetX = (BORDER_MARGIN + 1) * TILE_SIZE;
+      boar.targetY = (BORDER_MARGIN + 1) * TILE_SIZE;
+      boar.x = (BORDER_MARGIN + 1) * TILE_SIZE + 1;
+      boar.y = (BORDER_MARGIN + 1) * TILE_SIZE + 1;
+      tickBoars(1 / 60);
+      const stayedInsideMap = boar.x >= (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.y >= (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.x <= game.WORLD_WIDTH - (BORDER_MARGIN + 1) * TILE_SIZE &&
+        boar.y <= game.WORLD_HEIGHT - (BORDER_MARGIN + 1) * TILE_SIZE;
+      boars.length = 0;
+      game.boarRespawnTimer = 0;
+      for (let attempt = 0; attempt < 5 && !boars.length; attempt++) tickBoarRespawn(6);
+      const respawned = boars[0];
+      const rect = canvas.getBoundingClientRect(), k = getViewScale() / screenPixelRatio;
+      const x = respawned && rect.left + rect.width / 2 + (respawned.x - camera.x) * k;
+      const y = respawned && rect.top + rect.height / 2 + (respawned.y - camera.y) * k;
+      return {
+        samples,
+        fledFromThreat,
+        targetInsideMap,
+        stayedInsideMap,
+        respawnedOnScreen: !!respawned && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+      };
+    } finally {
+      Math.random = originalRandom;
+    }
+  });
+  expect(result.samples).toEqual([
+    { faction: 'humans', character: 'normal', pet: 'dog' },
+    { faction: 'demons', character: 'imp', pet: 'beast' },
+    { faction: 'undead', character: 'zombie', pet: null }
+  ]);
+  expect(result.fledFromThreat).toBe(true);
+  expect(result.targetInsideMap).toBe(true);
+  expect(result.stayedInsideMap).toBe(true);
+  expect(result.respawnedOnScreen).toBe(true);
 });
 
 test('editing a menu field does not regenerate the menu world during viewport resizing', async ({ page }) => {
@@ -134,7 +222,7 @@ test('the demon menu group has at most three medics and two archers', async ({ p
   expect(group).toEqual({ count: 9, medics: 3, archers: 2 });
 });
 
-test('a tapped boar is marked and hunted, butchered and its meat carried to the warehouse; the soldier changes faction on a tap (#193)', async ({ page }) => {
+test('a tapped boar is marked and hunted, butchered and carried to the warehouse; tapping the hunter does not change him (#193)', async ({ page }) => {
   await page.goto('/');
   await opened(page);
   await page.evaluate(() => enterMenuWorld('hunt')); // (the boar hunt: one scene of the menu's, #256)
@@ -187,13 +275,13 @@ test('a tapped boar is marked and hunted, butchered and its meat carried to the 
     const s = settlers[0], rect = canvas.getBoundingClientRect(), k = getViewScale() / screenPixelRatio;
     const open = () => { const el = document.elementFromPoint(rect.left + rect.width / 2 + (s.x - camera.x) * k, rect.top + rect.height / 2 + (s.y - camera.y) * k); return !!el && el.id === 'main-menu'; };
     for (let dx = -300; dx <= 300 && !open(); dx += 30) for (let dy = -200; dy <= 200 && !open(); dy += 30) Object.assign(s, { x: camera.x + dx, y: camera.y + dy });
-    return { x: s.x, y: s.y, type: s.type };
+    return { x: s.x, y: s.y, type: s.type, faction: menuWorld.faction };
   });
   await page.mouse.click(...Object.values(await toPage(page, soldier)));
-  const after = await page.evaluate(() => ({ type: settlers[0].type, weapon: settlers[0].weapon, faction: getPlayerFaction().id, sides: sides.player.faction }));
-  expect(after.type).not.toBe(soldier.type);
+  const after = await page.evaluate(() => ({ type: settlers[0].type, weapon: settlers[0].weapon, faction: menuWorld.faction, sides: sides.player.faction }));
+  expect(after.type).toBe(soldier.type);
   expect(after.weapon).toBe('spear');
-  expect(after.faction).not.toBe('humans');
+  expect(after.faction).toBe(soldier.faction);
   expect(after.sides).toBe('humans'); // the player's own choice for Endless stays
 });
 

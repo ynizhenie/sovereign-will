@@ -88,12 +88,15 @@ test('a worker without a torch is escorted by an off-watch soldier; the pair is 
   });
 });
 
-test('a marked night order wakes an available sleeping soldier for escort', async ({ page }) => {
+test('a global night mark recalls a distant on-watch soldier for escort', async ({ page }) => {
   const errors = await openGame(page);
   expect(await sim(page, 'nightMarkedOrderWakesSleepingEscort', {})).toEqual({
     escortAssigned: true,
     escortWasOnWatch: true,
+    markedWithoutSelection: true,
+    guardStartedOutsideEscortRange: true,
     guardAwake: true,
+    guardActivity: 'escortSettler',
     workerWorking: true,
     escortStayedAssigned: true,
     guardDidNotHunt: true,

@@ -53,8 +53,14 @@ export function tickPet(s, tick) {
   const kind = petKindOf(s);
   s.isIdle = false;
   if (kind !== 'ghost') {
-    s.petHunger = (s.petHunger || 0) + tick.dt / config().hungerSeconds * (s.petSleep > 0 ? 0.5 : 1);
-    s.petHungry = isPetHungry(s);
+    if (game.gameMode === 'menu' && game.menuScene === 'hunt') {
+      // The menu hunt has no food stock or worker to feed its showcase pet.
+      s.petHunger = 0;
+      s.petHungry = false;
+    } else {
+      s.petHunger = (s.petHunger || 0) + tick.dt / config().hungerSeconds * (s.petSleep > 0 ? 0.5 : 1);
+      s.petHungry = isPetHungry(s);
+    }
   }
   if (s.isPossessed) { s.petSleep = 0; playerControlled(s, tick); s.activity = 'playerControlled'; return; }
   if (kind === 'ghost') { s.activity = tickGhost(s, tick); return; }

@@ -30,7 +30,7 @@ export function reserveCorpseMeals(tick) {
   if (tick.demonCorpseMeals) return tick.demonCorpseMeals;
   const reservations = new Map();
   const reserved = new Set();
-  const meals = [...game.corpses, ...campMeals()];
+  const meals = [...game.corpses, ...campMeals()].filter(meal => !(meal.corpse || meal).boarSkeleton);
   for (const settler of game.settlers) {
     if (settler.hp <= 0 || settler.hp >= settler.maxHp || settler.isPossessed || settler.leaving || settler.sacrificeAt ||
       !(getDefinition('settlerTypes', settler.type) || {}).eatsCorpses) continue;
@@ -150,9 +150,10 @@ export function tendCorpses(s, tick) {
     return true;
   }
   if (s.carrying || hasPlayerOrderFor(s, tick)) return false; // (an order of the player's first, #279)
-  let corpse = s.butcherTarget && game.corpses.includes(s.butcherTarget) && !reservedMeals.has(s.butcherTarget) ? s.butcherTarget : null;
+  let corpse = s.butcherTarget && game.corpses.includes(s.butcherTarget) &&
+    !s.butcherTarget.boarSkeleton && !reservedMeals.has(s.butcherTarget) ? s.butcherTarget : null;
   if (!corpse) {
-    corpse = game.corpses.filter(c => !reservedMeals.has(c) && !tick.raiseAssignments.has(c) && reachable(s, c))
+    corpse = game.corpses.filter(c => !c.boarSkeleton && !reservedMeals.has(c) && !tick.raiseAssignments.has(c) && reachable(s, c))
       .sort((a, b) => near(a, s) - near(b, s))[0] || null;
   }
   s.butcherTarget = corpse;

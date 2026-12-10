@@ -35,10 +35,15 @@ export function findEscort(s, allowOnWatch = false) {
   if (assigned && hasActiveEscort(s)) return assigned;
   const candidates = game.settlers.filter(o =>
     o !== s && (o.role === 'soldier' || o.role === 'archer') &&
-    !o.isPossessed && !o.towerAssignment && !o.carrying && !o.escortingId &&
-    Math.hypot(o.x - s.x, o.y - s.y) < ((GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120) * 2
+    !o.isPossessed && !o.towerAssignment && !o.carrying && !o.escortingId
   );
-  return candidates.find(o => !onWatch(o)) || (allowOnWatch ? candidates.find(onWatch) : null);
+  const range = ((GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120) * 2;
+  const nearby = candidates.filter(o => Math.hypot(o.x - s.x, o.y - s.y) < range);
+  // A marked night order can recall a watchman from the far side of the perimeter.
+  return nearby.find(o => !onWatch(o)) ||
+    (allowOnWatch && (nearby.find(onWatch) ||
+      candidates.filter(onWatch).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0])) ||
+    null;
 }
 
 function releaseEscort(s) {
@@ -70,6 +75,21 @@ function selectedNightOrderTarget(s) {
 
 function hasSelectedNightOrder(s) {
   return !!selectedNightOrderTarget(s);
+}
+
+function needsEscortForNightOrder(s, tick) {
+  if (s.role !== 'worker') return false;
+  const outsideReach = target => {
+    const reach = nightReach(s, target);
+    return reach !== Infinity && Math.hypot(target.x - townHall.x, target.y - townHall.y) > reach;
+  };
+  const manualTarget = selectedNightOrderTarget(s);
+  const markedOrderNeedsEscort = s.drowsy && (
+    tick.markedResources.some(r =>
+      r.priority > 0 && !r.nightOrderBlocked && !r.unreachableOrderBlocked && outsideReach(r)
+    ) || game.blueprints.some(outsideReach)
+  );
+  return (!!manualTarget && outsideReach(manualTarget)) || markedOrderNeedsEscort;
 }
 
 export function prepareSelectedNightOrder(s, tick) {
@@ -193,39 +213,28 @@ export function tickNight() {
 
 // Settlers awake outside the light go to a storage for a crafted torch before heading back out.
 export function fetchNightTorch(s, tick) {
-  if (!isNight() || !needsTorches() || s.asleep || s.torchInHand || s.torchNight === game.nightId ||
+  if (!isNight() || !needsTorches() || s.asleep || s.torchInHand ||
     s.isPossessed || !(onWatch(s) || onFuelDuty(s) || waveDue() || upForTents(s) || s.drowsy || s.temporary !== undefined)) return false;
   if (s.escortId && hasActiveEscort(s)) return false;
   if (s.escortId) releaseEscort(s);
   if (!s.torchPickup) {
     const lit = getLights().some(l => l.r > 0 && Math.hypot(l.x - s.x, l.y - s.y) < l.r * 0.8);
-    if (!(getFreeStock('torches') > 0)) {
+    const needsEscort = needsEscortForNightOrder(s, tick);
+    if (s.torchNight === game.nightId && !needsEscort) return false;
+    if (!(getFreeStock('torches') > 0) || s.torchNight === game.nightId) {
       const orders = s.role === 'worker' && s.drowsy
         ? tick.markedResources.filter(r => r.priority > 0 && !r.unreachableOrderBlocked)
         : [];
       if (orders.length && !game.blueprints.length && orders.every(r => r.raftRequired) && !hasTwoFreeRafts()) return false;
-      const manualTarget = selectedNightOrderTarget(s);
-      const manualTargetReach = manualTarget && nightReach(s, manualTarget);
-      const needsEscortForOrder = s.role === 'worker' && s.drowsy && (
-        tick.markedResources.some(r => {
-          if (!(r.priority > 0) || r.nightOrderBlocked || r.unreachableOrderBlocked) return false;
-          const reach = nightReach(s, r);
-          return reach !== Infinity && Math.hypot(r.x - townHall.x, r.y - townHall.y) > reach;
-        }) || game.blueprints.some(bp => {
-          const reach = nightReach(s, bp);
-          return reach !== Infinity && Math.hypot(bp.x - townHall.x, bp.y - townHall.y) > reach;
-        }) || (manualTarget && manualTargetReach !== Infinity &&
-          Math.hypot(manualTarget.x - townHall.x, manualTarget.y - townHall.y) > manualTargetReach)
-      );
-      if (lit && !needsEscortForOrder) return false;
-      const escort = findEscort(s, needsEscortForOrder);
+      if (lit && !needsEscort) return false;
+      const escort = findEscort(s, needsEscort);
       if (escort) {
         s.escortId = escort.id;
         escort.escortingId = s.id;
         says(escort, 'nightEscort');
         return true;
       }
-      return needsEscortForOrder;
+      return needsEscort;
     }
     if (s.carrying || lit) return false;
     s.torchPickup = true;

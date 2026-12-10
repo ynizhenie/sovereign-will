@@ -43,6 +43,65 @@ Object.assign(window.sim, (() => {
     return r;
   }
 
+  // A boar skeleton is gathered for bones by undead workers and delivered to the town hall as a resource.
+  function boarSkeletonBones({ seed = 'undead-boar-bones' } = {}) {
+    asUndead(seed);
+    clearResources();
+    const worker = createSettler('zombie', 40, nearHall(2, 2).x, nearHall(2, 2).y);
+    settlers = [worker];
+    const skeleton = { ...nearHall(3, 2), radius: 11, side: 'neutral', kind: 'boar', age: 0, wormsTaken: true, boarSkeleton: true };
+    corpses = [skeleton];
+    const bonesBefore = Number(stock.bones || 0);
+    let carriedBones = false;
+    run(8, { each: () => { if (worker.carrying?.type === 'bones') carriedBones = true; } });
+    const undead = { gone: !corpses.includes(skeleton), carriedBones, bonesDelivered: stock.bones - bonesBefore };
+
+    sides.player.faction = 'humans';
+    start(`${seed}-human`);
+    clearResources();
+    const human = createSettler('normal', 41, nearHall(2, 2).x, nearHall(2, 2).y);
+    settlers = [human];
+    const humanSkeleton = { ...nearHall(3, 2), radius: 11, side: 'neutral', kind: 'boar', age: 0, wormsTaken: true, boarSkeleton: true };
+    corpses = [humanSkeleton];
+    run(4);
+    return { undead, humanLeavesSkeleton: corpses.includes(humanSkeleton) };
+  }
+
+  // An undead hunter's boar meat rots; gathering the resulting skeleton takes the normal butchering time.
+  function undeadBoarButchering({ seed = 'undead-boar-butcher' } = {}) {
+    asUndead(seed);
+    clearResources();
+    const soldier = createSettler('zombie', 42, nearHall(2, 2).x, nearHall(2, 2).y);
+    Object.assign(soldier, { role: 'soldier', weapon: 'sword' });
+    settlers = [soldier];
+    const boar = { ...nearHall(2, 2), hp: 0, maxHp: GAME_CONFIG.mapResources.boar.hp, isCarcass: true, collector: soldier, butcher: 0 };
+    boars = [boar];
+    corpses = [];
+    const bonesBefore = Number(stock.bones || 0), rotBefore = Number(stock.rot || 0);
+    const butcherSeconds = GAME_CONFIG.mapResources.boar.butcherSeconds;
+    huntBoar(soldier, boar, { dt: butcherSeconds });
+    const carrying = soldier.carrying?.items || (soldier.carrying ? [soldier.carrying] : []);
+    const carriedRot = carrying.find(item => item.type === 'rot')?.amount || 0;
+    const carriedRawMeat = carrying.find(item => item.type === 'rawMeat')?.amount || 0;
+    soldier.x = townHall.x;
+    soldier.y = townHall.y;
+    goDeliver(soldier, { dt: 1 });
+    const butcher = {
+      carriedRot, carriedRawMeat,
+      bonesDelivered: stock.bones - bonesBefore,
+      rotDelivered: stock.rot - rotBefore,
+      skeletonCreated: corpses.some(corpse => corpse.boarSkeleton)
+    };
+
+    const skeleton = corpses.find(corpse => corpse.boarSkeleton);
+    const gatherer = createSettler('zombie', 43, nearHall(2, 2).x, nearHall(2, 2).y);
+    settlers = [gatherer];
+    workResource(gatherer, skeleton, { dt: butcherSeconds / 2, resourceKind: { get: () => 'boar_skeleton' } });
+    const remainsAfterHalf = corpses.includes(skeleton);
+    workResource(gatherer, skeleton, { dt: butcherSeconds / 2, resourceKind: { get: () => 'boar_skeleton' } });
+    return { butcher, skeleton: { remainsAfterHalf, gathered: !corpses.includes(skeleton), carrying: gatherer.carrying?.type || null } };
+  }
+
   // A zombie given a bow becomes a skeleton, and a zombie again when the bow's taken away
   function bowMakesSkeleton({ seed = 'undead-bow' } = {}) {
     asUndead(seed);
@@ -404,5 +463,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { undeadRaiseFromAfar: raiseFromAfar, undeadRotSpent: rotSpent, undeadColony, bowMakesSkeleton, necromancerRaises, necromancerControl, soulsAndGhosts, necromancerHeals, undeadBlight: blight, undeadEnemies, undeadGhostFlight: ghostFlight, zombiesDrownFollowingNecromancer };
+  return { undeadRaiseFromAfar: raiseFromAfar, undeadRotSpent: rotSpent, undeadColony, boarSkeletonBones, undeadBoarButchering, bowMakesSkeleton, necromancerRaises, necromancerControl, soulsAndGhosts, necromancerHeals, undeadBlight: blight, undeadEnemies, undeadGhostFlight: ghostFlight, zombiesDrownFollowingNecromancer };
 })());

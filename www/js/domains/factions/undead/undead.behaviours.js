@@ -98,7 +98,7 @@ export function necromancy(s, tick) {
     // not one with an enemy close to it: it would go for it and step back again (#232)
     const guarded = c => game.enemies.some(en => en.hp > 0 && Math.hypot(en.x - c.x, en.y - c.y) < GAME_CONFIG.morale.necroCorpseClear);
     for (const c of game.corpses) {
-      if (tick.raiseAssignments.has(c) || (c.raisedBy && c.raisedBy !== s && c.raisedBy.hp > 0) ||
+      if (c.boarSkeleton || tick.raiseAssignments.has(c) || (c.raisedBy && c.raisedBy !== s && c.raisedBy.hp > 0) ||
         dist(c) > necro.seekRange || guarded(c)) continue; // (#326: it goes for one far off, not stands)
       if (!corpse || dist(c) < dist(corpse)) corpse = c;
     }
@@ -287,7 +287,7 @@ export function collectBones(s, tick) {
   const reach = getBaseRadius() + 3 * TILE_SIZE;
   // (not one lying by a grave: it keeps the grave working, #253)
   const graves = game.buildings.filter(b => b.type === 'grave');
-  const corpse = game.corpses.filter(k => !tick.raiseAssignments.has(k) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= reach && !graves.some(g => liesBy(k, g)))
+  const corpse = game.corpses.filter(k => !k.boarSkeleton && !tick.raiseAssignments.has(k) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= reach && !graves.some(g => liesBy(k, g)))
     .sort((a, b) => dist(a) - dist(b))[0];
   if (!corpse) { s.boneTimer = 0; return false; }
   tick.raiseAssignments.add(corpse);
@@ -394,10 +394,10 @@ export function corpsesToGraves(s, tick) {
   const grave = graves.filter(room).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
   if (!grave) return false;
   const taken = new Set(game.settlers.filter(o => o !== s && o.corpseTarget).map(o => o.corpseTarget));
-  let corpse = s.corpseTarget && game.corpses.includes(s.corpseTarget) ? s.corpseTarget : null;
+  let corpse = s.corpseTarget && game.corpses.includes(s.corpseTarget) && !s.corpseTarget.boarSkeleton ? s.corpseTarget : null;
   if (!corpse) {
     const near = Math.max(getBaseRadius(), 0) + 6 * TILE_SIZE;
-    corpse = game.corpses.filter(k => !taken.has(k) && !tick.raiseAssignments.has(k) && !graves.some(g => byGrave(k, g)) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= near)
+    corpse = game.corpses.filter(k => !k.boarSkeleton && !taken.has(k) && !tick.raiseAssignments.has(k) && !graves.some(g => byGrave(k, g)) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= near)
       .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0] || null;
   }
   s.corpseTarget = corpse;

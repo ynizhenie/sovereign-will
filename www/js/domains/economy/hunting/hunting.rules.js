@@ -53,6 +53,11 @@ function endRest(boar) {
 }
 
 function moveBoar(boar, x, y) {
+  if (game.gameMode === 'menu' && game.menuScene === 'hunt') {
+    const edge = (BORDER_MARGIN + 1) * TILE_SIZE;
+    x = Math.max(edge, Math.min(game.WORLD_WIDTH - edge, x));
+    y = Math.max(edge, Math.min(game.WORLD_HEIGHT - edge, y));
+  }
   const dx = x - boar.x, dy = y - boar.y;
   if (dx) boar.faceX = Math.sign(dx);
   boar.step = ((boar.step || 0) + Math.hypot(dx, dy)) % 1000;
@@ -91,8 +96,12 @@ export function makeBoarFlee(boar, sourceX, sourceY, seekHide = true, wary = fal
       let grassDistance = Math.hypot(grass.x - boar.x, grass.y - boar.y);
       return grassDistance < nearestDistance ? grass : nearest;
     });
-    boar.targetX = boar.hideTarget.x;
-    boar.targetY = boar.hideTarget.y;
+    if (game.gameMode === 'menu' && game.menuScene === 'hunt') {
+      keepInZone(boar, boar.hideTarget.x, boar.hideTarget.y);
+    } else {
+      boar.targetX = boar.hideTarget.x;
+      boar.targetY = boar.hideTarget.y;
+    }
   } else {
     const edge = (BORDER_MARGIN + 1) * TILE_SIZE;
     keepInZone(boar, Math.max(edge, Math.min(game.WORLD_WIDTH - edge, boar.x + dx / distance * fleeDistance)), Math.max(edge, Math.min(game.WORLD_HEIGHT - edge, boar.y + dy / distance * fleeDistance)));
@@ -107,6 +116,11 @@ function keepInZone(boar, x, y) {
     const d = Math.max(1, Math.hypot(townHall.x - boar.x, townHall.y - boar.y));
     x = boar.x + (townHall.x - boar.x) / d * 40; y = boar.y + (townHall.y - boar.y) / d * 40;
   }
+  if (game.gameMode === 'menu' && game.menuScene === 'hunt') {
+    const edge = (BORDER_MARGIN + 1) * TILE_SIZE;
+    x = Math.max(edge, Math.min(game.WORLD_WIDTH - edge, x));
+    y = Math.max(edge, Math.min(game.WORLD_HEIGHT - edge, y));
+  }
   boar.targetX = x; boar.targetY = y;
 }
 
@@ -116,12 +130,36 @@ const MENU_HUNT_BOAR_RESPAWN_SECONDS = 8;
 /** @type {{ boars: any[] | null, length: number, tick: number, count: number }} */
 let baseBoars = { boars: null, length: -1, tick: 0, count: 0 };
 
+function spawnMenuHuntBoar() {
+  const view = getViewRect(-TILE_SIZE);
+  const width = view.x1 - view.x0, height = view.y1 - view.y0;
+  if (width <= 0 || height <= 0) return null;
+  const pickPoint = () => ({
+    x: view.x0 + rand() * width,
+    y: view.y0 + rand() * height
+  });
+  const inView = point => point.x >= view.x0 && point.x <= view.x1 &&
+    point.y >= view.y0 && point.y <= view.y1;
+  return spawnResource('boar', null, null, 0, pickPoint, inView);
+}
+
 // A new boar every 25 s while there are fewer than BOAR_LIMIT; faster behind the menu's hunt scene.
 export function tickBoarRespawn(dt) {
   if (game.plagueMode) return;
   const isMenuHunt = game.gameMode === 'menu' && game.menuScene === 'hunt';
-  const respawnSeconds = isMenuHunt ? MENU_HUNT_BOAR_RESPAWN_SECONDS : BOAR_RESPAWN_SECONDS;
-  if (isMenuHunt) game.boarRespawnTimer = Math.min(game.boarRespawnTimer, respawnSeconds);
+  if (isMenuHunt) {
+    game.boarRespawnTimer = Math.min(game.boarRespawnTimer, MENU_HUNT_BOAR_RESPAWN_SECONDS);
+    if (game.boars.length >= BOAR_LIMIT) {
+      game.boarRespawnTimer = MENU_HUNT_BOAR_RESPAWN_SECONDS;
+      return;
+    }
+    game.boarRespawnTimer -= dt;
+    if (game.boarRespawnTimer <= 0) {
+      game.boarRespawnTimer = spawnMenuHuntBoar() ? MENU_HUNT_BOAR_RESPAWN_SECONDS : 5;
+    }
+    return;
+  }
+  const respawnSeconds = BOAR_RESPAWN_SECONDS;
   const territory = hasTerritory();
   if (territory && GAME_CONFIG.continent.guaranteedStartBoars === false) {
     game.territoryBoarRespawnsPending = 0;
@@ -238,8 +276,8 @@ export function tickBoars(tickDt) {
             b.fleeTimer = 0;
             return;
           }
-          b.x = b.hideTarget.x;
-          b.y = b.hideTarget.y;
+          if (game.gameMode === 'menu' && game.menuScene === 'hunt') moveBoar(b, b.hideTarget.x, b.hideTarget.y);
+          else { b.x = b.hideTarget.x; b.y = b.hideTarget.y; }
           b.hidden = true;
           b.hideTimer = 2;
           b.fleeTimer = 0;

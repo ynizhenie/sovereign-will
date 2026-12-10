@@ -130,12 +130,67 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
   });
 }
 
-test('a soldier attacks a hidden boar immediately when no dog or hellhound follows', async ({ page }) => {
+for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 'demons', type: 'beast' }]) {
+  test(`a soldier keeps his hidden boar target while his ${type} is hungry or on cooldown`, async ({ page }) => {
+    const errors = await start(page, faction);
+    const result = await page.evaluate(async petType => {
+      const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+      window.sim.helpers.clearResources();
+      game.enemies = [];
+      game.fogEnabled = false;
+      const hunter = settlers.find(s => s.type === 'normal' || s.type === 'demon');
+      Object.assign(hunter, { role: 'soldier', weapon: 'sword', x: townHall.x + 180, y: townHall.y });
+      spawnSettler(petType);
+      const pet = settlers.find(s => s.type === petType);
+      Object.assign(pet, { x: hunter.x + 30, y: hunter.y, petHunger: 1.1, petHungry: true, flushAfter: game.pathTick + 60 });
+      game.settlers = [hunter, pet];
+      const grass = addMapResource('grass', hunter.x + 10, hunter.y);
+      const boar = { x: hunter.x + 5, y: hunter.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
+      game.boars = [boar];
+      huntBoar(hunter, boar, { dt: 1 / 60, isWaveActive: false });
+      return { waitsForPet: hunter.huntingBoar === boar && boar.hidden };
+    }, type);
+    expect(result.waitsForPet).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 'demons', type: 'beast' }]) {
+  test(`the menu hunt keeps its ${type} able to flush a boar`, async ({ page }) => {
+    const errors = await start(page, faction);
+    const result = await page.evaluate(async petType => {
+      const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
+      window.sim.helpers.clearResources();
+      game.enemies = [];
+      game.gameMode = 'menu';
+      game.menuScene = 'hunt';
+      const hunter = settlers.find(s => s.type === 'normal' || s.type === 'demon');
+      Object.assign(hunter, { role: 'soldier', weapon: 'sword', x: townHall.x + 180, y: townHall.y });
+      spawnSettler(petType);
+      const pet = settlers.find(s => s.type === petType);
+      Object.assign(pet, { x: hunter.x + 25, y: hunter.y, petSleep: 0 });
+      game.settlers = [hunter, pet];
+      tickPet(pet, { dt: GAME_CONFIG.pets.hungerSeconds + 1, isWaveActive: false });
+      const hungry = pet.petHungry;
+      const grass = addMapResource('grass', hunter.x + 10, hunter.y);
+      const boar = { x: pet.x, y: pet.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
+      hunter.huntingBoar = boar;
+      game.boars = [boar];
+      tickPet(pet, { dt: 1 / 60, isWaveActive: false });
+      return { hungry, flushed: !boar.hidden };
+    }, type);
+    expect(result).toEqual({ hungry: false, flushed: true });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a soldier drops its hidden boar target when no dog or hellhound follows', async ({ page }) => {
   const errors = await start(page, 'humans');
   const result = await page.evaluate(async () => {
     const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
     window.sim.helpers.clearResources();
     game.enemies = [];
+    game.fogEnabled = false;
     const soldier = settlers.find(s => s.type === 'normal');
     Object.assign(soldier, { role: 'soldier', weapon: 'sword', attackCooldown: 0 });
     const grass = addMapResource('grass', soldier.x + 20, soldier.y);
@@ -145,11 +200,66 @@ test('a soldier attacks a hidden boar immediately when no dog or hellhound follo
     };
     game.settlers = [soldier];
     game.boars = [boar];
+    soldier.markTarget = boar;
     const hp = boar.hp;
     huntBoar(soldier, boar, { dt: 1 / 60, isWaveActive: false });
-    return { attacked: boar.hp < hp, selectedTarget: soldier.huntingBoar === boar };
+    return { attacked: boar.hp < hp, targetCleared: soldier.huntingBoar === null && soldier.markTarget === null };
   });
-  expect(result).toEqual({ attacked: true, selectedTarget: true });
+  expect(result).toEqual({ attacked: false, targetCleared: true });
+  expect(errors).toEqual([]);
+});
+
+test('a soldier drops its hidden boar target when its dog is committed to another raft', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(async () => {
+    const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+    window.sim.helpers.clearResources();
+    game.enemies = [];
+    game.fogEnabled = false;
+    const hunter = settlers.find(s => s.type === 'normal');
+    Object.assign(hunter, { role: 'soldier', weapon: 'sword', attackCooldown: 0, x: townHall.x + 180, y: townHall.y });
+    spawnSettler('dog');
+    const dog = settlers.find(s => s.type === 'dog');
+    const keeper = {
+      id: 999999, role: 'soldier', weapon: 'sword', hp: 100,
+      x: hunter.x + 1000, y: hunter.y, raftTrip: { stage: 'approach' }, onRaft: false
+    };
+    Object.assign(dog, { x: hunter.x + 50, y: hunter.y, petHunger: 0, petHungry: false, petSleep: 0, flushAfter: 0, raftCompanionId: keeper.id });
+    game.settlers = [hunter, dog, keeper];
+    const grass = addMapResource('grass', hunter.x + 10, hunter.y);
+    const boar = { x: hunter.x + 5, y: hunter.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
+    game.boars = [boar];
+    hunter.markTarget = boar;
+    const hp = boar.hp;
+    huntBoar(hunter, boar, { dt: 1 / 60, isWaveActive: false });
+    return { attacked: boar.hp < hp, targetCleared: hunter.huntingBoar === null && hunter.markTarget === null };
+  });
+  expect(result).toEqual({ attacked: false, targetCleared: true });
+  expect(errors).toEqual([]);
+});
+
+test('a soldier drops its hidden boar target when no pet is assigned to him', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(async () => {
+    const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+    window.sim.helpers.clearResources();
+    game.enemies = [];
+    game.fogEnabled = false;
+    const hunter = settlers.find(s => s.type === 'normal');
+    Object.assign(hunter, { role: 'soldier', weapon: 'sword', attackCooldown: 0, x: townHall.x + 180, y: townHall.y });
+    spawnSettler('dog');
+    const dog = settlers.find(s => s.type === 'dog');
+    Object.assign(dog, { x: hunter.x + 700, y: hunter.y, petHunger: 0, petHungry: false, petSleep: 0, flushAfter: 0 });
+    game.settlers = [hunter, dog];
+    const grass = addMapResource('grass', hunter.x + 10, hunter.y);
+    const boar = { x: hunter.x + 5, y: hunter.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
+    game.boars = [boar];
+    hunter.markTarget = boar;
+    const hp = boar.hp;
+    huntBoar(hunter, boar, { dt: 1 / 60, isWaveActive: false });
+    return { attacked: boar.hp < hp, targetCleared: hunter.huntingBoar === null && hunter.markTarget === null };
+  });
+  expect(result).toEqual({ attacked: false, targetCleared: true });
   expect(errors).toEqual([]);
 });
 

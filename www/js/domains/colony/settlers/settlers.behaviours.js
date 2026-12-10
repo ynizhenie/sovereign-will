@@ -48,7 +48,7 @@ import { raidOrders, restWhileRaid } from '../../../modes/endless/index.js';
 const RESOURCES_EVERY = 10;
 /** @type {{ tick: number, epoch: number, stamps: any[], state: any } | null} */
 let resourceCache = null;
-const resourceLists = () => [...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]), game.buildings, game.farmZones, game.waterTiles];
+const resourceLists = () => [...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]), game.corpses, game.buildings, game.farmZones, game.waterTiles];
 function resourceState() {
   const stamps = resourceLists().flatMap(listStamp);
   const kept = resourceCache;
@@ -59,7 +59,8 @@ function resourceState() {
   const kindOfList = new Map(Object.entries(GAME_CONFIG.mapResources).map(([kind, def]) => [game[def.list], kind]));
   const known = new Map();
   // (#299) only on the base's land: settlers work nowhere else
-  const allResources = getWorkableResources((r, list) => known.set(r, kindOfList.get(list)));
+  const allResources = getWorkableResources((r, list) => known.set(r,
+    kindOfList.get(list) || (list === game.corpses && r.boarSkeleton ? 'boar_skeleton' : null)));
   const resourceKind = { get: r => { if (!known.has(r)) known.set(r, getMapResourceKind(r)); return known.get(r); } };
   // player-marked resources, then anything blocking a door (worked as if marked with priority 1)
   const doorBlockers = findDoorBlockers(allResources, resourceKind);

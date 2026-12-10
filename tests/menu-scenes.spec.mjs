@@ -38,7 +38,9 @@ test('each menu scene works behind the menu, including the island raft route (#2
     };
   }, name);
   const hunt = await scene('hunt');
-  expect(hunt).toMatchObject({ settlers: [['spear', 'none', false, null, false, false]], boars: 3, shoreViolations: [] });
+  expect(hunt.settlers[0]).toEqual(['spear', 'none', false, null, false, false]);
+  expect(hunt.settlers.length).toBeLessThanOrEqual(2);
+  expect(hunt).toMatchObject({ boars: 3, shoreViolations: [] });
   expect(hunt.palms).toBe(0);
   expect(['grassland', 'savanna']).toContain(hunt.terrain.biome);
   expect(hunt.terrain.desert).toBe(0);
@@ -324,12 +326,12 @@ test('the island settler crosses by raft, gathers, and delivers to storage', asy
   expect(result.berries + result.herbs).toBeGreaterThan(0);
 });
 
-test('the hunter and island settler cycle through ready factions when tapped', async ({ page }) => {
+test('the hunter keeps his scene faction when tapped, while the island settler still cycles factions', async ({ page }) => {
   await page.goto('/');
   await opened(page);
   const result = await page.evaluate(() => {
     const ready = Object.values(GAME_CONFIG.factions).filter(faction => faction.ready).map(faction => faction.id);
-    const cycle = scene => {
+    const tapSceneCharacter = scene => {
       menuWorld.characterFaction = 'humans';
       enterMenuWorld(scene);
       const character = game.settlers[0];
@@ -338,7 +340,7 @@ test('the hunter and island settler cycle through ready factions when tapped', a
         view.left + view.width / 2 + (character.x - camera.x) * menuWorld.viewScale,
         view.top + view.height / 2 + (character.y - camera.y) * menuWorld.viewScale
       );
-      return ready.map(() => {
+      const snapshots = ready.map(() => {
         tapCharacter();
         return {
           faction: menuWorld.faction,
@@ -349,15 +351,18 @@ test('the hunter and island settler cycle through ready factions when tapped', a
           backpack: !!character.backpack
         };
       });
+      return { initialFaction: snapshots[0].faction, snapshots };
     };
-    return { ready, hunt: cycle('hunt'), islands: cycle('islands') };
+    return { ready, hunt: tapSceneCharacter('hunt'), islands: tapSceneCharacter('islands') };
   });
   expect(result.ready).toContain('humans');
   const humanIndex = result.ready.indexOf('humans');
   const expectedCycle = result.ready.slice(humanIndex + 1).concat(result.ready.slice(0, humanIndex + 1));
+  expect(result.ready).toContain(result.hunt.initialFaction);
+  expect(result.hunt.snapshots.map(character => character.faction)).toEqual(Array(result.ready.length).fill(result.hunt.initialFaction));
   for (const [scene, role] of [['hunt', 'soldier'], ['islands', 'worker']]) {
-    expect(result[scene].map(character => character.faction)).toEqual(expectedCycle);
-    for (const character of result[scene]) {
+    if (scene === 'islands') expect(result[scene].snapshots.map(character => character.faction)).toEqual(expectedCycle);
+    for (const character of result[scene].snapshots) {
       expect(character.type).toBe(character.expectedType);
       expect(character.role).toBe(role);
       expect(character.backpack).toBe(false);
@@ -1031,6 +1036,35 @@ test('the menu demon drops butchering as soon as a new group attacks', async ({ 
     };
   });
   expect(result).toEqual({ fighting: true, butcherTarget: null, butcherTimer: 0, workKind: null });
+});
+
+test('demons do not butcher boar skeletons anywhere in the game', async ({ page }) => {
+  await page.goto('/');
+  await opened(page);
+  const result = await page.evaluate(async () => {
+    const { tendCorpses, reserveCorpseMeals } = await import('/js/domains/factions/demons/demons.camp.js');
+    const { createSettlerTick } = await import('/js/domains/colony/settlers/settlers.behaviours.js');
+    enterMenuWorld('demon');
+    const demon = settlers[0];
+    demon.hp = demon.maxHp - 10;
+    game.gameMode = 'endless';
+    sides.player.faction = 'demons';
+    const skeleton = { x: demon.x + 10, y: demon.y, radius: 11, side: 'neutral', kind: 'boar', boarSkeleton: true };
+    game.corpses = [skeleton];
+    const tick = createSettlerTick(1 / 60);
+    const reservedAsMeal = reserveCorpseMeals(tick).has(demon);
+    const tookAction = tendCorpses(demon, tick);
+    return {
+      reservedAsMeal,
+      tookAction,
+      corpseRemains: game.corpses.includes(skeleton),
+      butcherTarget: demon.butcherTarget || null,
+      workKind: demon.workKind || null
+    };
+  });
+  expect(result).toEqual({
+    reservedAsMeal: false, tookAction: false, corpseRemains: true, butcherTarget: null, workKind: null
+  });
 });
 
 test('the menu demon stops eating or butchering after a distant archer hits it', async ({ page }) => {

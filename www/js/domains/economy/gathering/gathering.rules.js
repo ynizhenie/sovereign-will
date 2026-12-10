@@ -82,6 +82,12 @@ export function getWorkableResources(found = () => {}) {
       found(pile, game.loot);
     }
   }
+  for (const corpse of game.corpses) {
+    if (corpse.boarSkeleton && inTerritory(corpse.x, corpse.y)) {
+      all.push(corpse);
+      found(corpse, game.corpses);
+    }
+  }
   const plot = take(game.farmPlots);
   for (const p of game.farmPlots) if (p.growth >= 100) plot(p);
   // (#326) a boar in the dark isn't seen: a worker doesn't go for it (canSettlerHarvest), a soldier goes looking
@@ -118,6 +124,7 @@ export function getMapResourceDef(kind) {
 
 // Which GAME_CONFIG.mapResources entry an object on the map is, by the list it's in
 export function getMapResourceKind(resource) {
+  if (resource.boarSkeleton && game.corpses.includes(resource)) return 'boar_skeleton';
   for (const [kind, def] of Object.entries(GAME_CONFIG.mapResources)) {
     if (game[def.list].includes(resource)) return kind;
   }
