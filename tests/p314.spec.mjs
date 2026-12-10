@@ -74,10 +74,12 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
   test(`a ${type} stays awake and flushes its keeper's hunted boar`, async ({ page }) => {
     const errors = await start(page, faction);
     const result = await page.evaluate(async petType => {
+      const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
+      const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
+      window.sim.helpers.clearResources();
+      game.enemies = [];
+      game.fogEnabled = false;
       const spot = { x: townHall.x + 180, y: townHall.y };
-      for (const list of ['trees', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'naturalRocks', 'waterTiles', 'cacti']) {
-        game[list] = game[list].filter(o => Math.hypot(o.x - spot.x, o.y - spot.y) > 180);
-      }
       spawnSettler(petType);
       const pet = settlers.find(s => s.type === petType);
       let soldier = settlers.find(s => s.type === 'normal' || s.type === 'demon');
@@ -95,18 +97,16 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       const target = { x: targetGrass.x, y: targetGrass.y, hp: 30, maxHp: 30, hidden: true, hideTarget: targetGrass, hideTimer: 99, wanderTimer: 0, wanderInterval: 4, targetX: targetGrass.x, targetY: targetGrass.y };
       game.boars = [decoy, target];
 
-      const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
-      const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
       const tick = { dt: 1 / 60, isWaveActive: false };
       huntBoar(soldier, target, tick);
-      const waitingX = soldier.x;
+      const waiting = { x: soldier.x, y: soldier.y };
       let decoyHiddenWhenTargetFlushed = false;
       for (let frame = 0; frame < 60 * 15 && target.hidden; frame++) {
         huntBoar(soldier, target, tick);
         tickPet(pet, tick);
         if (!target.hidden) decoyHiddenWhenTargetFlushed = decoy.hidden;
       }
-      const hunterWaited = Math.hypot(soldier.x - waitingX, soldier.y - spot.y) < 1;
+      const hunterWaited = Math.hypot(soldier.x - waiting.x, soldier.y - waiting.y) < 1;
       const petWoke = pet.petSleep === 0;
       const distanceBeforeChasing = Math.hypot(target.x - soldier.x, target.y - soldier.y);
       huntBoar(soldier, target, tick);
@@ -340,7 +340,10 @@ test('a hellhound eats a corpse by itself when hungry (#314)', async ({ page }) 
   const r = await page.evaluate(() => {
     spawnSettler('beast');
     const beast = settlers.find(s => s.type === 'beast');
-    beast.petHunger = 1; foodMix = {}; stock.food = 0; stock.rawMeat = 0; stock.cookedMeat = 0; stock.rawFish = 0; stock.cookedFish = 0; stock.bread = 0; stock.berries = 0; stock.apples = 0; // (none at all: a settler would feed it first)
+    window.sim.helpers.clearResources();
+    game.enemies = [];
+    game.settlers = [beast]; // A worker could gather food and feed it before it reaches the corpse.
+    beast.petHunger = 1;
     // (the corpse lies away from the hall, on the beast's side of it: where the beast comes out depends on which cell by the
     // hall is free at that moment, and 70 px to its right was sometimes inside the hall, where it can't get)
     const away = Math.atan2(beast.y - townHall.y, beast.x - townHall.x);
