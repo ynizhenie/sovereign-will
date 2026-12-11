@@ -368,7 +368,7 @@ function attachRaftCompanions(settler, land) {
       .filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0)
       .reduce((best, candidate) =>
         !best || Math.hypot(candidate.x - pet.x, candidate.y - pet.y) < Math.hypot(best.x - pet.x, best.y - pet.y)
-          ? candidate : best, null);
+          ? candidate : best, /** @type {Settler | null} */ (null));
     if (keeper !== settler || Math.hypot(settler.x - pet.x, settler.y - pet.y) >= 20 * TILE_SIZE) continue;
     if (getReachSteps(getSettlerReach(pet, true), gx, gy) < 0) continue;
     pet.raftCompanionId = settler.id;
@@ -805,8 +805,7 @@ export function returnRaftToDock(settler) {
   if (!trip || trip.stage === 'returning') return;
   const dock = trip.dock;
   if (!game.buildings.includes(dock) || dock.type !== 'dock') {
-    settler.raftTrip = null;
-    releaseRaftCompanions(settler);
+    if (trip.stage === 'working') startRaftTrip(settler, trip.originLand.x, trip.originLand.y);
     return;
   }
   if (trip.raft.passenger && trip.raft.passenger !== settler) return;

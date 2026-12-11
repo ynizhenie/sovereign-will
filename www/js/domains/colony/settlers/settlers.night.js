@@ -234,7 +234,7 @@ export function fetchNightTorch(s, tick) {
         says(escort, 'nightEscort');
         return true;
       }
-      return needsEscort;
+      return needsEscort && hasSelectedNightOrder(s);
     }
     if (s.carrying || lit) return false;
     s.torchPickup = true;
@@ -331,6 +331,7 @@ function nightCrew(tick) {
     const tool = getDefinition('tools', o.tool);
     return !!tool && (tool.family || o.tool) === need;
   };
+  /** @param {(settler: import('../../../engine/world/types.js').Settler) => boolean} canTake */
   const take = (x, y, need, canTake = () => true) => {
     const pick = free.filter(o => !crew.has(o) && fits(o, need) && canTake(o))
       .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
@@ -342,8 +343,8 @@ function nightCrew(tick) {
   };
   for (const bp of game.blueprints) {
     const builder = take(bp.x, bp.y, null, s => {
-      if (!isNight() || !needsTorches() || s.torchInHand || getFreeStock('torches') > 0) return true;
-      return !!findEscort(s, true);
+      const reach = nightReach(s, bp);
+      return Math.hypot(bp.x - townHall.x, bp.y - townHall.y) <= reach || !!findEscort(s, true);
     });
     if (builder || !isNight()) delete bp.nightOrderBlocked;
     else bp.nightOrderBlocked = true;

@@ -138,10 +138,9 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       window.sim.helpers.clearResources();
       game.enemies = [];
       game.fogEnabled = false;
-      const hunter = settlers.find(s => s.type === 'normal' || s.type === 'demon');
+      const hunter = createSettler(petType === 'beast' ? 'demon' : 'normal', 900, townHall.x, townHall.y);
       Object.assign(hunter, { role: 'soldier', weapon: 'sword', x: townHall.x + 180, y: townHall.y });
-      spawnSettler(petType);
-      const pet = settlers.find(s => s.type === petType);
+      const pet = createSettler(petType, 901, hunter.x, hunter.y);
       Object.assign(pet, { x: hunter.x + 30, y: hunter.y, petHunger: 1.1, petHungry: true, flushAfter: game.pathTick + 60 });
       game.settlers = [hunter, pet];
       const grass = addMapResource('grass', hunter.x + 10, hunter.y);
@@ -164,10 +163,9 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       game.enemies = [];
       game.gameMode = 'menu';
       game.menuScene = 'hunt';
-      const hunter = settlers.find(s => s.type === 'normal' || s.type === 'demon');
+      const hunter = createSettler(petType === 'beast' ? 'demon' : 'normal', 900, townHall.x, townHall.y);
       Object.assign(hunter, { role: 'soldier', weapon: 'sword', x: townHall.x + 180, y: townHall.y });
-      spawnSettler(petType);
-      const pet = settlers.find(s => s.type === petType);
+      const pet = createSettler(petType, 901, hunter.x, hunter.y);
       Object.assign(pet, { x: hunter.x + 25, y: hunter.y, petSleep: 0 });
       game.settlers = [hunter, pet];
       tickPet(pet, { dt: GAME_CONFIG.pets.hungerSeconds + 1, isWaveActive: false });

@@ -40,11 +40,12 @@ function followNecromancerIntoWater(s, tick) {
   const entry = s.waterPursuit;
   if (!entry || !waterTileAt(entry.water.x, entry.water.y)) return false;
   const landDistance = Math.hypot(entry.land.x - s.x, entry.land.y - s.y);
-  if (landDistance > s.radius + 4) {
+  if (!entry.entering && landDistance > s.radius + 4) {
     moveEntityTowards(s, entry.land.x, entry.land.y, s.speed, false, tick.dt);
     return true;
   }
 
+  entry.entering = true;
   const dx = entry.water.x - s.x, dy = entry.water.y - s.y;
   const distance = Math.hypot(dx, dy);
   const movementDt = (s.drowsy && GAME_CONFIG.daytime.drowsyPace > 0

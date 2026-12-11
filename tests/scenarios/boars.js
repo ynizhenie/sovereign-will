@@ -42,6 +42,7 @@ Object.assign(window.sim, (() => {
     boars = [boar];
     finishHarvest(settlers[0], boar, 'boar');
     const skeleton = corpses.find(corpse => corpse.boarSkeleton);
+    const skeletonCreated = !!skeleton && skeleton.x === boar.x && skeleton.y === boar.y && skeleton.age === 0;
     const ordinary = { x: boar.x + 40, y: boar.y, radius: 11, side: 'settler', kind: 'normal', age: 0 };
     corpses.push(ordinary);
     updateCorpses(GAME_CONFIG.corpses.seconds - 1);
@@ -49,7 +50,7 @@ Object.assign(window.sim, (() => {
     updateCorpses(1);
     return {
       boarRemoved: !boars.includes(boar),
-      skeletonCreated: !!skeleton && skeleton.x === boar.x && skeleton.y === boar.y && skeleton.age === GAME_CONFIG.corpses.seconds - 1,
+      skeletonCreated,
       sameLifetime: bothRemain && !corpses.includes(skeleton) && !corpses.includes(ordinary)
     };
   }

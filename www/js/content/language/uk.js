@@ -290,6 +290,7 @@ export const ukLanguage = {
     text: {
       'activity.fetchNightTorch': 'Іде по смолоскип на ніч',
       'activity.returnNightTorch': 'Повертає позичений смолоскип',
+      'activity.prepareSelectedNightOrder': 'Готується виконати нічний наказ',
       'menu.play': 'Грати',
       'menu.waveInterval': 'Час між хвилями:',
       'menu.min4': '4 хв',

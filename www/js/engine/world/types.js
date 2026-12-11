@@ -205,6 +205,7 @@
  * @property {boolean} [guardFollowing] whether it is closing distance to a guarded gatherer
  * @property {boolean} [escortFollowing] whether it is closing distance to a night escort
  * @property {Object | null} [huntingBoar] the specific boar it is currently hunting
+ * @property {{ boar: object, x: number, y: number } | null} [boarSearch] last location it is heading to in fog
  * @property {Object | null} [dungTarget]  the pile of dung it's going for (cleanDung)
  * @property {boolean} [hasArmor]
  * @property {number} [usingCan]     seconds left of watering with the can
@@ -215,7 +216,7 @@
  * @property {number} [burning]      seconds left on fire
  * @property {number} [temporary]    a raised zombie's seconds left
  * @property {{ elapsed: number, duration: number }} [drowning] a raised zombie sinking in water
- * @property {{ land: Point, water: Point } | null} [waterPursuit] a raised zombie following its necromancer into water
+ * @property {{ land: Point, water: Point, entering?: boolean } | null} [waterPursuit] a raised zombie following its necromancer into water
  * @property {boolean} [leaving]     let go (#314): walking away out of the colony
  * @property {{ x: number, y: number }} [leaveTo]  where it's walking to, to be gone
  * @property {boolean} [leftColony]  gone: taken off the list after the tick
@@ -401,6 +402,7 @@
  * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {number | null} [builderId] who of the party builds it
+ * @property {boolean} [nightOrderBlocked] outside available torch or escort coverage
  * @property {number} x              its tile's centre
  * @property {number} y
  * @property {number} progress       building work done, of maxProgress

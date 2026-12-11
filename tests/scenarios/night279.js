@@ -109,12 +109,12 @@ Object.assign(window.sim, (() => {
       waveTimer = 999;
       if (worker.escortId === escort.id && escort.escortingId === worker.id) {
         escorted = true;
-        minGap = Math.min(minGap, Math.hypot(worker.x - escort.x, worker.y - escort.y));
+        if (worker.x > townHall.x + reach) minGap = Math.min(minGap, Math.hypot(worker.x - escort.x, worker.y - escort.y));
         if (worker.asleep || bp.nightOrderBlocked) stable = false;
       }
       built = buildings.some(b => b.type === 'wall_wood');
     }
-    return { outsideTorchRange: bp.x - townHall.x > reach, assignedAtStart, escorted, keptClear: minGap > GAME_CONFIG.idle.guardRange * 0.5, stable, built };
+    return { outsideTorchRange: bp.x - townHall.x > reach, assignedAtStart, escorted, keptClear: Number.isFinite(minGap) && minGap > GAME_CONFIG.idle.guardRange * 0.5, stable, built };
   }
 
   function nightBuildSleepsWithoutTorchOrEscort({ seed = 'night-build-no-support' } = {}) {
@@ -199,13 +199,14 @@ Object.assign(window.sim, (() => {
   }
 
   async function nightMovementPace({ seed = 'night-movement-pace' } = {}) {
+    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
+    const { nightTravelPace } = await import('/js/domains/colony/settlers/index.js');
+    const { idlePastime } = await import('/js/domains/colony/settlers/settlers.idle.js');
     start(seed); clearResources();
     settlers.length = 0;
     const normal = makeSettler(9104, townHall.x - 100, townHall.y - 90, { role: 'worker', tool: 'axe' });
     const drowsy = makeSettler(9105, townHall.x - 100, townHall.y + 90, { role: 'worker', tool: 'axe', drowsy: true });
     settlers.push(normal, drowsy);
-    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
-    const { nightTravelPace } = await import('/js/domains/colony/settlers/index.js');
     const step = 1 / 60;
     moveEntityTowards(normal, normal.x + 100, normal.y, normal.speed, false, step);
     moveEntityTowards(drowsy, drowsy.x + 100, drowsy.y, drowsy.speed, false, step * GAME_CONFIG.daytime.drowsyPace);
@@ -221,14 +222,13 @@ Object.assign(window.sim, (() => {
     settlers = [watch, worker, guard];
     const torchWorker = makeSettler(9109, townHall.x + 500, townHall.y + 50, { role: 'worker', tool: 'axe' });
     torchWorker.torchInHand = true;
-    settlers.push(torchWorker);
     const escortPace = nightTravelPace(worker), guardPace = nightTravelPace(guard);
     const torchPace = nightTravelPace(torchWorker);
     worker.drowsy = true;
     guard.speed = worker.speed * 0.7;
-    worker.x = townHall.x + 500;
-    worker.y = townHall.y;
-    guard.x = worker.x - 100;
+    worker.x = townHall.x + 11.5 * TILE_SIZE;
+    worker.y = townHall.y + TILE_SIZE / 2;
+    guard.x = worker.x - GAME_CONFIG.idle.guardRange - 3 * TILE_SIZE;
     guard.y = worker.y;
     const markedTree = { x: worker.x + 150, y: worker.y, hp: 10000, maxHp: 10000, priority: 1, isGrowing: false };
     trees.push(markedTree);
@@ -237,15 +237,21 @@ Object.assign(window.sim, (() => {
     worker.path = guard.path = null;
     worker.pathTarget = guard.pathTarget = null;
     const pace = GAME_CONFIG.daytime.drowsyPace;
-    game.pathTick++;
-    moveEntityTowards(worker, worker.x + 100, worker.y, worker.speed, false, step * pace);
-    escortSettler(guard, {
+    const escortTick = {
       dt: step, isWaveActive: false, markedResources: [markedTree], resourceKind: new Map([[markedTree, 'tree']])
-    });
-    const escortSpeedMatchesWorker = Math.abs(Math.hypot(worker.aimVx, worker.aimVy) -
-      Math.hypot(guard.aimVx, guard.aimVy)) < 0.01;
+    };
+    // The guard accelerates smoothly. Compare its steady pace once both are moving.
+    let workerStep = 0, guardStep = 0;
+    for (let frame = 0; frame < 35; frame++) {
+      game.pathTick++;
+      const workerBefore = { x: worker.x, y: worker.y }, guardBefore = { x: guard.x, y: guard.y };
+      moveEntityTowards(worker, markedTree.x, markedTree.y, worker.speed, false, step * pace);
+      escortSettler(guard, escortTick);
+      workerStep = Math.hypot(worker.x - workerBefore.x, worker.y - workerBefore.y);
+      guardStep = Math.hypot(guard.x - guardBefore.x, guard.y - guardBefore.y);
+    }
+    const escortSpeedMatchesWorker = workerStep > 0 && Math.abs(workerStep - guardStep) < 0.01;
 
-    const { idlePastime } = await import('/js/domains/colony/settlers/settlers.idle.js');
     guard.x = townHall.x + 100;
     guard.y = townHall.y + 180;
     guard.escortingId = null;

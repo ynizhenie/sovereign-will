@@ -95,6 +95,7 @@ test('farmers skip routine farm work at night but can harvest a marked ripe plot
   await page.click('#play-button');
   const result = await page.evaluate(() => {
     window.sim.start('night-farmer-routine');
+    window.sim.helpers.clearResources();
     game.gameMode = 'endless';
     game.daytimeScale = 1;
     setSideFaction('player', 'humans');
@@ -114,7 +115,7 @@ test('farmers skip routine farm work at night but can harvest a marked ripe plot
       pickResourceToHarvest(farmer, tick) === plot
     ];
     setResourcePriority(plot, 1);
-    game.pathTick++;
+    game.pathTick += 10; // The resource list refreshes every ten ticks.
     const marked = pickResourceToHarvest(farmer, createSettlerTick(1 / 60)) === plot;
     return { routine, marked };
   });

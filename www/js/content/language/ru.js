@@ -290,6 +290,7 @@ export const ruLanguage = {
     text: {
       'activity.fetchNightTorch': 'Идёт за факелом на ночь',
       'activity.returnNightTorch': 'Возвращает взятый факел',
+      'activity.prepareSelectedNightOrder': 'Готовится выполнить ночной приказ',
       'menu.play': 'Играть',
       'menu.waveInterval': 'Время между волнами:',
       'menu.min4': '4 мин',

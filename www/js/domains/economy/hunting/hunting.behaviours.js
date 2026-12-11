@@ -77,6 +77,7 @@ export function huntBoar(s, boar, tick) {
       playWorkSound(s, 'chop', 0.4);
       if (boar.butcher >= 1) {
         if (getPlayerFaction().id === 'undead') {
+          /** @type {Record<string, number>} */
           const sourceYield = boar.yield || GAME_CONFIG.mapResources.boar.yield;
           const { rawMeat = 0, ...otherYield } = sourceYield;
           boar.yield = { ...otherYield, rot: (otherYield.rot || 0) + rawMeat };
@@ -111,12 +112,12 @@ export function huntBoar(s, boar, tick) {
   // (27.10, 6) one in the dark: where it is isn't known, only about where; looked for there, from spot to
   // spot round it, till it's seen
   if (hasFog() && !isVisible(boar.x, boar.y)) {
-    const guess = s.boarSearch;
+    let guess = s.boarSearch;
     if (!guess || guess.boar !== boar || Math.hypot(s.x - guess.x, s.y - guess.y) < 15 || Math.hypot(boar.x - guess.x, boar.y - guess.y) > SEARCH_ROUND * 1.5) {
       const angle = rand() * Math.PI * 2, d = rand() * SEARCH_ROUND;
-      s.boarSearch = { boar, x: boar.x + Math.cos(angle) * d, y: boar.y + Math.sin(angle) * d };
+      guess = s.boarSearch = { boar, x: boar.x + Math.cos(angle) * d, y: boar.y + Math.sin(angle) * d };
     }
-    moveEntityTowards(s, s.boarSearch.x, s.boarSearch.y, s.speed * 0.8, false, dt);
+    moveEntityTowards(s, guess.x, guess.y, s.speed * 0.8, false, dt);
     s.patrolTarget = null;
     return;
   }
@@ -129,7 +130,7 @@ export function huntBoar(s, boar, tick) {
       // only with a clear shot: no arrows wasted on trees and stones in the way
       if (hasLineOfFire(s.x, s.y, boar.x, boar.y)) performAttack(s, boar.x, boar.y, false, boar);
       else moveEntityTowards(s, boar.x, boar.y, s.speed, false, dt);
-    } else if (!((boar.fleeTimer || 0) > 0 && boar.sprinting) && s.attackCooldown <= 0) { // not mid-sprint
+    } else if (!((boar.fleeTimer || 0) > 0 && boar.sprinting) && (s.attackCooldown ?? 0) <= 0) { // not mid-sprint
       woundBoar(boar, hunt.damage * hunt.multiplier * getUnitHuntingDamageMultiplier(s), s, s.x, s.y);
       const attackCooldown = hunt.cooldown / getUnitAttackSpeedMultiplier(s, 'melee');
       s.attackCooldown = attackCooldown;

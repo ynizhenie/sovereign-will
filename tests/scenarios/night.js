@@ -38,7 +38,7 @@ Object.assign(window.sim, (() => {
     const hungerAsleep = workers[0].hunger;
     run(5, { each: calm });
     const r = {
-      workersAsleep: workers.every(s => s.asleep), byTent: workers.every(s => s.sleepAt === tent && Math.hypot(s.x - s.sleepSpot.x, s.y - s.sleepSpot.y) <= 12),
+      workersAsleep: workers.every(s => s.asleep), byTent: workers.every(s => s.sleepAt === tent && Math.hypot(s.x - s.sleepSpot.x, s.y - s.sleepSpot.y) <= s.radius * 2),
       hungerStill: workers[0].hunger === hungerAsleep, onWatch: soldiers.filter(s => !s.asleep).length, watchAsleep: soldiers.filter(s => s.asleep).length
     };
     dayTime = nightStart() + day().night - 0.5; // (the night nearly over)

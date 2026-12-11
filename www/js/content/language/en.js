@@ -290,6 +290,7 @@ export const enLanguage = {
     text: {
       'activity.fetchNightTorch': 'Fetching a torch for the night',
       'activity.returnNightTorch': 'Returning the borrowed torch',
+      'activity.prepareSelectedNightOrder': 'Preparing for a night order',
       'menu.play': 'Play',
       'menu.waveInterval': 'Time between waves:',
       'menu.min4': '4 min',

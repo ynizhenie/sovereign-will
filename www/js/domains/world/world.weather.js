@@ -233,7 +233,7 @@ export function drawWeatherWorld() {
     if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse, wind, windX, windY);
     if (!onCard || rain > 0.05) for (const tile of seen(game.waterTiles)) {
       const h = (tile.x * 73856093) ^ (tile.y * 19349663);
-      if (rainPaths && !(h & (rainEvery - 1))) {
+      if (rainPaths && rainCounts && !(h & (rainEvery - 1))) {
         for (let k = 0; k < (lowDetail ? 1 : 2); k++) {
           const q = (t * 1.3 + ((h >>> (k * 5)) & 63) / 63) % 1;
           const step = Math.min(RAIN_STEPS - 1, Math.floor((1 - q) * RAIN_STEPS));
@@ -251,7 +251,7 @@ export function drawWeatherWorld() {
       const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
       if (!onCard) { path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy); }
     }
-    if (rainPaths) {
+    if (rainPaths && rainCounts) {
       ctx.lineWidth = 0.8;
       for (let i = 0; i < RAIN_STEPS; i++) if (rainCounts[i]) {
         ctx.strokeStyle = `rgba(220, 240, 255, ${0.45 * rain * (i + 0.5) / RAIN_STEPS})`;

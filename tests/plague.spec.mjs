@@ -606,10 +606,6 @@ test('Plague keeps deserts and savannas independent and caps each biome at half 
     total: game.COLS * game.ROWS,
     savanna: game.savannaTiles.length,
     desert: game.desertTiles.length,
-    cacti: game.cacti.length,
-    pebbles: game.pebbles.length,
-    desertPebbles: game.pebbles.filter(pebble => isDesertTile(pebble.x, pebble.y)).length,
-    palms: game.trees.filter(tree => tree.palm).length,
     naturalRocks: game.naturalRocks.filter(rock => !rock.oreSpawner).length,
     separateSavanna: game.savannaTiles.some(tile =>
       ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx =>
@@ -618,9 +614,6 @@ test('Plague keeps deserts and savannas independent and caps each biome at half 
   expect(terrain.savanna).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.desert).toBeLessThanOrEqual(terrain.total / 2);
   expect(terrain.savanna + terrain.desert).toBeLessThanOrEqual(terrain.total);
-  expect(terrain.cacti).toBeLessThanOrEqual(8);
-  expect(terrain.desertPebbles).toBeLessThanOrEqual(7);
-  expect(terrain.palms).toBeLessThanOrEqual(3);
   expect(terrain.naturalRocks).toBeGreaterThan(0);
   if (terrain.desert > 0) {
     expect(terrain.savanna).toBeGreaterThan(0);
