@@ -14,7 +14,6 @@ import { getPlayerFaction } from '../../factions/index.js';
 import { getFishingSpots, getLights, getDayPhase, inEnemyTerritory, isNight, nightProgress } from '../../world/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { says, someoneSays } from './settlers.voices.js';
-import { hasPlayerOrderFor } from './settlers.corpses.js';
 import { freeCampfireSeat } from './settlers.idle.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
 
@@ -29,13 +28,13 @@ export const needsTorches = () => !!GAME_CONFIG.resources.torches.factions && GA
 
 // A soldier to cover a settler who has no torch: they go with them into the dark instead
 // Only workers need an escort; fighters follow the same torch limit as everyone else
-export function findEscort(s, allowOnWatch = false) {
+export function findEscort(s, allowOnWatch = false, excluded = null) {
   if (!s || s.role !== 'worker') return null;
   const assigned = s.escortId != null && game.settlers.find(o => o.id === s.escortId);
   if (assigned && hasActiveEscort(s)) return assigned;
   const candidates = game.settlers.filter(o =>
     o !== s && (o.role === 'soldier' || o.role === 'archer') &&
-    !o.isPossessed && !o.towerAssignment && !o.carrying && !o.escortingId
+    !o.isPossessed && !o.towerAssignment && !o.carrying && !o.escortingId && !excluded?.has(o.id)
   );
   const range = ((GAME_CONFIG.idle && GAME_CONFIG.idle.guardRange) || 120) * 2;
   const nearby = candidates.filter(o => Math.hypot(o.x - s.x, o.y - s.y) < range);
@@ -362,7 +361,7 @@ function upForOrder(s, tick) {
   // torch posts alone: a soldier on watch builds those (build), no one's got up for them
   if (s.role === 'worker' && game.blueprints.length && game.blueprints.every(bp => bp.type === 'torch') &&
     !tick.markedResources.some(r => (r.priority || 0) > 0) && game.settlers.some(onWatch)) return false;
-  return hasPlayerOrderFor(s, tick) && nightCrew(tick).has(s);
+  return nightCrew(tick).has(s);
 }
 
 // (#279) who's up for the player's orders at night: one for each, not everyone. For each blueprint and
@@ -373,7 +372,11 @@ let crewCache = { tick: -1, crew: new Set() };
 function nightCrew(tick) {
   if (crewCache.tick === game.pathTick) return crewCache.crew;
   const crew = new Set();
-  const free = game.settlers.filter(o => !o.isPossessed && !onWatch(o) && !o.escortingId && o.temporary === undefined); // (one bringing what's needed for it, too)
+  const previousTargets = new Map(game.settlers.map(o => [o, o.nightOrderTarget]));
+  for (const o of game.settlers) delete o.nightOrderTarget;
+  const free = game.settlers.filter(o => !o.isPossessed && !onWatch(o) && !o.escortingId &&
+    o.temporary === undefined && !hasSelectedNightOrder(o) && !fishingAtZone(o));
+  const reservedEscorts = new Set();
   const fits = (o, need) => {
     if (need === 'boar') return isFighter(o);
     if (o.role !== 'worker') return false;
@@ -381,33 +384,56 @@ function nightCrew(tick) {
     const tool = getDefinition('tools', o.tool);
     return !!tool && (tool.family || o.tool) === need;
   };
+  const withinNightReach = (s, target) => {
+    const reach = nightReach(s, target);
+    return reach === Infinity || Math.hypot(target.x - townHall.x, target.y - townHall.y) <= reach;
+  };
+  const reserveEscortFor = (s, target) => {
+    if (withinNightReach(s, target)) return;
+    const escort = findEscort(s, true, reservedEscorts);
+    if (escort && escort.escortingId !== s.id) reservedEscorts.add(escort.id);
+  };
   /** @param {(settler: import('../../../engine/world/types.js').Settler) => boolean} canTake */
-  const take = (x, y, need, canTake = () => true) => {
+  const take = (x, y, need, target, canTake = () => true) => {
     const pick = free.filter(o => !crew.has(o) && fits(o, need) && canTake(o))
-      .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+      .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) ||
+        (previousTargets.get(a) === target ? 0 : 1) - (previousTargets.get(b) === target ? 0 : 1) ||
+        Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (pick) {
       crew.add(pick);
+      if (target) {
+        pick.nightOrderTarget = target;
+        reserveEscortFor(pick, target);
+      }
       return pick;
     }
     return null;
   };
   for (const bp of game.blueprints) {
-    const builder = take(bp.x, bp.y, null, s => {
-      const reach = nightReach(s, bp);
-      return Math.hypot(bp.x - townHall.x, bp.y - townHall.y) <= reach || !!findEscort(s, true);
-    });
+    const builder = take(bp.x, bp.y, null, bp, s =>
+      !s.onRaft && !s.raftTrip && (withinNightReach(s, bp) || !!findEscort(s, true, reservedEscorts))
+    );
     if (builder || !isNight()) delete bp.nightOrderBlocked;
     else bp.nightOrderBlocked = true;
   }
   for (const r of tick.markedResources) {
     const markedBoar = game.boars.includes(r);
-    if (!((r.priority || 0) > 0) || (r.nightOrderBlocked && !markedBoar) || r.unreachableOrderBlocked) continue;
+    if (!((r.priority || 0) > 0) || r.unreachableOrderBlocked) continue;
     if (markedBoar) {
-      if (take(r.x, r.y, 'boar')) delete r.nightOrderBlocked;
+      if (take(r.x, r.y, 'boar', r)) delete r.nightOrderBlocked;
       continue;
     }
     const def = GAME_CONFIG.mapResources[tick.resourceKind.get(r)];
-    take(r.x, r.y, def ? def.tool || null : null);
+    const need = def ? def.tool || null : null;
+    const hasWorker = free.some(s => fits(s, need));
+    const worker = take(r.x, r.y, need, r, s =>
+      withinNightReach(s, r) || !!findEscort(s, true, reservedEscorts)
+    );
+    if (worker || !isNight() || !needsTorches() || getFreeStock('torches') > 0 || !hasWorker) {
+      delete r.nightOrderBlocked;
+    } else {
+      r.nightOrderBlocked = true;
+    }
   }
   crewCache = { tick: game.pathTick, crew };
   return crew;

@@ -32,10 +32,12 @@ export function pickTreeFruit(s, tick) {
     isTreeFruitReady(t) && t.priority > 0 && !t.nightOrderBlocked && !t.unreachableOrderBlocked &&
     t.markIntent === (t.apple ? 'apples' : 'coconuts') && getTreeFruitConfig(t)));
   if (!candidates.length) return false; // (no walking distances to work out then either)
+  const nightOrderTarget = s.drowsy && isNight() ? s.nightOrderTarget : null;
   const skipped = t => s.skippedResource === t && game.pathTick < s.skippedUntilTick;
   const reach = getSettlerReach(s);
   let target = null, best = Infinity;
   for (const t of candidates) {
+    if (nightOrderTarget && nightOrderTarget !== t) continue;
     if (tick.fruitAssignments.has(t) || skipped(t)) continue;
     const d = getReachDistanceToResource(reach, t) - 1000;
     if (d < best) { best = d; target = t; }

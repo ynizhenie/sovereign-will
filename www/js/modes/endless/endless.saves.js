@@ -23,7 +23,7 @@ import { isInCamp, normalizeEnemyCamp, resetRaid } from './endless.raid.js';
 
 // caches, worked out again after loading rather than saved
 // (#298) and a raid's marks on its party: saved on the way, loaded they're home, the raid over
-export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep', 'lastWorkSound', 'nightTravelPace', 'nightResting', 'raftRequired']);
+export const UNSAVED_FIELDS = new Set(['reachCache', 'reachUse', 'lastBehaviour', 'approachCache', 'raider', 'raidSpot', 'exitSpot', 'lastStep', 'lastWorkSound', 'nightTravelPace', 'nightResting', 'nightOrderTarget', 'raftRequired']);
 
 /** @typedef {'endless' | 'plague'} SaveMode */
 /** @type {Record<SaveMode, string | null>} */

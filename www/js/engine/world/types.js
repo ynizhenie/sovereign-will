@@ -69,6 +69,7 @@
  * @property {number} [quiverCapacity]
  * @property {string} role           'worker', 'soldier', 'archer' or 'pet'
  * @property {boolean} [drowsy]      up at night for an order of the player's, working at half its pace (#279)
+ * @property {Object} [nightOrderTarget] marked resource or blueprint assigned to this settler for the night
  * @property {number} [grumbledAt]   the tick it last said it wants to sleep
  * @property {number} [struckAt]     the tick it last struck at something (#279: a torch in hand goes to its side)
  * @property {number} [moveVx]       eased horizontal movement step

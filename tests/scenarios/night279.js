@@ -142,6 +142,37 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function nightBuilderSkipsRaftFisher({ seed = 'night-builder-skips-raft-fisher' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const fisher = makeSettler(9142, townHall.x + 20, townHall.y, { role: 'worker', tool: 'rod' });
+    fisher.bait = true;
+    fisher.onRaft = true;
+    const spot = { x: townHall.x + TILE_SIZE * 5, y: townHall.y, isFishing: true, fishCount: 2 };
+    const raft = { x: spot.x, y: spot.y };
+    fisher.raftTrip = { stage: 'working', raft };
+    const worker = makeSettler(9143, townHall.x - 20, townHall.y, { role: 'worker', tool: 'axe' });
+    settlers.push(fisher, worker);
+    waterTiles.push(spot);
+    const bp = createBuildingBlueprint('wall_wood', townHall.x + 60, townHall.y);
+    bp.needs = {};
+    blueprints.push(bp);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    game.pathTick++;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    sleepAtNight(fisher, tick);
+    sleepAtNight(worker, tick);
+    return {
+      fisherStayedFishing: !fisher.asleep && !fisher.drowsy && !fisher.nightResting,
+      builderWoke: !worker.asleep && worker.drowsy,
+      builderAssigned: worker.nightOrderTarget === bp,
+      fisherNotAssigned: fisher.nightOrderTarget !== bp
+    };
+  }
+
   function nightCancelledOrderSleeps({ seed = 'night-cancelled-order' } = {}) {
     start(seed); clearResources();
     settlers.length = 0;
@@ -454,6 +485,47 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function nightMultipleMarksReserveOneEscort({ seed = 'night-multiple-marks-one-escort' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const workers = [
+      makeSettler(9126, townHall.x + 20, townHall.y, { role: 'worker', tool: 'axe' }),
+      makeSettler(9127, townHall.x - 20, townHall.y, { role: 'worker', tool: 'axe' })
+    ];
+    const guard = makeSettler(9128, townHall.x + 40, townHall.y, { weapon: 'sword', role: 'soldier' });
+    settlers.push(...workers, guard);
+    game.waveTimer = 999;
+    night();
+    const reach = nightReach(workers[0], { x: townHall.x + 1000, y: townHall.y });
+    const resources = [0, 1, 2].map(i => ({
+      x: townHall.x + reach + TILE_SIZE * (4 + i * 2),
+      y: townHall.y,
+      hp: 10000,
+      maxHp: 10000,
+      priority: 1,
+      isGrowing: false
+    }));
+    trees.push(...resources);
+    resetTileIndex();
+
+    let previous = null, stable = true;
+    step(8, () => {
+      const current = workers.map(worker => worker.nightOrderTarget || null);
+      if (previous && current.some((target, i) => target !== previous[i])) stable = false;
+      previous = current;
+    });
+    const assigned = workers.map(worker => worker.nightOrderTarget).filter(target => resources.includes(target));
+    return {
+      assignedTargets: assigned.length,
+      distinctTargets: new Set(assigned).size,
+      blockedMarks: resources.filter(resource => resource.nightOrderBlocked).length,
+      stable,
+      oneEscort: workers.filter(worker => worker.escortId === guard.id).length === 1 &&
+        workers.some(worker => worker.id === guard.escortingId && worker.escortId === guard.id)
+    };
+  }
+
   async function nightSelectedResourceOrder({ seed = 'night-selected-resource-order' } = {}) {
     start(seed); clearResources();
     settlers.length = 0;
@@ -734,5 +806,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightGatheringOrderSleepsAfterDelivery, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightWaveAlertDoesNotAssignUnneededEscort, nightMarkedOrderWakesSleepingEscort, nightSelectedResourceOrder, nightSelectedMoveOrder, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, undeadWorkerCraftsUnassignedRecipeAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightBuilderSkipsRaftFisher, nightCancelledOrderSleeps, nightGatheringOrderSleepsAfterDelivery, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightWaveAlertDoesNotAssignUnneededEscort, nightMarkedOrderWakesSleepingEscort, nightMultipleMarksReserveOneEscort, nightSelectedResourceOrder, nightSelectedMoveOrder, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, undeadWorkerCraftsUnassignedRecipeAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

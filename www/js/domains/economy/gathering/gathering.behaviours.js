@@ -3,10 +3,10 @@
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, getTileIndex, onceThisTick, rand, townHall, worldEpoch } from '../../../engine/world/index.js';
 import { hasAxeTool, hasPickaxeTool, hasToolFamily, isRangedWeapon } from '../../colony/equipment/index.js';
-import { addUnitExperience, damageSettler, faceTowards, findEscort, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
+import { addUnitExperience, damageSettler, faceTowards, getUnitWorkSpeedMultiplier, isBigBody, nightReach, says } from '../../colony/settlers/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
 import { finishHarvest, fruitTreesAmong, getMapResourceDef, getTreeFruitConfig, hasMine, isTreeFruitReady, markTreesChanged, setResourcePriority } from './gathering.rules.js';
-import { addCarryLoad, getFreeStock, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
+import { addCarryLoad, giveResourceToSettler, hasRoomToCarry } from '../../colony/storage/index.js';
 import { hasFog, inTerritory, isNight, isVisible, ORE_KINDS } from '../../world/index.js';
 import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, someEnemyNear, waterTileAt } from '../../../engine/movement/index.js';
 import { isInSafeArea, TENT_ASSAULT_FIGHT_DISTANCE } from '../../conflict/combat/index.js';
@@ -169,14 +169,6 @@ function refreshMarkedResourceAccess(resource) {
     delete resource.raftRequired;
     resource.unreachableOrderBlocked = true;
   }
-  if (resource.nightOrderBlocked && isNight()) {
-    const hasTorch = getFreeStock('torches') > 0;
-    const hasEscort = !hasTorch && game.settlers.some(settler =>
-      settler.role === 'worker' && settler.hp > 0 &&
-      (nightReach(settler, resource) === Infinity || findEscort(settler, true))
-    );
-    if (hasTorch || hasEscort) delete resource.nightOrderBlocked;
-  }
 }
 
 export function updateMarkedResourceAccessNow(resource) {
@@ -225,14 +217,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
     const night = nightReach(s, r);
     return night === Infinity || Math.hypot(r.x - townHall.x, r.y - townHall.y) <= night;
   };
-  if (isNight() && nightLimited && getFreeStock('torches') <= 0 && !(s.role === 'worker' && findEscort(s, true))) {
-    for (const r of tick.markedResources) {
-      if (r.priority > 0 && !canHuntMarkedBoarAtNight(r) && !withinNight(r) && canSettlerHarvest(s, r, tick)) {
-        r.nightOrderBlocked = true;
-      }
-    }
-  }
   const orderBlocked = r => (r.nightOrderBlocked && !canHuntMarkedBoarAtNight(r)) || r.unreachableOrderBlocked;
+  const nightOrderTarget = s.drowsy && isNight() ? s.nightOrderTarget : null;
   const automaticFarmPlotAtNight = r => isNight() && s.role === 'worker' &&
     hasToolFamily(s.tool, 'hoe') && game.farmPlots.includes(r);
   // resources this settler recently found no spot next to (see harvest())
@@ -252,7 +238,8 @@ export function pickResourceToHarvest(s, tick, markedOnly = false) {
       const canWork = canSettlerHarvest(s, r, tick);
       const inNightReach = withinNight(r);
       const pathDistance = canWork && inNightReach ? distanceTo(r) : Infinity;
-      const d = !orderBlocked(r) && canWork && !skipped(r) && !(handsFree && forHands(r)) && inNightReach
+      const assignedNightTarget = !nightOrderTarget || nightOrderTarget === r;
+      const d = assignedNightTarget && !orderBlocked(r) && canWork && !skipped(r) && !(handsFree && forHands(r)) && inNightReach
         ? pathDistance
         : Infinity;
       return { r, d };

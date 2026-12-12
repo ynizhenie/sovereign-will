@@ -149,6 +149,16 @@ export function holdPost(s, tick) {
       if (d < best && isInsideBase(en)) { best = d; nearest = en; }
     }
   }
+  if (!nearest && !game.wavePreparation) {
+    const remainingWaveEnemies = game.enemies.filter(en =>
+      en.hp > 0 && !en.menuStaged && !isCampGuardUnavailable(en) &&
+      canDefendEnemy(en) && (en.fromWave || en.waveSummoned)
+    );
+    if (remainingWaveEnemies.length === 1 &&
+        getReachDistanceToResource(getSettlerReach(s), remainingWaveEnemies[0]) !== Infinity) {
+      nearest = remainingWaveEnemies[0];
+    }
+  }
   if (nearest) { s.postTarget = nearest; return false; }
   s.postTarget = null;
   // squad members stand around the post

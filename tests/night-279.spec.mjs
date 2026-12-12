@@ -47,6 +47,17 @@ test('a night builder sleeps with its materials when no torch or escort is avail
   expect(errors).toEqual([]);
 });
 
+test('a raft fisher keeps fishing while another available worker wakes for a night build', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightBuilderSkipsRaftFisher', {})).toEqual({
+    fisherStayedFishing: true,
+    builderWoke: true,
+    builderAssigned: true,
+    fisherNotAssigned: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a worker goes back to sleep when its night order is removed', async ({ page }) => {
   await openGame(page);
   expect(await sim(page, 'nightCancelledOrderSleeps', {})).toEqual({
@@ -124,6 +135,18 @@ test('a global night mark recalls a distant on-watch soldier for escort', async 
     escortStayedAssigned: true,
     guardDidNotHunt: true,
     notBlocked: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('multiple marked night resources do not overbook one escort or switch worker targets', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightMultipleMarksReserveOneEscort', {})).toEqual({
+    assignedTargets: 1,
+    distinctTargets: 1,
+    blockedMarks: 2,
+    stable: true,
+    oneEscort: true
   });
   expect(errors).toEqual([]);
 });
