@@ -5,7 +5,7 @@ import { game, getGridPos } from '../../../engine/world/index.js';
 import { addCarryLoad, findNearestStorage, giveResourceToSettler, isAtStorage, walkToStorage } from '../../colony/storage/index.js';
 import { canReachByRaft, getRaftApproachPoint, getResourceApproachPoint, moveEntityTowards } from '../../../engine/movement/index.js';
 import { isInSafeArea } from '../../conflict/combat/index.js';
-import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, noteDay } from '../../colony/settlers/index.js';
+import { addUnitExperience, faceTowards, getUnitWorkSpeedMultiplier, noteDay, waveDue } from '../../colony/settlers/index.js';
 import { corpseHasWorms, getFishingBait, takeFishingBait } from './fishing.rules.js';
 import { canGather } from '../gathering/index.js';
 import { playSound } from '../../../app/index.js';
@@ -22,7 +22,7 @@ export function fetchBait(s, dt) {
 // Fishers with a rod fish at a zone the player marked; every catch uses one seed as bait,
 // picked up at the town hall. No seeds, no fishing.
 export function fish(s, tick) {
-  if (!canGather(s, tick) || s.role !== 'worker' || s.tool !== 'rod') return false;
+  if (!canGather(s, tick) || s.role !== 'worker' || s.tool !== 'rod' || waveDue()) return false;
   const dt = tick.dt;
   const availableSpots = tick.activeWaterSpots.filter(w => (w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) > 0);
   let fishSpot = availableSpots[tick.assignedFishersCount];

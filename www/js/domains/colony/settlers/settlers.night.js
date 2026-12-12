@@ -7,7 +7,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, townHall } from '../../../engine/world/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, returnRaftToDock, someEnemyNear } from '../../../engine/movement/index.js';
+import { getRaftApproachPoint, getRaftWorkTarget, getReachDistanceToResource, getReachSteps, getSettlerReach, isRaftNeededForSettlerReturn, isTileBlockedForSettler, moveEntityTowards, returnRaftToDock, someEnemyNear } from '../../../engine/movement/index.js';
 import { fetchFromStorage, findNearestStorage, getFreeStock, isAtStorage, moveSettlerToTownHall, stock, storeInto, takeStock, walkToStorage } from '../storage/index.js';
 import { baseRadiusToward, isDefenseAlert } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
@@ -77,6 +77,55 @@ function hasSelectedNightOrder(s) {
   return !!selectedNightOrderTarget(s);
 }
 
+function nightCraftOrderFor(s, tick) {
+  if (!isNight() || s.role !== 'worker' || s.isPossessed || s.towerAssignment || s.temporary !== undefined ||
+      s.masterId !== undefined || s.carrying || hasSelectedNightOrder(s)) return false;
+  const crew = nightCrew(tick);
+  const eligible = game.settlers.filter(o => o.role === 'worker' && !o.isPossessed && !o.towerAssignment &&
+    o.temporary === undefined && o.masterId === undefined && !o.carrying && !o.targetEquipment &&
+    !game.craftOrders.some(order => order.crafter === o) && !hasSelectedNightOrder(o) && !crew.has(o));
+  const canCraft = o => !o.isPossessed && !o.towerAssignment && o.role !== 'pet' &&
+    (o.role === 'worker' || !tick.isWaveActive);
+  for (const order of game.craftOrders) {
+    if ((order.crafter && game.settlers.includes(order.crafter) && canCraft(order.crafter)) ||
+        (order.for && game.settlers.includes(order.for) && canCraft(order.for))) continue;
+    const raftOrder = order.category === 'rafts';
+    let item, place;
+    if (raftOrder) {
+      item = GAME_CONFIG.buildings.dock.raft;
+      if (order.id === 'raft') {
+        if (!order.dock || !game.buildings.includes(order.dock) || order.dock.type !== 'dock') continue;
+        place = order.dock;
+      } else if (order.id === 'dismantle') {
+        const raft = order.raft;
+        if (!raft || !game.rafts.includes(raft) || raft.passenger || isRaftNeededForSettlerReturn(raft)) continue;
+        place = getRaftWorkTarget(raft);
+      } else continue;
+    } else {
+      item = GAME_CONFIG[order.category]?.[order.id];
+      if (!item) continue;
+      place = item.madeBy === 'hand' ? townHall : game.buildings.find(b =>
+        b.side !== 'red' && GAME_CONFIG.buildings[b.type]?.crafts === (item.cost?.iron ? 'smithy' : 'workshop'));
+      if (!place) continue;
+    }
+    if (!item || (item.tool && (getDefinition('tools', s.tool)?.family || s.tool) !== item.tool)) continue;
+    const ready = order.stage === 'waitRope'
+      ? (stock.rope || 0) >= order.ropeNeeded
+      : order.stage !== 'waitResources' ||
+        Object.entries(order.waitFor || {}).every(([resource, amount]) => (stock[resource] || 0) >= amount);
+    if (!ready) continue;
+    const worker = eligible.filter(o => (!item.tool ||
+      (getDefinition('tools', o.tool)?.family || o.tool) === item.tool) &&
+      (!raftOrder || !!getRaftApproachPoint(o, place)))
+      .sort((a, b) => (a.asleep ? 1 : 0) - (b.asleep ? 1 : 0) ||
+        Math.hypot(a.x - place.x, a.y - place.y) - Math.hypot(b.x - place.x, b.y - place.y))[0];
+    if (worker !== s) continue;
+    order.crafter = s;
+    return true;
+  }
+  return false;
+}
+
 function needsEscortForNightOrder(s, tick) {
   if (s.role !== 'worker') return false;
   const outsideReach = target => {
@@ -108,7 +157,7 @@ function hasTwoFreeRafts() {
 }
 
 function fishingAtZone(s) {
-  if (!isNight() || !isFisher(s) || !fisherNightShift(s) || s.carrying ||
+  if (!isNight() || waveDue() || !isFisher(s) || !fisherNightShift(s) || s.carrying ||
       (!s.bait && !GAME_CONFIG.fishing.bait.some(cost => Object.entries(cost).every(([id, amount]) => getFreeStock(id) >= amount)))) return false;
   const spots = getFishingSpots().filter(w => {
     if ((w.fishCount ?? GAME_CONFIG.fishing.fishCapacity) <= 0 || inEnemyTerritory(w.x, w.y) ||
@@ -227,11 +276,11 @@ export function fetchNightTorch(s, tick) {
         : [];
       if (orders.length && !game.blueprints.length && orders.every(r => r.raftRequired) && !hasTwoFreeRafts()) return false;
       if (lit && !needsEscort) return false;
-      const escort = findEscort(s, needsEscort);
+      const escort = needsEscort ? findEscort(s, true) : null;
       if (escort) {
         s.escortId = escort.id;
         escort.escortingId = s.id;
-        says(escort, 'nightEscort');
+        says(escort, 'nightEscort', true);
         return true;
       }
       return needsEscort && hasSelectedNightOrder(s);
@@ -257,7 +306,8 @@ export function fetchNightTorch(s, tick) {
 
 export function returnNightTorch(s, tick) {
   if (!s.torchInHand || !s.torchReturnStorage || s.carrying) return false;
-  const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s);
+  const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s || order.crafter === s) ||
+    nightCraftOrderFor(s, tick);
   const stillNeeded = isNight() && (s.isPossessed || s.temporary !== undefined || onWatch(s) || onFuelDuty(s) ||
     waveDue() || upForTents(s) || nearbyEnemyThreat(s) || upForOrder(s, tick) || hasEquipmentWork);
   if (stillNeeded) return false;
@@ -288,7 +338,7 @@ export function returnNightTorch(s, tick) {
 }
 
 // A wave coming at night: everyone woken (wakeSeconds before it)
-function waveDue() {
+export function waveDue() {
   return game.waveTimer <= config().wakeSeconds || isDefenseAlert();
 }
 
@@ -428,14 +478,17 @@ export function sleepAtNight(s, tick) {
     s.torchPickup = false;
   }
   if (ordered && !s.asleep && game.pathTick - (s.grumbledAt || -1e9) > 60 * 25 && says(s, 'sleepy')) s.grumbledAt = game.pathTick; // (once said, not again for a while)
-  const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s);
+  const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s || order.crafter === s) ||
+    nightCraftOrderFor(s, tick);
   const night = isNight();
   const threat = waveDue() || tick.isWaveActive || nearbyEnemyThreat(s);
   const duty = onWatch(s) || onFuelDuty(s);
   const hasNightWork = s.isPossessed || s.temporary !== undefined || upForTents(s) || ordered || escortDuty ||
     hasEquipmentWork || fishingAtZone(s);
   const awake = !night || threat || duty || hasNightWork;
-  s.nightResting = night && !threat && !duty && !hasNightWork;
+  const nightDeliveryOnly = ordered && !!s.carrying && !hasSelectedNightOrder(s) && !escortDuty && !upForTents(s) &&
+    !hasEquipmentWork && !fishingAtZone(s);
+  s.nightResting = night && !threat && !duty && (!hasNightWork || nightDeliveryOnly);
   if (awake) {
     s.sleepSpot = null; // (a new one when it goes to bed again, from where it is then)
     if (s.asleep) {

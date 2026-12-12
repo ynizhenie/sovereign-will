@@ -142,6 +142,34 @@ test('the raft craft button stays available when missing rope can be made from h
   expect(errors).toEqual([]);
 });
 
+test('a raft craft order wakes one worker at night and lets them sleep after crafting', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'raftCraftedAtNight', {})).toEqual({
+    queued: true,
+    assigned: true,
+    wokeForOrder: true,
+    raftCreated: true,
+    orderCompleted: true,
+    asleepAfterWork: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a raft dismantle order wakes one worker at night and lets them sleep after delivery', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'raftDismantledAtNight', {})).toEqual({
+    queued: true,
+    assigned: true,
+    wokeForOrder: true,
+    raftDismantled: true,
+    woodRefunded: true,
+    ropeRefunded: true,
+    orderCompleted: true,
+    asleepAfterWork: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a possessed settler keeps control after crossing and can order a return crossing', async ({ page }) => {
   const errors = await openGame(page);
   const result = await sim(page, 'possessedRaftCrossing', {});
@@ -299,6 +327,35 @@ test('a shore fisher works through the night without a torch or escort', async (
     nightEscortFree: true,
     nightReachFree: true
   });
+  expect(errors).toEqual([]);
+});
+
+test('a fisher stops fishing when a wave is due', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { fish } = await import('/js/domains/economy/fishing/fishing.behaviours.js');
+    window.sim.start('fisher-wave-warning');
+    window.sim.helpers.clearResources();
+    const grid = getGridPos(townHall.x, townHall.y);
+    const fisherPosition = window.sim.helpers.tileCenter(grid.gx + 3, grid.gy);
+    const fisher = window.sim.helpers.makeSettler(920, fisherPosition.x, fisherPosition.y, {
+      role: 'worker', tool: 'rod', bait: true
+    });
+    const spot = { ...window.sim.helpers.tileCenter(grid.gx + 4, grid.gy), isFishing: true, fishCount: 5 };
+    waterTiles.push(spot);
+    invalidateAllPaths();
+    game.settlers = [fisher];
+    const tick = { dt: 1 / 60, isWaveActive: false, activeWaterSpots: [spot], assignedFishersCount: 0 };
+    game.waveTimer = 999;
+    const workedBeforeWave = fish(fisher, tick);
+    spot.fishTimer = 0;
+    delete spot.fishActiveTick;
+    fisher.working = 0;
+    game.waveTimer = GAME_CONFIG.daytime.wakeSeconds - 1;
+    const worked = fish(fisher, tick);
+    return { workedBeforeWave, worked, fishTimer: spot.fishTimer || 0, working: fisher.working || 0 };
+  });
+  expect(result).toEqual({ workedBeforeWave: true, worked: false, fishTimer: 0, working: 0 });
   expect(errors).toEqual([]);
 });
 

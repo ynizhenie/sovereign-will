@@ -206,8 +206,10 @@ function updateDayClock() {
   const clock = document.getElementById('day-clock');
   if (!clock || game.gameMode !== 'endless') return;
   const c = GAME_CONFIG.daytime;
+  const scale = !game.plagueMode && Number.isFinite(game.daytimeScale) && game.daytimeScale > 0 ? game.daytimeScale : 1;
   /** @type {[string, number, string][]} */
-  const parts = [['morning', c.morning, '#f5b041'], ['day', c.day, '#5dade2'], ['evening', c.evening, '#a569bd'], ['night', c.night, '#1b2631']];
+  const parts = [['morning', c.morning * scale, '#f5b041'], ['day', c.day * scale, '#5dade2'],
+    ['evening', c.evening * scale, '#a569bd'], ['night', c.night * scale, '#1b2631']];
   const length = parts.reduce((sum, p) => sum + p[1], 0);
   const key = parts.map(p => p[1]).join(',');
   if (dialFor !== key) {

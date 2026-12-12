@@ -55,6 +55,18 @@ test('a worker goes back to sleep when its night order is removed', async ({ pag
   });
 });
 
+test('an undead worker sleeps again after finishing and delivering a night gathering order', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'nightGatheringOrderSleepsAfterDelivery', {})).toEqual({
+    wokeForOrder: true,
+    carriedLoad: true,
+    stickGathered: true,
+    delivered: true,
+    asleepAfterDelivery: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a worker and its escort go back to sleep when a night order is removed', async ({ page }) => {
   await openGame(page);
   expect(await sim(page, 'nightEscortedOrderSleeps', {})).toEqual({
@@ -83,8 +95,19 @@ test('a worker without a torch is escorted by an off-watch soldier; the pair is 
     escortWoke: true,
     escortedCanReach: true,
     fighterStillLimited: true,
+    saidOnStart: true,
     releasedBoth: true,
     reachRestrictedAgain: true
+  });
+});
+
+test('a wave alert does not make an unassigned worker summon an escort every tick', async ({ page }) => {
+  await openGame(page);
+  expect(await sim(page, 'nightWaveAlertDoesNotAssignUnneededEscort', {})).toEqual({
+    availableGuard: true,
+    assigned: false,
+    noEscortAssigned: true,
+    guardDidNotSpeak: true
   });
 });
 
@@ -158,6 +181,17 @@ test('a worker returns its borrowed torch to its source after finishing the nigh
 test('a sleeping worker wakes to craft a torch at night', async ({ page }) => {
   const errors = await openGame(page);
   expect(await sim(page, 'sleepingWorkerCraftsTorchAtNight', {})).toEqual({
+    assigned: true,
+    wokeToCraft: true,
+    crafted: true,
+    asleepAfterCraft: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('an undead worker wakes to craft an unassigned recipe at night', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'undeadWorkerCraftsUnassignedRecipeAtNight', {})).toEqual({
     assigned: true,
     wokeToCraft: true,
     crafted: true,

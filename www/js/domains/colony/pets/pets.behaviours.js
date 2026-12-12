@@ -2,8 +2,8 @@
 // (a beast), the undead's ghost. They live in game.settlers like the rest, but on their own ways (tickPet):
 // - a dog / a beast: keeps by the nearest soldier (the hall, with none), goes for an enemy near it, gets
 //   hungry and is fed by a settler (feedPet), fed a few times goes off to relieve itself (petRelieve), sleeps
-//   now and then with no enemy about, or by its shelter to heal when hurt; a dog flushes a boar hidden in the grass,
-//   a beast eats a corpse by itself;
+//   now and then with no enemy about, or by its shelter to heal when hurt; a dog or beast flushes its keeper's
+//   hunted boar, a dog also flushes nearby hidden boars, and a beast eats a corpse by itself;
 // - a ghost: hovers by a grave, goes with a necromancer to a fight, flies into an enemy (it panics), and is
 //   gone a while, back by a grave. It can't be hurt.
 // Possessed, they move by hand and take their own orders (a bite, a corpse, a dive).
@@ -11,7 +11,7 @@
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { TILE_SIZE, game, getGridPos, onceThisTick, rand, townHall } from '../../../engine/world/index.js';
 import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
-import { deselectSettler, faceTowards, getRecentAttacker, petKindOf, playerControlled } from '../settlers/index.js';
+import { deselectSettler, faceTowards, getRecentAttacker, petKindOf, playerControlled, waveDue } from '../settlers/index.js';
 import { fetchFromStorage, isFoodKind, returnFood, stockLeft, takeFood } from '../storage/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
 import { getWeaponStats } from '../equipment/index.js';
@@ -37,6 +37,18 @@ const foesNear = (x, y, r) => game.enemies.filter(en => en.hp > 0 && !en.crumble
   !en.prepWave && (!en.campGuard || (game.raidActive && en.campId === game.raidCampId)) &&
   Math.hypot(en.x - x, en.y - y) <= r);
 const nearest = (list, o) => list.reduce((best, x) => (!best || Math.hypot(x.x - o.x, x.y - o.y) < Math.hypot(best.x - o.x, best.y - o.y) ? x : best), null);
+
+function flushBoar(s, boar, speed, dt) {
+  if (Math.hypot(boar.x - s.x, boar.y - s.y) > 26) {
+    moveEntityTowards(s, boar.x, boar.y, speed, false, dt);
+    return 'petFlush';
+  }
+  Object.assign(boar, { hidden: false, hideTarget: null, hideTimer: 0 });
+  makeBoarFlee(boar, s.x, s.y, false);
+  playSound('bark', s);
+  s.flushAfter = game.pathTick + config().flushSeconds * 60;
+  return 'petFlush';
+}
 
 // Straight there, through anything (a ghost)
 function fly(s, x, y, speed) {
@@ -76,6 +88,10 @@ function tickBeast(s, tick, kind) {
   const keeper = linkedKeeper || nearest(game.settlers.filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0), s);
   const nearbyKeeper = linkedKeeper || (keeper && Math.hypot(keeper.x - s.x, keeper.y - s.y) < 20 * TILE_SIZE ? keeper : null);
   s.petKeeperId = game.gameMode === 'endless' && nearbyKeeper ? nearbyKeeper.id : null;
+  const hunted = nearbyKeeper && nearbyKeeper.huntingBoar;
+  const tracked = hunted && game.boars.includes(hunted) && !hunted.isCarcass && (hunted.hidden || hunted.hideTarget)
+    ? hunted
+    : null;
   if (s.raftCompanionId != null) {
     const trip = linkedKeeper?.raftTrip;
     if (trip && (trip.stage !== 'working' || linkedKeeper.onRaft)) return trip.stage === 'approach' ? 'petRaftWait' : 'petRaftRide';
@@ -97,23 +113,23 @@ function tickBeast(s, tick, kind) {
     : keeper
       ? nearest(nearbyFoes, s)
     : nearest(foesNear(s.x, s.y, Infinity), s);
-  if (s.petHealing && (foe || tick.isWaveActive)) {
+  if (s.petHealing && (foe || tick.isWaveActive || tracked)) {
     s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
   }
-  if (!foe && kind === 'beast' && s.petHungry && getPlayerFaction().id === 'demons') {
+  if (!tracked && !foe && kind === 'beast' && s.petHungry && getPlayerFaction().id === 'demons') {
     const corpse = nearest(game.corpses.filter(co => Math.hypot(co.x - s.x, co.y - s.y) < 12 * TILE_SIZE && !co.raising), s);
     if (corpse) {
       s.petHealing = false; s.petHealHome = null; s.petHealSpot = null; s.petSleep = 0;
       if (devour(s, corpse, tick)) return 'petDevour';
     }
   }
-  if (s.hp < s.maxHp && !foe && !tick.isWaveActive) {
+  if (!tracked && s.hp < s.maxHp && !foe && !tick.isWaveActive) {
     const recovery = sleepToHeal(s, tick, kind);
     if (recovery) return recovery;
   }
   // asleep: till an enemy comes near or a wave's on
   if (s.petSleep > 0) {
-    if (foe || tick.isWaveActive || (nearbyKeeper && !s.petHealing)) s.petSleep = 0;
+    if (foe || tracked || tick.isWaveActive || (nearbyKeeper && !s.petHealing)) s.petSleep = 0;
     else { s.petSleep -= tick.dt; return 'petSleep'; }
   }
   // an enemy near: at it, and bite
@@ -123,23 +139,13 @@ function tickBeast(s, tick, kind) {
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
   }
+  if (tracked) return flushBoar(s, tracked, speed, tick.dt);
   // A pet flushes the boar its keeper is hunting before any nearer hidden boar.
   if (!s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
-    const hunted = nearbyKeeper && nearbyKeeper.huntingBoar;
-    const tracked = hunted && game.boars.includes(hunted) && !hunted.isCarcass && (hunted.hidden || hunted.hideTarget)
-      ? hunted
-      : null;
-    const hidden = tracked || (kind === 'dog'
+    const hidden = kind === 'dog'
       ? nearest(game.boars.filter(b => !b.isCarcass && (b.hidden || b.hideTarget) && Math.hypot(b.x - s.x, b.y - s.y) < c.flushTiles * TILE_SIZE), s)
-      : null);
-    if (hidden) {
-      if (Math.hypot(hidden.x - s.x, hidden.y - s.y) > 26) { moveEntityTowards(s, hidden.x, hidden.y, speed, false, tick.dt); return 'petFlush'; }
-      Object.assign(hidden, { hidden: false, hideTarget: null, hideTimer: 0 });
-      makeBoarFlee(hidden, s.x, s.y, false);
-      playSound('bark', s);
-      s.flushAfter = game.pathTick + c.flushSeconds * 60;
-      return 'petFlush';
-    }
+      : null;
+    if (hidden) return flushBoar(s, hidden, speed, tick.dt);
   }
   // fed a few times: off away from the buildings, and a pile there
   if (petRelieve(s, tick)) return 'petRelieve';
@@ -351,9 +357,12 @@ export function haunt(s, foe) {
 
 // ---- Fed by a settler
 
-// A worker with nothing better to do takes a pet's food from the stock and gives it (one at a time to a pet)
+// A worker or its fighter keeper takes a pet's food from the stock and gives it, one meal at a time.
 export function feedPet(s, tick) {
-  if (s.role !== 'worker' || s.isPossessed || s.leaving || tick.isWaveActive || petKindOf(s)) return false;
+  const feedsAnyPet = s.role === 'worker';
+  const feedsOwnPet = s.role === 'soldier' || s.role === 'archer';
+  if ((!feedsAnyPet && !feedsOwnPet) || s.isPossessed || s.leaving || tick.isWaveActive ||
+      (feedsOwnPet && waveDue()) || petKindOf(s)) return false;
   const carryingFood = s.carrying && s.carrying.forPet;
   let pet = s.feeding;
   if (pet && (!game.settlers.includes(pet) || !isPetHungry(pet))) {
@@ -367,6 +376,7 @@ export function feedPet(s, tick) {
     let nearestD = Infinity;
     for (const o of game.settlers) {
       if (!isPetHungry(o) || fed.has(o) || o.isPossessed || petKindOf(o) === 'ghost') continue;
+      if (feedsOwnPet && o.petKeeperId !== s.id && o.raftCompanionId !== s.id) continue;
       const d = Math.hypot(o.x - s.x, o.y - s.y);
       if (d < nearestD) { nearestD = d; pet = o; }
     }

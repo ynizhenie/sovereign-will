@@ -390,7 +390,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   }
   const enemyDef = getEnemyDef(en);
   if (game.plagueMode && tickPlagueEnemy(en, dt)) return;
-  if (en.buildTarget) { buildEnemyTent(en, dt); return; }
+  if (en.buildTarget) { buildEnemyTent(en, dt, enemyDef); return; }
   if (en.fromWave && game.wavePreparation && en.prepWave === game.wavePreparation.wave) {
     if (en.musterRoute && en.musterRoute.length === 0) return;
     if (en.muster) {
@@ -885,14 +885,14 @@ function scoutFlees(en, dt) {
 }
 
 // A tent builder walks to its site and builds; the tent stands once the work is done
-function buildEnemyTent(en, dt) {
+function buildEnemyTent(en, dt, enemyDef) {
   let site = en.buildTarget;
   const tentConfig = GAME_CONFIG.enemyTents;
   let distToSite = Math.hypot(site.x - en.x, site.y - en.y);
   if (distToSite > tentConfig.buildDistance) {
     en.working = 0;
     en.workKind = null;
-    moveEntityTowards(en, site.x, site.y, en.speed, true, dt);
+    walkOrBreakThrough(en, enemyDef, site, false, dt);
   } else {
     faceTowards(en, site.x, site.y);
     en.working = Math.max(en.working || 0, 0.1);

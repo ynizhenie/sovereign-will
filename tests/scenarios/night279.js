@@ -160,6 +160,36 @@ Object.assign(window.sim, (() => {
     return { wokeForOrder, sleptAfterOrderRemoved: !!worker.asleep && !worker.drowsy };
   }
 
+  function nightGatheringOrderSleepsAfterDelivery({ seed = 'night-gathering-order-sleeps' } = {}) {
+    const previousFaction = sides.player.faction;
+    sides.player.faction = 'undead';
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.wood = 0;
+    const worker = makeSettler(9131, townHall.x + 40, townHall.y, { role: 'worker' });
+    worker.asleep = true;
+    const stick = { x: townHall.x + 80, y: townHall.y, hp: 1, maxHp: 1, priority: 1 };
+    settlers.push(worker);
+    sticks.push(stick);
+    game.waveTimer = 999;
+    night();
+    resetTileIndex();
+    let wokeForOrder = false, carriedLoad = false;
+    step(20, () => {
+      if (!worker.asleep && worker.drowsy) wokeForOrder = true;
+      if (worker.carrying) carriedLoad = true;
+    });
+    const result = {
+      wokeForOrder,
+      carriedLoad,
+      stickGathered: !sticks.includes(stick),
+      delivered: stock.wood > 0,
+      asleepAfterDelivery: worker.asleep && !worker.drowsy
+    };
+    sides.player.faction = previousFaction;
+    return result;
+  }
+
   async function nightEscortedOrderSleeps({ seed = 'night-escorted-order' } = {}) {
     const check = async inactive => {
       start(`${seed}-${inactive ? 'inactive' : 'removed'}`); clearResources();
@@ -340,6 +370,7 @@ Object.assign(window.sim, (() => {
     stock.torches = 0;
     game.waveTimer = 999;
     night();
+    says(watch, 'hired', true);
     const pickedOffWatchGuard = findEscort(worker) === guard;
     const rejectsFighterAsTarget = findEscort(guard) === null;
     const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [tree], resourceKind: new Map([[tree, 'tree']]) };
@@ -351,8 +382,30 @@ Object.assign(window.sim, (() => {
     escortSettler(guard, { ...tick, isWaveActive: true });
     return {
       pickedOffWatchGuard, rejectsFighterAsTarget, assigned, escortWoke, escortedCanReach, fighterStillLimited,
+      saidOnStart: t('voice.humans.nightEscort').split('|').includes(guard.say && guard.say.text),
       releasedBoth: worker.escortId == null && guard.escortingId == null,
       reachRestrictedAgain: Number.isFinite(nightReach(worker, tree))
+    };
+  }
+
+  function nightWaveAlertDoesNotAssignUnneededEscort({ seed = 'night-wave-no-escort' } = {}) {
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.torches = 0;
+    const worker = makeSettler(9130, townHall.x + 500, townHall.y + 500, { role: 'worker' });
+    const watch = makeSettler(9131, worker.x + 20, worker.y, { weapon: 'sword', role: 'soldier' });
+    const guard = makeSettler(9132, worker.x + 40, worker.y, { weapon: 'sword', role: 'soldier' });
+    settlers.push(worker, watch, guard);
+    game.waveTimer = 1;
+    night();
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    const availableGuard = findEscort(worker) === guard;
+    const assigned = fetchNightTorch(worker, tick);
+    return {
+      availableGuard,
+      assigned,
+      noEscortAssigned: worker.escortId == null && guard.escortingId == null,
+      guardDidNotSpeak: !guard.say
     };
   }
 
@@ -562,6 +615,36 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function undeadWorkerCraftsUnassignedRecipeAtNight({ seed = 'night-undead-craft-wakes-worker' } = {}) {
+    const previousFaction = sides.player.faction;
+    sides.player.faction = 'undead';
+    start(seed); clearResources();
+    settlers.length = 0;
+    stock.wood = 20;
+    stock.firewood = 0;
+    const worker = makeSettler(9130, townHall.x, townHall.y, { role: 'worker', tool: 'axe' });
+    worker.asleep = true;
+    settlers.push(worker);
+    game.wasNight = true;
+    night();
+    craftRecipe('firewood');
+    let assigned = false, wokeToCraft = false;
+    step(30, () => {
+      if (game.craftOrders.some(order => order.crafter === worker)) {
+        assigned = true;
+        if (!worker.asleep) wokeToCraft = true;
+      }
+    });
+    const result = {
+      assigned,
+      wokeToCraft,
+      crafted: stock.firewood > 0,
+      asleepAfterCraft: worker.asleep && !game.craftOrders.some(order => order.crafter === worker)
+    };
+    sides.player.faction = previousFaction;
+    return result;
+  }
+
   function nightBlockedMarkDoesNotKeepWaking({ seed = 'night-blocked-mark-stays-asleep' } = {}) {
     start(seed); clearResources();
     settlers.length = 0;
@@ -651,5 +734,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightMarkedOrderWakesSleepingEscort, nightSelectedResourceOrder, nightSelectedMoveOrder, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
+  return { nightCook, corpseBySleep, soldierTorch, nightOrder, nightBuildWaitsForMaterials, nightBuildEscortedWithoutTorch, nightBuildSleepsWithoutTorchOrEscort, nightCancelledOrderSleeps, nightGatheringOrderSleepsAfterDelivery, nightEscortedOrderSleeps, nightMovementPace, nightHunger, nightTent, medicSelf, nightEscort, nightWaveAlertDoesNotAssignUnneededEscort, nightMarkedOrderWakesSleepingEscort, nightSelectedResourceOrder, nightSelectedMoveOrder, nightMarkedBoarWakesSoldierOutsideTorchRange, nightTorchReturnsWhenOrderEnds, sleepingWorkerCraftsTorchAtNight, undeadWorkerCraftsUnassignedRecipeAtNight, nightBlockedMarkDoesNotKeepWaking, nightBlockedMark };
 })());

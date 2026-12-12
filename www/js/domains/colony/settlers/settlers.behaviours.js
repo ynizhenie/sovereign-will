@@ -412,7 +412,7 @@ export const SETTLER_BEHAVIOURS = [
 // (#298) one up at night for the player's order does that and nothing else: selected or marked work, the build,
 // bringing it what it needs; the rest (cooking, firewood, gathering what wasn't marked...) waits for the day
 const NIGHT_ORDER_ONLY = new Set([playerControlled, prepareSelectedNightOrder, followCommand, followSelectedResource, raidOrders, restWhileRaid, panic, strikeBack, sleepAtNight,
-  fetchNightTorch, escortSettler, returnNightTorch, deliverMaterials, deliverCarrying, fightEnemies, build, harvestMarked, harvest, patrol]);
+  fetchNightTorch, escortSettler, returnNightTorch, deliverMaterials, deliverCarrying, craftItem, fightEnemies, build, harvestMarked, harvest, patrol]);
 const NIGHT_WATCH_ONLY = new Set([leaveColony, playerControlled, raidOrders, restWhileRaid, panic, prepareSelectedNightOrder, followCommand, shelterFromEnemy,
   strikeBack, escortSettler, followMaster, returnNightTorch, sleepAtNight, fetchNightTorch, deliverMaterials, deliverCarrying,
   carryCaptive, restockQuiver, guardTower, holdPost, fightEnemies, breakOutOfSealedBase, clearEnemyTents, build, cook, patrol]);

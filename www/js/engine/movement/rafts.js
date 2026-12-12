@@ -285,6 +285,14 @@ export function getRaftApproachPoint(settler, target) {
   return candidates.sort((a, b) => a.score - b.score)[0] || null;
 }
 
+export function getRaftWorkTarget(raft) {
+  const dock = raft.dock;
+  return dock && game.buildings.includes(dock) && dock.type === 'dock' && dock.pierWater &&
+    Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) <= TILE_SIZE / 2
+    ? dock
+    : raft;
+}
+
 function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   indexWater();
   if (!game.rafts.length || !game.waterTiles.length) return null;

@@ -637,7 +637,7 @@ const guard = (state, s, id) => {
   if (s.guardingId) state.guarded.set(s.guardingId, (state.guarded.get(s.guardingId) || 1) - 1);
   if (id) state.guarded.set(id, (state.guarded.get(id) || 0) + 1);
   s.guardingId = id;
-  if (id && game.gameMode === 'endless' && !isNight()) says(s, 'dayGuard');
+  if (id && game.gameMode === 'endless' && !isNight()) says(s, 'dayGuard', true);
 };
 
 export function escortGatherers(s, tick) {

@@ -89,6 +89,79 @@ Object.assign(window.sim, (() => {
     return { queued, raftCraftEnabled, dockHeadingLocalized, raftButtonAccepted, raftNotificationShown, raftOrderCount: getDockRaftOrderCount(dock) };
   }
 
+  function nightRaftSetup(seed) {
+    start(seed);
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    blueprints = [];
+    rafts = [];
+    settlers = [];
+    game.craftOrders = [];
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    waterTiles.push(tileCenter(11, 20));
+    const dock = placeBuilding('dock', tileCenter(10, 20).x, tileCenter(10, 20).y);
+    Object.assign(stock, { wood: 100, rope: 100, herbs: 100, torches: 100 });
+    const c = GAME_CONFIG.daytime;
+    game.dayTime = c.morning + c.day + c.evening + 2;
+    game.waveTimer = 999;
+    resetTileIndex();
+    invalidateAllPaths();
+    return dock;
+  }
+
+  function raftCraftedAtNight({ seed = 'raft-crafted-at-night' } = {}) {
+    const dock = nightRaftSetup(seed);
+    const worker = makeSettler(901, townHall.x + 45, townHall.y, { role: 'worker' });
+    worker.asleep = true;
+    settlers.push(worker);
+    const queued = craftDockRaft(dock);
+    const order = game.craftOrders.find(o => o.category === 'rafts' && o.id === 'raft');
+    let assigned = false, wokeForOrder = false;
+    run(30, { each: () => {
+      if (order?.crafter === worker) { assigned = true; if (!worker.asleep) wokeForOrder = true; }
+    } });
+    setTerritoryEnabled(true);
+    return {
+      queued,
+      assigned,
+      wokeForOrder,
+      raftCreated: game.rafts.some(raft => raft.dock === dock),
+      orderCompleted: !!order && !game.craftOrders.includes(order),
+      asleepAfterWork: worker.asleep
+    };
+  }
+
+  function raftDismantledAtNight({ seed = 'raft-dismantled-at-night' } = {}) {
+    const dock = nightRaftSetup(seed);
+    const raft = createDockRaft(dock) && rafts[0];
+    if (!raft) throw new Error('Failed to create a test raft');
+    const worker = makeSettler(902, townHall.x + 45, townHall.y, { role: 'worker' });
+    worker.asleep = true;
+    settlers.push(worker);
+    const queued = orderRaftDismantling();
+    const order = game.craftOrders.find(o => o.category === 'rafts' && o.id === 'dismantle');
+    const woodBefore = stock.wood, ropeBefore = stock.rope;
+    let assigned = false, wokeForOrder = false;
+    run(30, { each: () => {
+      if (order?.crafter === worker) { assigned = true; if (!worker.asleep) wokeForOrder = true; }
+    } });
+    setTerritoryEnabled(true);
+    return {
+      queued,
+      assigned,
+      wokeForOrder,
+      raftDismantled: !game.rafts.includes(raft),
+      woodRefunded: stock.wood === woodBefore + GAME_CONFIG.buildings.dock.raft.demolishRefund.wood,
+      ropeRefunded: stock.rope === ropeBefore + GAME_CONFIG.buildings.dock.raft.demolishRefund.rope,
+      orderCompleted: !!order && !game.craftOrders.includes(order),
+      asleepAfterWork: worker.asleep
+    };
+  }
+
   function dismantleRaftFromRemoteIsland({ seed = 'raft-dismantle-remote' } = {}) {
     start(seed);
     game.gameMode = 'endless';
@@ -1073,7 +1146,7 @@ Object.assign(window.sim, (() => {
 
   return {
     autonomousRaftCrossing, dismantleRaftFromRemoteIsland, dockCardActions, fruitRaftCrossing,
-    fishingZoneByRaft, markedResourceHarvestedFromRaft,
+    fishingZoneByRaft, markedResourceHarvestedFromRaft, raftCraftedAtNight, raftDismantledAtNight,
     hungryWorkerFinishesMarkedTreeAcrossWater, markedOrderUnblocksWhenRaftArrives,
     lostRaftLeavesGatherableWreck, nightSettlerReturnsFromIslandToSleep, nightWorkerEscortNeedsTwoRafts,
     possessedRaftCrossing, raftCraftOrder, raftWaterOrders, raftWorkerDoesNotReboardOnSameIsland,

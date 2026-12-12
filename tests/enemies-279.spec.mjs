@@ -183,6 +183,25 @@ test('waves arrive by raft when no enemy camp exists', async ({ page }) => {
   expect(r).toEqual({ noImmediateEnemies: true, raftUnits: 3, allWaveEnemies: true });
 });
 
+test('raft waves land on clear, non-overlapping tiles', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'raftLandingsStayClearAndSeparate', {});
+  expect(result.raftCount).toBeGreaterThan(1);
+  expect(result.noOverlappingLandings).toBe(true);
+  expect(result.clearOfObstacles).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a raft-wave builder clears a blocking palm before building its tent or grave', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'raftWaveBuilderBreaksPalm', {})).toEqual({
+    palmCleared: true,
+    tentBuilt: true,
+    builderCrossedObstacle: true
+  });
+  expect(errors).toEqual([]);
+});
+
 test('raft waves sail from beyond the map, land, leave, and stage outside the base on the arrival side', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'raftWavePreparation', {});
