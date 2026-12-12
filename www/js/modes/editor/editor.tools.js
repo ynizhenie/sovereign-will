@@ -40,6 +40,7 @@ export const EDITOR_TOOLS = [
   { id: 'berry_bush', icon: 'berry_bush', kind: 'berry_bush', category: 'nature' },
   { id: 'stick', icon: 'stick', kind: 'stick', category: 'nature' },
   { id: 'pebble', icon: 'pebble', kind: 'pebble', category: 'nature' },
+  { id: 'raft_wreck', icon: 'raft', kind: 'raft_wreck', category: 'nature' },
   { id: 'boar', icon: 'boar', category: 'nature' },
   { id: 'iron_ore', icon: 'iron_ore', kind: 'iron_ore', category: 'terrain', section: 'ore' },
   { id: 'coal_ore', icon: 'coal_ore', kind: 'coal_ore', category: 'terrain', section: 'ore' },
@@ -73,14 +74,14 @@ export const tileKey = (x, y) => `${x},${y}`;
 export function clearEditorTile(x, y) {
   const here = o => Math.abs(o.x - x) < TILE_SIZE / 2 && Math.abs(o.y - y) < TILE_SIZE / 2;
   for (const list of ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'ironOres', 'coalOres',
-    'naturalRocks', 'waterTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins']) {
+    'raftWrecks', 'naturalRocks', 'waterTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins']) {
     game[list] = game[list].filter(o => !here(o));
   }
 }
 
 export function hasSomethingOn(x, y) {
   return (isTileOccupied(x, y) || game.editorOutposts.some(o => o.x === x && o.y === y) ||
-    game.editorRuins.some(o => o.x === x && o.y === y)) &&
+    game.editorRuins.some(o => o.x === x && o.y === y) || game.raftWrecks.some(o => o.x === x && o.y === y)) &&
     Math.hypot(x - townHall.x, y - townHall.y) >= townHall.radius + 15;
 }
 
@@ -309,7 +310,7 @@ export function clearEditorMap() {
 }
 
 export const EDITOR_LISTS = ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'ironOres', 'coalOres',
-  'naturalRocks', 'waterTiles', 'desertTiles', 'savannaTiles', 'beachTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins'];
+  'raftWrecks', 'naturalRocks', 'waterTiles', 'desertTiles', 'savannaTiles', 'beachTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins'];
 
 // ---- Opening and leaving the editor
 

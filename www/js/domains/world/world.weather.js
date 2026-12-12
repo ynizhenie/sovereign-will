@@ -223,25 +223,39 @@ export function drawWeatherWorld() {
     // and half of them (the other half's alike) when the view's not close
     const WAVES = 6, waves = Array.from({ length: WAVES }, () => new Path2D());
     const sparse = scale < 1.2;
+    const RAIN_STEPS = 8;
+    const rainPaths = rain > 0.05 ? Array.from({ length: RAIN_STEPS }, () => new Path2D()) : null;
+    const rainCounts = rainPaths ? new Uint32Array(RAIN_STEPS) : null;
+    const rainEvery = Math.max(lowDetail ? 2 : 1, scale >= 1.2 ? 1 : scale >= 0.9 ? 2 : 4);
     // (with the trial on the wavelets are kept on the graphics card's canvas and move there: only the rain's rings are drawn here)
     const onCard = glReady(), weather = getWeather(), wind = Number.isFinite(weather.wind) ? weather.wind : 0;
     const windX = Math.cos(weather.windAngle || 0), windY = Math.sin(weather.windAngle || 0);
     if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse, wind, windX, windY);
     if (!onCard || rain > 0.05) for (const tile of seen(game.waterTiles)) {
       const h = (tile.x * 73856093) ^ (tile.y * 19349663);
+      if (rainPaths && rainCounts && !(h & (rainEvery - 1))) {
+        for (let k = 0; k < (lowDetail ? 1 : 2); k++) {
+          const q = (t * 1.3 + ((h >>> (k * 5)) & 63) / 63) % 1;
+          const step = Math.min(RAIN_STEPS - 1, Math.floor((1 - q) * RAIN_STEPS));
+          const x = tile.x - 8 + ((h >>> (k * 7)) % 16), y = tile.y - 8 + ((h >>> (k * 9 + 3)) % 16);
+          const radiusX = 1 + q * 5, radiusY = 0.6 + q * 2.5;
+          rainPaths[step].moveTo(x + radiusX, y);
+          rainPaths[step].ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
+          rainCounts[step]++;
+        }
+      }
       if ((lowDetail || sparse) && (h & 1)) continue;
       // a light wavelet drifting across it
       const p = ((t * 0.25 + (h & 255) / 255) % 1);
       const wx = tile.x - 12 + p * (14 + windX * wind * 10), wy = tile.y - 6 + ((h >>> 8) % 12) + p * windY * wind * 10;
       const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
       if (!onCard) { path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy); }
-      // rain's rings, each spreading and fading
-      if (rain > 0.05) {
-        for (let k = 0; k < (lowDetail ? 1 : 2); k++) {
-          const q = (t * 1.3 + ((h >>> (k * 5)) & 63) / 63) % 1;
-          ctx.strokeStyle = `rgba(220, 240, 255, ${0.45 * rain * (1 - q)})`; ctx.lineWidth = 0.8;
-          ctx.beginPath(); ctx.ellipse(tile.x - 8 + ((h >>> (k * 7)) % 16), tile.y - 8 + ((h >>> (k * 9 + 3)) % 16), 1 + q * 5, 0.6 + q * 2.5, 0, 0, Math.PI * 2); ctx.stroke();
-        }
+    }
+    if (rainPaths && rainCounts) {
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < RAIN_STEPS; i++) if (rainCounts[i]) {
+        ctx.strokeStyle = `rgba(220, 240, 255, ${0.45 * rain * (i + 0.5) / RAIN_STEPS})`;
+        ctx.stroke(rainPaths[i]);
       }
     }
     ctx.lineWidth = 1.2;
@@ -346,8 +360,8 @@ export function drawWeatherScreen() {
     // longer and brighter; each a little different in speed, so the rain doesn't march
     ctx.fillStyle = `rgba(20, 30, 45, ${0.06 * rain * (w.kind === 'storm' ? 1.5 : 1)})`; ctx.fillRect(0, 0, W, H);
     const wind = Number.isFinite(w.wind) ? w.wind : 0;
-    const windX = Math.cos(w.windAngle || 0) * wind, windY = Math.sin(w.windAngle || 0) * wind;
-    const slant = windX * 0.6, fall = Math.max(0.35, 1 - windY * 0.12), storm = w.kind === 'storm';
+    const windX = Math.cos(w.windAngle || 0) * wind;
+    const slant = windX * 0.6, storm = w.kind === 'storm';
     const layers = [
       { n: storm ? 44 : 28, len: H * 0.022, speed: 1.1, alpha: 0.16, width: Math.max(0.8, W / 1800), salt: 1 },
       { n: storm ? 20 : 11, len: H * 0.05, speed: 1.7, alpha: 0.3, width: Math.max(1, W / 1100), salt: 7 }
@@ -359,9 +373,9 @@ export function drawWeatherScreen() {
       for (let i = 0; i < count; i++) {
         const k = i * salt + salt * 31;
         const sx = ((k * 7919) % 1000) / 1000, sp = speed * (0.85 + ((k * 104729) % 100) / 330);
-        const y = ((t * sp * fall + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
+        const y = ((t * sp + ((k * 3571) % 1000) / 1000) % 1) * (H + len) - len;
         const x = (sx * (W + H * 0.5) - H * 0.25 + slant * y) % (W + 40);
-        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len * fall);
+        ctx.moveTo(x, y); ctx.lineTo(x + slant * len, y + len);
       }
       ctx.stroke();
     }

@@ -38,7 +38,7 @@ window.sim = (() => {
   // Leaves plain grass: removes every gatherable resource, rock, water and sand from the map
   function clearResources() {
     for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, ironOres, coalOres, boars,
-      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles]) list.length = 0;
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, raftWrecks]) list.length = 0;
     loot.length = 0;
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].ancientStoneGolem) enemies.splice(i, 1); // (the ruins' golems go with their walls)
     desertRegion = null;
@@ -350,7 +350,7 @@ window.sim = (() => {
     return { went, archerHurt: archer.hp < archer.maxHp || !enemies.includes(archer) };
   }
 
-  // A fisher with a rod and a marked fishing spot; counts catches against the seeds in stock
+  // A fisher with a rod and a marked fishing zone; counts catches against the seeds in stock
   function fishing({ seed = 'fishing-test', seeds, seedKind = 'wheatSeeds', seconds = 90 }) {
     start(seed);
     // nearest reachable water to the town hall

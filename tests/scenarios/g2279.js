@@ -1,6 +1,6 @@
 // The friend's batch of fixes (#279), comment 1, part G2: the enemy camp and scouts
 Object.assign(window.sim, (() => {
-  const { helpers: { makeSettler } } = window.sim;
+  const { helpers: { makeSettler, tileCenter } } = window.sim;
   const step = (seconds, each) => { for (let f = 0; f < seconds * 60; f++) { update(1 / 60); waveTimer = 999; if (each && each(f)) return true; } return false; };
   const sig = () => enemies.map(en => `${en.enemyKey}@${Math.round(en.guard ? en.guard.x : en.x)},${Math.round(en.guard ? en.guard.y : en.y)}`).sort().join(' ');
   const toEdge = () => step(60, () => !!document.querySelector('#raid-bar [data-raid-act="attack"]:not([disabled])'));
@@ -72,18 +72,27 @@ Object.assign(window.sim, (() => {
     enemies.forEach(en => { en.speed = 0; en.damage = 0; en.hp = en.maxHp = 1e6; }); // (the camp not beaten while it's built)
     const archer = settlers.find(s => s.id === 850);
     archer.arrows = 0;
-    const spot = { x: archer.x + (archer.x < WORLD_WIDTH / 2 ? 40 : -40), y: archer.y };
+    const reach = getSettlerReach(archer, true);
+    const centre = getGridPos(archer.x, archer.y);
+    const spot = Array.from({ length: 49 }, (_, i) => ({
+      gx: centre.gx + i % 7 - 3,
+      gy: centre.gy + Math.floor(i / 7) - 3
+    })).filter(({ gx, gy }) => getReachSteps(reach, gx, gy) >= 1 && !isTileBlockedForSettler(gx, gy))
+      .map(({ gx, gy }) => tileCenter(gx, gy))
+      .find(point => enemies.every(en => en.hp <= 0 || Math.hypot(en.x - point.x, en.y - point.y) >= 60));
+    if (!spot) throw new Error('No safe shelter site near the raiders');
+    const atSite = item => item.raidShelter && !item.raidStagingShelter && item.x === spot.x && item.y === spot.y;
     raidAction('shelter');
     raidTap(spot.x, spot.y);
-    const site = blueprints.some(bp => bp.raidShelter);
-    step(20, () => buildings.some(b => b.raidShelter));
-    const built = buildings.some(b => b.raidShelter);
+    const site = blueprints.some(atSite);
+    step(20, () => buildings.some(atSite));
+    const b = buildings.find(atSite);
+    if (!b) throw new Error('The shelter at the chosen site was not built');
     const hurt = raid.raiders.find(s => s.id !== 850); // (the base is on the same map now: one of the party)
-    const b = buildings.find(o => o.raidShelter);
     hurt.x = b.x + 20; hurt.y = b.y; hurt.hp = 20; hurt.orderSpot = { x: hurt.x, y: hurt.y };
     archer.orderSpot = { x: archer.x, y: archer.y };
     step(3);
-    return { offered, took, left, site, built, mended: hurt.hp > 40, quiver: archer.arrows > 0, kept: raid.arrows < took };
+    return { offered, took, left, site, built: !!b, mended: hurt.hp > 40, quiver: archer.arrows > 0, kept: raid.arrows < took };
   }
 
   return { campFixed, retreatWalks, scoutPicked, orderOff, campShelter };

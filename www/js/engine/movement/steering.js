@@ -10,6 +10,9 @@ import { someSettlerNear } from './neighbours.js';
 import { takePortal } from '../../domains/factions/demons/index.js';
 import { moveEntityByRaft } from './rafts.js';
 
+/** @type {WeakMap<object, WeakMap<object, { reach: any, tick: number, x: number, y: number, point: { x: number, y: number } | null }>>} */
+const approachCaches = new WeakMap();
+
 export function findSafeStepAroundObstacle(entity, targetX, targetY, speed) {
   let dx = targetX - entity.x;
   let dy = targetY - entity.y;
@@ -63,23 +66,24 @@ export function stepsOntoSpikes(entity, vx, vy) {
   return hazard(key(entity.x + vx, entity.y + vy)) && !hazard(key(entity.x, entity.y));
 }
 
-// (#322) A step's distance is the speed for 1/60 s: a longer or shorter step (dt) goes further or less far, and a settler
-// at half pace (dt halved) walks at half speed
+// (#322) A step's distance is the speed for 1/60 s. Night work uses a shorter action tick, but not a slower walk.
 /** @param {((gx: number, gy: number) => boolean) | null} [extraBlocked] */
 export function moveEntityTowards(entity, targetX, targetY, speed, isEnemy = false, dt = 1 / 60, smooth = false, extraBlocked = /** @type {((gx: number, gy: number) => boolean) | null} */ (null)) {
+  const pace = GAME_CONFIG.daytime.drowsyPace;
+  const movementDt = (entity.drowsy && pace > 0 ? dt / pace : dt) * (entity.nightTravelPace || 1);
   const startX = entity.x, startY = entity.y;
   entity.aimVx = 0;
   entity.aimVy = 0;
-  if (moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, moveEntityTowardsFoot)) return;
+  if (moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, movementDt, moveEntityTowardsFoot)) return;
   if (entity.ghostly) {
     entity.moveVx = 0;
     entity.moveVy = 0;
-    if (dt <= 0) return;
+    if (movementDt <= 0) return;
     const dx = targetX - entity.x, dy = targetY - entity.y, distance = Math.hypot(dx, dy);
     if (distance > 0) {
       const ghostSpeed = isEnemy && !game.plagueMode && isBlighted(entity.x, entity.y)
         ? speed * GAME_CONFIG.blight.slowFactor : speed;
-      const step = Math.min(distance, Math.max(0, ghostSpeed * GAME_CONFIG.movementScale * dt * 60));
+      const step = Math.min(distance, Math.max(0, ghostSpeed * GAME_CONFIG.movementScale * movementDt * 60));
       const moveVx = dx / distance * step, moveVy = dy / distance * step;
       const tileSteps = Math.max(1, Math.ceil(step / (TILE_SIZE / 2)));
       let canFly = true;
@@ -97,7 +101,7 @@ export function moveEntityTowards(entity, targetX, targetY, speed, isEnemy = fal
         entity.x += moveVx;
         entity.y += moveVy;
         clampEntityToBounds(entity);
-        const frameSteps = dt * 60;
+        const frameSteps = movementDt * 60;
         entity.aimVx = (entity.x - startX) / frameSteps;
         entity.aimVy = (entity.y - startY) / frameSteps;
         return;
@@ -106,8 +110,8 @@ export function moveEntityTowards(entity, targetX, targetY, speed, isEnemy = fal
       return;
     }
   }
-  if (moveEntityStep(entity, targetX, targetY, speed, isEnemy, dt, smooth, extraBlocked) === true || dt <= 0) return;
-  const steps = dt * 60;
+  if (moveEntityStep(entity, targetX, targetY, speed, isEnemy, movementDt, smooth, extraBlocked) === true || movementDt <= 0) return;
+  const steps = movementDt * 60;
   entity.aimVx = (entity.x - startX) / steps;
   entity.aimVy = (entity.y - startY) / steps;
 }
@@ -228,6 +232,7 @@ function replanIfNeeded(entity, targetX, targetY, isEnemy, extraBlocked) {
     searchNodes.left -= res.looked || 0;
     if (isEnemy && res.isBlockedPath && !(entity.strictPathFailTimer > 0)) entity.strictPathFailTimer = 3;
     entity.path = res.path;
+    entity.pathReached = res.reached;
     if (entity.path.length > 1) {
       // A* includes the current tile center, which can pull a unit backwards after a replan.
       const start = getGridPos(entity.x, entity.y), first = getGridPos(entity.path[0].x, entity.path[0].y);
@@ -378,7 +383,7 @@ function stepAlongPath(entity, targetX, targetY, speed, isEnemy, bodyRadius, smo
     } else {
       // there: onto the exact point, unless that's inside something it can't walk (a campfire it cooks
       // at, a wall): it stays beside it then, never stuck inside
-      if (!isEnemy) {
+      if (!isEnemy && entity.pathReached) {
         const t = getGridPos(targetX, targetY);
         const targetBlocked = isTileBlockedForSettler(t.gx, t.gy, !!entity.panic) ||
           (extraBlocked && extraBlocked(t.gx, t.gy));
@@ -393,6 +398,8 @@ function stepAlongPath(entity, targetX, targetY, speed, isEnemy, bodyRadius, smo
             entity.y = nextNode.y;
           }
         }
+      } else if (!isEnemy) {
+        entity.pathRetryTimer = 0.75;
       }
       return;
     }
@@ -507,9 +514,14 @@ export function getResourceApproachPoint(entity, resource) {
   // only consider spots the settler can actually walk to; a spot that's free but sealed off by rock
   // used to win on straight-line distance and leave the settler standing there forever
   const reach = game.settlers.includes(entity) ? getSettlerReach(entity) : null;
-  // the spot rarely changes frame to frame; re-pick it twice a second or when the situation changes
-  const cache = entity.approachCache;
-  if (reach && cache && cache.resource === resource && cache.reach === reach && game.pathTick - cache.tick < 30) return cache.point;
+  let entityCache = reach && approachCaches.get(entity);
+  if (reach && !entityCache) {
+    entityCache = new WeakMap();
+    approachCaches.set(entity, entityCache);
+  }
+  const cache = entityCache?.get(resource);
+  if (cache && cache.reach === reach && cache.x === resource.x && cache.y === resource.y &&
+      game.pathTick - cache.tick < 30) return cache.point;
 
   const approachDistances = [minDistance, minDistance + 3, minDistance + 6];
 
@@ -540,11 +552,12 @@ export function getResourceApproachPoint(entity, resource) {
     }
 
     if (best) {
-      if (reach) entity.approachCache = { resource, reach, tick: game.pathTick, point: best };
+      if (reach && entityCache) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: best });
       return best;
     }
   }
 
+  if (reach && entityCache) entityCache.set(resource, { reach, tick: game.pathTick, x: resource.x, y: resource.y, point: null });
   return null;
 }
 

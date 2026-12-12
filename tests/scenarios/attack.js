@@ -1,6 +1,6 @@
 // Who a blow hits (#144)
 Object.assign(window.sim, (() => {
-  const { start, run, helpers: { makeSettler, clearResources } } = window.sim;
+  const { start, run, helpers: { makeSettler, clearResources, placeBuilding, tileCenter } } = window.sim;
 
   // Two enemies within reach of a swordsman: one blow at the first. Returns which of them got hurt.
   function oneBlow({ seed = 'one-blow', type = 'normal' } = {}) {
@@ -11,6 +11,99 @@ Object.assign(window.sim, (() => {
     enemies = [createConfiguredEnemy({ x: hx + 25, y: hy }, 'raider'), createConfiguredEnemy({ x: hx, y: hy + 25 }, 'raider')];
     performAttack(s, enemies[0].x, enemies[0].y);
     return enemies.map(en => en.hp < en.maxHp);
+  }
+
+  async function markedAttackAccessColors({ seed = 'marked-attack-access-colors' } = {}) {
+    const { takeMarkedTarget } = await import('/js/domains/conflict/combat/combat.behaviours.js');
+    const { drawTargetMark } = await import('/js/domains/conflict/combat/combat.draw.js');
+    const { ctx } = await import('/js/engine/platform/index.js');
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    const colorOf = target => {
+      const stroke = ctx.stroke;
+      let color = null;
+      ctx.stroke = function () { color = this.strokeStyle; return stroke.call(this); };
+      drawTargetMark(target);
+      ctx.stroke = stroke;
+      return color;
+    };
+    const choose = (soldier, target) => takeMarkedTarget(soldier, { markedAssignments: new Map() });
+
+    start(seed);
+    clearResources();
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    const soldier = makeSettler(9100, townHall.x + 120, townHall.y, { weapon: 'sword', role: 'soldier' });
+    const walkingTarget = createConfiguredEnemy({ x: townHall.x + 300, y: townHall.y }, 'raider');
+    settlers = [soldier];
+    enemies = [walkingTarget];
+    resetTileIndex();
+    invalidateAllPaths();
+    buildMode = 'interact';
+    mouse.x = walkingTarget.x; mouse.y = walkingTarget.y;
+    handleCanvasClick();
+    const walkingMarkedOnTap = walkingTarget.markedTarget && !walkingTarget.unreachableOrderBlocked;
+    const walkingSelected = choose(soldier, walkingTarget) === walkingTarget;
+    const walkingColor = colorOf(walkingTarget);
+
+    start(`${seed}-raft`);
+    clearResources();
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    for (const list of [trees, cacti, boulders, ruinWalls, grassList, berryBushes, sticks, pebbles, logs, ironOres, coalOres,
+      naturalRocks, waterTiles, farmPlots, desertTiles, beachTiles, boars]) list.length = 0;
+    buildings = [];
+    rafts = [];
+    settlers = [];
+    enemies = [];
+    const tileCenter = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+    townHall.x = tileCenter(5, 20).x;
+    townHall.y = tileCenter(5, 20).y;
+    for (let gy = 0; gy < game.ROWS; gy++) {
+      for (let gx = 15; gx <= 18; gx++) waterTiles.push(tileCenter(gx, gy));
+    }
+    const dock = placeBuilding('dock', ...Object.values(tileCenter(14, 20)));
+    createDockRaft(dock);
+    const raftSoldier = makeSettler(9101, ...Object.values(tileCenter(8, 20)), { weapon: 'sword', role: 'soldier' });
+    const raftTarget = createConfiguredEnemy(tileCenter(22, 20), 'raider');
+    settlers = [raftSoldier];
+    enemies = [raftTarget];
+    resetTileIndex();
+    invalidateAllPaths();
+    buildMode = 'interact';
+    mouse.x = raftTarget.x; mouse.y = raftTarget.y;
+    handleCanvasClick();
+    const raftMarkedOnTap = raftTarget.markedTarget && raftTarget.raftRequired && !raftTarget.unreachableOrderBlocked;
+    const raftSelected = choose(raftSoldier, raftTarget) === raftTarget;
+    const raftColor = colorOf(raftTarget);
+
+    start(`${seed}-blocked`);
+    clearResources();
+    game.gameMode = 'endless';
+    setTerritoryEnabled(false);
+    const blockedSoldier = makeSettler(9102, townHall.x + 120, townHall.y, { weapon: 'sword', role: 'soldier' });
+    const blockedAt = getGridPos(townHall.x + 360, townHall.y);
+    const blockedTarget = createConfiguredEnemy({ x: blockedAt.gx * TILE_SIZE + 15, y: blockedAt.gy * TILE_SIZE + 15 }, 'raider');
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx || dy) ruinWalls.push({ x: (blockedAt.gx + dx) * TILE_SIZE + 15, y: (blockedAt.gy + dy) * TILE_SIZE + 15 });
+      }
+    }
+    settlers = [blockedSoldier];
+    enemies = [blockedTarget];
+    resetTileIndex();
+    invalidateAllPaths();
+    buildMode = 'interact';
+    mouse.x = blockedTarget.x; mouse.y = blockedTarget.y;
+    handleCanvasClick();
+    const blockedOnTap = blockedTarget.markedTarget && blockedTarget.unreachableOrderBlocked;
+    const blockedSelected = choose(blockedSoldier, blockedTarget) === blockedTarget;
+    const blockedColor = colorOf(blockedTarget);
+    setTerritoryEnabled(true);
+    return {
+      walking: { selected: walkingSelected, markedOnTap: walkingMarkedOnTap, color: walkingColor },
+      raft: { selected: raftSelected, markedOnTap: raftMarkedOnTap, required: raftTarget.raftRequired === true, color: raftColor },
+      blocked: { selected: blockedSelected, markedOnTap: blockedOnTap, inactive: blockedTarget.unreachableOrderBlocked === true, color: blockedColor }
+    };
   }
 
   // An enemy healer by a hurt raider, no settler near: it walks up and heals it (#203)
@@ -407,6 +500,48 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function enemyBreaksOreAndRespawns({ seed = 'enemy-breaks-ore' } = {}) {
+    const breakOre = kind => {
+      start(`${seed}-${kind}`);
+      clearResources();
+      settlers = [];
+      game.gameMode = 'endless';
+      const hall = getGridPos(townHall.x, townHall.y);
+      const source = tileCenter(hall.gx + 8, hall.gy);
+      const oreSpot = tileCenter(hall.gx + 9, hall.gy);
+      const spawner = { ...source, oreSpawner: kind };
+      const ore = { ...oreSpot, hp: 0.01, maxHp: 5, oreSpawnerX: source.x, oreSpawnerY: source.y };
+      const ores = kind === 'iron' ? game.ironOres : game.coalOres;
+      game.naturalRocks.push(spawner);
+      ores.push(ore);
+      const enemy = createConfiguredEnemy(oreSpot, 'raider');
+      enemy.speed = 0;
+      enemy.isBlockedPath = true;
+      enemies = [enemy];
+      resetTileIndex();
+
+      tickEnemy(enemy, 0.1);
+      const pending = game.pendingRespawns.find(item => item.type === `${kind}_ore`);
+      const broken = !ores.includes(ore);
+      const sourceRetained = game.naturalRocks.includes(spawner);
+      const respawnLinked = pending?.oreSpawnerX === source.x && pending?.oreSpawnerY === source.y;
+      enemies = [];
+      if (pending) {
+        pending.timer = 0;
+        updatePendingRespawns(1 / 60);
+      }
+      const regrown = ores.find(item => item !== ore && item.oreSpawnerX === source.x && item.oreSpawnerY === source.y);
+      return {
+        broken,
+        sourceRetained,
+        respawnLinked,
+        regrown: !!regrown,
+        pendingCleared: !game.pendingRespawns.includes(pending)
+      };
+    };
+    return { iron: breakOre('iron'), coal: breakOre('coal') };
+  }
+
   function rangedUnitsUseDaggersOnStructures({ seed = 'ranged-structure-daggers' } = {}) {
     start(seed);
     clearResources();
@@ -518,5 +653,5 @@ Object.assign(window.sim, (() => {
     return { buildingDamaged: wall.hp < wall.maxHp, soundPlayed: Number.isFinite(audio.last.swing) };
   }
 
-  return { struckWhileCarrying, meleeSlots, enemyMeleeSlots, closestMeleeTargetAfterRangedHit, enemyHealer, enemyHealerHerbs, oneBlow, campProtection, enemyBuildingWeaponRange, enemyBuildingWeaponReach, enemyRoutesAroundOwnWall, enemyDoesNotAttackWhileBreakingBuilding, settlerBreaksWallOnAttackPath, enemyBreaksTreeWithAnimation, rangedUnitsUseDaggersOnStructures, holdsBehindBreachedWall, enemyBuildingBreakSound };
+  return { struckWhileCarrying, meleeSlots, enemyMeleeSlots, closestMeleeTargetAfterRangedHit, enemyHealer, enemyHealerHerbs, oneBlow, campProtection, enemyBuildingWeaponRange, enemyBuildingWeaponReach, enemyRoutesAroundOwnWall, enemyDoesNotAttackWhileBreakingBuilding, settlerBreaksWallOnAttackPath, enemyBreaksTreeWithAnimation, enemyBreaksOreAndRespawns, rangedUnitsUseDaggersOnStructures, holdsBehindBreachedWall, enemyBuildingBreakSound, markedAttackAccessColors };
 })());

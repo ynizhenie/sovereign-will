@@ -196,9 +196,22 @@ export function build(s, tick) {
           s.carrying = { type: id, amount: got, forBlueprint: bestBp };
         });
         s.patrolTarget = null;
+        if (!fetching && s.drowsy) {
+          if (Math.hypot(bestBp.x - s.x, bestBp.y - s.y) > 30) {
+            moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
+          }
+          return true;
+        }
         return fetching;
       }
-      if (Object.keys(bestBp.needs || {}).length > 0) return false; // the rest is on its way
+      if (Object.keys(bestBp.needs || {}).length > 0) {
+        if (!s.drowsy) return false; // the rest is on its way
+        if (Math.hypot(bestBp.x - s.x, bestBp.y - s.y) > 30) {
+          moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);
+        }
+        s.patrolTarget = null;
+        return true;
+      }
       let dist = Math.hypot(bestBp.x - s.x, bestBp.y - s.y);
       if (dist > 30) {
         moveEntityTowards(s, bestBp.x, bestBp.y, s.speed, false, dt);

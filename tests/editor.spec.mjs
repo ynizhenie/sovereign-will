@@ -262,8 +262,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#map-manager-list [data-map]')).toHaveCount(2);
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeHidden();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeHidden();
   await page.locator('#map-manager-list [data-cancel-delete="Пруд (2)"]').click();
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-rename-map]').click();
@@ -512,4 +516,51 @@ test('saved maps have terrain previews and an empty editor previews grass', asyn
   expect(savedPreview.waterColor.b).toBeLessThan(110);
   expect(savedPreview.outside).toEqual([0, 0, 0]);
   expect(savedPreview.size).toEqual(randomPreviewSize);
+});
+
+test('editor raft wrecks preserve beach sand and survive map save/load', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { EDITOR_LISTS, EDITOR_TOOLS, applyEditorTool, clearEditorTile, hasSomethingOn } =
+      await import('/js/modes/editor/editor.tools.js');
+    const { loadCustomMap, serializeMap } = await import('/js/modes/editor/editor.maps.js');
+    game.gameMode = 'editor';
+    const gx = 6, gy = 6, x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+    game.desertTiles = game.desertTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.raftWrecks = [];
+    game.desertTiles.push({ x, y });
+    game.beachTiles.push({ x, y });
+    const tool = EDITOR_TOOLS.find(item => item.id === 'raft_wreck');
+    applyEditorTool(tool, gx, gy, false);
+    const placed = game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y);
+    const terrainPreserved = game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+      game.beachTiles.some(tile => tile.x === x && tile.y === y);
+    const eraseRecognizesWreck = hasSomethingOn(x, y);
+    const saved = serializeMap('Wreck on beach');
+    game.raftWrecks = [];
+    loadCustomMap(saved);
+    const roundTrip = game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y) &&
+      game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+      game.beachTiles.some(tile => tile.x === x && tile.y === y);
+    clearEditorTile(x, y);
+    return {
+      placed,
+      terrainPreserved,
+      eraseRecognizesWreck,
+      roundTrip,
+      editorListIncludesWrecks: EDITOR_LISTS.includes('raftWrecks'),
+      eraseKeepsTerrain: !game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y) &&
+        game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+        game.beachTiles.some(tile => tile.x === x && tile.y === y)
+    };
+  });
+  expect(result).toEqual({
+    placed: true,
+    terrainPreserved: true,
+    eraseRecognizesWreck: true,
+    roundTrip: true,
+    editorListIncludesWrecks: true,
+    eraseKeepsTerrain: true
+  });
 });

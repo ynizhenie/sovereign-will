@@ -4,6 +4,7 @@ import { openGame } from './helpers.mjs';
 // The friend's #308: weather
 test('the weather changes by spells, comes on and goes off; rain waters the crops and burns the fires faster; the wind sways the grass; every kind drawn (#308)', async ({ page }) => {
   const errors = await openGame(page);
+  await page.fill('#seed-input', 'weather-spells-and-effects');
   await page.click('#play-button');
   const r = await page.evaluate(() => {
     const kinds = new Set(), levels = new Set();
@@ -21,8 +22,8 @@ test('the weather changes by spells, comes on and goes off; rain waters the crop
     const burntWet = 5 - fire.fuelLeft;
     weather = { ...weather, kind: 'clear', level: 0 }; fire.fuelLeft = 5; tickCampfires(6);
     const burntDry = 5 - fire.fuelLeft;
-    weather = { ...weather, wind: 1 };
-    const sways = new Set(Array.from({ length: 20 }, (_, i) => Math.round(windSway(i * 37, 0, 10) * 10)));
+    weather = { ...weather, wind: 1, windAngle: 0 };
+    const sways = new Set(Array.from({ length: 20 }, (_, i) => Math.round(windSway(i * 37, 0, 10, 0) * 10)));
     isPaused = true;
     for (const kind of ['rain', 'fog', 'storm']) {
       weather = { ...weather, kind, level: 1, flash: kind === 'storm' ? 1 : 0, bolt: { x: 0.5, seed: 7 } };
@@ -145,6 +146,60 @@ test('heavy wind cannot make rain streaks rise', async ({ page }) => {
     return segments.length > 0 && segments.every(length => length > 0);
   });
   expect(streaksFall).toBe(true);
+});
+
+test('rain rings are batched and thin out as the camera zooms out', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    const previous = { water: game.waterTiles, weather, zoom: camera.zoom, paused: isPaused, mode: game.gameMode };
+    const proto = Path2D.prototype, pathMoveTo = proto.moveTo, pathEllipse = proto.ellipse, stroke = ctx.stroke;
+    const subpaths = new WeakMap();
+    let ellipses = 0, strokes = 0, connectedRings = 0;
+    try {
+      setZoom(getMaxZoom());
+      const view = getViewRect();
+      const tiles = [];
+      for (let y = Math.max(0, Math.ceil(view.y0 / TILE_SIZE) * TILE_SIZE); y <= Math.min(game.WORLD_HEIGHT, view.y1); y += TILE_SIZE) {
+        for (let x = Math.max(0, Math.ceil(view.x0 / TILE_SIZE) * TILE_SIZE); x <= Math.min(game.WORLD_WIDTH, view.x1); x += TILE_SIZE) {
+          tiles.push({ x, y });
+        }
+      }
+      game.waterTiles = tiles;
+      game.gameMode = 'battle';
+      weather = { ...weather, kind: 'rain', level: 1, wind: 0 };
+      isPaused = true;
+      proto.moveTo = function (x, y) { subpaths.set(this, [x, y]); return pathMoveTo.call(this, x, y); };
+      proto.ellipse = function (x, y, radiusX, radiusY, ...args) {
+        ellipses++;
+        const start = subpaths.get(this);
+        if (!start || start[0] !== x + radiusX || start[1] !== y) connectedRings++;
+        subpaths.delete(this);
+        return pathEllipse.call(this, x, y, radiusX, radiusY, ...args);
+      };
+      ctx.stroke = function (...args) { strokes++; return stroke.apply(this, args); };
+      drawWeatherWorld();
+      const close = { ellipses, strokes };
+      ellipses = 0; strokes = 0;
+      setZoom(0.8 / getBaseScale());
+      drawWeatherWorld();
+      return { close, far: { ellipses, strokes }, connectedRings, zoomedOut: getViewScale() < 0.9 };
+    } finally {
+      proto.moveTo = pathMoveTo;
+      proto.ellipse = pathEllipse;
+      ctx.stroke = stroke;
+      game.waterTiles = previous.water;
+      weather = previous.weather;
+      camera.zoom = previous.zoom;
+      isPaused = previous.paused;
+      game.gameMode = previous.mode;
+    }
+  });
+  expect(result.zoomedOut).toBe(true);
+  expect(result.close.ellipses).toBeGreaterThan(0);
+  expect(result.far.ellipses).toBeLessThan(result.close.ellipses);
+  expect(result.close.strokes).toBeLessThanOrEqual(14);
+  expect(result.connectedRings).toBe(0);
 });
 
 test('wind leaves start in the crown and settle below the tree', async ({ page }) => {

@@ -339,11 +339,14 @@ export function drawBuildings() {
     ctx.fillStyle = '#a47148'; ctx.fillRect(-14, -10, 28, 20);
     ctx.strokeStyle = '#6d4520'; ctx.lineWidth = 1.5;
     for (const x of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, 9); ctx.stroke(); }
-    if (raft.passenger && raft.passenger.onRaft) {
-      const carrying = raft.passenger.carrying;
-      if (carrying && carrying.type) drawIcon(ctx, getResourceIconName(carrying.type), 8, 2, 8);
-    } else {
+    const passenger = raft.passenger && raft.passenger.onRaft ? raft.passenger : null;
+    const fishing = passenger && passenger.tool === 'rod' && passenger.activity === 'fish' && (passenger.working || 0) > 0;
+    if (passenger && passenger.carrying && passenger.carrying.type) {
+      drawIcon(ctx, getResourceIconName(passenger.carrying.type), 8, 2, 8);
+    }
+    if (!passenger || fishing) {
       ctx.save();
+      if (fishing) ctx.translate(7, 5);
       ctx.rotate(-Math.PI / 2);
       drawPaddle(0.65);
       ctx.restore();
@@ -405,10 +408,12 @@ export function drawBuildings() {
       // (#326) a ring of stones, logs across, its flames while it burns (#298: while it has fuel)
       drawCampfireArt(b.x, b.y, (b.burning || 0) > 0);
       // fuel left (orange) and the piece cooking now (yellow)
-      const perFuel = Math.max(...Object.values(GAME_CONFIG.cooking.fuel));
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(b.x - 12, b.y - 20, 24, 3); ctx.fillRect(b.x - 12, b.y - 16, 24, 3);
-      ctx.fillStyle = '#e67e22'; ctx.fillRect(b.x - 12, b.y - 20, 24 * Math.min(1, (b.fuelLeft || 0) / perFuel), 3);
-      ctx.fillStyle = '#f1c40f'; ctx.fillRect(b.x - 12, b.y - 16, 24 * Math.min(1, b.cookProgress || 0), 3);
+      if ((b.fuelLeft || 0) > 0 || (b.cookProgress || 0) > 0) {
+        const perFuel = Math.max(...Object.values(GAME_CONFIG.cooking.fuel));
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(b.x - 12, b.y - 20, 24, 3); ctx.fillRect(b.x - 12, b.y - 16, 24, 3);
+        ctx.fillStyle = '#e67e22'; ctx.fillRect(b.x - 12, b.y - 20, 24 * Math.min(1, (b.fuelLeft || 0) / perFuel), 3);
+        ctx.fillStyle = '#f1c40f'; ctx.fillRect(b.x - 12, b.y - 16, 24 * Math.min(1, b.cookProgress || 0), 3);
+      }
     } else if (b.type === 'workshop') {
       drawWorkshopArt(b.x, b.y); // (#248)
     } else if (b.type === 'smithy') {
@@ -466,7 +471,7 @@ export function drawBuildings() {
       if (b.captive) { ctx.fillStyle = getEnemyColor(); ctx.beginPath(); ctx.arc(b.x, b.y + 2, 8, 0, Math.PI * 2); ctx.fill(); }
       drawIcon(ctx, 'cage', b.x, b.y, 28);
     } else if (b.type === 'smelter') {
-	  drawSmelterArt(b.x, b.y);
+	  drawSmelterArt(b.x, b.y, (b.smeltProgress || 0) > 0);
 	  if ((b.oreLoaded || 0) > 0) {
 		ctx.fillStyle = '#34495e'; ctx.fillRect(b.x - 13, b.y - 13, 12, 10);
 		ctx.fillStyle = '#ffffff'; setFont('bold 9px sans-serif'); ctx.textAlign = 'center';

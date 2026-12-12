@@ -73,7 +73,7 @@ export function drawBurning(x, y, r) {
 // Enemy the player marked as a priority target: a red reticle
 export function drawTargetMark(en) {
   const r = en.radius + 6;
-  ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 2;
+  ctx.strokeStyle = en.unreachableOrderBlocked ? '#7f8c8d' : en.raftRequired ? '#3498db' : '#ff5c5c'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(en.x - r - 4, en.y); ctx.lineTo(en.x - r + 3, en.y);
@@ -142,6 +142,35 @@ function drawWorms(c) {
   ctx.restore();
 }
 
+function drawBoarSkeleton(corpse) {
+  const scale = Math.min(corpse.radius || 11, 16) / 14;
+  ctx.save();
+  ctx.translate(corpse.x, corpse.y);
+  ctx.scale(corpse.faceX < 0 ? -scale : scale, scale);
+  ctx.strokeStyle = '#d4c9a7';
+  ctx.fillStyle = '#d4c9a7';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-11, 0); ctx.lineTo(9, 0);
+  for (const x of [-7, -3, 1, 5]) {
+    ctx.moveTo(x, 0);
+    ctx.quadraticCurveTo(x - 1, 4, x + 1, 7);
+    ctx.quadraticCurveTo(x + 4, 4, x + 3, 0);
+  }
+  ctx.moveTo(-7, 4); ctx.lineTo(-10, 10); ctx.lineTo(-13, 11);
+  ctx.moveTo(5, 4); ctx.lineTo(8, 10); ctx.lineTo(11, 11);
+  ctx.moveTo(-6, -2); ctx.lineTo(-9, -8); ctx.lineTo(-12, -9);
+  ctx.moveTo(6, -2); ctx.lineTo(9, -8); ctx.lineTo(12, -9);
+  ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-15, -3, -14, -6);
+  ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(11, -1, 5, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#49443a';
+  ctx.beginPath(); ctx.arc(10, -2, 1.2, 0, Math.PI * 2); ctx.arc(14, -2, 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(15, 1, 1.8, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 // Corpses: grey, fading out over their last 10 seconds; worms on them
 export function drawCorpses() {
   const v = getViewRect(40);
@@ -154,11 +183,12 @@ export function drawCorpses() {
     const grey = c.side === 'enemy' ? '#6e6e6e' : '#8a8a8a';
     const cloth = dull(c.side === 'enemy' ? getEnemyColor(null) : getSettlerColor(null)), kin = unitKin(c);
     // (#425: a picture kept till it changes, laid as faded as it is now; it was drawn from scratch every frame)
-    drawThingPicture(c, `corpse|${c.pet || ''}|${kin}|${cloth}|${c.armor || ''}|${Math.min(c.radius, 16)}`, () => {
-      if (c.pet) drawPetCorpse(c, grey);
+    drawThingPicture(c, `corpse|${c.boarSkeleton ? 'boar' : ''}|${c.pet || ''}|${kin}|${cloth}|${c.armor || ''}|${Math.min(c.radius, 16)}`, () => {
+      if (c.boarSkeleton) drawBoarSkeleton(c);
+      else if (c.pet) drawPetCorpse(c, grey);
       else drawFigure(c, { x: c.x, y: c.y, r: Math.min(c.radius, 16), body: cloth, skin: '#9a9a9a', horns: kin === 'demons', lying: true, dead: true, armor: c.armor || null });
     });
-    if (!game.plagueMode && corpseHasWorms(c)) drawWorms(c);
+    if (!game.plagueMode && !c.boarSkeleton && corpseHasWorms(c)) drawWorms(c);
     // (#404) the weapon it will rise with, lying by it
     else if (game.plagueMode && c.weapon && c.weapon !== 'fist' && !c.pet) {
       const def = getDefinition('weapons', c.weapon);

@@ -61,8 +61,8 @@ export const unitsConfig = {
   // stock (a beast eats a corpse by itself too); hungry, it moves at hungryPace and bites at hungryBite. It
   // moves off near the nearest soldier (followTiles), goes for an enemy within guardTiles of it, and with no enemy
   // about now and then (sleepChance a second) sleeps sleepSeconds. Injured dogs and beasts sleep by their shelter
-  // or the hall between waves to heal. A dog flushes a boar hidden in the grass
-  // within flushTiles (every flushSeconds at most). A ghost hovers by a grave, goes with a necromancer to a
+  // or the hall between waves to heal. A dog flushes nearby hidden boars every flushSeconds; a dog or beast
+  // immediately flushes the boar its keeper is hunting. A ghost hovers by a grave, goes with a necromancer to a
   // fight (`carry` to one), flies into an enemy within diveTiles (at diveSpeed, through anything): it panics,
   // or briefly stuns the undead, then is gone backSeconds, back by a grave. A pet fed mealsBefore times goes off awayFromBuildings
   // tiles from the buildings, spotTiles away, and leaves a pile there (relief: seconds at it)

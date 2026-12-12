@@ -7,7 +7,7 @@
  */
 
 /**
- * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, straightShore?: boolean, fishTimer?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
+ * @typedef {Point & { isOcean?: boolean, isFishing?: boolean, straightShore?: boolean, fishTimer?: number, fishActiveTick?: number, fishCount?: number, fishRegrowTimer?: number }} WaterTile
  */
 
 /**
@@ -67,8 +67,9 @@
  * @property {Building | null} [plagueGraveTarget]
  * @property {boolean} [plagueGraveWorkActive]
  * @property {number} [quiverCapacity]
- * @property {string} role           'worker', 'soldier' or 'archer'
+ * @property {string} role           'worker', 'soldier', 'archer' or 'pet'
  * @property {boolean} [drowsy]      up at night for an order of the player's, working at half its pace (#279)
+ * @property {Object} [nightOrderTarget] marked resource or blueprint assigned to this settler for the night
  * @property {number} [grumbledAt]   the tick it last said it wants to sleep
  * @property {number} [struckAt]     the tick it last struck at something (#279: a torch in hand goes to its side)
  * @property {number} [moveVx]       eased horizontal movement step
@@ -83,6 +84,7 @@
  * @property {Enemy | null} [retaliationTarget] the enemy it is briefly focusing after being hit
  * @property {number} [retaliationUntil] the tick when its retaliation target expires
  * @property {number | null} [petKeeperId] the nearby soldier or archer a dog or beast follows in Endless
+ * @property {number} [raftCompanionId] the soldier or archer carrying this dog or beast across water
  * @property {Enemy | null} [petAttackTarget] an enemy that recently attacked its pet
  * @property {number} [petAttackTick] when that enemy attacked the pet
  * @property {number} [treatedAt]   (#326) the tick a medic last worked on it
@@ -112,6 +114,7 @@
  * @property {{ type: string, amount: number, loads?: number, forFire?: Building, forBlueprint?: Building, corpse?: Object, toHeap?: boolean, forChop?: boolean, forTrap?: Building, counted?: boolean, forPit?: Building, forCage?: Building, forGrave?: Building, forTorch?: Building, captive?: Object } | null} carrying
  * @property {Point[] | null} path   the way it walks, tile by tile (moveEntityTowards)
  * @property {Point | null} pathTarget
+ * @property {boolean} [pathReached] whether the last searched route reached its target
  * @property {Point[] | null} [patrolTemplate]
  * @property {string} [activity]     the behaviour that took its last tick (for the selected settler's info)
  * @property {number} [hunger]       seconds until its next meal
@@ -171,7 +174,10 @@
  * @property {boolean} [torchInHand] a torch in its hand for the night (#257)
  * @property {boolean} [torchPickup] on its way to storage for a night torch (#257)
  * @property {number} [torchNight]   the night it took one
+ * @property {Point} [torchReturnStorage] where to return its borrowed torch
  * @property {Object | null} [torchTarget] the torch post it's going to light
+ * @property {number | null} [escortId]   the soldier covering it at night with no torch (#279)
+ * @property {number | null} [escortingId] the settler this soldier covers at night (#279)
  * @property {boolean} [wantsMeal]  hungry: going for its meal (goEat, #248)
  * @property {{ left: number, icon: string } | null} [eating] eating its meal, what it eats (#248)
  * @property {Object | null} [pileTarget] the pile it's going to carry into a storage (#248)
@@ -197,6 +203,10 @@
  * @property {Object | null} [zombieTarget]  (#326) a necromancer's: the enemy its zombies are sent at
  * @property {{ x: number, y: number, a: number, age: number, fromEnemy: boolean, bolt?: boolean }[]} [stuck]  (#326) arrows in it, where they struck (offsets from it)
  * @property {number | null} [guardingId]  the gatherer it guards (escortGatherers)
+ * @property {boolean} [guardFollowing] whether it is closing distance to a guarded gatherer
+ * @property {boolean} [escortFollowing] whether it is closing distance to a night escort
+ * @property {Object | null} [huntingBoar] the specific boar it is currently hunting
+ * @property {{ boar: object, x: number, y: number } | null} [boarSearch] last location it is heading to in fog
  * @property {Object | null} [dungTarget]  the pile of dung it's going for (cleanDung)
  * @property {boolean} [hasArmor]
  * @property {number} [usingCan]     seconds left of watering with the can
@@ -206,6 +216,8 @@
  * @property {Object | null} [corpseTarget]  the corpse it's going to carry out of the base (#199)
  * @property {number} [burning]      seconds left on fire
  * @property {number} [temporary]    a raised zombie's seconds left
+ * @property {{ elapsed: number, duration: number }} [drowning] a raised zombie sinking in water
+ * @property {{ land: Point, water: Point, entering?: boolean } | null} [waterPursuit] a raised zombie following its necromancer into water
  * @property {boolean} [leaving]     let go (#314): walking away out of the colony
  * @property {{ x: number, y: number }} [leaveTo]  where it's walking to, to be gone
  * @property {boolean} [leftColony]  gone: taken off the list after the tick
@@ -216,6 +228,7 @@
  * @property {Object | null} [petHealHome] the shelter or town hall it rests beside
  * @property {Point | null} [petHealSpot] its reserved place to sleep
  * @property {boolean} [petFollowing] a pet closing the last distance to its keeper
+ * @property {number} [flushAfter] path tick when a dog or beast can next flush a boar
  * @property {number} [ghostGone]   a ghost gone after flying into an enemy, seconds till it's back
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it
@@ -341,6 +354,7 @@
  * @property {Object | null} [tentBuildTarget] the tent site reserved for a wave builder
  * @property {Point[] | null} path
  * @property {Point | null} pathTarget
+ * @property {boolean} [pathReached] whether the last searched route reached its target
  * @property {number} [pathTimer]
  * @property {number} [arrows]
  * @property {number} [rifleAmmo]
@@ -389,6 +403,7 @@
  * @property {number} [battleMazeMask] neighboring Backrooms wall tiles as a bit mask
  * @property {boolean} [enemyCampStructure] part of the persistent Endless camp
  * @property {number | null} [builderId] who of the party builds it
+ * @property {boolean} [nightOrderBlocked] outside available torch or escort coverage
  * @property {number} x              its tile's centre
  * @property {number} y
  * @property {number} progress       building work done, of maxProgress
@@ -519,6 +534,7 @@
  * @property {Enemy[]} enemies
  * @property {Building[]} buildings
  * @property {Object[]} rafts
+ * @property {Object[]} raftWrecks
  * @property {Object[]} craftOrders   things being made: { key, category, id, crafter, stage, progress, for, yields?, waitFor? }
  * @property {Blueprint[]} blueprints
  * @property {Object[]} trees         (things on the map: x, y, hp, priority... as each list's own)

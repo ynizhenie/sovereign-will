@@ -117,9 +117,12 @@ test('Endless day/night cycle duration is adjustable and survives reload', async
     game.dayTime = morningLength - 1;
     const beforeDay = getDayPhase();
     game.dayTime = morningLength + 1;
-    return { scale: game.daytimeScale, beforeDay, afterDay: getDayPhase() };
+    const afterDay = getDayPhase();
+    game.dayTime = (GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day) * game.daytimeScale;
+    return { scale: game.daytimeScale, beforeDay, afterDay };
   });
   expect(phases).toEqual({ scale: 2.5, beforeDay: 'morning', afterDay: 'day' });
+  await expect.poll(() => page.locator('#day-hand').evaluate(el => el.style.transform)).toContain('rotate(390');
 });
 
 test('custom map locks camp and ruin counts to its markers', async ({ page }) => {

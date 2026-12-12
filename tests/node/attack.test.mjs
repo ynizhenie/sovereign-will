@@ -133,6 +133,7 @@ test('six swordsmen on two raiders a few steps apart: both fought, at most three
   const r = await sim.meleeSlots();
   expect(r.bothFought).toBe(true);
   expect(r.most).toBeLessThanOrEqual(4); // three fighting, and now and then one passing by
+  expect(r.minSpacing).toBeGreaterThan(16);
 });
 
 test('a closer melee enemy stays the target after a distant archer attacks', async () => {
@@ -155,6 +156,7 @@ test('ranged units of both sides use dagger damage when breaking structures', as
     { weapon: 'crossbow', damage: 15, arrows: 8, swingWeapon: 'dagger' }
   ]);
   expect(result.orderedStructure).toEqual({ damage: 15, arrows: 0, swingWeapon: 'dagger' });
+  expect(result.orderedOutOfRangeDamage).toBe(0);
   expect(result.enemyDamage).toEqual([
     { key: 'raider', damage: 20, weapon: 'sword' },
     { key: 'raider_fist', damage: 6, weapon: 'fist' },

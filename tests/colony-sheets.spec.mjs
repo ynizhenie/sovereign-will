@@ -98,10 +98,14 @@ test('the zones sheet keeps Remove and the base border apart; hiring and upgradi
 
 test('the town hall card can hire a unit and upgrade one', async ({ page }) => {
   const errors = await openGame(page);
+  await page.evaluate(() => { document.getElementById('seed-input').value = 'hall-hire-upgrade'; });
   await page.click('#play-button');
   await expect(page.locator('#loading-screen')).toBeHidden();
   await page.evaluate(() => {
+    isPaused = true;
     window.sim.helpers.clearResources();
+    // Keep the starting workers out of the hall's hiring area.
+    settlers.forEach((s, i) => { s.x = townHall.x + 90; s.y = townHall.y + i * TILE_SIZE; });
     addFood('berries', 1000);
     stock.wood = 1000;
     updateUI();

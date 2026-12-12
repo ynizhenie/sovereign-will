@@ -944,7 +944,8 @@ function eatingAt(s) {
 // What a settler has in its hands, and whether what it holds is on its back instead
 /** @param {import('../../../engine/world/types.js').Settler} s */
 function settlerHands(s) {
-  const rowing = !!s.onRaft;
+  const fishing = s.tool === 'rod' && s.activity === 'fish' && (s.working || 0) > 0;
+  const rowing = !!s.onRaft && !fishing;
   const inHands = !rowing && isCarryingInHands(s);
   const crafting = isCrafting(s);
   // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
@@ -1047,6 +1048,22 @@ export function drawSettlers(only = null, bare = false) {
       drawPet(s);
       return;
     } // (#314)
+    if (s.drowning) {
+      const progress = Math.min(1, s.drowning.elapsed / s.drowning.duration);
+      const r = s.visualRadius, faction = unitKin(s);
+      ctx.save();
+      ctx.globalAlpha *= 0.7 * (1 - progress);
+      ctx.translate(s.x, s.y + progress * r * 0.7);
+      ctx.scale(1 - progress * 0.25, 1 - progress * 0.25);
+      ctx.translate(-s.x, -s.y);
+      drawFigure(s, {
+        x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s),
+        camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans,
+        horns: faction === 'demons', lying: progress > 0.15, simple, shadow: false
+      });
+      ctx.restore();
+      return;
+    }
     // (#306) one or two pixels on the screen: a dab of its colour, and the ring of the one picked
     if (tiny) {
       ctx.fillStyle = s.ancientStoneGolem ? ancientStoneGolemColor(s) : getSettlerColor(s);

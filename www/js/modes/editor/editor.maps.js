@@ -87,7 +87,7 @@ export function loadCustomMap(map) {
 export function* loadCustomMapSteps(map) {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.beachTiles = []; game.forests = [];
   game.trees = []; game.cacti = []; game.boulders = []; game.ruinWalls = []; game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.stumps = [];
-  game.ironOres = []; game.coalOres = []; game.boars = []; game.buildings = []; game.editorOutposts = []; game.editorRuins = [];
+  game.ironOres = []; game.coalOres = []; game.boars = []; game.raftWrecks = []; game.buildings = []; game.editorOutposts = []; game.editorRuins = [];
   const at = ([gx, gy]) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
   if (map.hall) { townHall.x = map.hall[0]; townHall.y = map.hall[1]; }
   const water = map.waterRuns ? fromRuns(map.waterRuns) : map.water || [];
@@ -375,9 +375,10 @@ export function renderMapManager(list, options) {
     exportButton.dataset.exportMap = name;
     exportButton.textContent = t('list.export');
     onTap(exportButton, () => exportMap(loadSavedMaps()[name]));
+    const rename = renameButton(wrap, nameInput, 'renameMap', name);
     const actions = document.createElement('div');
     actions.className = 'save-map-actions';
-    actions.append(renameButton(wrap, nameInput, 'renameMap', name), exportButton);
+    actions.append(rename, exportButton);
     const removeButton = document.createElement('button');
     removeButton.className = 'btn tile-act save-delete';
     removeButton.dataset.deleteMap = name;
@@ -388,6 +389,8 @@ export function renderMapManager(list, options) {
     onTap(removeButton, () => {
       if (confirmation) return;
       removeButton.hidden = true;
+      rename.hidden = true;
+      exportButton.hidden = true;
       const question = document.createElement('span');
       question.className = 'item-question';
       question.textContent = t('list.deleteQuestion', { name: `${name} · ${map.cols}×${map.rows}` });

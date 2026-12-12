@@ -8,7 +8,7 @@ import { t } from '../../../engine/platform/index.js';
 import { game, onceThisTick, townHall } from '../../../engine/world/index.js';
 import { findNearestStorage, getFreeStock, goDeliver, giveResourceToSettler, isAtStorage, payCost, stock, walkToStorage } from '../storage/index.js';
 import { faceTowards, noteDay } from '../settlers/index.js';
-import { createDockRaft, getRaftApproachPoint, isRaftNeededForSettlerReturn, moveEntityTowards } from '../../../engine/movement/index.js';
+import { createDockRaft, getRaftApproachPoint, getRaftWorkTarget, isRaftNeededForSettlerReturn, moveEntityTowards } from '../../../engine/movement/index.js';
 import { playSound, playWorkSound } from '../../../app/index.js';
 import { isLocked } from '../../../modes/endless/index.js';
 import { isForPlayerFaction } from '../../factions/index.js';
@@ -207,26 +207,28 @@ export function craftItem(s, tick) {
     if (raft.passenger && raft.passenger !== s) { order.crafter = null; return false; }
     order.crafter = s;
     s.patrolTarget = null;
+    const workTarget = getRaftWorkTarget(raft);
+    const workReach = workTarget === raft ? 8 : (workTarget.radius || 15) + s.radius + 10;
     if (order.stage === 'returnRaft') {
       order.stage = 'fetchRaft';
     }
     if (order.stage === 'fetchRaft') {
-      const approach = getRaftApproachPoint(s, raft);
+      const approach = getRaftApproachPoint(s, workTarget);
       if (!approach) { order.crafter = null; return false; }
       if (s.raftTrip) {
         moveEntityTowards(s, approach.x, approach.y, s.speed, false, tick.dt);
         return true;
       }
-      if (Math.hypot(approach.x - s.x, approach.y - s.y) > 8) {
+      if (Math.hypot(approach.x - s.x, approach.y - s.y) > workReach) {
         moveEntityTowards(s, approach.x, approach.y, s.speed, false, tick.dt);
         return true;
       }
       order.stage = 'dismantle';
       order.workPoint = { x: approach.x, y: approach.y };
     }
-    const workPoint = order.workPoint || getRaftApproachPoint(s, raft);
+    const workPoint = order.workPoint || getRaftApproachPoint(s, workTarget);
     if (!workPoint) { order.crafter = null; return false; }
-    if (Math.hypot(workPoint.x - s.x, workPoint.y - s.y) > 8) {
+    if (Math.hypot(workPoint.x - s.x, workPoint.y - s.y) > workReach) {
       moveEntityTowards(s, workPoint.x, workPoint.y, s.speed, false, tick.dt);
       return true;
     }

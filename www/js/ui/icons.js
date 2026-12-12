@@ -342,6 +342,7 @@ export const ICONS = {
   zone_sapling: c => icZone(c, 'rgba(46, 204, 113, 0.45)', '#2ecc71'),
   zone_apple: c => icZone(c, 'rgba(231, 76, 60, 0.45)', '#e74c3c'),
   zone_palm: c => icZone(c, 'rgba(39, 174, 96, 0.45)', '#27ae60'),
+  zone_fishing: c => icZone(c, 'rgba(26, 188, 156, 0.45)', '#1abc9c'),
 
   // ---- The map
   hall: c => {
@@ -955,12 +956,17 @@ export const ICONS = {
     icFlame(c, 16, 21, 0.95);
   },
   fire: c => icFlame(c, 16, 29, 1.45),
-  // (#306) as in the world: a round stone furnace, its mouth glowing, a chimney at the back
+  // (#306) as in the world: a squat stone furnace with a domed top, glowing mouth, and chimney
   smelter: c => {
-    icCircle(c, '#6e2c00', 16, 18, 13);
-    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; icCircle(c, k % 2 ? '#95a5a6' : '#7f8c8d', 16 + Math.cos(a) * 11, 18 + Math.sin(a) * 11, 3); }
-    icRect(c, '#5d6d7e', 12, 2, 8, 7); c.strokeStyle = '#2c3e50'; c.lineWidth = 1; c.strokeRect(12.5, 2.5, 7, 6);
-    icCircle(c, 'rgba(230, 126, 34, 0.85)', 16, 19, 6); icCircle(c, '#f9e79f', 16, 20, 2.5);
+    icRect(c, '#5d6d7e', 19, 3, 7, 10); c.strokeStyle = '#2c3e50'; c.lineWidth = 1; c.strokeRect(19.5, 3.5, 6, 9);
+    icRect(c, '#7f8c8d', 4, 14, 24, 14); c.strokeStyle = '#2c3e50'; c.lineWidth = 1; c.strokeRect(4.5, 14.5, 23, 13);
+    c.beginPath(); c.ellipse(16, 14, 12, 9, 0, Math.PI, 0); c.closePath();
+    c.fillStyle = '#95a5a6'; c.fill(); c.strokeStyle = '#2c3e50'; c.lineWidth = 1; c.stroke();
+    icLine(c, 'rgba(0, 0, 0, 0.3)', 1, [[4, 19], [28, 19]]);
+    icLine(c, 'rgba(0, 0, 0, 0.3)', 1, [[4, 24], [28, 24]]);
+    icRound(c, '#2c1a0e', 11, 21, 10, 7, 3);
+    icRound(c, 'rgba(230, 126, 34, 0.85)', 12, 22, 8, 5, 2);
+    icRect(c, '#f9e79f', 14, 25, 4, 2);
   },
   // (#326, 27.10, 26) a mine: a dark way into the rock under a timber frame
   mine: c => {

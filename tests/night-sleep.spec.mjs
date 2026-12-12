@@ -1,5 +1,5 @@
 import { test, expect } from './helpers.mjs';
-import { openGame } from './helpers.mjs';
+import { openGame, sim } from './helpers.mjs';
 
 test('a settler sleeps within one tile of its shelter, avoiding an apple tree', async ({ page }) => {
   const errors = await openGame(page);
@@ -36,6 +36,104 @@ test('a settler sleeps within one tile of its shelter, avoiding an apple tree', 
     };
   });
   expect(result).toEqual({ usesTent: true, adjacentTile: true, open: true, asleep: true });
+  expect(errors).toEqual([]);
+});
+
+test('a settler can sleep when its body cannot get closer to the sleeping spot', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    window.sim.start('sleep-spot-body-clearance');
+    const home = getGridPos(townHall.x, townHall.y);
+    const spot = { x: (home.gx + 2) * TILE_SIZE + 15, y: home.gy * TILE_SIZE + 15 };
+    const settler = window.sim.helpers.makeSettler(9102, spot.x - 18, spot.y);
+    settler.sleepAt = townHall;
+    settler.sleepSpot = spot;
+    game.settlers = [settler];
+    game.waveTimer = 99999;
+    dayTime = GAME_CONFIG.daytime.morning + GAME_CONFIG.daytime.day + GAME_CONFIG.daytime.evening + 5;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    sleepAtNight(settler, tick);
+    return { gap: Math.hypot(settler.x - spot.x, settler.y - spot.y), asleep: !!settler.asleep };
+  });
+  expect(result).toEqual({ gap: 18, asleep: true });
+  expect(errors).toEqual([]);
+});
+
+test('fishers work one half of the night each and sleep on the other half', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    mapSettings = { cols: 64, rows: 64 };
+    window.sim.start('fisher-night-shifts');
+    game.gameMode = 'endless';
+    game.daytimeScale = 1;
+    setSideFaction('player', 'humans');
+    stock.torches = 0;
+    setTerritoryEnabled(false);
+    game.enemyCamps = [];
+    game.enemyCamp = null;
+    game.enemies = [];
+    game.enemyTents = [];
+    game.waveTimer = 99999;
+    const { makeSettler } = window.sim.helpers;
+    const first = makeSettler(910, townHall.x, townHall.y, { tool: 'rod' });
+    const second = makeSettler(911, townHall.x, townHall.y, { tool: 'rod' });
+    first.bait = second.bait = true;
+    game.settlers = [first, second];
+    game.waterTiles = [{ x: townHall.x + TILE_SIZE * 5, y: townHall.y, isFishing: true, fishCount: 4 }];
+    markFishingChanged();
+    const day = GAME_CONFIG.daytime, nightStart = day.morning + day.day + day.evening;
+    const tick = { dt: 1 / 60, isWaveActive: false, markedResources: [], resourceKind: new Map() };
+    game.dayTime = nightStart + day.night * 0.25;
+    sleepAtNight(first, tick);
+    sleepAtNight(second, tick);
+    const firstHalf = { evenFisherWorks: !first.nightResting, oddFisherRests: second.nightResting };
+    game.dayTime = nightStart + day.night * 0.75;
+    for (let i = 0; i < 300 && !first.asleep; i++) {
+      game.pathTick++;
+      sleepAtNight(first, tick);
+    }
+    sleepAtNight(second, tick);
+    return {
+      ...firstHalf,
+      evenFisherSleepsSecond: first.asleep && first.nightResting,
+      oddFisherWorksSecond: !second.nightResting && !second.asleep
+    };
+  });
+  expect(result).toEqual({
+    evenFisherWorks: true,
+    oddFisherRests: true,
+    evenFisherSleepsSecond: true,
+    oddFisherWorksSecond: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a settler sleeps rather than doing ordinary work when no sleep spot is reachable', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'sleepInsteadOfWorking', {})).toEqual({ asleep: true, treeUntouched: true });
+  expect(errors).toEqual([]);
+});
+
+test('a soldier on night watch does not leave the post to gather ordinary resources', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'soldierOnWatchDoesNotGather', {})).toEqual({
+    guardOnWatch: true,
+    restingGuardAsleep: true,
+    treeUntouched: true,
+    guardNotGathering: true
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a settler with a backpack delivers a partial load before going to sleep at night', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'settlerWithBackpackDeliversPartialLoadBeforeSleeping', {})).toEqual({
+    delivered: true,
+    asleep: true,
+    noLongerRestingAwake: true
+  });
   expect(errors).toEqual([]);
 });
 

@@ -18,6 +18,7 @@ import { newLook } from './settlers.looks.js';
 import { generateUnitName } from './settlers.names.js';
 import { isNight } from '../../world/index.js';
 import { isSpawnSpotFree } from '../../economy/building/index.js';
+import { destroyLostRaft, destroyOrphanedRafts } from '../../../engine/movement/index.js';
 import { addUnitExperience, getUnitHealthBonus, getUnitLevel, getUnitWeaponProgressionTrack } from './settlers.progression.js';
 
 // The start's limit, plus what each tent (or grave) adds
@@ -391,8 +392,11 @@ export function removeDeadSettlers() {
       if (battleGolem) playSound('death', s, true);
       const corpse = !s.crumbled && !battleGolem ? addCorpse(s, 'settler', s.type) : null; // a crumbled zombie leaves only rot
       if (!s.fled && !battleGolem) dropSettlerLoot(s, corpse);
+      const lostRaft = s.raftTrip?.raft || game.rafts.find(raft => raft.passenger === s);
+      if (lostRaft) destroyLostRaft(lostRaft);
       if (game.selectedSettler === s) game.selectedSettler = null;
     }
   });
   game.settlers = keepWhere(game.settlers, s => s.hp > 0);
+  destroyOrphanedRafts();
 }

@@ -398,6 +398,64 @@ Object.assign(window.sim, (() => {
     };
   }
 
+  function raftLandingsStayClearAndSeparate({ seed = 'raft-landing-clearance' } = {}) {
+    game.mapSettings = { cols: 128, rows: 128 };
+    start(seed);
+    clearResources();
+    game.enemyCamp = null;
+    game.enemyCamps = [];
+    game.enemyTents = [];
+    game.enemyTentBlueprints = [];
+    game.waveNum = 12;
+    startNextWave();
+    const rafts = game.enemyRafts;
+    const slots = rafts.flatMap(raft => raft.landingSlots.map((point, index) => ({
+      ...point, radius: raft.units[index].radius || 11
+    })));
+    const noOverlappingLandings = slots.every((point, index) => slots.slice(index + 1).every(other =>
+      Math.hypot(point.x - other.x, point.y - other.y) >= point.radius + other.radius + 2));
+    const clearOfObstacles = slots.every(point =>
+      !collidesWithWall(point.x, point.y, point.radius, true) &&
+      !collidesWithEnemyNaturalResource(point.x, point.y, point.radius));
+    return { raftCount: rafts.length, noOverlappingLandings, clearOfObstacles };
+  }
+
+  function raftWaveBuilderBreaksPalm({ seed = 'raft-builder-palm' } = {}) {
+    game.mapSettings = { cols: 128, rows: 128 };
+    start(seed);
+    clearResources();
+    settlers = [];
+    game.enemyCamp = null;
+    game.enemyCamps = [];
+    game.enemyTents = [];
+    game.enemyTentBlueprints = [];
+    game.enemies = [];
+    const hall = getGridPos(townHall.x, townHall.y);
+    const startGX = hall.gx + 20, wallGX = hall.gx + 30, siteGX = hall.gx + 40, gapGY = hall.gy;
+    const centre = (gx, gy) => ({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
+    game.naturalRocks = Array.from({ length: game.ROWS }, (_, gy) =>
+      gy === gapGY ? null : centre(wallGX, gy)).filter(Boolean);
+    const palm = { ...centre(wallGX, gapGY), hp: GAME_CONFIG.mapResources.tree.hp,
+      maxHp: GAME_CONFIG.mapResources.tree.hp, palm: true, coconutsReady: true };
+    game.trees.push(palm);
+    resetTileIndex();
+    const builder = createConfiguredEnemy(centre(startGX, gapGY), 'raider');
+    const site = { ...centre(siteGX, gapGY), progress: 0, maxProgress: 1, waveActive: true };
+    builder.fromWave = true;
+    builder.waveTentBuilder = true;
+    builder.buildTarget = site;
+    game.enemies = [builder];
+    for (let frame = 0; frame < 60 * 20 && !game.enemyTents.length; frame++) {
+      game.pathTick++;
+      tickEnemy(builder, 1 / 60);
+    }
+    return {
+      palmCleared: !game.trees.includes(palm),
+      tentBuilt: game.enemyTents.some(tent => tent.x === site.x && tent.y === site.y),
+      builderCrossedObstacle: builder.x > palm.x
+    };
+  }
+
   function raftWavePreparation({ seed = 'raft-wave-preparation' } = {}) {
     game.mapSettings = { cols: 128, rows: 128 };
     start(seed);
@@ -746,5 +804,5 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftWavePreparation, raftRushWhenOnlyLandingIsInside, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
+  return { waveMusters, wavePreparationTiming, wavePreparationPathAvoidsPlayerTerritory, campGuardPatrolRockRoute, waveBuilderStartsNearRally, waveMustersOutsideCamp, waveStagesAtPlayerBoundary, shortWaveIntervals, waveStructuresSpawnUnits, wavesArriveByRaftWithoutCamp, raftLandingsStayClearAndSeparate, raftWaveBuilderBreaksPalm, raftWavePreparation, raftRushWhenOnlyLandingIsInside, demonWaveWithoutCamp, demonCampWavePortals, tentBlueprintAppearsOnArrival, waveTentSitesNearPlayerTerritory, enemyCampVoicePhrases, scoutsBetweenWaves, campLayouts, campPreservesBeach, scoutTheCamp };
 })());
