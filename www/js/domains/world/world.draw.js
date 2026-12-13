@@ -1329,9 +1329,9 @@ export function drawWater(terrain) {
 }
 
 // Natural rock and ore spawners
-export function drawRocks(terrain) {
+export function drawRocks(terrain, forceCanvas = false) {
   inView(game.naturalRocks, r => {
-    if (cached) { drawHarvestProgress(r, 36); return; } // (the rock itself in the pictures)
+    if (cached && !forceCanvas) { drawHarvestProgress(r, 36); return; } // (the rock itself in the pictures)
     if (r.oreSpawner) {
       drawOreSpawner(r.x, r.y, r.oreSpawner);
     } else {

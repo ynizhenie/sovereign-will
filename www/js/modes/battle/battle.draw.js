@@ -6,7 +6,7 @@ import { canvas, ctx, screenPixelRatio, t } from '../../engine/platform/index.js
 import { GAME_CONFIG } from '../../content/configs/index.js';
 import { game, TILE_SIZE } from '../../engine/world/index.js';
 import { sides } from '../../domains/factions/index.js';
-import { areShadowsEnabled, getSun } from '../../domains/world/index.js';
+import { areShadowsEnabled, getSun, tileVariantHash } from '../../domains/world/index.js';
 import { drawBackroomsWall } from '../../domains/economy/building/index.js';
 import { battle, getBackroomsMazeVersion } from './battle.setup.js';
 
@@ -60,6 +60,56 @@ export function drawBackroomsFloor() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(floor, 0, 0, game.WORLD_WIDTH, game.WORLD_HEIGHT);
   ctx.restore();
+}
+
+/** @type {Record<string, [string, string]>} */
+const BACKROOMS_GROUND_COLORS = {
+  grass: ['#2d4a22', '#527f3d'],
+  water: ['#2c83bd', '#85c1e9'],
+  sand: ['#c9a66b', '#e0c58f'],
+  savanna: ['#77763a', '#a4a15b']
+};
+
+/** @param {{ gx: number, gy: number, ground?: string }[]} environment */
+export function drawBackroomsGroundTiles(environment) {
+  for (const entry of environment) {
+    const colors = entry.ground ? BACKROOMS_GROUND_COLORS[entry.ground] : undefined;
+    if (!colors) continue;
+    const x = entry.gx * TILE_SIZE, y = entry.gy * TILE_SIZE, hash = tileVariantHash(entry.gx, entry.gy);
+    ctx.fillStyle = colors[0];
+    ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, TILE_SIZE, TILE_SIZE);
+    ctx.clip();
+    if (entry.ground === 'water') {
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = colors[1];
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 2; i++) {
+        const row = y + 9 + i * 11 + (hash >>> (i * 5) & 3);
+        ctx.beginPath();
+        ctx.moveTo(x + 4, row);
+        ctx.lineTo(x + 10, row - 2);
+        ctx.lineTo(x + 16, row);
+        ctx.lineTo(x + 22, row - 2);
+        ctx.lineTo(x + 27, row);
+        ctx.stroke();
+      }
+    } else for (let i = 0; i < 3; i++) {
+      const value = hash >>> (i * 7);
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = i % 2 ? colors[1] : 'rgba(0, 0, 0, 0.3)';
+      ctx.beginPath();
+      ctx.ellipse(x + 4 + value % 23, y + 4 + (value >>> 5) % 23, 5 + (value >>> 10) % 5,
+        3 + (value >>> 15) % 4, (value % 6) / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+  }
 }
 
 export function drawBattleOverlay() {

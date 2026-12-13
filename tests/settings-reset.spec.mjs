@@ -43,12 +43,13 @@ test('reset menu clears only selected mode preferences and preserves user data',
 
   const stored = await page.evaluate(() => Object.fromEntries([
     'endlessChoices', 'endlessMore', 'plagueChoices', 'battle-choices', 'editor-choices',
-    'generator-settings', 'plague-map-generator', 'factions', 'maps', 'saves', 'plagueSaves',
+    'generator-settings', 'plague-map-generator', 'healthBarStyle', 'factions', 'maps', 'saves', 'plagueSaves',
     'map-presets', 'plague-map-presets', 'soundVolume'
   ].map(name => [name, localStorage.getItem(`sovereign-will-${name}`)])));
 
   expect(stored.endlessChoices).toBeNull();
   expect(stored.endlessMore).toBeNull();
+  expect(stored.healthBarStyle).toBeNull();
   expect(JSON.parse(stored.factions)).toEqual({
     player: { faction: 'humans', color: '#e9c46a' },
     enemy: { faction: 'humans', color: '#c0392b' },
@@ -104,6 +105,7 @@ test('select all resets every preference group without deleting maps, saves, or 
       'plague-map-generator': { lakes: { min: 4, max: 5 } },
       endlessChoices: { difficulty: 'hard' },
       endlessMore: 'open',
+      healthBarStyle: 'faction',
       maps: { Keep: { name: 'Keep' } },
       saves: { Run: { name: 'Run' } },
       plagueSaves: { Plague: { name: 'Plague' } },
@@ -131,14 +133,14 @@ test('select all resets every preference group without deleting maps, saves, or 
   const result = await page.evaluate(() => ({
     preferences: [
       'language', 'autosave', 'uiScale', 'gl', 'soundVolume', 'musicOff', 'fpsDetail', 'dev',
-      'worldSeed', 'generator-settings', 'editor-choices', 'editorGenerate', 'battle-choices',
+      'worldSeed', 'healthBarStyle', 'generator-settings', 'editor-choices', 'editorGenerate', 'battle-choices',
       'plagueChoices', 'plague-map-generator', 'endlessChoices', 'endlessMore'
     ].map(name => localStorage.getItem(`sovereign-will-${name}`)),
     userData: ['maps', 'saves', 'plagueSaves', 'map-presets', 'plague-map-presets']
       .map(name => localStorage.getItem(`sovereign-will-${name}`)),
     factions: JSON.parse(localStorage.getItem('sovereign-will-factions'))
   }));
-  expect(result.preferences).toEqual(Array(17).fill(null));
+  expect(result.preferences).toEqual(Array(18).fill(null));
   expect(result.userData.every(Boolean)).toBe(true);
   expect(result.factions).toEqual({
     player: { faction: 'humans', color: '#e9c46a' },

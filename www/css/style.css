@@ -2028,9 +2028,10 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 @media (hover: hover) { html:root .sheet-track > .seg-option:not(:disabled):not(.on):hover { color: #fff; transform: none; } }
 .sheet-track .segment-thumb { top: 3px; bottom: auto; }
 
-/* the units' sheet: the next unit's picture beside its choices; buildings have none of it */
+/* the units' sheet: the next unit's picture beside its choices; buildings and nature have none of it */
 .battle-unit-setup { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-#battle-panel[data-category="buildings"] .battle-unit-setup { display: none; }
+#battle-panel[data-category="buildings"] .battle-unit-setup,
+#battle-panel[data-category="nature"] .battle-unit-setup { display: none; }
 .battle-preview { position: static; flex: none; width: 112px !important; height: 112px !important; cursor: default; touch-action: auto; border-radius: 8px; background: radial-gradient(circle at 50% 62%, rgba(120, 150, 90, 0.35), rgba(0, 0, 0, 0.25) 70%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
 .battle-preview.generator-entry-preview { cursor: pointer; }
@@ -2068,6 +2069,8 @@ html:root .sheet-track > .seg-option:disabled { cursor: default; opacity: 0.55; 
 .battle-settings-grid { display: grid; grid-template-columns: 1fr; gap: 6px 20px; }
 .battle-settings-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 @media (min-width: 760px) { .battle-settings-grid { grid-template-columns: 1fr 1fr; } }
+.battle-row.battle-size-ingame { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.battle-size-ingame > .battle-row-name { display: none; }
 .battle-size-fields { display: flex; align-items: center; gap: 6px; color: #ece4cb; }
 [data-sheet="battle-settings"] .battle-hint { margin: 0; text-align: left; padding-left: 96px; font-size: 12px; color: #d8d0b6; }
 @media (max-width: 560px) { [data-sheet="battle-settings"] .battle-hint { padding-left: 76px; } }

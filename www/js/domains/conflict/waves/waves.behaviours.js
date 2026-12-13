@@ -457,7 +457,11 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
 
   // a melee enemy close enough to strike stands and fights instead of walking into its target
   // the drawn size of a settler: a big one keeps a wider attack distance
-  const attackRange = (target === townHall ? townHall.radius : (/** @type {Settler} */ (target).visualRadius || target.radius)) + en.radius + meleeDef.reach;
+  const targetRadius = target === townHall ? townHall.radius : (/** @type {Settler} */ (target).visualRadius || target.radius);
+  const daggerStats = enemyDef.ranged && meleeDef !== enemyDef
+    ? (GAME_CONFIG.weapons[enemyDef.weapon] || {}).dagger
+    : null;
+  const attackRange = targetRadius + (daggerStats ? daggerStats.range : en.radius + meleeDef.reach);
   let meleeSlotTarget = null;
   if (inMelee) {
     const slot = tick.meleeOn.get(target) || 0;
@@ -465,9 +469,9 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     if (!tick.meleeAngles.has(target)) {
       tick.meleeAngles.set(target, Math.atan2(en.y - target.y, en.x - target.x));
     }
-    const targetRadius = target === townHall ? townHall.radius : ((/** @type {Settler} */ (target).visualRadius || target.radius));
     const bodyDistance = targetRadius + en.radius;
-    const slotRadius = Math.max(bodyDistance, Math.min(attackRange - 1, bodyDistance + 8));
+    // Keep long-reach weapons outside the crowding distance while still inside their strike range.
+    const slotRadius = Math.max(bodyDistance + 8, attackRange - 4);
     if (meleePathClear) {
       meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius, true);
       moveTarget = meleeSlotTarget;
@@ -476,8 +480,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   // (#326: not through a shut door or a wall: it walks on, breaking its way to it, instead)
   const canStrike = inMelee && minDist < attackRange && meleePathClear;
   const canShoot = shooting && clearShot && minDist < shotOf(enemyDef).range;
-  const atMeleeSlot = !meleeSlotTarget || Math.hypot(meleeSlotTarget.x - en.x, meleeSlotTarget.y - en.y) <= 8;
-  const holdsGround = keepsAway || (canStrike && atMeleeSlot) || canShoot;
+  const holdsGround = keepsAway || canStrike || canShoot;
   const breakingThrough = walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, !!struck && target === struck, canStrike || canShoot);
   if (breakingThrough) return;
   if (shooting) enemyShoot(en, enemyDef, target, minDist, clearShot, dt);

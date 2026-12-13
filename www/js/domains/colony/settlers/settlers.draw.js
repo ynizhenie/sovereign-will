@@ -12,7 +12,7 @@ import { castShadow, drawShadowPath, drawWindFlame, getDarkness, getSun, MIN_SHA
 import { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
 import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
-import { getEnemyColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
+import { getEnemyColor, getHealthBarColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
 import { drawStaff, getNecromancy } from '../../factions/undead/index.js';
 import { drawBodyBlood, drawBurning, drawWeaponBlood } from '../../conflict/combat/index.js';
 import { drawHorns } from '../../factions/demons/index.js';
@@ -54,10 +54,10 @@ export function drawLevelIndicator(x, y, level) {
   ctx.drawImage(badge, x - BADGE_W + 1, y - BADGE_H / 2, BADGE_W, BADGE_H);
 }
 
-export function drawUnitHealthBar(unit, color) {
+export function drawUnitHealthBar(unit, color, factionColor = color) {
   const radius = unit.visualRadius || unit.radius || 11, top = unit.y - radius * 1.45 - 6;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(unit.x - 15, top, 30, 4);
-  ctx.fillStyle = color; ctx.fillRect(unit.x - 15, top, (Math.max(0, unit.hp) / unit.maxHp) * 30, 4);
+  ctx.fillStyle = getHealthBarColor(factionColor, color); ctx.fillRect(unit.x - 15, top, (Math.max(0, unit.hp) / unit.maxHp) * 30, 4);
 }
 
 // A strike: the held weapon or tool swings through once over `seconds`
@@ -1193,7 +1193,7 @@ export function drawSettlers(only = null, bare = false) {
     // (talking in a knot: what they say, not dots, #279: settlers.voices.js talkInKnots)
 
     if (!bare && (!s.ancientStoneGolem || s.golemActive)) {
-      drawUnitHealthBar(s, '#2ecc71');
+      drawUnitHealthBar(s, '#2ecc71', getSettlerColor(null));
     }
     if (sway) ctx.restore();
   });

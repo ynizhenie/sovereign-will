@@ -12,7 +12,7 @@ import { petKindOf } from '../settlers/index.js';
 import { drawBodyBlood } from '../../conflict/combat/index.js';
 import { isPetHungry } from './pets.behaviours.js';
 import { drawHorn } from '../../factions/demons/index.js';
-import { getEnemyColor, getSettlerColor, shadeColor } from '../../factions/index.js';
+import { getEnemyColor, getHealthBarColor, getSettlerColor, shadeColor } from '../../factions/index.js';
 
 const coatOf = (s, kind) => {
   const coats = GAME_CONFIG.pets.coats[kind];
@@ -55,7 +55,9 @@ export function drawPet(s, kind = petKindOf(s), enemy = false) {
   if (kind !== 'ghost') {
     const w = enemy ? 24 : 30, h = enemy ? 3 : 4, lift = enemy ? 5 : 6;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - w / 2, top - lift, w, h);
-    ctx.fillStyle = enemy ? '#e74c3c' : '#2ecc71'; ctx.fillRect(s.x - w / 2, top - lift, (Math.max(0, s.hp) / s.maxHp) * w, h);
+    const classicColor = enemy ? '#e74c3c' : '#2ecc71';
+    const factionColor = enemy ? getEnemyColor(null) : getSettlerColor(null);
+    ctx.fillStyle = getHealthBarColor(factionColor, classicColor); ctx.fillRect(s.x - w / 2, top - lift, (Math.max(0, s.hp) / s.maxHp) * w, h);
   }
 }
 

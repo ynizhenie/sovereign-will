@@ -26,7 +26,20 @@ const onScreen = (list, fn) => { const v = getViewRect(2 * TILE_SIZE); forEachIn
 const seenOf = list => { /** @type {any[]} */ const found = []; onScreen(list, o => { found.push(o); }); return found; };
 // (#322) a kind laid down from its pictures (gathering.sprites.js), then the bars of those being worked
 /** @param {string} kind @param {any[]} list @param {number} [width] */
-const drawKind = (kind, list, width = 24) => { const things = seenOf(list); drawSprites(kind, things); for (const o of things) drawHarvestProgress(o, width); };
+const drawKind = (kind, list, width = 24, forceCanvas = false) => { const things = seenOf(list); drawSprites(kind, things, forceCanvas); for (const o of things) drawHarvestProgress(o, width); };
+
+export function drawBackroomsNatureFront() {
+  if (!glReady()) return;
+  drawSprites('stump', seenOf(game.stumps), true);
+  drawKind('bush', game.berryBushes, 22, true);
+  drawKind('cactus', game.cacti, 24, true);
+  drawKind('boulder', game.boulders, 24, true);
+  drawKind('grass', game.grassList, 20, true);
+  drawSprites('stick', seenOf(game.sticks), true);
+  drawSprites('pebbles', seenOf(game.pebbles), true);
+  onScreen(game.ironOres, ore => drawOreVeins(ore.x, ore.y, 'iron', 14));
+  onScreen(game.coalOres, ore => drawOreVeins(ore.x, ore.y, 'coal', 14));
+}
 
 // Sticks and pebbles, and minable ore
 export function drawSticksPebblesOre() {

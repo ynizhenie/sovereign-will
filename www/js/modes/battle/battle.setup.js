@@ -1,6 +1,6 @@
 // Battle mode: an empty field split down the middle. The player places units of any faction:
-// on the green side (left) they're theirs, on the red side (right) enemies (#326: any unit on either), buildings
-// anywhere; presses Fight, and
+// on the green side (left) they're theirs, on the red side (right) enemies (#326: any unit on either),
+// buildings anywhere, and terrain and nature; presses Fight, and
 // they battle it out; the winner is shown and, a few seconds later, the same line-up comes back to adjust.
 // A fight can be called off, and the player can possess one of theirs in it. Archers' arrows don't run
 // out. Green units are settlers and red ones enemies, driven by the usual AI.
@@ -19,6 +19,7 @@ import { invalidateAllPaths } from '../../engine/movement/index.js';
 import { bigPresetOf, getBattlePreset } from './battle.roster.js';
 import { renderBattlePanel, resetBattleSecretTapCount } from './battle.panel.js';
 import { getUnitExperienceForLevel, getUnitHealthBonus, getUnitLevel, setUnitExperience } from '../../domains/colony/settlers/index.js';
+import { applyBattleNature, BATTLE_NATURE_TOOLS, placeBattleNatureTool, resizeBattleNature } from './battle.nature.js';
 
 export const BATTLE_RESULT_SECONDS = 4;
 
@@ -38,6 +39,7 @@ function setBattleGolemHealth(unit) {
 /** @type {{ phase: string, category: string, preset: string, building: string, armor: boolean | string,
  *   shield: boolean, helmet: boolean | string, big: boolean, banner: boolean, torch: boolean, field: string, fieldSize: string,
  *   fieldCols: number, fieldRows: number, time: string, weather: string, level: number,
+ *   natureTool: string, environment: { gx: number, gy: number, ground?: string, resource?: string }[],
  *   lineup: { presetId?: string, building?: string, variant?: string, x: number, y: number, level?: number, experience?: number, progression?: Object<string, number>, armor?: boolean | string, shield?: boolean, helmet?: boolean | string, banner?: boolean, torch?: boolean,
  *   look?: { female: boolean, style: number, shade: number, coat?: number }, golemVariant?: number, id?: number }[],
  *   winner: string | null, resultTimer: number, nextId: number, rifleUnlocked: boolean, savedMapSettings: { cols: number, rows: number } | null,
@@ -45,6 +47,8 @@ function setBattleGolemHealth(unit) {
 export const battle = {
   phase: 'off',       // off / setup / fight / result
   category: 'units',  // the panel's category
+  natureTool: 'tree',
+  environment: [],
   preset: 'humans:sword', // the unit preset the next tap places (BATTLE_PRESETS)
   building: 'wall_wood',
   armor: false,       // colony units placed next get armour / a shield (melee only)
@@ -72,7 +76,7 @@ export const battle = {
 };
 
 const BATTLE_DEFAULTS = {
-  category: 'units', preset: 'humans:sword', building: 'wall_wood',
+  category: 'units', natureTool: 'tree', preset: 'humans:sword', building: 'wall_wood',
   armor: false, shield: false, helmet: false, big: false, banner: false, torch: false, level: 1,
   field: 'glade', fieldSize: 'medium', fieldCols: 40, fieldRows: 26,
   time: 'day', weather: 'clear', difficulty: 'normal', fieldHighlight: 'classic'
@@ -111,15 +115,18 @@ function normalizeBattleSize(size, cols, rows) {
 }
 
 export function saveBattleChoices() {
-  const { category, preset, building, armor, shield, helmet, big, banner, torch, level, field, fieldSize, fieldCols, fieldRows, time, weather, difficulty, fieldHighlight } = battle;
-  return saveData('battle-choices', { category, preset, building, armor, shield, helmet, big, banner, torch,
+  const { category, natureTool, preset, building, armor, shield, helmet, big, banner, torch, level, field, fieldSize, fieldCols, fieldRows, time, weather, difficulty, fieldHighlight } = battle;
+  return saveData('battle-choices', { category, natureTool, preset, building, armor, shield, helmet, big, banner, torch,
     level, field: field === 'backrooms' ? lastNonSecretBattleField : field, fieldSize, fieldCols, fieldRows, time, weather, difficulty, fieldHighlight });
 }
 
 export function restoreBattleChoices() {
   const saved = loadData('battle-choices', null);
   if (!saved || typeof saved !== 'object') return;
-  if (saved.category === 'units' || saved.category === 'buildings') battle.category = saved.category;
+  if (saved.category === 'units' || saved.category === 'buildings' || saved.category === 'nature') battle.category = saved.category;
+  if (BATTLE_NATURE_TOOLS.some(tool => tool.id === saved.natureTool)) {
+    battle.natureTool = saved.natureTool;
+  }
   if (typeof saved.preset === 'string' && getBattlePreset(saved.preset)) battle.preset = saved.preset;
   if (typeof saved.building === 'string' && GAME_CONFIG.buildings[saved.building]) battle.building = saved.building;
   if (saved.armor === true) battle.armor = 'iron';
@@ -306,6 +313,7 @@ export function setUpBattleField() {
   townHall.x = -10000; townHall.y = -10000; townHall.hp = townHall.maxHp = 1e9;
   game.waveTimer = Infinity; game.boarRespawnTimer = Infinity;
   applyBattleLook();
+  applyBattleNature(battle.environment, battle.field);
   invalidateAllPaths();
   camera.x = game.WORLD_WIDTH / 2; camera.y = game.WORLD_HEIGHT / 2; setZoom(0); clampCamera();
 }
@@ -511,6 +519,7 @@ export function startBattleMode() {
   game.gameDifficulty = battle.difficulty;
   battle.phase = 'setup';
   battle.lineup = [];
+  battle.environment = [];
   battle.winner = null;
   setUpBattleField();
   resetBattleUnits();
@@ -529,6 +538,7 @@ export function leaveBattleMode() {
     battle.field = lastNonSecretBattleField;
     setBackroomsMazeLayout([]);
   }
+  battle.environment = [];
   game.gameMode = 'endless';
   battle.phase = 'off';
   document.body.classList.remove('battle-mode');
@@ -545,6 +555,13 @@ export function battleTap(x, y) {
   if (isBorderZone(g.gx, g.gy)) return;
   const cx = g.gx * TILE_SIZE + 15, cy = g.gy * TILE_SIZE + 15;
   if (backroomsMazeWallKeys.has(`${g.gx},${g.gy}`)) return;
+  if (battle.category === 'nature') {
+    if (placeBattleNatureTool(battle.environment, battle.field, battle.natureTool, g.gx, g.gy)) {
+      resetTileIndex();
+      invalidateAllPaths();
+    }
+    return;
+  }
   const existing = battle.lineup.find(e => e.x === cx && e.y === cy);
   if (existing) {
     battle.lineup.splice(battle.lineup.indexOf(existing), 1);
@@ -636,6 +653,7 @@ export function setBattleFieldSize(size, cols = battle.fieldCols, rows = battle.
   const dimensionsChanged = next.cols !== battle.fieldCols || next.rows !== battle.fieldRows;
   if (dimensionsChanged && battle.phase === 'setup') {
     resizeBattleLineup(battle.fieldCols, battle.fieldRows, next.cols, next.rows);
+    resizeBattleNature(battle.environment, battle.fieldCols, battle.fieldRows, next.cols, next.rows);
   }
   battle.fieldSize = next.size;
   battle.fieldCols = next.cols;

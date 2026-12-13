@@ -1,4 +1,4 @@
-// The battle's panel: units and buildings by faction, what to place, armour and shield; its buttons
+// The battle's panel: units and buildings by faction, nature tools, what to place, and the settings
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { closeSheet, escapeHtml, hidePlacing, iconHtml, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
@@ -11,6 +11,8 @@ import { battlePresetLabel, bigPresetOf, getBattleBuildings, getBattlePresets } 
 import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBattleUnit, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
 import { cancelBattleFight, startBattleFight } from './battle.rules.js';
 import { drawSettlers, forgetUnitPictures, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
+import { BATTLE_NATURE_TOOLS } from './battle.nature.js';
+import { renderEnvironmentPalette } from '../../ui/environment-palette.js';
 
 let secretFieldClicks = 0;
 let lastSecretFieldClick = 0;
@@ -109,8 +111,8 @@ export function renderBattlePanel() {
   panel.dataset.category = battle.category;
   const presets = document.getElementById('battle-presets');
   presets.innerHTML = '';
-  const groupedBuildings = battle.category === 'buildings';
-  presets.classList.add('sheet-groups');
+  const groupedTiles = battle.category === 'buildings' || battle.category === 'nature';
+  presets.classList.toggle('sheet-groups', groupedTiles);
   // picked: the sheet steps aside for the field, the chip says what a tap places
   let chosen = '';
   // (#326) in sections under headings, as Endless's Build and Craft: no sub-tabs. Units: a faction each;
@@ -125,7 +127,7 @@ export function renderBattlePanel() {
     heading.textContent = title;
     const nextGrid = document.createElement('div');
     nextGrid.className = 'tile-grid';
-    if (groupedBuildings || factionId) {
+    if (groupedTiles || factionId) {
       const group = document.createElement('div');
       group.className = 'sheet-group panel-section';
       group.style.setProperty('--n', String(count));
@@ -156,7 +158,7 @@ export function renderBattlePanel() {
     const button = document.createElement('button');
     button.className = 'btn tile' + (active ? ' active' : '');
     button.dataset.preset = id;
-    button.innerHTML = `<span class="tile-name">${icons.map(i => iconHtml(i)).join('')} <b>${escapeHtml(name)}</b></span> <span class="tile-cost">${richText(stats)}</span>`;
+    button.innerHTML = `<span class="tile-name">${icons.map(i => iconHtml(i)).join('')} <b>${escapeHtml(name)}</b></span>${stats ? ` <span class="tile-cost">${richText(stats)}</span>` : ''}`;
     onTap(button, () => { pick(); saveBattleChoices(); renderBattlePanel(); });
     grid.appendChild(button);
     if (active) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
@@ -178,6 +180,12 @@ export function renderBattlePanel() {
         add(id, battle.building === id, [def.icon], def.label, `[[heart]]${(def.build && def.build.hp) || ''}`, () => { battle.building = id; });
       }
     }
+  } else if (battle.category === 'nature') {
+    chosen = renderEnvironmentPalette(presets, BATTLE_NATURE_TOOLS, battle.natureTool, 'preset', tool => {
+      battle.natureTool = tool.id;
+      saveBattleChoices();
+      renderBattlePanel();
+    });
   } else {
     for (const faction of [...factions, { id: 'neutral', label: t('battle.neutralUnits') }]) {
       const factionPresets = getBattlePresets().filter(p => p.faction === faction.id && (p.size !== 'big' || p.ancientStoneGolem));

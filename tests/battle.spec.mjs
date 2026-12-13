@@ -121,6 +121,164 @@ test('switching to savanna fills the battle field without adding map resources',
   });
 });
 
+test('battle nature tools place ground and resources and keep them when the field changes', async ({ page }) => {
+  await openBattle(page);
+  await page.click('[data-battle-category="nature"]');
+  await expect(page.locator('#battle-panel')).toHaveAttribute('data-category', 'nature');
+  await expect(page.locator('[data-battle-category="nature"]')).toHaveText('Окружение');
+  expect(await page.locator('.dock-row[data-hud-mode="battle"] [data-battle-category]')
+    .evaluateAll(buttons => buttons.map(button => button.dataset.battleCategory)))
+    .toEqual(['units', 'nature', 'buildings']);
+  await expect(page.locator('#battle-panel .battle-unit-setup')).toBeHidden();
+  await expect(page.locator('#battle-presets')).toHaveClass(/sheet-groups/);
+  await expect(page.locator('#battle-presets .sheet-group > .panel-heading')).toHaveText(['Земля', 'Природа', 'Руда']);
+  expect(await page.locator('#battle-presets [data-preset]').evaluateAll(buttons =>
+    buttons.filter(button => button.closest('.sheet-group')?.querySelector('.panel-heading')?.textContent === 'Земля')
+      .map(button => button.dataset.preset)))
+    .toEqual(['water', 'rock', 'grass_ground', 'sand', 'savanna']);
+  await expect(page.locator('#battle-presets [data-preset="grass_ground"]')).toBeVisible();
+  await expect(page.locator('#battle-presets [data-preset="grass_ground"] .ic-grass_ground')).toHaveCount(1);
+  await expect(page.locator('#battle-presets [data-preset="tree"]')).toBeVisible();
+  await expect(page.locator('#battle-presets [data-preset="boar"]')).toBeVisible();
+
+  await page.locator('#battle-presets [data-preset="tree"]').click();
+  let placed = await page.evaluate(() => {
+    const x = 10 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('desert');
+    return { trees: game.trees.length, palm: game.trees[0]?.palm, savedTool: loadData('battle-choices', null)?.natureTool };
+  });
+  expect(placed).toEqual({ trees: 1, palm: true, savedTool: 'tree' });
+
+  await page.locator('#battle-presets [data-preset="boar"]').click();
+  placed = await page.evaluate(() => {
+    const x = 11 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('savanna');
+    return { boars: game.boars.length, savedTool: loadData('battle-choices', null)?.natureTool };
+  });
+  expect(placed).toEqual({ boars: 1, savedTool: 'boar' });
+
+  await page.locator('#battle-presets [data-preset="water"]').click();
+  placed = await page.evaluate(() => {
+    const x = 10 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('savanna');
+    const afterPlace = { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length };
+    const area = game.COLS * game.ROWS;
+    battleTap(x, y);
+    return { area, afterPlace, afterErase: { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length } };
+  });
+  expect(placed.afterPlace).toEqual({ water: 1, savanna: placed.area - 1, trees: 0 });
+  expect(placed.afterErase).toEqual({ water: 0, savanna: placed.area, trees: 0 });
+});
+
+test('battle nature surfaces on Backrooms floor tiles restore the Backrooms floor when erased', async ({ page }) => {
+  await openBattle(page, 'small');
+  const surfacePixels = await page.evaluate(() => {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const entries = ['water', 'grass', 'sand', 'savanna'].map((ground, i) => ({ gx: i + 2, gy: 2, ground }));
+    drawBackroomsGroundTiles(entries);
+    const pixels = entries.map(entry => {
+      const { data } = ctx.getImageData(entry.gx * TILE_SIZE + 15, entry.gy * TILE_SIZE + 15, 1, 1);
+      return [...data];
+    });
+    ctx.restore();
+    return pixels;
+  });
+  expect(surfacePixels[0][2]).toBeGreaterThan(surfacePixels[0][0] + 50);
+  expect(surfacePixels[1][1]).toBeGreaterThan(surfacePixels[1][0] + 15);
+  expect(surfacePixels[2][0]).toBeGreaterThan(surfacePixels[2][1] + 20);
+  expect(surfacePixels[3][0]).toBeGreaterThan(surfacePixels[3][2] + 30);
+  const result = await page.evaluate(() => {
+    activateBattleBackrooms();
+    const walls = new Set(game.buildings.filter(building => building.battleMazeWall)
+      .map(wall => `${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`));
+    let floor = null;
+    for (let gy = 2; gy < game.ROWS - 2 && !floor; gy++) {
+      for (let gx = 2; gx < game.COLS - 2; gx++) {
+        if (!walls.has(`${gx},${gy}`)) { floor = { gx, gy }; break; }
+      }
+    }
+    if (!floor) throw new Error('Backrooms maze has no floor tile');
+    const x = floor.gx * TILE_SIZE + 15, y = floor.gy * TILE_SIZE + 15;
+    const wallCount = walls.size;
+    battle.category = 'nature';
+    battle.natureTool = 'water';
+    battleTap(x, y);
+    const water = game.waterTiles.length;
+    battle.natureTool = 'sand';
+    battleTap(x, y);
+    const sand = { water: game.waterTiles.length, tiles: game.desertTiles.length };
+    battle.natureTool = 'savanna';
+    battleTap(x, y);
+    const savanna = {
+      water: game.waterTiles.length,
+      sand: game.desertTiles.length,
+      tiles: game.savannaTiles.length
+    };
+    battle.natureTool = 'erase';
+    battleTap(x, y);
+    battle.natureTool = 'grass_ground';
+    battleTap(x, y);
+    const grassGround = battle.environment.find(entry => entry.gx === floor.gx && entry.gy === floor.gy)?.ground;
+    const grassSurfaces = {
+      water: game.waterTiles.length,
+      sand: game.desertTiles.length,
+      savanna: game.savannaTiles.length
+    };
+    battle.natureTool = 'erase';
+    battleTap(x, y);
+    const objectTools = ['boulder', 'cactus', 'stick', 'grass', 'pebble', 'berry_bush', 'rock',
+      'iron_ore', 'iron_spawner', 'tree', 'boar'];
+    const floorTiles = [];
+    for (let gy = 2; gy < game.ROWS - 2 && floorTiles.length < objectTools.length; gy++) {
+      for (let gx = 2; gx < game.COLS - 2 && floorTiles.length < objectTools.length; gx++) {
+        if (!walls.has(`${gx},${gy}`) && (gx !== floor.gx || gy !== floor.gy)) floorTiles.push({ gx, gy });
+      }
+    }
+    objectTools.forEach((tool, i) => {
+      battle.natureTool = tool;
+      battleTap(floorTiles[i].gx * TILE_SIZE + 15, floorTiles[i].gy * TILE_SIZE + 15);
+    });
+    return {
+      field: battle.field,
+      water,
+      sand,
+      savanna,
+      grassGround,
+      grassSurfaces,
+      erased: { water: game.waterTiles.length, sand: game.desertTiles.length, environment: battle.environment.length },
+      objects: {
+        boulders: game.boulders.length,
+        cacti: game.cacti.length,
+        sticks: game.sticks.length,
+        grass: game.grassList.length,
+        pebbles: game.pebbles.length,
+        berryBushes: game.berryBushes.length,
+        naturalRocks: game.naturalRocks.length,
+        ironOres: game.ironOres.length,
+        trees: game.trees.length,
+        boars: game.boars.length
+      },
+      wallsBefore: wallCount,
+      wallsAfter: game.buildings.filter(building => building.battleMazeWall).length
+    };
+  });
+  expect(result.field).toBe('backrooms');
+  expect(result.water).toBe(1);
+  expect(result.sand).toEqual({ water: 0, tiles: 1 });
+  expect(result.savanna).toEqual({ water: 0, sand: 0, tiles: 1 });
+  expect(result.grassGround).toBe('grass');
+  expect(result.grassSurfaces).toEqual({ water: 0, sand: 0, savanna: 0 });
+  expect(result.erased).toEqual({ water: 0, sand: 0, environment: 0 });
+  expect(result.objects).toEqual({
+    boulders: 1, cacti: 1, sticks: 1, grass: 1, pebbles: 1, berryBushes: 1, naturalRocks: 2, ironOres: 1, trees: 1, boars: 1
+  });
+  expect(result.wallsAfter).toBe(result.wallsBefore);
+});
+
 test('battle menu and Battle settings choose and apply the battlefield size', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));

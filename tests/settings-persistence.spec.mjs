@@ -50,6 +50,29 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
   await expect(page.locator('#generator-fields input[data-key="ironSpawners"].gen-value')).toHaveValue('12');
 });
 
+test('health bar colors can be switched between classic and faction colors and survive reload', async ({ page }) => {
+  await openGame(page);
+  const classic = page.locator('[data-health-bar-style="classic"]');
+  const faction = page.locator('[data-health-bar-style="faction"]');
+  await expect(classic).toHaveClass(/active/);
+  expect(await page.evaluate(async () => {
+    const { getHealthBarColor } = await import('/js/domains/factions/factions.rules.js');
+    return getHealthBarColor('#123456', '#2ecc71');
+  })).toBe('#2ecc71');
+
+  await faction.click();
+  await expect(faction).toHaveClass(/active/);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('sovereign-will-healthBarStyle'))).toBe('faction');
+  expect(await page.evaluate(async () => {
+    const { getHealthBarColor } = await import('/js/domains/factions/factions.rules.js');
+    return getHealthBarColor('#123456', '#2ecc71');
+  })).toBe('#123456');
+
+  await page.reload();
+  await page.evaluate(() => showMenuScreen('settings'));
+  await expect(page.locator('[data-health-bar-style="faction"]')).toHaveClass(/active/);
+});
+
 test('the Endless trader can be disabled and stays disabled after reload and game start', async ({ page }) => {
   await openGame(page);
   await expect(page.locator('[data-trader-enabled="true"]')).toHaveClass(/active/);

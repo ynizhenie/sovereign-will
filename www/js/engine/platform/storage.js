@@ -3,12 +3,14 @@
 // (private mode, storage full) just doesn't: loading gives the fallback, saving says false.
 
 const key = name => `sovereign-will-${name}`;
+let cachedHealthBarStyle;
 
 /** @typedef {'settings' | 'generator' | 'editor' | 'battles' | 'plague' | 'endless'} PreferenceGroup */
 /** @typedef {{ player?: { faction: string, color: string }, enemy?: { faction: string, color: string }, battle?: { green: string, red: string }, [key: string]: unknown }} SavedFactionPreferences */
 const RESET_GROUPS = {
   settings: ['language', 'autosave', 'uiScale', 'screenOrientation', 'fps', 'animationFps', 'vsync', 'gl',
-    'showFps', 'perfMonitor', 'shadows', 'sound', 'music', 'soundVolume', 'musicVolume', 'musicOff', 'fpsDetail', 'dev'],
+    'showFps', 'perfMonitor', 'shadows', 'sound', 'music', 'soundVolume', 'musicVolume', 'musicOff', 'fpsDetail', 'dev',
+    'healthBarStyle'],
   generator: ['worldSeed', 'generator-settings'],
   editor: ['editor-choices', 'editorGenerate'],
   battles: ['battle-choices'],
@@ -17,13 +19,22 @@ const RESET_GROUPS = {
 };
 
 export function loadSetting(name, fallback) {
-  try { return localStorage.getItem(key(name)) || fallback; } catch (e) { return fallback; }
+  if (name === 'healthBarStyle' && cachedHealthBarStyle !== undefined) return cachedHealthBarStyle;
+  try {
+    const value = localStorage.getItem(key(name)) || fallback;
+    if (name === 'healthBarStyle') cachedHealthBarStyle = value;
+    return value;
+  } catch (e) {
+    if (name === 'healthBarStyle') cachedHealthBarStyle = fallback;
+    return fallback;
+  }
 }
 
 // The developers' settings (WebGL, the performance monitor) shown: the page opened with ?dev, or the setting 'dev' on
 export const DEV_SETTINGS = (typeof location !== 'undefined' && /[?&]dev\b/.test(location.search || '')) || loadSetting('dev', 'off') === 'on';
 
 export function saveSetting(name, value) {
+  if (name === 'healthBarStyle') cachedHealthBarStyle = value;
   try { localStorage.setItem(key(name), value); return true; } catch (e) { return false; }
 }
 

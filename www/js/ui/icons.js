@@ -376,6 +376,12 @@ export const ICONS = {
     icLine(c, '#d7bd65', 1.5, [[26, 27], [25, 23]]);
     icLine(c, '#d7bd65', 1.5, [[26, 27], [28, 23]]);
   },
+  grass_ground: c => {
+    icTile(c, '#5b9848', '#3c6b31');
+    for (const [x, y] of [[9, 10], [20, 9], [14, 18], [23, 21], [9, 23]]) {
+      icLine(c, '#a4ce76', 1.4, [[x, y + 3], [x - 1, y], [x + 1, y + 1], [x + 2, y - 2]]);
+    }
+  },
   eraser: c => {
     c.save(); c.translate(16, 16); c.rotate(-Math.PI / 4);
     icRound(c, '#f1948a', -12, -6, 24, 12, 3); icRect(c, '#5dade2', -12, -6, 9, 12);

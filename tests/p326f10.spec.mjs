@@ -41,6 +41,152 @@ test('a settler with a sword strikes from as far past the bodies as an enemy wit
   expect(errors).toEqual([]);
 });
 
+test('enemy spearmen keep their reach instead of crowding and pushing player fighters', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    put('humans:sword', 18, 12);
+    put('humans:spear', 22, 12);
+    startBattleFight();
+    const player = settlers[0], enemy = enemies[0];
+    player.isPossessed = true;
+    player.speed = 0;
+    player.hp = player.maxHp = 1000000;
+    enemy.hp = enemy.maxHp = 1000000;
+    const bodyDistance = player.visualRadius + enemy.radius;
+    let distance = Infinity;
+    const hp = player.hp;
+    for (let frame = 0; frame < 180; frame++) {
+      update(1 / 60);
+      distance = Math.min(distance, Math.hypot(enemy.x - player.x, enemy.y - player.y));
+    }
+    return { bodyDistance, distance, wasHit: player.hp < hp, weapon: getEnemyDef(enemy).weapon };
+  });
+  expect(result.weapon).toBe('spear');
+  expect(result.distance).toBeGreaterThan(result.bodyDistance + 15);
+  expect(result.wasHit).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('enemy archers can hit a fighter with their dagger at dagger range', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    put('humans:sword', 18, 12);
+    put('humans:bow', 22, 12);
+    startBattleFight();
+    const player = settlers[0], enemy = enemies[0];
+    enemy.arrows = 0;
+    enemy.daggerTarget = player;
+    game.enemyArrowStock = 0;
+    game.enemyTents = [];
+    enemy.x = player.x + 35;
+    enemy.y = player.y;
+    player.hp = player.maxHp = 1000000;
+    enemy.hp = enemy.maxHp = 1000000;
+    const oldReach = player.visualRadius + enemy.radius + enemy.reach;
+    let daggerStrikeDistance = 0;
+    for (let frame = 0; frame < 600; frame++) {
+      update(1 / 60);
+      if (enemy.swingWeapon === 'dagger') {
+        daggerStrikeDistance = Math.max(daggerStrikeDistance, Math.hypot(enemy.x - player.x, enemy.y - player.y));
+      }
+    }
+    return { oldReach, daggerStrikeDistance, playerWasHit: player.hp < player.maxHp, weapon: enemy.weapon };
+  });
+  expect(result.weapon).toBe('dagger');
+  expect(result.playerWasHit).toBe(true);
+  expect(result.daggerStrikeDistance).toBeGreaterThan(result.oldReach);
+  expect(errors).toEqual([]);
+});
+
+test('a fist fighter stays clear of collision separation while fighting a spearman', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    put('humans:sword', 18, 12);
+    put('humans:spear', 22, 12);
+    startBattleFight();
+    const player = settlers[0], enemy = enemies[0];
+    player.weapon = 'fist';
+    player.attackCooldown = 0;
+    player.hp = player.maxHp = 1000000;
+    enemy.hp = enemy.maxHp = 1000000;
+    const bodyDistance = player.visualRadius + enemy.radius;
+    let minDistance = Infinity;
+    let playerHit = false, enemyHit = false;
+    for (let frame = 0; frame < 600; frame++) {
+      const playerHp = player.hp, enemyHp = enemy.hp;
+      update(1 / 60);
+      minDistance = Math.min(minDistance, Math.hypot(enemy.x - player.x, enemy.y - player.y));
+      playerHit ||= enemy.hp < enemyHp;
+      enemyHit ||= player.hp < playerHp;
+    }
+    return { bodyDistance, minDistance, playerHit, enemyHit };
+  });
+  expect(result.minDistance).toBeGreaterThan(result.bodyDistance + 5);
+  expect(result.playerHit).toBe(true);
+  expect(result.enemyHit).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a player spearman holds its ground when a short-range enemy closes in', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    put('humans:spear', 18, 12);
+    put('humans:sword', 22, 12);
+    startBattleFight();
+    const player = settlers[0], enemy = enemies[0];
+    player.hp = player.maxHp = 1000000;
+    enemy.hp = enemy.maxHp = 1000000;
+    const bodyDistance = player.visualRadius + enemy.radius;
+    let minDistance = Infinity;
+    let playerHit = false, enemyHit = false;
+    for (let frame = 0; frame < 600; frame++) {
+      const playerHp = player.hp, enemyHp = enemy.hp;
+      update(1 / 60);
+      minDistance = Math.min(minDistance, Math.hypot(enemy.x - player.x, enemy.y - player.y));
+      playerHit ||= enemy.hp < enemyHp;
+      enemyHit ||= player.hp < playerHp;
+    }
+    return { bodyDistance, minDistance, playerHit, enemyHit };
+  });
+  expect(result.minDistance).toBeGreaterThan(result.bodyDistance + 5);
+  expect(result.playerHit).toBe(true);
+  expect(result.enemyHit).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('an archer using its dagger does not push a spearman out of reach', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    put('humans:sword', 18, 12);
+    put('humans:spear', 22, 12);
+    startBattleFight();
+    const player = settlers[0], enemy = enemies[0];
+    player.weapon = 'bow';
+    player.role = 'archer';
+    player.quiver = true;
+    player.arrows = 99;
+    player.hp = player.maxHp = 1000000;
+    enemy.hp = enemy.maxHp = 1000000;
+    const bodyDistance = player.visualRadius + enemy.radius;
+    let minDistance = Infinity;
+    let playerHit = false, enemyHit = false, daggerDrawn = false;
+    for (let frame = 0; frame < 900; frame++) {
+      const playerHp = player.hp, enemyHp = enemy.hp;
+      update(1 / 60);
+      minDistance = Math.min(minDistance, Math.hypot(enemy.x - player.x, enemy.y - player.y));
+      playerHit ||= enemy.hp < enemyHp;
+      enemyHit ||= player.hp < playerHp;
+      daggerDrawn ||= player.swingWeapon === 'dagger';
+    }
+    return { bodyDistance, minDistance, playerHit, enemyHit, daggerDrawn };
+  });
+  expect(result.minDistance).toBeGreaterThan(result.bodyDistance + 5);
+  expect(result.playerHit).toBe(true);
+  expect(result.enemyHit).toBe(true);
+  expect(result.daggerDrawn).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('six swordsmen against six on Normal (the red side weaker): the player\'s win; the undead on the green side don\'t panic (#326, 27.10, 16)', async ({ page }) => {
   const errors = await openBattle(page);
   const r = await page.evaluate(() => {

@@ -6,7 +6,7 @@ import { animationTimeMs, ctx, getViewRect, mouse, setFont, t } from '../../../e
 import { TILE_SIZE, forEachInRect, game, isBorderZone, townHall } from '../../../engine/world/index.js';
 import { formatCost } from '../../colony/storage/index.js';
 import { getHallRepairStep, getSmelterLimits, needsRepair } from './building.rules.js';
-import { getBuildingColor, getEnemyColor, getPlayerFaction } from '../../factions/index.js';
+import { getBuildingColor, getEnemyColor, getHealthBarColor, getPlayerFaction } from '../../factions/index.js';
 import { LINK, drawBackroomsWall, drawCampfireArt, drawDenArt, drawDoorArt, drawDummyArt, drawEnemyCampOutpostArt, drawHallArt, drawSmelterArt, drawSmithyArt, drawSpikesArt, drawStoneWall, drawTentArt, drawTorchPostArt, drawWallShadows, drawWarehouseArt, drawWatchtowerArt, drawWoodWall, drawWorkshopArt, pickDummyVariant, shadow } from './building.art.js';
 import { drawPortal } from '../../factions/demons/index.js';
 import { drawShadowPath, getDarkness, getSun, tileVariantHash } from '../../world/index.js';
@@ -144,7 +144,8 @@ function drawMenuWarehouse() {
   if (share < 1) {
     drawDamage(x, y, 13, share);
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 15, y - 22, 30, 4);
-    ctx.fillStyle = share > 0.4 ? '#2ecc71' : '#e74c3c'; ctx.fillRect(x - 15, y - 22, share * 30, 4);
+    const classicColor = share > 0.4 ? '#2ecc71' : '#e74c3c';
+    ctx.fillStyle = getHealthBarColor(getBuildingColor(townHall), classicColor); ctx.fillRect(x - 15, y - 22, share * 30, 4);
   }
 }
 
@@ -160,7 +161,8 @@ export function drawMenuOutpostHealthBar() {
   const x = townHall.x, y = townHall.y - 38;
   const share = Math.max(0, Math.min(1, townHall.hp / townHall.maxHp));
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 24, y, 48, 6);
-  ctx.fillStyle = share > 0.4 ? '#2ecc71' : '#e74c3c'; ctx.fillRect(x - 24, y, share * 48, 6);
+  const classicColor = share > 0.4 ? '#2ecc71' : '#e74c3c';
+  ctx.fillStyle = getHealthBarColor(getBuildingColor(townHall), classicColor); ctx.fillRect(x - 24, y, share * 48, 6);
 }
 
 // The town hall (the demons' Hell Gate, the undead's graveyard), its health and repair. Behind the main
@@ -177,7 +179,7 @@ export function drawTownHall() {
 
   drawDamage(townHall.x, townHall.y, townHall.radius - 4, townHall.hp / townHall.maxHp);
   ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(townHall.x - 30, townHall.y - 45, 60, 8);
-  ctx.fillStyle = townHall.hp > 40 ? '#2ecc71' : '#e74c3c';
+  ctx.fillStyle = getHealthBarColor(getBuildingColor(townHall), townHall.hp > 40 ? '#2ecc71' : '#e74c3c');
   ctx.fillRect(townHall.x - 30, townHall.y - 45, (Math.max(0, townHall.hp) / townHall.maxHp) * 60, 8);
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(townHall.x - 30, townHall.y - 45, 60, 8);
 
@@ -503,7 +505,8 @@ export function drawBuildings() {
     if (b.hp < b.maxHp) {
       const barY = b.type === 'watchtower' ? b.y - 32 : b.y - 20;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(b.x - 12, barY, 24, 3);
-      ctx.fillStyle = b.hp / b.maxHp > 0.5 ? '#f1c40f' : '#e74c3c';
+      const classicColor = b.hp / b.maxHp > 0.5 ? '#f1c40f' : '#e74c3c';
+      ctx.fillStyle = getHealthBarColor(getBuildingColor(b), classicColor);
       ctx.fillRect(b.x - 12, barY, Math.max(0, b.hp / b.maxHp) * 24, 3);
       if (needsRepair(b)) {
         drawIcon(ctx, 'tools', b.x + 16, barY + 1, 10);

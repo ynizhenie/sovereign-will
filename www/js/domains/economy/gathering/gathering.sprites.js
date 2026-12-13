@@ -72,8 +72,8 @@ export const pictureOf = (kind, o, res) => spriteOf(kind, o, res);
 export const pictureBox = kind => KINDS[kind].box;
 
 // The things of a kind given, each laid down from its picture
-/** @param {string} kind @param {any[]} things */
-export function drawSprites(kind, things) {
+/** @param {string} kind @param {any[]} things @param {boolean} [forceCanvas] */
+export function drawSprites(kind, things, forceCanvas = false) {
   if (!things.length) return;
   const res = resOf(), [x0, y0] = KINDS[kind].box;
   if (kind === 'grass') {
@@ -81,7 +81,7 @@ export function drawSprites(kind, things) {
     // stays continuous instead of jumping between a few cached lean images.
     // (#322: the shear set straight into the canvas's transform, one call a tuft instead of four round each picture)
     const windTime = animationTime(), m = ctx.getTransform();
-    if (glReady()) {
+    if (glReady() && !forceCanvas) {
       // (to the graphics card's canvas: the same picture, the same lean round the foot of the blades)
       for (const o of things) {
         const c = spriteOf(kind, o, res), bend = windVector(o.x, o.y, 18, windTime), lean = -bend.x / 18, leanY = -bend.y / 18;
@@ -99,7 +99,7 @@ export function drawSprites(kind, things) {
     ctx.setTransform(m);
     return;
   }
-  if (glReady()) {
+  if (glReady() && !forceCanvas) {
     const m = ctx.getTransform();
     for (const o of things) { const c = spriteOf(kind, o, res); glSprite(c, m.a * (o.x + x0 - 1 / res) + m.e, m.d * (o.y + y0 - 1 / res) + m.f, m.a * c.width / res, m.d * c.height / res); }
     return;

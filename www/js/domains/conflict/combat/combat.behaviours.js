@@ -474,10 +474,8 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     // against a normal enemy (bodies 21 px apart): bigger bodies keep their centres further apart, so a big
     // settler or a brute counts as in reach that much sooner
     const extraBody = Math.max(0, (s.visualRadius || s.radius) + targetEnemy.radius - NORMAL_BODIES);
-    // (#326, 27.10, 16) and as far past the bodies as an enemy with that weapon strikes (its reach, a sword's 12 px:
-    // the weapon's range less 30, as presetEnemyKey makes it): it struck from 33 px, this one from 22, and won every
-    // even fight
-    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(6, (stats.range || 0) - 30);
+    // (#326, 27.10, 16) approach as far past the bodies as the weapon can strike (a sword's extra reach is 12 px).
+    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(8, (stats.range || 0) - 30);
     const inReach = shoots
       ? dist < approach && hasLineOfFire(s.x, s.y, targetEnemy.x, targetEnemy.y)
       : dist <= Math.max(approach + extraBody, pastBodies) && hasMeleeReach(s, targetEnemy);
@@ -489,17 +487,14 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       }
       const bodyDistance = (s.visualRadius || s.radius) + targetEnemy.radius;
       const reach = Math.max(approach + extraBody, pastBodies);
-      // A collision at the edge of a slot can leave a fighter just outside attack reach.
-      const slotRadius = Math.max(bodyDistance + 2, reach - 4);
+      // Keep short-reach fighters clear of collision separation while staying in attack reach.
+      const slotRadius = Math.max(bodyDistance + 8, reach - 4);
       meleeSlotTarget = meleeApproachPoint(
         targetEnemy, tick.meleeAngles.get(targetEnemy), slot, slotRadius, false
       );
     }
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
-      if (meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
-        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
-      }
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
     } else if (breakWhatsInTheWay(s)) {
       // (#326) the enemy's wall or door in its way, broken through
