@@ -67,6 +67,36 @@ test('enemy spearmen keep their reach instead of crowding and pushing player fig
   expect(errors).toEqual([]);
 });
 
+test('short-range enemies and enemy pets can strike big player units', async ({ page }) => {
+  const errors = await openBattle(page);
+  const result = await page.evaluate(() => {
+    const matchups = [
+      ['humans:fist', 'fist fighter'],
+      ['humans:pet', 'dog'],
+      ['demons:pet', 'hellhound']
+    ];
+    return matchups.map(([preset, name]) => {
+      battle.lineup = [];
+      battle.phase = 'setup';
+      put('humans:big_sword', 18, 12);
+      put(preset, 22, 12);
+      startBattleFight();
+      const big = settlers[0], enemy = enemies[0];
+      big.speed = 0;
+      big.hp = big.maxHp = 1000000;
+      enemy.hp = enemy.maxHp = 1000000;
+      const initialHp = big.hp;
+      for (let frame = 0; frame < 900; frame++) update(1 / 60);
+      const hit = big.hp < initialHp;
+      battle.phase = 'setup';
+      return { name, hit, enemyKey: enemy.enemyKey, enemyType: enemy.type };
+    });
+  });
+  expect(result.map(({ hit }) => hit)).toEqual([true, true, true]);
+  expect(result.map(({ enemyKey }) => enemyKey)).toEqual(['raider_fist', 'raider_dog', 'demon_beast']);
+  expect(errors).toEqual([]);
+});
+
 test('enemy archers can hit a fighter with their dagger at dagger range', async ({ page }) => {
   const errors = await openBattle(page);
   const result = await page.evaluate(() => {

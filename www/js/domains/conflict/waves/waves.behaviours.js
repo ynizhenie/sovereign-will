@@ -471,7 +471,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     }
     const bodyDistance = targetRadius + en.radius;
     // Keep long-reach weapons outside the crowding distance while still inside their strike range.
-    const slotRadius = Math.max(bodyDistance + 8, attackRange - 4);
+    const slotRadius = Math.max(bodyDistance, Math.min(bodyDistance + 8, attackRange - 1));
     if (meleePathClear) {
       meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius, true);
       moveTarget = meleeSlotTarget;
