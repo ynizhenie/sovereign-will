@@ -15,7 +15,8 @@ function resourceListsForMarks() {
   return [...new Set([
     ...Object.values(GAME_CONFIG.mapResources).map(def => game[def.list]),
     game.farmPlots,
-    game.boars
+    game.boars,
+    game.corpses
   ].filter(Array.isArray))];
 }
 
@@ -241,8 +242,14 @@ export function finishHarvest(settler, resource, kind) {
         if (settler.carrying && settler.carrying.loads === undefined) settler.carrying.loads = 0;
       }
     }
-    const choiceBonus = giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
-    if (choiceBonus) carriedTypes.add(choiceBonus);
+    if (kind === 'grass' && game.gameMode === 'menu' && game.menuScene === 'fishing') {
+      const seed = rand() < 0.5 ? 'wheatSeeds' : 'riceSeeds';
+      giveResourceToSettler(settler, seed, 2 + Math.floor(rand() * 3));
+      carriedTypes.add(seed);
+    } else {
+      const choiceBonus = giveChoiceBonus(settler, resource.bonusChoice || def.bonusChoice);
+      if (choiceBonus) carriedTypes.add(choiceBonus);
+    }
     addCarryLoad(settler, Math.max(1, carriedTypes.size));
   }
   const list = game[def.list];

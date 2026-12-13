@@ -20,6 +20,7 @@ import { addUnitExperience, noteDay } from '../../colony/settlers/index.js';
 // fright, and runs; killed, it drops as a carcass for `collector` to butcher (see huntBoar). `damage`: the
 // item's, as it is (#298: not twice it)
 export function woundBoar(boar, damage, attacker, fromX, fromY) {
+  boar.regenerationWait = GAME_CONFIG.mapResources.boar.regenerationDelay;
   boar.hp -= damage;
   bleed(boar, attacker);
   playSound('boar', boar);
@@ -241,6 +242,13 @@ export function tickBoars(tickDt) {
     const k = skipFarStep ? every : 1, dt = tickDt * k; // (its steps and its time, farEvery ticks' worth)
     if (b.bloodAge !== undefined) b.bloodAge += dt;
     if (b.isCarcass) { endRest(b); return; }
+    if (b.regenerationWait !== undefined) {
+      const healingDt = Math.max(0, dt - b.regenerationWait);
+      b.regenerationWait = Math.max(0, b.regenerationWait - dt);
+      if (healingDt > 0 && b.hp < b.maxHp) {
+        b.hp = Math.min(b.maxHp, b.hp + c.regenerationPerSecond * healingDt);
+      }
+    }
     // a baited iron trap near by: it goes for the food, and may be caught (#248)
     if (!b.hidden && !(b.fleeTimer > 0) && boarToBait(b)) return;
 
@@ -250,6 +258,9 @@ export function tickBoars(tickDt) {
         b.hidden = false;
         b.hideTarget = null;
         b.wanderTimer = 0;
+        for (const settler of game.settlers) {
+          if (settler.petFlushTarget) delete settler.petFlushTarget;
+        }
       }
       return;
     }
@@ -279,7 +290,8 @@ export function tickBoars(tickDt) {
           if (game.gameMode === 'menu' && game.menuScene === 'hunt') moveBoar(b, b.hideTarget.x, b.hideTarget.y);
           else { b.x = b.hideTarget.x; b.y = b.hideTarget.y; }
           b.hidden = true;
-          b.hideTimer = 2;
+          delete b.petHideAnnounced;
+          b.hideTimer = 5;
           b.fleeTimer = 0;
           invalidateAllPaths();
           return;

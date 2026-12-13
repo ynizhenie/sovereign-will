@@ -776,6 +776,8 @@ export const enLanguage = {
       'activity.petFight': "Fighting",
       'activity.petDevour': "Eating a corpse",
       'activity.petFlush': "Flushing a boar out",
+      'voice.pet.dog.flush': 'Search there!|A boar is there!|Get it!|In the grass!|Flush it!|Don\'t lose it!|This way!',
+      'voice.pet.beast.flush': 'Come out, beast!|Prey is there!|Tear it out!|Hunt it down!|Rip it apart!|Show your fangs!|Tear it to pieces!',
       'activity.petFollow': "Following",
       'activity.petRest': "Resting",
       'activity.petHeal': "Heading to rest",
@@ -1467,6 +1469,7 @@ export const enLanguage = {
       'editor.tool.farm': 'Wheat',
       'editor.tool.rice': 'Rice',
       'editor.tool.boar': 'Boar',
+      'editor.tool.boar_skeleton': 'Boar bones',
       'defeat.title': 'DEFEAT!',
       'defeat.survived': 'You held out for {waves} waves',
       'defeat.restart': 'Start again'

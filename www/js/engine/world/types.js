@@ -229,6 +229,7 @@
  * @property {Point | null} [petHealSpot] its reserved place to sleep
  * @property {boolean} [petFollowing] a pet closing the last distance to its keeper
  * @property {number} [flushAfter] path tick when a dog or beast can next flush a boar
+ * @property {{ x: number, y: number, until: number } | null} [petFlushTarget] grass a pet is flushing a boar from
  * @property {number} [ghostGone]   a ghost gone after flying into an enemy, seconds till it's back
  * @property {any} [escort]          the necromancer a ghost goes to a fight with
  * @property {Point} [ghostPanicFrom] where an enemy ghost touched it

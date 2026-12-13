@@ -20,6 +20,7 @@ import { ghostScare, isStunned } from '../../conflict/morale/index.js';
 import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { isTileOccupied } from '../../economy/building/index.js';
 import { playSound } from '../../../app/index.js';
+import { t } from '../../../engine/platform/index.js';
 
 const config = () => GAME_CONFIG.pets;
 
@@ -44,6 +45,7 @@ function flushBoar(s, boar, speed, dt) {
     return 'petFlush';
   }
   Object.assign(boar, { hidden: false, hideTarget: null, hideTimer: 0 });
+  delete boar.petHideAnnounced;
   makeBoarFlee(boar, s.x, s.y, false);
   playSound('bark', s);
   s.flushAfter = game.pathTick + config().flushSeconds * 60;
@@ -92,6 +94,21 @@ function tickBeast(s, tick, kind) {
   const tracked = hunted && game.boars.includes(hunted) && !hunted.isCarcass && (hunted.hidden || hunted.hideTarget)
     ? hunted
     : null;
+  if (tracked?.hidden && !tracked.petHideAnnounced) {
+    tracked.petHideAnnounced = true;
+    const grass = tracked.hideTarget || { x: tracked.x, y: tracked.y };
+    nearbyKeeper.petFlushTarget = { x: grass.x, y: grass.y, until: game.pathTick + 120 };
+    tracked.petFlushAt = game.pathTick + 90;
+    delete tracked.petSpeakAt;
+    delete tracked.petSpeakText;
+    delete tracked.petSpeechDone;
+    const key = kind === 'beast' ? 'voice.pet.beast.flush' : 'voice.pet.dog.flush';
+    const phrases = t(key).split('|').filter(Boolean);
+    if (phrases.length) {
+      tracked.petSpeakAt = game.pathTick + 60;
+      tracked.petSpeakText = phrases[Math.floor(rand() * phrases.length)];
+    }
+  }
   if (s.raftCompanionId != null) {
     const trip = linkedKeeper?.raftTrip;
     if (trip && (trip.stage !== 'working' || linkedKeeper.onRaft)) return trip.stage === 'approach' ? 'petRaftWait' : 'petRaftRide';
@@ -139,9 +156,26 @@ function tickBeast(s, tick, kind) {
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
   }
-  if (tracked) return flushBoar(s, tracked, speed, tick.dt);
+  if (tracked) {
+    if (tracked.petSpeakAt && game.pathTick >= tracked.petSpeakAt && !tracked.petSpeechDone) {
+      tracked.petSpeechDone = true;
+      const keeper = nearbyKeeper;
+      if (keeper && tracked.petSpeakText) {
+        keeper.say = { text: tracked.petSpeakText, until: game.pathTick + 150 };
+      }
+    }
+    const waitingForKeeperPhrase = !tracked.hidden || (tracked.petSpeakAt && !tracked.petSpeechDone);
+    if (!waitingForKeeperPhrase) {
+      if (tracked.petFlushAt && game.pathTick >= tracked.petFlushAt) {
+        return flushBoar(s, tracked, speed, tick.dt);
+      }
+      return 'petFlush';
+    }
+  }
   // A pet flushes the boar its keeper is hunting before any nearer hidden boar.
-  if (!s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
+  const keeperAlreadyHuntingVisibleBoar = nearbyKeeper?.huntingBoar &&
+    !nearbyKeeper.huntingBoar.hidden && !nearbyKeeper.huntingBoar.hideTarget;
+  if (!tracked && !keeperAlreadyHuntingVisibleBoar && !s.petHungry && game.pathTick >= (s.flushAfter || 0)) {
     const hidden = kind === 'dog'
       ? nearest(game.boars.filter(b => !b.isCarcass && (b.hidden || b.hideTarget) && Math.hypot(b.x - s.x, b.y - s.y) < c.flushTiles * TILE_SIZE), s)
       : null;

@@ -776,6 +776,8 @@ export const ukLanguage = {
       'activity.petFight': "Б’ється",
       'activity.petDevour': "Їсть труп",
       'activity.petFlush': "Виганяє кабана",
+      'voice.pet.dog.flush': 'Шукай там!|Там кабан!|Гони!|У траві!|Виманюй!|Не проґав!|Сюди!',
+      'voice.pet.beast.flush': 'Вилазь, тварюко!|Там здобич!|Рви його!|Гони здобич!|Витрави тварюку!|Ікла в діло!|Роздери його!',
       'activity.petFollow': "Іде слідом",
       'activity.petRest': "Відпочиває",
       'activity.petHeal': "Іде лікуватися",
@@ -1461,6 +1463,7 @@ export const ukLanguage = {
       'editor.tool.farm': 'Пшениця',
       'editor.tool.rice': 'Рис',
       'editor.tool.boar': 'Кабан',
+      'editor.tool.boar_skeleton': 'Кістки кабана',
       'defeat.title': 'ПОРАЗКА!',
       'defeat.survived': 'Ви протрималися {waves} хвиль',
       'defeat.restart': 'Почати знову'

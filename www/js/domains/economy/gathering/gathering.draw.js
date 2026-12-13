@@ -545,6 +545,7 @@ export function drawPriorityMarks() {
   const v = getViewRect(2 * TILE_SIZE);
   const marked = marks.list.filter(r => r.priority > 0 && r.x >= v.x0 && r.x <= v.x1 && r.y >= v.y0 && r.y <= v.y1);
   marked.push(...game.boars.filter(b => b.priority > 0));
+  marked.push(...game.corpses.filter(c => c.boarSkeleton && c.priority > 0));
   marked.forEach(r => {
     const color = r.nightOrderBlocked || r.unreachableOrderBlocked ? '#7f8c8d' : r.raftRequired ? '#3498db' : '#f1c40f';
     ctx.strokeStyle = color; ctx.lineWidth = 2;

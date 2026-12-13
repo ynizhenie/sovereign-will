@@ -346,7 +346,9 @@ function markTapped() {
 function thingsOnTile() {
   const away = r => Math.hypot(mouse.x - r.x, mouse.y - r.y);
   const gx = Math.floor(mouse.x / TILE_SIZE), gy = Math.floor(mouse.y / TILE_SIZE);
-  const near = getHarvestableResources().filter(r => away(r) < 22 && !r.oreSpawner).sort((a, b) => away(a) - away(b)); // (a source: by a mine, #326 27.10, 26)
+  const resources = getHarvestableResources();
+  if (getPlayerFaction().id === 'undead') resources.push(...game.corpses.filter(r => r.boarSkeleton));
+  const near = resources.filter(r => away(r) < 22 && !r.oreSpawner).sort((a, b) => away(a) - away(b)); // (a source: by a mine, #326 27.10, 26)
   const onTile = near.filter(r => Math.floor(r.x / TILE_SIZE) === gx && Math.floor(r.y / TILE_SIZE) === gy);
   return onTile.length ? onTile : near.slice(0, 1);
 }
@@ -374,6 +376,7 @@ function resourceLook(r) {
   const [category, id] = ((r.items || [])[0] || '').split(':');
   const item = category && GAME_CONFIG[category] && GAME_CONFIG[category][id];
   if (item) return { icon: item.icon, name: item.label };
+  if (kind === 'boar_skeleton') return { icon: 'bones', name: t('editor.tool.boar_skeleton') };
   if (kind === 'loot') {
     const food = Object.keys(r.yield || {}).find(id => GAME_CONFIG.foodKinds[id]);
     if (food) return { icon: GAME_CONFIG.foodKinds[food].icon, name: GAME_CONFIG.foodKinds[food].label };

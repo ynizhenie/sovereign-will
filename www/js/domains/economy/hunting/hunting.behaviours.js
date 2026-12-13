@@ -89,7 +89,8 @@ export function huntBoar(s, boar, tick) {
     return;
   }
   if (boar.hidden || boar.hideTarget) {
-    if (hasFlushCompanion(s, boar)) {
+    const hasCompanion = hasFlushCompanion(s, boar);
+    if (hasCompanion && !(boar.hideTarget && !boar.hidden)) {
       s.path = null;
       s.pathTarget = null;
       s.patrolTarget = null;
@@ -123,6 +124,21 @@ export function huntBoar(s, boar, tick) {
   }
   s.boarSearch = null;
   const hunt = getWeaponStats(s, 'hunt');
+  if (boar.hideTarget && !boar.hidden && hasFlushCompanion(s, boar)) {
+    const chaseRange = 3 * TILE_SIZE;
+    const distanceToGrass = Math.hypot(boar.x - boar.hideTarget.x, boar.y - boar.hideTarget.y);
+    if (distanceToGrass <= chaseRange) {
+      moveEntityTowards(s, boar.x, boar.y, s.speed, false, dt);
+    } else {
+      s.path = null;
+      s.pathTarget = null;
+      s.moveVx = 0;
+      s.moveVy = 0;
+    }
+    s.patrolTarget = null;
+    faceTowards(s, boar.x, boar.y);
+    return;
+  }
   if (dist > hunt.range) {
     moveEntityTowards(s, boar.x, boar.y, s.speed, false, dt);
   } else {

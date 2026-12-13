@@ -776,6 +776,8 @@ export const ruLanguage = {
       'activity.petFight': "Дерётся",
       'activity.petDevour': "Ест труп",
       'activity.petFlush': "Выгоняет кабана",
+      'voice.pet.dog.flush': 'Ищи там!|Там кабан!|Гони!|В траве!|Вымани!|Не упусти!|Сюда его!',
+      'voice.pet.beast.flush': 'Вылезай, тварь!|Там добыча!|Рви его!|Гони добычу!|Вытрави тварь!|Клыки в ход!|Раздери его!',
       'activity.petFollow': "Идёт следом",
       'activity.petRest': "Отдыхает",
       'activity.petHeal': "Идёт лечиться",
@@ -1467,6 +1469,7 @@ export const ruLanguage = {
       'editor.tool.farm': 'Пшеница',
       'editor.tool.rice': 'Рис',
       'editor.tool.boar': 'Кабан',
+      'editor.tool.boar_skeleton': 'Кости кабана',
       'defeat.title': 'ПОРАЖЕНИЕ!',
       'defeat.survived': 'Вы продержались {waves} волн',
       'defeat.restart': 'Начать заново'

@@ -166,13 +166,15 @@ export const ORDERS = [
       const def = getMapResourceDef(kind);
       // (#326) as it does by itself: a soldier or an archer gathers nothing (it hunts, and brings in its own kill)
       if (p.role !== 'worker' && kind !== 'boar' && !target.isCarcass) return 'possess.notWorker';
-      if (def.tool && (!hasToolFamily(p.tool, def.tool) || target.isGrowing)) return `possess.needs.${def.tool}`;
+      if (def?.tool && (!hasToolFamily(p.tool, def.tool) || target.isGrowing)) return `possess.needs.${def.tool}`;
       if (kind === 'farm' && !(target.growth >= 100)) return 'possess.notRipe';
       return handsFull(p) ? 'possess.handsFull' : null;
     },
     step: (s, target, tick) => {
       const kind = tick.resourceKind.get(target);
-      if (!kind || inEnemyTerritory(target.x, target.y) || !game[getMapResourceDef(kind).list].includes(target) || handsFull(s)) return false;
+      const def = getMapResourceDef(kind);
+      const list = kind === 'boar_skeleton' ? game.corpses : def ? game[def.list] : null;
+      if (!kind || inEnemyTerritory(target.x, target.y) || !list?.includes(target) || handsFull(s)) return false;
       const spot = getResourceApproachPoint(s, target);
       if (!spot) {
         if (!canReachByRaft(s, target)) return false;

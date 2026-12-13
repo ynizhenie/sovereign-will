@@ -68,14 +68,35 @@ export function startSwing(unit, seconds) {
 
 export function tickAnimation(unit, dt) {
   // walking (not striking or working): the held item turns the way it goes, not stay where it last struck
+  if (unit.huntingBoar && !unit.huntingBoar.isCarcass) {
+    unit.facing = Math.atan2(unit.huntingBoar.y - unit.y, unit.huntingBoar.x - unit.x);
+  }
+  if (unit.petFlushTarget && unit.huntingBoar &&
+      (!unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget)) {
+    delete unit.petFlushTarget;
+  }
+  if (unit.petFlushTarget && unit.huntingBoar && unit.huntingBoar.hidden && unit.petFlushTarget.until >= game.pathTick) {
+    unit.facing = Math.atan2(unit.petFlushTarget.y - unit.y, unit.petFlushTarget.x - unit.x);
+  } else if (unit.petFlushTarget) {
+    delete unit.petFlushTarget;
+  }
   if (unit.lastX !== undefined) {
     const dx = unit.x - unit.lastX, dy = unit.y - unit.lastY;
     if (Math.hypot(dx, dy) > 0.3 && !(unit.swingT > 0) && !(unit.working > 0)) {
-      const target = !unit.panic && game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
-        hasClearEnemyLine(unit.x, unit.y, unit.fightTarget.x, unit.fightTarget.y, unit.radius)
-        ? unit.fightTarget
-        : null;
-      unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
+      if (!(unit.petFlushTarget && unit.huntingBoar?.hidden && unit.petFlushTarget.until >= game.pathTick)) {
+        const huntingTarget = unit.huntingBoar && !unit.huntingBoar.isCarcass && !unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget
+          ? unit.huntingBoar
+          : null;
+        if (huntingTarget) {
+          unit.facing = Math.atan2(huntingTarget.y - unit.y, huntingTarget.x - unit.x);
+        } else {
+          const target = !unit.panic && game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
+            hasClearEnemyLine(unit.x, unit.y, unit.fightTarget.x, unit.fightTarget.y, unit.radius)
+            ? unit.fightTarget
+            : null;
+          unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
+        }
+      }
     }
     if (!unit.onRaft) unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
   }
