@@ -67,7 +67,7 @@ export function render() {
   const backroomsBattle = game.gameMode === 'battle' && battle.field === 'backrooms';
   if (backroomsBattle) drawBackroomsGroundTiles(battle.environment);
   drawMapBorder(); // (over the sand: the field's edge is the same on a desert as on a glade)
-  if (game.gameMode === 'battle' && battle.phase === 'setup') drawBattleOverlay(); // the halves only while placing, over the sand too
+  if (game.gameMode === 'battle') drawBattleOverlay(); // deployment zones stay visible during the fight and result
   drawBlight();
   drawFarmZones();
   drawBuildGrid();

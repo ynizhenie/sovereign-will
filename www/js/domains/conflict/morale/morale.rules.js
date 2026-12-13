@@ -59,8 +59,13 @@ function steadied(unit, side, captains) {
 function setMorale(unit, value, side = sideOf(unit)) {
   const c = config();
   unit.morale = Math.max(0, Math.min(c.max, value));
-  if (unit.morale < c.panicBelow) unit.panic = true;
-  else if (unit.panic && unit.morale >= Math.min(c.calmAbove, baseMorale(unit, side))) unit.panic = false;
+  if (unit.morale < c.panicBelow) {
+    if (!unit.panic) delete unit.panicVoiceSpoken;
+    unit.panic = true;
+  } else if (unit.panic && unit.morale >= Math.min(c.calmAbove, baseMorale(unit, side))) {
+    unit.panic = false;
+    delete unit.panicVoiceSpoken;
+  }
 }
 
 // (everyone: the armed take it whole too — a wave falling apart)

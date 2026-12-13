@@ -71,7 +71,7 @@ export function tickAnimation(unit, dt) {
   if (unit.lastX !== undefined) {
     const dx = unit.x - unit.lastX, dy = unit.y - unit.lastY;
     if (Math.hypot(dx, dy) > 0.3 && !(unit.swingT > 0) && !(unit.working > 0)) {
-      const target = game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
+      const target = !unit.panic && game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
         hasClearEnemyLine(unit.x, unit.y, unit.fightTarget.x, unit.fightTarget.y, unit.radius)
         ? unit.fightTarget
         : null;

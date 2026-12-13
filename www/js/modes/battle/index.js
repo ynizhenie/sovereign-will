@@ -4,4 +4,4 @@
 export { drawBackroomsFloor, drawBackroomsGroundTiles, drawBattleOverlay, drawBattleResult } from './battle.draw.js';
 export { initBattlePanel } from './battle.panel.js';
 export { updateBattle } from './battle.rules.js';
-export { battle, battleTap, leaveBattleMode } from './battle.setup.js';
+export { battle, battleEntrySide, battleFacing, battleSide, battleTap, getCoreZone, getEncirclementZone, leaveBattleMode, setBattleLayout } from './battle.setup.js';

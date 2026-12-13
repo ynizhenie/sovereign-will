@@ -261,6 +261,14 @@
                 <input id="battle-menu-rows" class="menu-number" type="number" min="13" max="128" step="1" value="26" data-i18n-title="battle.fieldHeight" aria-label="Height" />
             </div>
         </div>
+        <div class="wave-settings">
+            <div data-i18n="battle.layoutHeading">Deployment layout:</div>
+            <div class="wave-options">
+                <button class="wave-option" data-battle-layout="classic" data-i18n="battle.layoutClassic">Classic</button>
+                <button class="wave-option" data-battle-layout="encirclement" data-i18n="battle.layoutEncirclement">Sides</button>
+                <button class="wave-option" data-battle-layout="core" data-i18n="battle.layoutCore">Center</button>
+            </div>
+        </div>
     </div>
 
     <!-- A new map: its size, the land generated or bare (the generator's gear beside), its seed, then Create -->
@@ -983,11 +991,18 @@
               </div>
             </div>
             <div class="battle-row">
-              <span class="battle-row-name" data-i18n="battle.row.highlight">Sides</span>
+              <span class="battle-row-name" data-i18n="battle.row.layout">Layout</span>
               <div class="sheet-track">
-                <button class="seg-option" data-battle-highlight="classic" data-i18n="battle.fieldHighlightClassic">Green and red</button>
-                <button class="seg-option" data-battle-highlight="team" data-i18n="battle.fieldHighlightTeam">Unit colours</button>
-                <button class="seg-option" data-battle-highlight="off" data-i18n="battle.fieldHighlightOff">Off</button>
+                <button class="seg-option" data-battle-layout="classic" data-i18n="battle.layoutClassic">Classic</button>
+                <button class="seg-option" data-battle-layout="encirclement" data-i18n="battle.layoutEncirclement">Sides</button>
+                <button class="seg-option" data-battle-layout="core" data-i18n="battle.layoutCore">Center</button>
+              </div>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.highlight">Highlight</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-highlight="setup" data-i18n="battle.fieldHighlightSetup">Setup</button>
+                <button class="seg-option" data-battle-highlight="always" data-i18n="battle.fieldHighlightAlways">Always</button>
               </div>
             </div>
           </div>

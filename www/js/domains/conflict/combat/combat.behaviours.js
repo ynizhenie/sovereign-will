@@ -1,7 +1,7 @@
 // Soldiers fight: the enemy the player marked, their post in a squad, whoever attacks, and the enemy tents
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
-import { TILE_SIZE, firstOf, game, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
+import { TILE_SIZE, firstOf, game, getGridPos, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
 import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
 import { faceTowards, getRecentAttacker, getRetaliationTarget, says } from '../../colony/settlers/index.js';
@@ -496,6 +496,16 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
+    } else if (!shoots && ownBuildingBlocksBattleLine(s, targetEnemy)) {
+      faceTowards(s, targetEnemy.x, targetEnemy.y);
+      s.moveVx = 0;
+      s.moveVy = 0;
+      s.aimVx = 0;
+      s.aimVy = 0;
+      s.path = null;
+      s.pathTarget = null;
+      s.isBlockedPath = false;
+      s.patrolTarget = null;
     } else if (breakWhatsInTheWay(s)) {
       // (#326) the enemy's wall or door in its way, broken through
     } else if (meleeSlotTarget) {
@@ -522,6 +532,30 @@ function canShelterFrom(s, tick, enemy, attacker) {
 function isAloneMedic(s) {
   return hasToolFamily(s.tool, 'medic') && !game.settlers.some(o => o !== s && o.hp > 0 && o.role !== 'pet' &&
     (o.weapon !== 'fist' || getNecromancy(o)));
+}
+
+// In a battle, a player wall between a fighter and its target must stop all approach movement.
+// Otherwise melee slotting can push the fighter against the wall and pull it back every tick.
+function ownBuildingBlocksBattleLine(settler, target) {
+  if (game.gameMode !== 'battle' || !settler || !target) return false;
+  const dx = target.x - settler.x, dy = target.y - settler.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1) return false;
+  const steps = Math.ceil(distance / 10);
+  const start = getGridPos(settler.x, settler.y);
+  const end = getGridPos(target.x, target.y);
+  for (let i = 1; i < steps; i++) {
+    const ratio = i / steps;
+    const gx = getGridPos(settler.x + dx * ratio, settler.y + dy * ratio);
+    if ((gx.gx === start.gx && gx.gy === start.gy) || (gx.gx === end.gx && gx.gy === end.gy)) continue;
+    const building = game.buildings.find(b => {
+      const position = getGridPos(b.x, b.y);
+      if (position.gx !== gx.gx || position.gy !== gx.gy || b.side === 'red' || b.hp <= 0) return false;
+      return !(getDefinition('buildings', b.type) || {}).walkable;
+    });
+    if (building) return true;
+  }
+  return false;
 }
 
 // (#326) On a way through the enemy's buildings (findPathAStar's, when the way round is long): the one next on

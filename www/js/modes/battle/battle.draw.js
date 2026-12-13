@@ -8,7 +8,7 @@ import { game, TILE_SIZE } from '../../engine/world/index.js';
 import { sides } from '../../domains/factions/index.js';
 import { areShadowsEnabled, getSun, tileVariantHash } from '../../domains/world/index.js';
 import { drawBackroomsWall } from '../../domains/economy/building/index.js';
-import { battle, getBackroomsMazeVersion } from './battle.setup.js';
+import { battle, getBackroomsMazeVersion, getCoreZone, getEncirclementZone } from './battle.setup.js';
 
 /** @type {{ key: string, canvas: HTMLCanvasElement | null }} */
 let backroomsFloor = { key: '', canvas: null };
@@ -113,19 +113,51 @@ export function drawBackroomsGroundTiles(environment) {
 }
 
 export function drawBattleOverlay() {
-  if (battle.fieldHighlight !== 'off') {
+  const highlighted = battle.phase === 'setup' || battle.fieldHighlight === 'always';
+  if (highlighted) {
     ctx.save();
     ctx.globalAlpha = 0.06;
-    ctx.fillStyle = battle.fieldHighlight === 'team' ? sides.battle.green : '#2ecc71';
-    ctx.fillRect(0, 0, game.WORLD_WIDTH / 2, game.WORLD_HEIGHT);
-    ctx.fillStyle = battle.fieldHighlight === 'team' ? sides.battle.red : '#c0392b';
-    ctx.fillRect(game.WORLD_WIDTH / 2, 0, game.WORLD_WIDTH / 2, game.WORLD_HEIGHT);
+    const green = sides.battle.green;
+    const red = sides.battle.red;
+    if (battle.layout === 'encirclement') {
+      const zone = getEncirclementZone();
+      ctx.fillStyle = red;
+      ctx.fillRect(0, 0, zone.left, game.WORLD_HEIGHT);
+      ctx.fillRect(zone.right, 0, game.WORLD_WIDTH - zone.right, game.WORLD_HEIGHT);
+      ctx.fillStyle = green;
+      ctx.fillRect(zone.left, 0, zone.right - zone.left, game.WORLD_HEIGHT);
+    } else if (battle.layout === 'core') {
+      const zone = getCoreZone();
+      ctx.fillStyle = red;
+      ctx.fillRect(0, 0, game.WORLD_WIDTH, zone.top);
+      ctx.fillRect(0, zone.bottom, game.WORLD_WIDTH, game.WORLD_HEIGHT - zone.bottom);
+      ctx.fillRect(0, zone.top, zone.left, zone.bottom - zone.top);
+      ctx.fillRect(zone.right, zone.top, game.WORLD_WIDTH - zone.right, zone.bottom - zone.top);
+      ctx.fillStyle = green;
+    } else {
+      ctx.fillStyle = green;
+      ctx.fillRect(0, 0, game.WORLD_WIDTH / 2, game.WORLD_HEIGHT);
+      ctx.fillStyle = red;
+      ctx.fillRect(game.WORLD_WIDTH / 2, 0, game.WORLD_WIDTH / 2, game.WORLD_HEIGHT);
+    }
     ctx.restore();
   }
+  if (!highlighted) return;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
   ctx.lineWidth = 3;
   ctx.setLineDash([12, 8]);
-  ctx.beginPath(); ctx.moveTo(game.WORLD_WIDTH / 2, 0); ctx.lineTo(game.WORLD_WIDTH / 2, game.WORLD_HEIGHT); ctx.stroke();
+  ctx.beginPath();
+  if (battle.layout === 'encirclement') {
+    const zone = getEncirclementZone();
+    ctx.moveTo(zone.left, 0); ctx.lineTo(zone.left, game.WORLD_HEIGHT);
+    ctx.moveTo(zone.right, 0); ctx.lineTo(zone.right, game.WORLD_HEIGHT);
+  } else if (battle.layout === 'core') {
+    const zone = getCoreZone();
+    ctx.rect(zone.left, zone.top, zone.right - zone.left, zone.bottom - zone.top);
+  } else {
+    ctx.moveTo(game.WORLD_WIDTH / 2, 0); ctx.lineTo(game.WORLD_WIDTH / 2, game.WORLD_HEIGHT);
+  }
+  ctx.stroke();
   ctx.setLineDash([]);
 }
 

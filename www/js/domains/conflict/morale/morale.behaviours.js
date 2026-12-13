@@ -15,6 +15,7 @@ import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { liftMorale } from './morale.rules.js';
 import { enemyFactionOf, getEnemyDef } from '../waves/index.js';
 import { healAtTent } from '../healing/index.js';
+import { speak } from '../../colony/settlers/settlers.voices.js';
 
 const config = () => GAME_CONFIG.morale;
 const supportSpotCache = new WeakMap();
@@ -52,8 +53,13 @@ export function panic(s, tick) {
   // the undead don't run: they fight on in a panic, weaker (getWeaponStats, morale.panicDamage, #232)
   const faction = Object.values(GAME_CONFIG.factions).find(f => f.units.includes(s.type))?.id || getPlayerFaction().id;
   if (faction === 'undead') return false;
+  if (!s.panicVoiceSpoken) {
+    speak(s, faction, 'panic', true);
+    s.panicVoiceSpoken = true;
+  }
   if (faction === 'demons' && healOnAlly(s, game.settlers, tick.dt)) return true;
   s.patrolTarget = null;
+  s.fightTarget = null;
   if (game.gameMode === 'battle') {
     const foe = nearest(game.enemies.filter(en => en.hp > 0), s) || s.ghostPanicFrom;
     if (foe) moveEntityTowards(s, s.x + (s.x - foe.x), s.y + (s.y - foe.y), s.speed, false, tick.dt);
@@ -79,6 +85,10 @@ export function enemyPanic(en, dt) {
   if (!en.panic || en.ancientStoneGolem) return false;
   const faction = enemyFactionOf(en.enemyKey).id;
   if (faction === 'undead') return false; // they fight on, weaker (enemyStrike, #232)
+  if (!en.panicVoiceSpoken) {
+    speak(en, faction, 'panic', true);
+    en.panicVoiceSpoken = true;
+  }
   if (faction === 'demons' && healOnAlly(en, game.enemies, dt)) return true;
   const tent = nearest(game.enemyTents, en);
   if (tent) {
