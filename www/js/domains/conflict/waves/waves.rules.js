@@ -8,7 +8,7 @@ import { isSpawnSpotFree, isTileOccupied } from '../../economy/building/index.js
 import { getEnemyFaction, getPlayerFaction } from '../../factions/index.js';
 import { showNotification } from '../../../ui/index.js';
 import { armorOf, helmetOf, isRangedWeapon, putOnGear } from '../../colony/equipment/index.js';
-import { getEnemyReach, invalidateAllPaths, isTileBlockedForEnemyStrict, moveEntityTowards } from '../../../engine/movement/index.js';
+import { collidesWithEnemyNaturalResource, collidesWithWall, getEnemyReach, invalidateAllPaths, isTileBlockedForEnemyStrict, moveEntityTowards } from '../../../engine/movement/index.js';
 import { addCorpse, addCorpseLoot, getBaseRadius } from '../combat/index.js';
 import { openDemonPortal, openDemonPortalAt } from '../../factions/demons/index.js';
 import { getFrontier, getFrontierTiles, getTerritoryBox, hasTerritory, inEnemyTerritory, inTerritory, isNight, isOutskirts } from '../../world/index.js';
@@ -67,19 +67,25 @@ export function getRandomBorderPos() {
   return { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
 }
 
-function getRaftLandingSlots(at, units, joined, outsideTerritory = false) {
+function getRaftLandingSlots(at, units, joined, outsideTerritory = false, reserved = []) {
   const centre = getGridPos(at.x, at.y), candidates = [];
+  const radii = [...new Set(units.map(unit => unit.radius || 11))];
   const radius = 4;
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     const gx = centre.gx + dx, gy = centre.gy + dy;
     if (gx < 0 || gy < 0 || gx >= game.COLS || gy >= game.ROWS ||
         joined[gy * game.COLS + gx] !== 1 || isTileBlockedForEnemyStrict(gx, gy)) continue;
     const point = { x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 };
+    if (radii.some(bodyRadius => collidesWithWall(point.x, point.y, bodyRadius, true) ||
+        collidesWithEnemyNaturalResource(point.x, point.y, bodyRadius))) continue;
     if (!outsideTerritory || !inTerritory(point.x, point.y)) candidates.push(point);
   }
   candidates.sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
 
-  const assigned = new Map(), occupied = game.enemies.filter(enemy => enemy.hp > 0);
+  const assigned = new Map(), occupied = [
+    ...game.enemies.filter(enemy => enemy.hp > 0),
+    ...reserved
+  ];
   for (const unit of [...units].sort((a, b) => b.radius - a.radius)) {
     const spot = candidates.find(candidate =>
       !occupied.some(enemy => Math.hypot(enemy.x - candidate.x, enemy.y - candidate.y) < enemy.radius + unit.radius + 2) &&
@@ -116,7 +122,7 @@ function findEnemySpawnSpotNear(at, radius = 11, joined = getEnemyReach(), allow
   return null;
 }
 
-function getRaftLandingPos(units, joined = getEnemyReach(), outsideTerritory = false) {
+function getRaftLandingPos(units, joined = getEnemyReach(), outsideTerritory = false, reserved = []) {
   const landings = [];
   const maxDepth = Math.ceil(Math.min(game.COLS, game.ROWS) / 2);
   for (let depth = 0; depth < maxDepth && !landings.length; depth++) {
@@ -133,15 +139,15 @@ function getRaftLandingPos(units, joined = getEnemyReach(), outsideTerritory = f
       const nearest = Math.min(...edges.map(edge => edge.distance));
       for (const edge of edges.filter(candidate => candidate.distance === nearest)) {
         const x = gx * TILE_SIZE + TILE_SIZE / 2, y = gy * TILE_SIZE + TILE_SIZE / 2;
-        const slots = getRaftLandingSlots({ x, y }, units, joined, outsideTerritory);
+        const slots = getRaftLandingSlots({ x, y }, units, joined, outsideTerritory, reserved);
         if (slots) landings.push({ x, y, ...edge, slots });
       }
     }
   }
-  if (!landings.length && outsideTerritory) return getRaftLandingPos(units, joined);
+  if (!landings.length && outsideTerritory) return getRaftLandingPos(units, joined, false, reserved);
   if (!landings.length) {
     const at = getRandomBorderPos();
-    const slots = getRaftLandingSlots(at, units, joined);
+    const slots = getRaftLandingSlots(at, units, joined, false, reserved);
     if (!slots) throw new Error('No safe landing area available for an enemy raft');
     const edges = [
       { distance: at.x, side: 'west', dx: 1, dy: 0 },
@@ -733,10 +739,12 @@ function createEnemyRafts(units, preparing = false) {
   const joined = getEnemyReach();
   const groups = [];
   for (let i = 0; i < units.length; i += capacity) groups.push(units.slice(i, i + capacity));
-  const plans = groups.map(group => ({
-    group,
-    landing: getRaftLandingPos(group, joined, preparing)
-  }));
+  const reserved = [];
+  const plans = groups.map(group => {
+    const landing = getRaftLandingPos(group, joined, preparing, reserved);
+    reserved.push(...landing.slots.map((slot, index) => ({ ...slot, radius: group[index].radius })));
+    return { group, landing };
+  });
   const waveStartArrival = preparing && plans.some(({ landing }) =>
     landing.slots.some(slot => inTerritory(slot.x, slot.y)));
   const arrivalTimer = Math.max(0, game.waveTimer);
@@ -1153,12 +1161,41 @@ function moveWaveBuildSiteNearBuilder(enemy) {
 // (#279) a wave big enough has a commander: a melee fighter, preferring a normal unit over a big one
 function pickCaptain(size) {
   if (size < GAME_CONFIG.waveMuster.captainFrom || game.enemies.some(en => en.captain && en.hp > 0)) return;
-  const pick = game.enemies.filter(en => en.fromWave && !en.buildTarget && !en.tentBuildTarget &&
-    en.type !== 'archer' && !getEnemyDef(en).pet &&
-    !getEnemyDef(en).healer && !getEnemyDef(en).necromancer && !getEnemyDef(en).ranged)
-    .map(en => ({ en, near: game.enemies.filter(o => o.muster && en.muster && Math.hypot(o.muster.x - en.muster.x, o.muster.y - en.muster.y) < 120).length }))
-    .sort((a, b) => (a.en.type === 'big' ? 1 : 0) - (b.en.type === 'big' ? 1 : 0) || b.near - a.near)[0];
-  if (pick) pick.en.captain = true;
+  const radius = 120, cell = (x, y) => `${x},${y}`;
+  /** @type {Map<string, any[]>} */
+  const musterCells = new Map();
+  for (const enemy of game.enemies) {
+    if (!enemy.muster) continue;
+    const x = Math.floor(enemy.muster.x / radius), y = Math.floor(enemy.muster.y / radius);
+    const key = cell(x, y), bucket = musterCells.get(key);
+    if (bucket) bucket.push(enemy);
+    else musterCells.set(key, [enemy]);
+  }
+
+  let captain = null, captainRank = 2, captainNear = -1;
+  for (const enemy of game.enemies) {
+    if (!enemy.fromWave || enemy.buildTarget || enemy.tentBuildTarget || enemy.type === 'archer') continue;
+    const def = getEnemyDef(enemy);
+    if (def.pet || def.healer || def.necromancer || def.ranged) continue;
+    let near = 0;
+    if (enemy.muster) {
+      const x = Math.floor(enemy.muster.x / radius), y = Math.floor(enemy.muster.y / radius);
+      // Any point within the muster radius is in this cell or one of its eight neighbours.
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const bucket = musterCells.get(cell(x + dx, y + dy));
+        if (bucket) for (const other of bucket) {
+          if (Math.hypot(other.muster.x - enemy.muster.x, other.muster.y - enemy.muster.y) < radius) near++;
+        }
+      }
+    }
+    const rank = enemy.type === 'big' ? 1 : 0;
+    if (rank < captainRank || (rank === captainRank && near > captainNear)) {
+      captain = enemy;
+      captainRank = rank;
+      captainNear = near;
+    }
+  }
+  if (captain) captain.captain = true;
 }
 
 // Most factions gather at 30 s and stage outside at 15 s; demons open their camp portal at 15 s.

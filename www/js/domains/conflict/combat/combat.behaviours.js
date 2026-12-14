@@ -1,15 +1,15 @@
 // Soldiers fight: the enemy the player marked, their post in a squad, whoever attacks, and the enemy tents
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
-import { TILE_SIZE, firstOf, game, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
+import { TILE_SIZE, firstOf, game, getGridPos, onceThisTick, townHall, keepWhere } from '../../../engine/world/index.js';
 import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
-import { faceTowards, getRecentAttacker, getRetaliationTarget } from '../../colony/settlers/index.js';
-import { collidesWithBoxList, moveEntityTowards } from '../../../engine/movement/index.js';
-import { inTerritory } from '../../world/index.js';
+import { faceTowards, getRecentAttacker, getRetaliationTarget, says } from '../../colony/settlers/index.js';
+import { canReachByRaft, collidesWithBoxList, getReachDistanceToResource, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
 import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
+import { isNight } from '../../world/index.js';
 
 const isCampGuardUnavailable = en => en.campGuard &&
   !(game.gameMode === 'battle' || (game.raidActive && en.campId === game.raidCampId));
@@ -18,7 +18,7 @@ const isPreparingWaveEnemy = en => !!game.wavePreparation &&
 const isPrematureWaveTarget = en => isPreparingWaveEnemy(en) && !isNearBaseStructure(en);
 const canWalkToEnemy = (settler, enemy) => !enemy.ancientStoneGolem || canReachGolemOnFoot(settler, enemy);
 const canDefendEnemy = en => !en.ghostly &&
-  (!en.ancientStoneGolem || game.gameMode === 'battle' || (en.markedTarget && inTerritory(en.x, en.y))) &&
+  (!en.ancientStoneGolem || game.gameMode === 'battle' || en.markedTarget) &&
   !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
   (!game.wavePreparation && (en.fromWave || en.waveSummoned)));
 
@@ -48,7 +48,7 @@ function threatsThisTick(tick) {
     const inside = new Set(game.enemies.filter(isInsideBase));
     const waveStarted = !game.wavePreparation;
     const list = game.enemies.filter(en => !en.ghostly &&
-      (!en.ancientStoneGolem || game.gameMode === 'battle' || (en.markedTarget && inTerritory(en.x, en.y))) &&
+      (!en.ancientStoneGolem || game.gameMode === 'battle' || en.markedTarget) &&
       !en.menuStaged && !isCampGuardUnavailable(en) && !isPrematureWaveTarget(en) &&
       (game.gameMode === 'battle' || en.menuThreat || inside.has(en) || (waveStarted && (en.fromWave || en.waveSummoned))));
     tick.threats = { enemies: game.enemies, count: game.enemies.length, list, inside, lists: null };
@@ -56,15 +56,56 @@ function threatsThisTick(tick) {
   return tick.threats;
 }
 
+function targetAccessFor(s, target, fromColony = false) {
+  if (s.weapon === 'fist' || s.isPossessed || s.towerAssignment || s.hp <= 0) return null;
+  const source = fromColony ? { ...s, x: townHall.x, y: townHall.y, path: null, pathTarget: null, raftTrip: null, onRaft: false } : s;
+  if (getReachDistanceToResource(getSettlerReach(source), target) !== Infinity) return 'walk';
+
+  const ranged = isRangedWeapon(s.weapon);
+  const distance = Math.hypot(target.x - source.x, target.y - source.y);
+  if (game.enemyTents.includes(target) || game.buildings.includes(target)) {
+    const weapon = GAME_CONFIG.weapons[s.weapon] || GAME_CONFIG.weapons.fist;
+    const stats = ranged ? weapon.dagger : getWeaponStats(s, 'combat');
+    const reach = stats.tentReach + (target.outpost ? 10 : 0);
+    if (distance <= reach && (!ranged || hasLineOfFire(source.x, source.y, target.x, target.y))) return 'walk';
+  } else {
+    const stats = getWeaponStats(s, 'combat');
+    const reach = ranged ? stats.range : stats.approach + (target.radius || 10);
+    if (distance <= reach && (ranged
+      ? hasLineOfFire(source.x, source.y, target.x, target.y)
+      : hasMeleeReach(source, target))) return 'walk';
+  }
+  return canReachByRaft(source, target, fromColony) ? 'raft' : null;
+}
+
+function refreshMarkedTargetAccess(target, tick) {
+  const cache = tick.markedTargetAccess || (tick.markedTargetAccess = new Map());
+  if (cache.has(target)) return cache.get(target);
+  let access = 'blocked';
+  for (const s of game.settlers) {
+    if (game.enemies.includes(target) && isCampGuardUnavailable(target)) continue;
+    const candidate = targetAccessFor(s, target, true);
+    if (candidate === 'walk') { access = 'walk'; break; }
+    if (candidate === 'raft') access = 'raft';
+  }
+  target.unreachableOrderBlocked = access === 'blocked';
+  target.raftRequired = access === 'raft';
+  cache.set(target, access);
+  return access;
+}
+
+export function updateMarkedTargetAccessNow(target) {
+  refreshMarkedTargetAccess(target, { markedTargetAccess: new Map() });
+}
+
 // An enemy the player pointed at, for this soldier, while fewer than markedSquad soldiers go for it
 export function takeMarkedTarget(s, tick) {
   let best = null;
   for (const en of game.enemies) {
     if (en.ghostly) continue;
-    if (en.ancientStoneGolem && game.gameMode !== 'battle' && !inTerritory(en.x, en.y)) continue;
-    if (!canWalkToEnemy(s, en)) continue;
     if (isCampGuardUnavailable(en)) continue;
     if (!en.markedTarget || (tick.markedAssignments.get(en) || 0) >= GAME_CONFIG.defense.markedSquad) continue;
+    if (refreshMarkedTargetAccess(en, tick) === 'blocked' || !targetAccessFor(s, en)) continue;
     if (!best || Math.hypot(en.x - s.x, en.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y)) best = en;
   }
   if (best) tick.markedAssignments.set(best, (tick.markedAssignments.get(best) || 0) + 1);
@@ -106,6 +147,16 @@ export function holdPost(s, tick) {
       if (!canWalkToEnemy(s, en)) continue;
       const d = Math.hypot(en.x - place.post.x, en.y - place.post.y);
       if (d < best && isInsideBase(en)) { best = d; nearest = en; }
+    }
+  }
+  if (!nearest && !game.wavePreparation) {
+    const remainingWaveEnemies = game.enemies.filter(en =>
+      en.hp > 0 && !en.menuStaged && !isCampGuardUnavailable(en) &&
+      canDefendEnemy(en) && (en.fromWave || en.waveSummoned)
+    );
+    if (remainingWaveEnemies.length === 1 && !remainingWaveEnemies[0].markedTarget &&
+        getReachDistanceToResource(getSettlerReach(s), remainingWaveEnemies[0]) !== Infinity) {
+      nearest = remainingWaveEnemies[0];
     }
   }
   if (nearest) { s.postTarget = nearest; return false; }
@@ -423,10 +474,8 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     // against a normal enemy (bodies 21 px apart): bigger bodies keep their centres further apart, so a big
     // settler or a brute counts as in reach that much sooner
     const extraBody = Math.max(0, (s.visualRadius || s.radius) + targetEnemy.radius - NORMAL_BODIES);
-    // (#326, 27.10, 16) and as far past the bodies as an enemy with that weapon strikes (its reach, a sword's 12 px:
-    // the weapon's range less 30, as presetEnemyKey makes it): it struck from 33 px, this one from 22, and won every
-    // even fight
-    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(6, (stats.range || 0) - 30);
+    // (#326, 27.10, 16) approach as far past the bodies as the weapon can strike (a sword's extra reach is 12 px).
+    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(8, (stats.range || 0) - 30);
     const inReach = shoots
       ? dist < approach && hasLineOfFire(s.x, s.y, targetEnemy.x, targetEnemy.y)
       : dist <= Math.max(approach + extraBody, pastBodies) && hasMeleeReach(s, targetEnemy);
@@ -438,18 +487,28 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
       }
       const bodyDistance = (s.visualRadius || s.radius) + targetEnemy.radius;
       const reach = Math.max(approach + extraBody, pastBodies);
-      // A collision at the edge of a slot can leave a fighter just outside attack reach.
-      const slotRadius = Math.max(bodyDistance + 2, reach - 4);
+      // Keep short-reach fighters clear of collision separation while staying in attack reach.
+      const slotRadius = Math.max(bodyDistance + 8, reach - 4);
       meleeSlotTarget = meleeApproachPoint(
         targetEnemy, tick.meleeAngles.get(targetEnemy), slot, slotRadius, false
       );
     }
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
-      if (meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
-        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
+      if (game.gameMode !== 'battle' && meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
+        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt);
       }
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
+    } else if (!shoots && ownBuildingBlocksBattleLine(s, targetEnemy)) {
+      faceTowards(s, targetEnemy.x, targetEnemy.y);
+      s.moveVx = 0;
+      s.moveVy = 0;
+      s.aimVx = 0;
+      s.aimVy = 0;
+      s.path = null;
+      s.pathTarget = null;
+      s.isBlockedPath = false;
+      s.patrolTarget = null;
     } else if (breakWhatsInTheWay(s)) {
       // (#326) the enemy's wall or door in its way, broken through
     } else if (meleeSlotTarget) {
@@ -476,6 +535,30 @@ function canShelterFrom(s, tick, enemy, attacker) {
 function isAloneMedic(s) {
   return hasToolFamily(s.tool, 'medic') && !game.settlers.some(o => o !== s && o.hp > 0 && o.role !== 'pet' &&
     (o.weapon !== 'fist' || getNecromancy(o)));
+}
+
+// In a battle, a player wall between a fighter and its target must stop all approach movement.
+// Otherwise melee slotting can push the fighter against the wall and pull it back every tick.
+function ownBuildingBlocksBattleLine(settler, target) {
+  if (game.gameMode !== 'battle' || !settler || !target) return false;
+  const dx = target.x - settler.x, dy = target.y - settler.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1) return false;
+  const steps = Math.ceil(distance / 10);
+  const start = getGridPos(settler.x, settler.y);
+  const end = getGridPos(target.x, target.y);
+  for (let i = 1; i < steps; i++) {
+    const ratio = i / steps;
+    const gx = getGridPos(settler.x + dx * ratio, settler.y + dy * ratio);
+    if ((gx.gx === start.gx && gx.gy === start.gy) || (gx.gx === end.gx && gx.gy === end.gy)) continue;
+    const building = game.buildings.find(b => {
+      const position = getGridPos(b.x, b.y);
+      if (position.gx !== gx.gx || position.gy !== gx.gy || b.side === 'red' || b.hp <= 0) return false;
+      return !(getDefinition('buildings', b.type) || {}).walkable;
+    });
+    if (building) return true;
+  }
+  return false;
 }
 
 // (#326) On a way through the enemy's buildings (findPathAStar's, when the way round is long): the one next on
@@ -566,6 +649,7 @@ function takeMarkedTent(s, tick) {
   for (const et of game.enemyTents) {
     if ((et.campStructure && (!game.raidActive || et.campId !== game.raidCampId)) || !et.markedTarget ||
         (tick.markedAssignments.get(et) || 0) >= GAME_CONFIG.defense.markedSquad) continue;
+    if (refreshMarkedTargetAccess(et, tick) === 'blocked' || !targetAccessFor(s, et)) continue;
     if (!best || Math.hypot(et.x - s.x, et.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y)) best = et;
   }
   if (best) tick.markedAssignments.set(best, (tick.markedAssignments.get(best) || 0) + 1);
@@ -595,6 +679,7 @@ const guard = (state, s, id) => {
   if (s.guardingId) state.guarded.set(s.guardingId, (state.guarded.get(s.guardingId) || 1) - 1);
   if (id) state.guarded.set(id, (state.guarded.get(id) || 0) + 1);
   s.guardingId = id;
+  if (id && game.gameMode === 'endless' && !isNight()) says(s, 'dayGuard', true);
 };
 
 export function escortGatherers(s, tick) {
@@ -603,6 +688,7 @@ export function escortGatherers(s, tick) {
   if ((s.role !== 'soldier' && s.role !== 'archer') || s.isPossessed || s.towerAssignment || s.carrying || tick.isWaveActive || isDefenseAlert() ||
     (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0))) {
     guard(state, s, null);
+    s.guardFollowing = false;
     return false;
   }
   const guardedByOthers = o => (state.guarded.get(o.id) || 0) - (s.guardingId === o.id ? 1 : 0) > 0;
@@ -617,13 +703,19 @@ export function escortGatherers(s, tick) {
     }
   }
   guard(state, s, w ? w.id : null);
-  if (!w) return false;
+  if (!w) { s.guardFollowing = false; return false; }
   const range = GAME_CONFIG.idle.guardRange;
   const d = Math.max(1, Math.hypot(w.x - townHall.x, w.y - townHall.y));
-  const spot = { x: w.x + (townHall.x - w.x) / d * range * 0.6, y: w.y + (townHall.y - w.y) / d * range * 0.6 };
+  const spot = { x: w.x + (townHall.x - w.x) / d * range, y: w.y + (townHall.y - w.y) / d * range };
   s.patrolTarget = null;
-  if (Math.hypot(spot.x - s.x, spot.y - s.y) > range * 0.4) moveEntityTowards(s, spot.x, spot.y, s.speed, false, tick.dt);
-  else faceTowards(s, w.x + (w.x - townHall.x), w.y + (w.y - townHall.y));
+  const distance = Math.hypot(spot.x - s.x, spot.y - s.y);
+  if (s.guardFollowing ? distance > range * 0.2 : distance > range * 0.4) {
+    s.guardFollowing = true;
+    moveEntityTowards(s, spot.x, spot.y, s.speed, false, tick.dt, true);
+  } else {
+    s.guardFollowing = false;
+    faceTowards(s, w.x + (w.x - townHall.x), w.y + (w.y - townHall.y));
+  }
   return true;
 }
 

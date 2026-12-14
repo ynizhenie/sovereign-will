@@ -50,5 +50,72 @@ Object.assign(window.sim, (() => {
     return { arrows: a.arrows, stock: stock.arrows };
   }
 
-  return { pointMark, marksSpread, archerRestock };
+  async function markedResourceBlockedByRuinWalls({ seed = 'marked-resource-ruins' } = {}) {
+    start(seed);
+    clearResources();
+    setTerritoryEnabled(false);
+    const worker = makeSettler(9100, townHall.x + 120, townHall.y, { tool: 'axe' });
+    settlers = [worker];
+    const g = getGridPos(townHall.x + 360, townHall.y);
+    const tree = { x: g.gx * TILE_SIZE + 15, y: g.gy * TILE_SIZE + 15, hp: 100, maxHp: 100, priority: 1, isGrowing: false };
+    trees.push(tree);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx || dy) ruinWalls.push({ x: (g.gx + dx) * TILE_SIZE + 15, y: (g.gy + dy) * TILE_SIZE + 15 });
+      }
+    }
+    resetTileIndex();
+    invalidateAllPaths();
+    run(1);
+    const blocked = tree.unreachableOrderBlocked === true && worker.markTarget !== tree;
+    const { ctx } = await import('/js/engine/platform/index.js');
+    const { drawPriorityMarks } = await import('/js/domains/economy/gathering/index.js');
+    const strokeRect = ctx.strokeRect;
+    let frameColor = null;
+    ctx.strokeRect = function (x, y, width, height) {
+      if (x === tree.x - 15 && y === tree.y - 15) frameColor = this.strokeStyle;
+      return strokeRect.call(this, x, y, width, height);
+    };
+    drawPriorityMarks();
+    ctx.strokeRect = strokeRect;
+    setTerritoryEnabled(true);
+    return { blocked, grayFrame: frameColor === '#7f8c8d' };
+  }
+
+  async function reachableMarkedResourcesStayActive({ seed = 'reachable-marked-resources' } = {}) {
+    start(seed);
+    clearResources();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const worker = makeSettler(9101, townHall.x + 30, townHall.y, { tool: 'pickaxe' });
+    settlers = [worker];
+    for (let x = hall.gx + 2; x <= hall.gx + 15; x++) {
+      ruinWalls.push(
+        { x: x * TILE_SIZE + 15, y: (hall.gy - 1) * TILE_SIZE + 15 },
+        { x: x * TILE_SIZE + 15, y: (hall.gy + 1) * TILE_SIZE + 15 }
+      );
+    }
+    const at = (dx, dy) => tileCenter(hall.gx + dx, hall.gy + dy);
+    const tree = { ...at(8, 0), hp: 100, maxHp: 100, priority: 1, isGrowing: false };
+    const resources = [
+      { ...tree, list: trees },
+      { ...at(3, 4), hp: 100, maxHp: 100, priority: 1, oreSpawner: 'iron', list: ironOres },
+      { ...at(-4, 3), hp: 100, maxHp: 100, priority: 1, list: naturalRocks },
+      { ...at(-4, -4), hp: 100, maxHp: 100, priority: 1, list: berryBushes }
+    ];
+    for (const resource of resources) resource.list.push(resource);
+    resetTileIndex();
+    invalidateAllPaths();
+    const { updateMarkedResourceAccessNow } = await import('/js/domains/economy/gathering/index.js');
+    const { getResourceApproachPoint } = await import('/js/engine/movement/index.js');
+    const workerCanReach = resources.map(resource => !!getResourceApproachPoint(worker, resource));
+    const hallSizedApproachUnavailable = !getResourceApproachPoint(townHall, tree);
+    resources.forEach(updateMarkedResourceAccessNow);
+    return {
+      workerCanReach: workerCanReach.every(Boolean),
+      hallSizedApproachUnavailable,
+      allActive: resources.every(resource => !resource.unreachableOrderBlocked)
+    };
+  }
+
+  return { pointMark, marksSpread, archerRestock, markedResourceBlockedByRuinWalls, reachableMarkedResourcesStayActive };
 })());

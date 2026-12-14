@@ -27,3 +27,23 @@ test('lakes get a beach touching water, and rocks do not replace the sand (#79)'
   placeBeaches(waterTiles.filter(water => !water.isOcean));
   expect(beachTiles.some(tile => tile.x === shore.x && tile.y === shore.y)).toBe(true);
 });
+
+test('a lake can add beaches over desert when its generator allows it', () => {
+  setWorldSize(64, 64);
+  sim.helpers.clearResources();
+  const water = sim.helpers.tileCenter(15, 10);
+  const shore = [];
+  for (const dx of [-1, 0, 1]) {
+    for (const dy of [-1, 0, 1]) {
+      if (dx || dy) shore.push(sim.helpers.tileCenter(15 + dx, 10 + dy));
+    }
+  }
+  game.waterTiles = [water];
+  game.desertTiles = shore;
+  resetTileIndex();
+
+  expect(placeLakeBeaches([water], null)).toEqual([]);
+  const beaches = placeLakeBeaches([water], null, true);
+  expect(beaches.length).toBeGreaterThan(0);
+  expect(beaches.every(tile => shore.some(point => tile.x === point.x && tile.y === point.y))).toBe(true);
+});

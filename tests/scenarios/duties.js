@@ -54,7 +54,11 @@ Object.assign(window.sim, (() => {
     const s = makeSettler(2, townHall.x - 30, townHall.y + 40, { weapon: 'sword', role: 'soldier' });
     settlers = [w, s];
     run(20, { each: fed });
-    return { byWorker: Math.hypot(s.x - w.x, s.y - w.y) < GAME_CONFIG.idle.guardRange * 1.5, activity: s.activity, guarding: s.guardingId === w.id };
+    return {
+      byWorker: Math.hypot(s.x - w.x, s.y - w.y) < GAME_CONFIG.idle.guardRange * 1.5,
+      clear: Math.hypot(s.x - w.x, s.y - w.y) > GAME_CONFIG.idle.guardRange * 0.5,
+      activity: s.activity, guarding: s.guardingId === w.id
+    };
   }
 
   // Between waves a necromancer takes the bones from a corpse; in a wave it raises it

@@ -38,7 +38,7 @@ export const GENERATOR_GROUPS = [
 ];
 
 // The most each count may be: a typed number past it is set to it (any number went in, 1400000000000 too)
-export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 100, coalSpawners: 100, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
+export const GENERATOR_MAX = { startCoast: 200, ironSpawners: 100, coalSpawners: 100, raftWrecks: 2, orePerSpawner: 50, oreSpawnerRadius: 20, respawnDelay: 3600, oreRespawnDelay: 3600 };
 const ORE_DENSITY_SETTINGS_VERSION = 3;
 const INITIAL_ORE_DENSITY_SCALE = 4 / 12.5 * 4 / 9;
 const PREVIOUS_ORE_DENSITY_SCALE = 4 / 9;
@@ -188,9 +188,11 @@ function renderContinentFields(container) {
   const nature = card(container, 'nature', t('gen.group.nature'));
   for (const biome of CONTINENT_BIOMES) {
     const table = C.grow[biome];
-    grid(nature, Object.keys(table).map(kind => percentField(
+    const fields = Object.keys(table).map(kind => percentField(
       t(`gen.res.${kind}`), () => table[kind], v => { table[kind] = v; }
-    )), t(`gen.group.grow.${biome}`));
+    ));
+    if (biome === 'beach') fields.push(generatorField('raftWrecks'));
+    grid(nature, fields, t(`gen.group.grow.${biome}`));
   }
 }
 
@@ -391,14 +393,14 @@ export function generatorField(key, map = GAME_CONFIG.map, afterChange = null, m
   const value = map[key];
   if (key === 'ironSpawners' || key === 'coalSpawners') {
     const field = labelledNumber(t(`gen.${key}`), Number(value), raw => {
-      const clean = cleanValue(raw, key, 100);
+      const clean = cleanValue(raw, key, maximum);
       if (clean === null) return;
       map[key] = clean;
       if (afterChange === null) {
         rememberSettings();
         renderGeneratorFields();
       } else afterChange();
-    }, 0, 100, 1, '%');
+    }, 0, maximum, 1, '%');
     field.querySelectorAll('input').forEach(input => { input.dataset.key = key; });
     return field;
   }
@@ -512,11 +514,36 @@ function completePresetSettings(settings) {
 
 function completeMapSettings(map, densityScale) {
   const supplied = map && typeof map === 'object' ? map : {};
-  return normalizeOreDensities(
+  const completed = normalizeOreDensities(
     { ...STANDARD_MAP_SETTINGS, ...supplied },
     densityScale,
     new Set(Object.keys(supplied))
   );
+  if (!Object.prototype.hasOwnProperty.call(supplied, 'raftWrecks') &&
+      Object.prototype.hasOwnProperty.call(supplied, 'raftWreckChance')) {
+    const legacyChance = Number(supplied.raftWreckChance);
+    if (!Number.isFinite(legacyChance)) throw new TypeError(`Invalid saved raft wreck setting: ${supplied.raftWreckChance}`);
+    completed.raftWrecks = legacyChance <= 0
+      ? { min: 0, max: 0 }
+      : { ...STANDARD_MAP_SETTINGS.raftWrecks };
+  } else {
+    const range = completed.raftWrecks;
+    if (range && typeof range === 'object') {
+      if (Array.isArray(range)) throw new TypeError('Invalid saved raft wreck range');
+      const min = Number(range.min ?? 0), max = Number(range.max ?? min);
+      if (!Number.isFinite(min) || !Number.isFinite(max)) throw new TypeError('Invalid saved raft wreck range');
+      completed.raftWrecks = {
+        min: cleanValue(Math.min(min, max), 'raftWrecks'),
+        max: cleanValue(Math.max(min, max), 'raftWrecks')
+      };
+    } else {
+      const count = cleanValue(range, 'raftWrecks');
+      if (count === null) throw new TypeError(`Invalid saved raft wreck count: ${range}`);
+      completed.raftWrecks = { min: count, max: count };
+    }
+  }
+  delete completed.raftWreckChance;
+  return completed;
 }
 
 function normalizeOreDensities(map, densityScale, suppliedKeys) {
@@ -643,6 +670,7 @@ export function renderPresetList() {
 
 // The screen from Endless, the editor, or Plague; Back returns to the selected mode.
 export function openGenerator(from) {
+  setGeneratorPreviewExpanded(false);
   /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"] [data-back-to]')).dataset.backTo = from;
   const plague = from === 'plague';
   const screen = /** @type {HTMLElement} */ (document.querySelector('[data-screen="generator"]'));
@@ -652,6 +680,13 @@ export function openGenerator(from) {
   title.dataset.i18n = 'menu.generator';
   title.textContent = t(title.dataset.i18n);
   setPresetMenu(false); renderGeneratorFields(); renderPresetList(); showMenuScreen('generator');
+}
+
+function setGeneratorPreviewExpanded(expanded) {
+  const preview = /** @type {HTMLCanvasElement | null} */ (document.querySelector('[data-screen="generator"] [data-world-preview]'));
+  const row = preview?.closest('.world-preview-row');
+  row?.classList.toggle('preview-expanded', expanded);
+  preview?.setAttribute('aria-expanded', String(expanded));
 }
 
 // What this file sets up as the game starts (called by app/boot.js)
@@ -681,6 +716,16 @@ export function initEndlessGenerator() {
         preview.click();
       }
     });
+  });
+  const generatorPreview = /** @type {HTMLCanvasElement | null} */ (document.querySelector('#main-menu [data-screen="generator"] [data-world-preview]'));
+  if (!generatorPreview) throw new Error('The map generator preview is missing');
+  const toggleGeneratorPreview = () => setGeneratorPreviewExpanded(generatorPreview.getAttribute('aria-expanded') !== 'true');
+  onTap(generatorPreview, toggleGeneratorPreview);
+  generatorPreview.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      toggleGeneratorPreview();
+    }
   });
   document.querySelectorAll('#main-menu [data-back-to]').forEach(button => onTap(button, () => showMenuScreen(button.dataset.backTo)));
   onTap(document.getElementById('preset-pick'), () => setPresetMenu(document.getElementById('preset-menu').hidden));

@@ -104,6 +104,7 @@ test('save slots are independent, keep the seed as their default name, and live 
   await expect(page.locator('#save-overwrite-button')).toBeHidden();
   await page.click('#save-new-button');
   await expect(page.locator('#save-status')).toContainText('Сохранено');
+  await expect(page.locator('#save-status')).toHaveText('', { timeout: 3000 });
   await page.evaluate(() => { waveNum = 5; });
   await page.click('#save-new-button');
   await expect(page.locator('#save-list [data-save]')).toHaveCount(2);
@@ -151,6 +152,8 @@ test('save slots are independent, keep the seed as their default name, and live 
   await page.click('#endless-load');
   for (let i = 0; i < 2; i++) {
     await page.click('#save-list [data-delete-save]');
+    await expect(page.locator('#save-list .save-tile-wrap').first().locator('.save-rename')).toBeHidden();
+    await expect(page.locator('#save-list .save-tile-wrap').first().locator('.save-export')).toBeHidden();
     await expect(page.locator('#save-list [data-confirm-delete]').last()).toBeVisible();
     await expect(page.locator('#save-list [data-cancel-delete]').last()).toBeVisible();
     await page.click('#save-list [data-confirm-delete]');
@@ -169,7 +172,27 @@ test('disabled autosaving leaves manual saves available', async ({ page }) => {
     await saveCurrentGame();
     return { afterAutosave, afterManualSave: Object.keys(JSON.parse(localStorage.getItem('sovereign-will-saves'))).length };
   });
+
   expect(saves).toEqual({ afterAutosave: null, afterManualSave: 1 });
+  expect(errors).toEqual([]);
+});
+
+test('deleting the active save prevents exit autosave from recreating it', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.evaluate(() => localStorage.removeItem('sovereign-will-saves'));
+  await page.click('#play-button');
+  await page.click('#btn-pause-toggle');
+  await page.click('#save-game-button');
+  await page.click('#save-new-button');
+  await expect(page.locator('#save-list [data-save]')).toHaveCount(1);
+  await page.click('#save-list [data-delete-save]');
+  await page.click('#save-list [data-confirm-delete]');
+  await expect(page.locator('#save-list [data-save]')).toHaveCount(0);
+  await page.click('[data-screen="saves"] [data-back]');
+  await page.click('#exit-to-menu-button');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sovereign-will-saves') || '{}'))).toEqual({});
+  await page.reload();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sovereign-will-saves') || '{}'))).toEqual({});
   expect(errors).toEqual([]);
 });
 

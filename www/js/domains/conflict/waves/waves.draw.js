@@ -5,7 +5,7 @@ import { drawIcon } from '../../../ui/index.js';
 import { forEachInRect, game } from '../../../engine/world/index.js';
 import { ctx, getViewRect, getViewScale } from '../../../engine/platform/index.js';
 import { getEnemyDef } from './waves.rules.js';
-import { getEnemyColor, getEnemyFaction } from '../../factions/index.js';
+import { getEnemyColor, getEnemyFaction, getHealthBarColor } from '../../factions/index.js';
 import { SKIN, ancientStoneGolemColor, applyBackPose, applyHeldItemPose, drawHealSparks, drawArmor, drawFigure, drawFigureShadows, drawSleepZs, drawUnitHealthBar, drawUnitPicture, facingStep, backBehind, bowDraw, handSide, heldBehind, drawHandTorch, drawSideTorch, drawHeldTool, drawHeldWeapon, drawOrderBubble, drawQuiver, drawShield, drawWorkTool, itemScale, simpleUnit, tinyUnit, torchAtSide, unitKin } from '../../colony/settlers/index.js';
 import { drawBodyBlood, drawBurning, drawTargetMark, drawWeaponBlood } from '../combat/index.js';
 import { drawStaff } from '../../factions/undead/index.js';
@@ -43,7 +43,7 @@ export function drawEnemyTents() {
     if (et.markedTarget) drawTargetMark({ x: et.x, y: et.y, radius: size }); // the player pointed at it (#203)
     if (et.hp < et.maxHp) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(et.x - size + 2, et.y - size - 6, (size - 2) * 2, 4);
-      ctx.fillStyle = '#e74c3c'; ctx.fillRect(et.x - size + 2, et.y - size - 6, (et.hp / et.maxHp) * (size - 2) * 2, 4);
+      ctx.fillStyle = getHealthBarColor(getEnemyColor(null), '#e74c3c'); ctx.fillRect(et.x - size + 2, et.y - size - 6, (et.hp / et.maxHp) * (size - 2) * 2, 4);
     }
   });
 }
@@ -233,7 +233,7 @@ export function drawEnemy(en) {
     if (en.markedTarget) drawTargetMark(en);
 
     if (!en.ancientStoneGolem || en.golemActive) {
-      drawUnitHealthBar(en, '#e74c3c');
+      drawUnitHealthBar(en, '#e74c3c', getEnemyColor(null));
     }
   }
   ctx.restore();

@@ -10,9 +10,9 @@ import { deliveryStorage, findStorageWithRoom, roomIn, storeInto } from './stora
 import { playSound } from '../../../app/index.js';
 
 // Carry whatever the settler holds to the town hall and add it to the stock. With room for more loads
-// (a backpack, a big settler) it keeps gathering first, unless a wave is on; see deliverWhenNothingToDo.
+// (a backpack, a big settler) it keeps gathering first, unless a wave is on or it's going to bed.
 export function deliverCarrying(s, tick) {
-  if (!s.carrying || (hasRoomToCarry(s) && !tick.isWaveActive)) return false;
+  if (!s.carrying || (hasRoomToCarry(s) && !tick.isWaveActive && !s.nightResting)) return false;
   goDeliver(s, tick);
   return true;
 }

@@ -38,13 +38,72 @@ Object.assign(window.sim, (() => {
     const hungerAsleep = workers[0].hunger;
     run(5, { each: calm });
     const r = {
-      workersAsleep: workers.every(s => s.asleep), byTent: workers.every(s => s.sleepAt === tent && Math.hypot(s.x - s.sleepSpot.x, s.y - s.sleepSpot.y) <= 12),
+      workersAsleep: workers.every(s => s.asleep), byTent: workers.every(s => s.sleepAt === tent && Math.hypot(s.x - s.sleepSpot.x, s.y - s.sleepSpot.y) <= s.radius * 2),
       hungerStill: workers[0].hunger === hungerAsleep, onWatch: soldiers.filter(s => !s.asleep).length, watchAsleep: soldiers.filter(s => s.asleep).length
     };
     dayTime = nightStart() + day().night - 0.5; // (the night nearly over)
     const wanted = new Set();
     run(3, { each: () => { calm(); workers.forEach(s => { if (s.wantsMeal || s.eating) wanted.add(s); }); } });
     return { ...r, awake: settlers.every(s => !s.asleep), hungry: wanted.size === workers.length };
+  }
+
+  function sleepInsteadOfWorking({ seed = 'night-no-work-without-shelter' } = {}) {
+    start(seed); clearResources();
+    const worker = makeSettler(9100, townHall.x + 120, townHall.y, { tool: 'axe' });
+    settlers = [worker];
+    const tree = { x: townHall.x + 180, y: townHall.y, hp: 10000, maxHp: 10000, isGrowing: false };
+    trees.push(tree);
+    const home = getGridPos(townHall.x, townHall.y);
+    for (const [dx, dy] of [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]) {
+      ruinWalls.push(tileCenter(home.gx + dx, home.gy + dy));
+    }
+    resetTileIndex();
+    invalidateAllPaths();
+    dayTime = nightStart() + 1;
+    run(8, { each: () => { calm(); worker.hunger = 999; } });
+    return { asleep: !!worker.asleep, treeUntouched: tree.hp === tree.maxHp };
+  }
+
+  function soldierOnWatchDoesNotGather({ seed = 'night-watch-no-gather' } = {}) {
+    start(seed); clearResources();
+    setTerritoryEnabled(false);
+    const guard = makeSettler(9103, townHall.x + 60, townHall.y, { weapon: 'sword', role: 'soldier', tool: 'axe' });
+    const restingGuard = makeSettler(9104, townHall.x - 60, townHall.y, { weapon: 'sword', role: 'soldier' });
+    settlers = [guard, restingGuard];
+    const tree = { x: townHall.x + 150, y: townHall.y, hp: 10000, maxHp: 10000, isGrowing: false };
+    trees.push(tree);
+    resetTileIndex();
+    invalidateAllPaths();
+    dayTime = nightStart() + 1;
+    run(8, { each: () => { calm(); guard.hunger = 999; restingGuard.hunger = 999; } });
+    const result = {
+      guardOnWatch: onWatch(guard) && !guard.asleep,
+      restingGuardAsleep: !!restingGuard.asleep,
+      treeUntouched: tree.hp === tree.maxHp,
+      guardNotGathering: guard.lastBehaviour !== harvest
+    };
+    setTerritoryEnabled(true);
+    return result;
+  }
+
+  function settlerWithBackpackDeliversPartialLoadBeforeSleeping({ seed = 'night-backpack-delivers-load' } = {}) {
+    start(seed); clearResources();
+    setTerritoryEnabled(false);
+    game.gameMode = 'endless';
+    const settler = makeSettler(9105, townHall.x + 80, townHall.y);
+    settler.backpack = true;
+    settler.carrying = { type: 'stone', amount: 3, loads: 1 };
+    settlers = [settler];
+    stock.stone = 0;
+    dayTime = nightStart() + 1;
+    run(6, { each: () => { calm(); settler.hunger = 999; } });
+    const result = {
+      delivered: !settler.carrying && stock.stone === 3,
+      asleep: !!settler.asleep,
+      noLongerRestingAwake: !settler.nightResting || !!settler.asleep
+    };
+    setTerritoryEnabled(true);
+    return result;
   }
 
   function sleepAtEnemyCamp({ seed = 'night-enemy-camp' } = {}) {
@@ -176,5 +235,5 @@ Object.assign(window.sim, (() => {
     return { cutterUp, firewoodMade: (stock.firewood || 0) > 0, otherAsleep: !!other.asleep };
   }
 
-  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty };
+  return { nightPhases: phases, nightSleep: sleep, nightSleepAtEnemyCamp: sleepAtEnemyCamp, nightWoken: woken, nightTorchPost: torchPost, nightHandTorch: handTorch, nightTorchSwitching: torchSwitching, directionalNightReach, nightWave, nightFuelDuty: fuelDuty, sleepInsteadOfWorking, soldierOnWatchDoesNotGather, settlerWithBackpackDeliversPartialLoadBeforeSleeping };
 })());

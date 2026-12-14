@@ -46,6 +46,32 @@ test('grass gives herbs and splits its seed chance between wheat and rice; trees
   expect(r.apple.bonus.appleSaplings).toBeUndefined();
 });
 
+test('grass in the menu fishing scene always gives 2 to 4 seeds', async () => {
+  const amounts = await (() => {
+    const { makeSettler } = window.sim.helpers;
+    window.sim.start('menu-fishing-grass-seeds');
+    game.gameMode = 'menu';
+    game.menuScene = 'fishing';
+    pendingRespawns.length = 0;
+    const settler = makeSettler(1, 0, 0);
+    const results = [];
+    for (let i = 0; i < 100; i++) {
+      const grass = { x: i, y: 0, hp: 1 };
+      game.grassList.push(grass);
+      settler.carrying = null;
+      finishHarvest(settler, grass, 'grass');
+      const items = settler.carrying.items || [settler.carrying];
+      results.push({
+        seeds: items.filter(item => item.type === 'wheatSeeds' || item.type === 'riceSeeds')
+          .reduce((sum, item) => sum + item.amount, 0),
+        seedKinds: items.filter(item => item.type === 'wheatSeeds' || item.type === 'riceSeeds').length
+      });
+    }
+    return results;
+  })();
+  expect(amounts.every(result => result.seeds >= 2 && result.seeds <= 4 && result.seedKinds === 1)).toBe(true);
+});
+
 test('gathered item types use carry capacity, including big settlers and backpacks', () => {
   const { makeSettler } = window.sim.helpers;
   window.sim.start('gather-stack-capacity');

@@ -1,7 +1,7 @@
 // How far a resource is worked through
 
 import { TILE_SIZE, forEachInRect, game, thingAt, worldEpoch } from '../../../engine/world/index.js';
-import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
+import { SHADOWS, paintOn, paintStill, paintVariant, drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawLogArt, drawRaftWreckArt, drawRuinWallArt, drawSaplingArt, drawStumpArt, drawTreeArt } from './gathering.art.js';
 import { animationTime, ctx, drawProgressBar, drawingOn, getViewRect, getViewScale, glReady } from '../../../engine/platform/index.js';
 import { getMapResourceDef, getMapResourceKind } from './gathering.rules.js';
 import { drawOneSprite, drawSprites } from './gathering.sprites.js';
@@ -26,7 +26,20 @@ const onScreen = (list, fn) => { const v = getViewRect(2 * TILE_SIZE); forEachIn
 const seenOf = list => { /** @type {any[]} */ const found = []; onScreen(list, o => { found.push(o); }); return found; };
 // (#322) a kind laid down from its pictures (gathering.sprites.js), then the bars of those being worked
 /** @param {string} kind @param {any[]} list @param {number} [width] */
-const drawKind = (kind, list, width = 24) => { const things = seenOf(list); drawSprites(kind, things); for (const o of things) drawHarvestProgress(o, width); };
+const drawKind = (kind, list, width = 24, forceCanvas = false) => { const things = seenOf(list); drawSprites(kind, things, forceCanvas); for (const o of things) drawHarvestProgress(o, width); };
+
+export function drawBackroomsNatureFront() {
+  if (!glReady()) return;
+  drawSprites('stump', seenOf(game.stumps), true);
+  drawKind('bush', game.berryBushes, 22, true);
+  drawKind('cactus', game.cacti, 24, true);
+  drawKind('boulder', game.boulders, 24, true);
+  drawKind('grass', game.grassList, 20, true);
+  drawSprites('stick', seenOf(game.sticks), true);
+  drawSprites('pebbles', seenOf(game.pebbles), true);
+  onScreen(game.ironOres, ore => drawOreVeins(ore.x, ore.y, 'iron', 14));
+  onScreen(game.coalOres, ore => drawOreVeins(ore.x, ore.y, 'coal', 14));
+}
 
 // Sticks and pebbles, and minable ore
 export function drawSticksPebblesOre() {
@@ -36,6 +49,10 @@ export function drawSticksPebblesOre() {
     drawSprites('pebbles', seenOf(game.pebbles));
   }
   onScreen(game.logs, drawLogArt); // (#298)
+  onScreen(game.raftWrecks, wreck => {
+    drawRaftWreckArt(wreck);
+    drawHarvestProgress(wreck);
+  });
 
   // minable ore: the spawner's veined rock on a full tile, like natural rock (the spawner adds a frame and crystal)
   // (zoomed out: in the ground's pictures, #299)
@@ -520,19 +537,21 @@ export function drawPriorityMarks() {
   if (marks.world !== worldEpoch()) { marks.world = worldEpoch(); marks.tick = -Infinity; marks.list = []; }
   if (game.pathTick - marks.tick >= 6 || game.pathTick < marks.tick) {
     marks.tick = game.pathTick;
-    const lists = [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.loot,
+    const lists = [game.trees, game.cacti, game.boulders, game.ruinWalls, game.grassList, game.berryBushes, game.sticks, game.pebbles, game.logs, game.raftWrecks, game.loot,
       game.ironOres, game.coalOres, game.naturalRocks, game.farmPlots];
     marks.list = [];
     for (const list of lists) for (const r of list) if (r.priority > 0 && !r.isGrowing && (list !== game.farmPlots || r.growth >= 100)) marks.list.push(r);
   }
   const v = getViewRect(2 * TILE_SIZE);
-  const marked = marks.list.filter(r => r.x >= v.x0 && r.x <= v.x1 && r.y >= v.y0 && r.y <= v.y1);
+  const marked = marks.list.filter(r => r.priority > 0 && r.x >= v.x0 && r.x <= v.x1 && r.y >= v.y0 && r.y <= v.y1);
   marked.push(...game.boars.filter(b => b.priority > 0));
+  marked.push(...game.corpses.filter(c => c.boarSkeleton && c.priority > 0));
   marked.forEach(r => {
-    ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 2;
+    const color = r.nightOrderBlocked || r.unreachableOrderBlocked ? '#7f8c8d' : r.raftRequired ? '#3498db' : '#f1c40f';
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
     ctx.strokeRect(r.x - 15, r.y - 15, TILE_SIZE, TILE_SIZE);
     // a small arrow pointing down at it, above the tile (clear of the progress bar)
-    ctx.fillStyle = '#f1c40f'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1;
+    ctx.fillStyle = color; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(r.x - 6, r.y - 27); ctx.lineTo(r.x + 6, r.y - 27); ctx.lineTo(r.x, r.y - 18); ctx.closePath(); ctx.fill(); ctx.stroke();
   });
 }

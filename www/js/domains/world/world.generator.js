@@ -655,6 +655,25 @@ function placePalms() {
   }
 }
 
+function placeRaftWreck() {
+  if (game.plagueMode) return;
+  const count = getMapCount('raftWrecks', 0);
+  if (count <= 0) return;
+  const occupied = new Set();
+  for (const definition of Object.values(GAME_CONFIG.mapResources)) {
+    for (const resource of game[definition.list] || []) occupied.add(`${resource.x},${resource.y}`);
+  }
+  const candidates = game.beachTiles.filter(tile =>
+    !occupied.has(`${tile.x},${tile.y}`) &&
+    Math.hypot(tile.x - townHall.x, tile.y - townHall.y) >= 150 &&
+    isSpawnSpotFree(tile.x, tile.y));
+  for (let i = 0; i < Math.min(count, candidates.length); i++) {
+    const selected = i + Math.floor(rand() * (candidates.length - i));
+    [candidates[i], candidates[selected]] = [candidates[selected], candidates[i]];
+    addMapResource('raft_wreck', candidates[i].x, candidates[i].y);
+  }
+}
+
 /** @type {{ walls: any[] | null, rocks: any[] | null, wallCount: number, rockCount: number, bounds: { x0: number, y0: number, x1: number, y1: number }[] }} */
 let ruinBoundsCache = { walls: null, rocks: null, wallCount: -1, rockCount: -1, bounds: [] };
 registerWorldResetter(() => {
@@ -1842,7 +1861,7 @@ export function clearTownHallWater() {
 export function* generateMapSteps() {
   game.naturalRocks = []; game.waterTiles = []; game.desertTiles = []; game.desertRegion = null; game.savannaTiles = []; game.trees = []; game.cacti = []; game.boulders = [];
   game.ruinWalls = [];
-  game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.ironOres = []; game.coalOres = []; game.boars = []; game.beachTiles = []; // (#326: the last map's beaches gone before anything's placed)
+  game.grassList = []; game.berryBushes = []; game.sticks = []; game.pebbles = []; game.logs = []; game.raftWrecks = []; game.ironOres = []; game.coalOres = []; game.boars = []; game.beachTiles = []; // (#326: the last map's beaches gone before anything's placed)
   yield 0.1;
   if (isContinentMap()) {
     yield* generateContinent();
@@ -1850,6 +1869,7 @@ export function* generateMapSteps() {
     placeRuins(editorMarkers ? game.editorRuinCount : undefined, null, editorMarkers);
     for (const kind of Object.keys(ORE_KINDS)) relinkOres(kind);
     if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
+    placeRaftWreck();
     return;
   } // (#299: a big map, a continent)
 
@@ -1960,6 +1980,7 @@ export function* generateMapSteps() {
   if (game.plagueMode) fillPlagueGrasslandShare();
   if (!game.plagueMode) ensureWaterBorder();
   if (!game.plagueMode && GAME_CONFIG.continent.removeIsolatedLandCells !== false) removeIsolatedSandCells();
+  placeRaftWreck();
 }
 
 export function markStartingZoneResources() {

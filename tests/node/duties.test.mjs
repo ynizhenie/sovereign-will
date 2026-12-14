@@ -17,7 +17,7 @@ test('a soldier trains at a dummy: it earns experience toward a level', () => {
 });
 
 test('an idle soldier guards a worker gathering far out of the base', () => {
-  expect(sim.dutyGuard({})).toEqual({ byWorker: true, activity: 'escortGatherers', guarding: true });
+  expect(sim.dutyGuard({})).toEqual({ byWorker: true, clear: true, activity: 'escortGatherers', guarding: true });
 });
 
 test('between waves a necromancer takes the bones from a corpse; in a wave it raises it', () => {

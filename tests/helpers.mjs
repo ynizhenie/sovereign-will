@@ -9,7 +9,7 @@
 //     function myScenario({ seed = 'my-test' }) { start(seed); ...; return { ... }; }
 //     return { myScenario };
 //   })());
-import { existsSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import { pageBridgeSource } from './bridge.mjs';
 
@@ -56,7 +56,11 @@ export const test = base.extend({
   }
 });
 
-const SCENARIOS = 'tests/scenarios';
+const scenarioPaths = ['tests/sim.js', ...readdirSync('tests/scenarios')
+  .filter(file => file.endsWith('.js')).sort().map(file => `tests/scenarios/${file}`)];
+const scenarioScripts = scenarioPaths.map(path => ({
+  path, content: readFileSync(path, 'utf8')
+}));
 
 export async function openGame(page) {
   const errors = [];
@@ -71,9 +75,14 @@ export async function openGame(page) {
   // (it's made on the next frame, a tenth of a second in the tests: waited for first)
   await page.waitForFunction(() => !!menuWorld.scene, null, { timeout: 5000 }).catch(() => {});
   await page.evaluate(() => { if (['demon', 'graveyard'].includes(menuWorld.scene)) { enterMenuWorld('fishing'); rebuildConfigHud(); } });
-  await page.addScriptTag({ path: 'tests/sim.js' });
-  const files = existsSync(SCENARIOS) ? readdirSync(SCENARIOS).filter(f => f.endsWith('.js')).sort() : [];
-  for (const file of files) await page.addScriptTag({ path: `${SCENARIOS}/${file}` });
+  // Keep each scenario a separate script while sending them to the page in one call.
+  await page.evaluate(scripts => {
+    for (const { path, content } of scripts) {
+      const script = document.createElement('script');
+      script.text = content + '\n//# sourceURL=' + path;
+      document.head.appendChild(script);
+    }
+  }, scenarioScripts);
   return errors;
 }
 

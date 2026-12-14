@@ -1,6 +1,6 @@
-// Battle mode: an empty field split down the middle. The player places units of any faction:
-// on the green side (left) they're theirs, on the red side (right) enemies (#326: any unit on either), buildings
-// anywhere; presses Fight, and
+// Battle mode: an empty field with a selectable deployment layout. The player places units of any faction:
+// on the green side (left) they're theirs, on the red side (right) enemies (#326: any unit on either),
+// buildings anywhere, and terrain and nature; presses Fight, and
 // they battle it out; the winner is shown and, a few seconds later, the same line-up comes back to adjust.
 // A fight can be called off, and the player can possess one of theirs in it. Archers' arrows don't run
 // out. Green units are settlers and red ones enemies, driven by the usual AI.
@@ -19,6 +19,7 @@ import { invalidateAllPaths } from '../../engine/movement/index.js';
 import { bigPresetOf, getBattlePreset } from './battle.roster.js';
 import { renderBattlePanel, resetBattleSecretTapCount } from './battle.panel.js';
 import { getUnitExperienceForLevel, getUnitHealthBonus, getUnitLevel, setUnitExperience } from '../../domains/colony/settlers/index.js';
+import { applyBattleNature, BATTLE_NATURE_TOOLS, placeBattleNatureTool, resizeBattleNature } from './battle.nature.js';
 
 export const BATTLE_RESULT_SECONDS = 4;
 
@@ -37,14 +38,17 @@ function setBattleGolemHealth(unit) {
 
 /** @type {{ phase: string, category: string, preset: string, building: string, armor: boolean | string,
  *   shield: boolean, helmet: boolean | string, big: boolean, banner: boolean, torch: boolean, field: string, fieldSize: string,
- *   fieldCols: number, fieldRows: number, time: string, weather: string, level: number,
- *   lineup: { presetId?: string, building?: string, variant?: string, x: number, y: number, level?: number, experience?: number, progression?: Object<string, number>, armor?: boolean | string, shield?: boolean, helmet?: boolean | string, banner?: boolean, torch?: boolean,
+ *   fieldCols: number, fieldRows: number, layout: string, time: string, weather: string, level: number,
+ *   natureTool: string, environment: { gx: number, gy: number, ground?: string, resource?: string }[],
+ *   lineup: { preview?: boolean, side?: 'green' | 'red', presetId?: string, building?: string, variant?: string, x: number, y: number, level?: number, experience?: number, progression?: Object<string, number>, armor?: boolean | string, shield?: boolean, helmet?: boolean | string, banner?: boolean, torch?: boolean,
  *   look?: { female: boolean, style: number, shade: number, coat?: number }, golemVariant?: number, id?: number }[],
  *   winner: string | null, resultTimer: number, nextId: number, rifleUnlocked: boolean, savedMapSettings: { cols: number, rows: number } | null,
  *   difficulty: string, savedDifficulty: string | null, fieldHighlight: string }} */
 export const battle = {
   phase: 'off',       // off / setup / fight / result
   category: 'units',  // the panel's category
+  natureTool: 'tree',
+  environment: [],
   preset: 'humans:sword', // the unit preset the next tap places (BATTLE_PRESETS)
   building: 'wall_wood',
   armor: false,       // colony units placed next get armour / a shield (melee only)
@@ -58,6 +62,7 @@ export const battle = {
   fieldSize: 'medium',
   fieldCols: 40,
   fieldRows: 26,
+  layout: 'classic',
   time: 'day',        // (#326) morning / day / evening / night: how it looks (it stands still; nobody sleeps by it)
   weather: 'clear',   // (#326) clear / rain / fog / storm, all through the fight
   lineup: [],         // { presetId, x, y, armor, shield, banner } or { building, x, y }: what's placed, kept between fights
@@ -68,14 +73,14 @@ export const battle = {
   savedMapSettings: null,
   difficulty: 'normal', // (#255) GAME_CONFIG.difficulty key: the red units have a quarter less hp on Normal, the same as yours on Hard
   savedDifficulty: null, // the Endless choice, back when the battle's left
-  fieldHighlight: 'classic' // classic green/red, chosen side colours, or none
+  fieldHighlight: 'setup'
 };
 
 const BATTLE_DEFAULTS = {
-  category: 'units', preset: 'humans:sword', building: 'wall_wood',
+  category: 'units', natureTool: 'tree', preset: 'humans:sword', building: 'wall_wood',
   armor: false, shield: false, helmet: false, big: false, banner: false, torch: false, level: 1,
-  field: 'glade', fieldSize: 'medium', fieldCols: 40, fieldRows: 26,
-  time: 'day', weather: 'clear', difficulty: 'normal', fieldHighlight: 'classic'
+  field: 'glade', fieldSize: 'medium', fieldCols: 40, fieldRows: 26, layout: 'classic',
+  time: 'day', weather: 'clear', difficulty: 'normal', fieldHighlight: 'setup'
 };
 
 let lastNonSecretBattleField = 'glade';
@@ -111,15 +116,18 @@ function normalizeBattleSize(size, cols, rows) {
 }
 
 export function saveBattleChoices() {
-  const { category, preset, building, armor, shield, helmet, big, banner, torch, level, field, fieldSize, fieldCols, fieldRows, time, weather, difficulty, fieldHighlight } = battle;
-  return saveData('battle-choices', { category, preset, building, armor, shield, helmet, big, banner, torch,
-    level, field: field === 'backrooms' ? lastNonSecretBattleField : field, fieldSize, fieldCols, fieldRows, time, weather, difficulty, fieldHighlight });
+  const { category, natureTool, preset, building, armor, shield, helmet, big, banner, torch, level, field, fieldSize, fieldCols, fieldRows, layout, time, weather, difficulty, fieldHighlight } = battle;
+  return saveData('battle-choices', { category, natureTool, preset, building, armor, shield, helmet, big, banner, torch,
+    level, field: field === 'backrooms' ? lastNonSecretBattleField : field, fieldSize, fieldCols, fieldRows, layout, time, weather, difficulty, fieldHighlight });
 }
 
 export function restoreBattleChoices() {
   const saved = loadData('battle-choices', null);
   if (!saved || typeof saved !== 'object') return;
-  if (saved.category === 'units' || saved.category === 'buildings') battle.category = saved.category;
+  if (saved.category === 'units' || saved.category === 'buildings' || saved.category === 'nature') battle.category = saved.category;
+  if (BATTLE_NATURE_TOOLS.some(tool => tool.id === saved.natureTool)) {
+    battle.natureTool = saved.natureTool;
+  }
   if (typeof saved.preset === 'string' && getBattlePreset(saved.preset)) battle.preset = saved.preset;
   if (typeof saved.building === 'string' && GAME_CONFIG.buildings[saved.building]) battle.building = saved.building;
   if (saved.armor === true) battle.armor = 'iron';
@@ -138,7 +146,12 @@ export function restoreBattleChoices() {
   if (['morning', 'day', 'evening', 'night'].includes(saved.time)) battle.time = saved.time;
   if (['clear', 'rain', 'fog', 'storm'].includes(saved.weather)) battle.weather = saved.weather;
   if (saved.difficulty === 'normal' || saved.difficulty === 'hard') battle.difficulty = saved.difficulty;
-  if (['classic', 'team', 'off'].includes(saved.fieldHighlight)) battle.fieldHighlight = saved.fieldHighlight;
+  if (['setup', 'always', 'team', 'classic', 'off'].includes(saved.fieldHighlight)) {
+    battle.fieldHighlight = saved.fieldHighlight === 'off' ? 'setup'
+      : saved.fieldHighlight === 'team' || saved.fieldHighlight === 'classic' || saved.fieldHighlight === 'always'
+        ? 'always' : 'setup';
+  }
+  if (['classic', 'encirclement', 'core'].includes(saved.layout)) battle.layout = saved.layout;
   const size = normalizeBattleSize(saved.fieldSize, saved.fieldCols, saved.fieldRows);
   battle.fieldSize = size.size;
   battle.fieldCols = size.cols;
@@ -171,13 +184,125 @@ export function applyBattleLook() {
 }
 
 // The midline: left of it is green, right of it red
-export function battleSide(x) {
-  return x < game.WORLD_WIDTH / 2 ? 'green' : 'red';
+/** @returns {'red' | 'green'} */
+export function battleSide(x, y = game.WORLD_HEIGHT / 2) {
+  if (battle.layout === 'encirclement') {
+    const zone = getEncirclementZone();
+    return x >= zone.left && x < zone.right ? 'green' : 'red';
+  }
+  if (battle.layout === 'core') {
+    const zone = getCoreZone();
+    return x >= zone.left && x < zone.right && y >= zone.top && y < zone.bottom ? 'green' : 'red';
+  }
+  return x < Math.floor(game.COLS / 2) * TILE_SIZE ? 'green' : 'red';
+}
+
+export function battleEntrySide(entry) {
+  if (entry?.side === 'green' || entry?.side === 'red') return entry.side;
+  return battleSide(entry.x, entry.y);
+}
+
+export function getEncirclementZone() {
+  let width = Math.max(5, Math.round(game.COLS * 0.25));
+  if (game.COLS % 2 === 0 && width % 2 !== 0) width++;
+  if (game.COLS % 2 !== 0 && width % 2 === 0) width++;
+  width = Math.min(width, game.COLS);
+  const start = Math.floor((game.COLS - width) / 2);
+  const left = start * TILE_SIZE;
+  return { width, left, right: left + width * TILE_SIZE };
+}
+
+export function getCoreZone() {
+  let width = Math.max(5, Math.round(game.COLS * 0.5));
+  let height = Math.max(5, Math.round(game.ROWS * 0.5));
+  if (game.COLS % 2 === 0 && width % 2 !== 0) width++;
+  if (game.COLS % 2 !== 0 && width % 2 === 0) width++;
+  if (game.ROWS % 2 === 0 && height % 2 !== 0) height++;
+  if (game.ROWS % 2 !== 0 && height % 2 === 0) height++;
+  width = Math.min(width, game.COLS);
+  height = Math.min(height, game.ROWS);
+  const leftTile = Math.floor((game.COLS - width) / 2);
+  const topTile = Math.floor((game.ROWS - height) / 2);
+  const left = leftTile * TILE_SIZE;
+  const top = topTile * TILE_SIZE;
+  return { size: width, left, top, right: left + width * TILE_SIZE, bottom: top + height * TILE_SIZE };
+}
+
+export function getEncirclementZoneForSize(cols) {
+  let width = Math.max(5, Math.round(cols * 0.25));
+  if (cols % 2 === 0 && width % 2 !== 0) width++;
+  if (cols % 2 !== 0 && width % 2 === 0) width++;
+  width = Math.min(width, cols);
+  const start = Math.floor((cols - width) / 2);
+  const left = start * TILE_SIZE;
+  return { width, start, end: start + width - 1, left, right: left + width * TILE_SIZE };
+}
+
+export function getCoreZoneForSize(cols, rows) {
+  let width = Math.max(5, Math.round(cols * 0.5));
+  let height = Math.max(5, Math.round(rows * 0.5));
+  if (cols % 2 === 0 && width % 2 !== 0) width++;
+  if (cols % 2 !== 0 && width % 2 === 0) width++;
+  if (rows % 2 === 0 && height % 2 !== 0) height++;
+  if (rows % 2 !== 0 && height % 2 === 0) height++;
+  width = Math.min(width, cols);
+  height = Math.min(height, rows);
+  const leftTile = Math.floor((cols - width) / 2);
+  const topTile = Math.floor((rows - height) / 2);
+  const left = leftTile * TILE_SIZE;
+  const top = topTile * TILE_SIZE;
+  return {
+    size: width,
+    leftTile,
+    rightTile: leftTile + width - 1,
+    topTile,
+    bottomTile: topTile + height - 1,
+    left, top, right: left + width * TILE_SIZE, bottom: top + height * TILE_SIZE
+  };
+}
+
+export function battleFacing(x, y, fixedSide) {
+  const side = fixedSide || battleSide(x, y);
+  if (battle.layout === 'encirclement') {
+    if (side === 'green') {
+      const zone = getEncirclementZone();
+      return x - zone.left <= zone.right - x ? Math.PI : 0;
+    }
+    const center = game.WORLD_WIDTH / 2;
+    return x < center ? 0 : Math.PI;
+  }
+  if (battle.layout === 'core') {
+    const zone = getCoreZone();
+    const { left, top, right, bottom } = zone;
+    if (side === 'green') {
+      const candidates = [
+        { dx: left - x, dy: y - y, point: [left, y] },
+        { dx: right - x, dy: y - y, point: [right, y] },
+        { dx: x - x, dy: top - y, point: [x, top] },
+        { dx: x - x, dy: bottom - y, point: [x, bottom] }
+      ];
+      let nearest = candidates[0];
+      let nearestDistance = Math.hypot(nearest.dx, nearest.dy);
+      for (const candidate of candidates) {
+        const distance = Math.hypot(candidate.dx, candidate.dy);
+        if (distance < nearestDistance) {
+          nearest = candidate;
+          nearestDistance = distance;
+        }
+      }
+      return Math.atan2(nearest.point[1] - y, nearest.point[0] - x);
+    }
+    const targetX = Math.max(left, Math.min(right, x));
+    const targetY = Math.max(top, Math.min(bottom, y));
+    return Math.atan2(targetY - y, targetX - x);
+  }
+  return side === 'green' ? 0 : Math.PI;
 }
 
 export function makeBattleUnit(entry) {
   const preset = getBattlePreset(entry.presetId);
   if (!preset) return;
+  const entrySide = position => entry.preview ? 'green' : battleEntrySide(position);
   // (#306) the look it was placed with, kept on its line-up entry: a tap makes the whole line-up again,
   // and a new look every time would give every unit another face — and another man or a woman
   // (#314) a pet's its own look: a coat of its kind, not a man's
@@ -187,15 +312,15 @@ export function makeBattleUnit(entry) {
     : pet ? newPetLook(pet) : newLook(preset.faction === 'neutral' ? 'humans' : preset.faction,
       !!GAME_CONFIG.settlerTypes[preset.type].big));
   if (preset.ancientStoneGolem) {
-    const sameSideGolems = battle.lineup.filter(unit => unit.presetId === entry.presetId && battleSide(unit.x) === battleSide(entry.x));
+    const sameSideGolems = battle.lineup.filter(unit => unit.presetId === entry.presetId && entrySide(unit) === entrySide(entry));
     const golemVariant = entry.golemVariant ?? (entry.golemVariant = Math.max(0, sameSideGolems.indexOf(entry)) % 2);
     const golemDesertVariant = battle.field === 'desert' ? golemVariant : null;
-    if (battleSide(entry.x) === 'red') {
+    if (entrySide(entry) === 'red') {
       const en = createConfiguredEnemy({ x: entry.x, y: entry.y }, 'ancient_stone_golem', 'big', undefined, look);
       Object.assign(en, { ancientStoneGolem: true, golemActive: true, asleep: false, battleEntry: entry,
         golemVariant, golemDesertVariant,
         radius: GAME_CONFIG.settlerTypes.big.radius, visualRadius: GAME_CONFIG.settlerTypes.big.visualRadius,
-        speed: GAME_CONFIG.settlerTypes.big.speed, facing: Math.PI });
+        speed: GAME_CONFIG.settlerTypes.big.speed, facing: entry.preview ? 0.35 : battleFacing(entry.x, entry.y, entrySide(entry)) });
       en.look = look;
       const track = getUnitProgressionTrack(en);
       setUnitExperience(en, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
@@ -205,7 +330,7 @@ export function makeBattleUnit(entry) {
       const id = entry.id ?? (entry.id = battle.nextId++);
       const s = createSettler('big', id, entry.x, entry.y, { look, ancientStoneGolem: true, golemVariant });
       Object.assign(s, { ancientStoneGolem: true, golemActive: true, asleep: false, golemVariant, golemDesertVariant,
-        role: 'soldier', weapon: 'fist', tool: 'none', battleEntry: entry, facing: 0 });
+        role: 'soldier', weapon: 'fist', tool: 'none', battleEntry: entry, facing: entry.preview ? 0.35 : battleFacing(entry.x, entry.y, entrySide(entry)) });
       const track = getUnitProgressionTrack(s);
       setUnitExperience(s, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
       setBattleGolemHealth(s);
@@ -214,7 +339,7 @@ export function makeBattleUnit(entry) {
     return;
   }
   // (#326) on the red half: an enemy, the very same unit
-  const enemyKey = battleSide(entry.x) === 'red'
+  const enemyKey = entrySide(entry) === 'red'
     ? preset.preset === 'rifle' ? battleRifleEnemyKey(preset.faction) : presetEnemyKey(preset.faction, preset.preset)
     : null;
   if (enemyKey) {
@@ -233,7 +358,7 @@ export function makeBattleUnit(entry) {
     if (entry.torch && !def.pet && isDark()) en.torch = true; // (#326)
     const track = getUnitProgressionTrack(en);
     setUnitExperience(en, track ? entry.progression?.[track] ?? entry.experience ?? getUnitExperienceForLevel(entry.level || 1, track) : 0, track);
-    en.facing = battleSide(entry.x) === 'green' ? 0 : Math.PI; // towards the other side, until they move
+    en.facing = entry.preview ? 0 : battleFacing(entry.x, entry.y, entrySide(entry));
     game.enemies.push(en);
     return;
   }
@@ -247,7 +372,7 @@ export function makeBattleUnit(entry) {
     ...(preset.preset === 'rifle' ? { camouflage: true, rifleAmmo: GAME_CONFIG.weapons.rifle.combat.magazine } : {}),
     battleEntry: entry
   });
-  s.facing = battleSide(entry.x) === 'green' ? 0 : Math.PI;
+  s.facing = entry.preview ? 0.35 : battleFacing(entry.x, entry.y, entrySide(entry));
   const armour = s.role === 'pet' ? null : battleArmor(entry.armor); // (a pet wears nothing, #314)
   if (armour) putOnGear(s, armour.id);
   if (entry.shield && canUseShield(s) && s.role !== 'pet') s.shield = true;
@@ -306,6 +431,7 @@ export function setUpBattleField() {
   townHall.x = -10000; townHall.y = -10000; townHall.hp = townHall.maxHp = 1e9;
   game.waveTimer = Infinity; game.boarRespawnTimer = Infinity;
   applyBattleLook();
+  applyBattleNature(battle.environment, battle.field);
   invalidateAllPaths();
   camera.x = game.WORLD_WIDTH / 2; camera.y = game.WORLD_HEIGHT / 2; setZoom(0); clampCamera();
 }
@@ -321,7 +447,7 @@ export function resetBattleUnits(forceBuildings = false) {
 function resetBattleBuildings(force = false) {
   const entries = battle.lineup.filter(entry => entry.building);
   const key = JSON.stringify([battle.field, battle.time, backroomsMazeVersion,
-    entries.map(entry => [entry.building, entry.variant || '', entry.x, entry.y])]);
+    battle.layout, entries.map(entry => [entry.building, entry.variant || '', entry.x, entry.y])]);
   if (!force && key === battleBuildingsCacheKey) return;
   game.buildings = battle.field === 'backrooms' ? backroomsMazeWalls.slice() : [];
   for (const entry of entries) {
@@ -330,7 +456,7 @@ function resetBattleBuildings(force = false) {
     if (entry.variant) b.variant = entry.variant;
     delete b.progress;
     delete b.maxProgress;
-    if (battleSide(entry.x) === 'red') b.side = 'red'; // (#326) the red side's: it keeps off its spikes, the green breaks it
+    if (battleEntrySide(entry) === 'red') b.side = 'red'; // (#326) the red side's: it keeps off its spikes, the green breaks it
     if (b.type === 'torch' && isDark()) b.lit = true;
     game.buildings.push(b);
   }
@@ -511,6 +637,7 @@ export function startBattleMode() {
   game.gameDifficulty = battle.difficulty;
   battle.phase = 'setup';
   battle.lineup = [];
+  battle.environment = [];
   battle.winner = null;
   setUpBattleField();
   resetBattleUnits();
@@ -529,6 +656,7 @@ export function leaveBattleMode() {
     battle.field = lastNonSecretBattleField;
     setBackroomsMazeLayout([]);
   }
+  battle.environment = [];
   game.gameMode = 'endless';
   battle.phase = 'off';
   document.body.classList.remove('battle-mode');
@@ -545,18 +673,25 @@ export function battleTap(x, y) {
   if (isBorderZone(g.gx, g.gy)) return;
   const cx = g.gx * TILE_SIZE + 15, cy = g.gy * TILE_SIZE + 15;
   if (backroomsMazeWallKeys.has(`${g.gx},${g.gy}`)) return;
+  if (battle.category === 'nature') {
+    if (placeBattleNatureTool(battle.environment, battle.field, battle.natureTool, g.gx, g.gy)) {
+      resetTileIndex();
+      invalidateAllPaths();
+    }
+    return;
+  }
   const existing = battle.lineup.find(e => e.x === cx && e.y === cy);
   if (existing) {
     battle.lineup.splice(battle.lineup.indexOf(existing), 1);
   } else if (battle.category === 'buildings') {
-    const entry = { building: battle.building, x: cx, y: cy };
+    const entry = { building: battle.building, side: battleSide(cx, cy), x: cx, y: cy };
     if (entry.building === 'dummy') entry.variant = pickDummyVariant();
     battle.lineup.push(entry);
   } else {
     const picked = getBattlePreset(battle.preset), big = battle.big && picked ? bigPresetOf(picked) : undefined; // (#326)
     const track = getUnitProgressionTrack(picked);
     const experience = getUnitExperienceForLevel(battle.level, track);
-    battle.lineup.push({ presetId: big ? big.id : battle.preset, x: cx, y: cy,
+    battle.lineup.push({ presetId: big ? big.id : battle.preset, side: battleSide(cx, cy), x: cx, y: cy,
       ...(track ? { level: battle.level, experience, progression: { [track]: experience } } : {}),
       armor: battle.armor, shield: battle.shield, helmet: battle.helmet, banner: battle.banner, torch: battle.torch }); // (an enemy too, #279)
   }
@@ -591,24 +726,60 @@ export function setBattleField(field) {
   saveBattleChoices();
 }
 
+export function setBattleLayout(layout) {
+  if ((battle.phase !== 'setup' && battle.phase !== 'off') || battle.layout === layout ||
+    !['classic', 'encirclement', 'core'].includes(layout)) return;
+  battle.layout = layout;
+  if (battle.phase === 'setup') {
+    setUpBattleField();
+    resetBattleUnits(true);
+  }
+  saveBattleChoices();
+}
+
 function resizeBattleLineup(oldCols, oldRows, newCols, newRows) {
   const occupied = new Set();
   const minX = BORDER_MARGIN, maxX = newCols - BORDER_MARGIN - 1;
   const minY = BORDER_MARGIN, maxY = newRows - BORDER_MARGIN - 1;
-  const redStart = Math.floor(newCols / 2);
   for (const entry of battle.lineup) {
     const oldX = Math.floor(entry.x / TILE_SIZE), oldY = Math.floor(entry.y / TILE_SIZE);
-    const green = entry.x < oldCols * TILE_SIZE / 2;
+    const green = battleEntrySide(entry) === 'green';
     const oldMid = oldCols / 2, newMid = newCols / 2;
     const oldCenterX = oldX + 0.5;
+    let sideMinX, sideMaxX;
+    if (battle.layout === 'encirclement') {
+      const zone = getEncirclementZoneForSize(newCols);
+      sideMinX = green ? zone.start : minX;
+      sideMaxX = green ? zone.end : maxX;
+    } else if (battle.layout === 'core') {
+      const zone = getCoreZoneForSize(newCols, newRows);
+      sideMinX = green ? zone.leftTile : minX;
+      sideMaxX = green ? zone.rightTile : maxX;
+    } else {
+      const redStart = Math.floor(newMid);
+      sideMinX = green ? minX : redStart;
+      sideMaxX = green ? redStart - 1 : maxX;
+    }
+    if (battle.layout === 'encirclement' && !green) {
+      const zone = getEncirclementZoneForSize(newCols);
+      sideMinX = oldX < oldMid ? minX : zone.end + 1;
+      sideMaxX = oldX < oldMid ? zone.start - 1 : maxX;
+    }
+    if (battle.layout === 'core' && !green) {
+      const zone = getCoreZoneForSize(newCols, newRows);
+      sideMinX = oldX < newMid ? minX : zone.rightTile + 1;
+      sideMaxX = oldX < newMid ? zone.leftTile - 1 : maxX;
+    }
     const centerX = green
       ? oldCenterX / oldMid * newMid
       : newMid + (oldCenterX - oldMid) / (oldCols - oldMid) * (newCols - newMid);
     const centerY = (oldY + 0.5) / oldRows * newRows;
-    const sideMinX = green ? minX : Math.max(minX, redStart);
-    const sideMaxX = green ? Math.min(maxX, redStart - 1) : maxX;
     const targetX = Math.max(sideMinX, Math.min(sideMaxX, Math.round(centerX - 0.5)));
-    const targetY = Math.max(minY, Math.min(maxY, Math.round(centerY - 0.5)));
+    let targetY = Math.max(minY, Math.min(maxY, Math.round(centerY - 0.5)));
+    if (battle.layout === 'core') {
+      const zone = getCoreZoneForSize(newCols, newRows);
+      if (green) targetY = Math.max(zone.topTile, Math.min(zone.bottomTile, targetY));
+    }
     let placed = null;
     for (let distance = 0; distance <= Math.max(newCols, newRows) && !placed; distance++) {
       for (let dy = -distance; dy <= distance && !placed; dy++) {
@@ -636,6 +807,7 @@ export function setBattleFieldSize(size, cols = battle.fieldCols, rows = battle.
   const dimensionsChanged = next.cols !== battle.fieldCols || next.rows !== battle.fieldRows;
   if (dimensionsChanged && battle.phase === 'setup') {
     resizeBattleLineup(battle.fieldCols, battle.fieldRows, next.cols, next.rows);
+    resizeBattleNature(battle.environment, battle.fieldCols, battle.fieldRows, next.cols, next.rows);
   }
   battle.fieldSize = next.size;
   battle.fieldCols = next.cols;
@@ -667,7 +839,7 @@ export function setBattleLook(key, value) {
 }
 
 export function setBattleFieldHighlight(mode) {
-  if (mode !== 'classic' && mode !== 'team' && mode !== 'off') return;
+  if (!['setup', 'always'].includes(mode)) return;
   battle.fieldHighlight = mode;
   saveBattleChoices();
 }
@@ -675,6 +847,6 @@ export function setBattleFieldHighlight(mode) {
 // Take away everything placed on one side
 export function clearBattleSide(side) {
   if (battle.phase !== 'setup') return;
-  battle.lineup = battle.lineup.filter(e => battleSide(e.x) !== side);
+  battle.lineup = battle.lineup.filter(e => battleEntrySide(e) !== side);
   resetBattleUnits();
 }

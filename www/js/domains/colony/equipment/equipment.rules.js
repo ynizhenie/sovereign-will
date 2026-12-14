@@ -183,6 +183,9 @@ function pickRecipient(category, id) {
       game.settlers.find(s => armable(s) && s.role === 'worker' && s.tool === 'none' && s.weapon === 'fist') ||
       game.settlers.find(s => armable(s) && s.weapon !== id) || null;
   }
+  if (category === 'recipes' && id === 'torch') {
+    return game.settlers.find(s => free(s) && s.role === 'worker') || null;
+  }
   return null;
 }
 
@@ -419,6 +422,7 @@ export function craftRecipe(id, orderCount = 1) {
     showCostError(Object.fromEntries(Object.entries(cost).map(([resource, amount]) => [resource, amount * orderCount])), t('cost.needs', { name: recipe.label }));
     return false;
   }
+  const torchCrafter = id === 'torch' ? pickRecipient('recipes', id) : null;
   for (let i = 0; i < orderCount; i++) {
     const result = orderCraft('recipes', id);
     if (result !== 'ordered') {
@@ -428,11 +432,11 @@ export function craftRecipe(id, orderCount = 1) {
       return false;
     }
     const order = game.craftOrders[game.craftOrders.length - 1];
-    order.for = null;
+    order.for = torchCrafter;
     const yields = Object.fromEntries(Object.entries(recipe.produces).map(([res, n]) => [res, n / (recipe.batches || 1)]));
     order.yields = yields;
     for (let j = 1; j < (recipe.batches || 1); j++) {
-      game.craftOrders.push({ key: `recipes:${id}`, category: 'recipes', id, crafter: null, stage: 'fetch', progress: 0, for: null, yields });
+      game.craftOrders.push({ key: `recipes:${id}`, category: 'recipes', id, crafter: null, stage: 'fetch', progress: 0, for: torchCrafter, yields });
     }
   }
   showNotification(id === 'arrows' ? t('arrows.ordered', { count: recipe.produces.arrows * orderCount }) : t(`craft.at${{ hand: 'Hall', workshop: 'Workshop', smithy: 'Smithy' }[craftPlace('recipes', id)]}`, { name: recipe.label }), false);

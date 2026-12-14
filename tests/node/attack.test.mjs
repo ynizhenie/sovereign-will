@@ -108,8 +108,13 @@ test('enemy tents and faction spawners summon the current wave presets', async (
       const tent = { x: townHall.x + 200, y: townHall.y, hp: 1000, maxHp: 1000, summonTimer: 0, summonsLeft: 20, summonWave: 20, waveActive: true };
       enemyTents = [tent];
       const allowed = new Set(getWavePresetPool(faction, 20).map(option => option.enemyKey));
-      for (let i = 0; i < 20; i++) tickEnemyTents(GAME_CONFIG.enemyTents.summonInterval);
-      return { enemies: enemies.map(enemy => ({ key: enemy.enemyKey, weapon: enemy.weapon, summoned: enemy.summoned })), allowed: [...allowed], faction };
+      const summoned = [];
+      for (let i = 0; i < 20; i++) {
+        tickEnemyTents(GAME_CONFIG.enemyTents.summonInterval);
+        summoned.push(...enemies);
+        enemies = []; // Let each batch leave the spawn area before the next summon.
+      }
+      return { enemies: summoned.map(enemy => ({ key: enemy.enemyKey, weapon: enemy.weapon, summoned: enemy.summoned })), allowed: [...allowed], faction };
     });
   })();
   for (const result of results) {
@@ -133,6 +138,7 @@ test('six swordsmen on two raiders a few steps apart: both fought, at most three
   const r = await sim.meleeSlots();
   expect(r.bothFought).toBe(true);
   expect(r.most).toBeLessThanOrEqual(4); // three fighting, and now and then one passing by
+  expect(r.minSpacing).toBeGreaterThan(16);
 });
 
 test('a closer melee enemy stays the target after a distant archer attacks', async () => {
@@ -155,6 +161,7 @@ test('ranged units of both sides use dagger damage when breaking structures', as
     { weapon: 'crossbow', damage: 15, arrows: 8, swingWeapon: 'dagger' }
   ]);
   expect(result.orderedStructure).toEqual({ damage: 15, arrows: 0, swingWeapon: 'dagger' });
+  expect(result.orderedOutOfRangeDamage).toBe(0);
   expect(result.enemyDamage).toEqual([
     { key: 'raider', damage: 20, weapon: 'sword' },
     { key: 'raider_fist', damage: 6, weapon: 'fist' },

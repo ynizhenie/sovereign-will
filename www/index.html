@@ -261,6 +261,14 @@
                 <input id="battle-menu-rows" class="menu-number" type="number" min="13" max="128" step="1" value="26" data-i18n-title="battle.fieldHeight" aria-label="Height" />
             </div>
         </div>
+        <div class="wave-settings">
+            <div data-i18n="battle.layoutHeading">Deployment layout:</div>
+            <div class="wave-options">
+                <button class="wave-option" data-battle-layout="classic" data-i18n="battle.layoutClassic">Classic</button>
+                <button class="wave-option" data-battle-layout="encirclement" data-i18n="battle.layoutEncirclement">Sides</button>
+                <button class="wave-option" data-battle-layout="core" data-i18n="battle.layoutCore">Center</button>
+            </div>
+        </div>
     </div>
 
     <!-- A new map: its size, the land generated or bare (the generator's gear beside), its seed, then Create -->
@@ -402,7 +410,7 @@
         <div class="world-preview-row">
             <div data-seed-slot="generator"></div>
             <div class="world-preview-panel generator-preview">
-                <canvas class="battle-preview continent-preview" data-world-preview width="112" height="112" data-i18n-title="gen.preview" aria-label="World preview"></canvas>
+                <canvas class="battle-preview continent-preview" data-world-preview width="112" height="112" role="button" tabindex="0" aria-expanded="false" data-i18n-title="gen.preview" aria-label="World preview"></canvas>
             </div>
         </div>
         <div id="generator-fields" class="generator-fields"></div>
@@ -511,6 +519,13 @@
                 <button class="fps-option" data-ui-scale="1.15">3</button>
                 <button class="fps-option" data-ui-scale="1.3">4</button>
                 <button class="fps-option" data-ui-scale="1.45">5</button>
+            </div>
+        </div>
+        <div class="wave-settings">
+            <div data-i18n="settings.healthBarStyle">Health bars:</div>
+            <div class="wave-options segmented" id="health-bar-style-options">
+                <button class="fps-option active" data-health-bar-style="classic" data-i18n="settings.healthBarClassic">Classic</button>
+                <button class="fps-option" data-health-bar-style="faction" data-i18n="settings.healthBarFaction">Faction colors</button>
             </div>
         </div>
         <div class="wave-settings" id="screen-orientation-setting" hidden>
@@ -847,8 +862,7 @@
             </div>
           </div>
 
-          <!-- (#279) the Zones tab (was Farming): the farm (a farmer with a hoe plants only in its zones), where
-               they relieve themselves, where soldiers stand before a wave -->
+          <!-- (#279) the Zones tab (was Farming): farm and fishing zones, where settlers relieve themselves, where soldiers stand before a wave -->
           <div id="tab-farming" class="tab-pane sheet-groups">
             <div class="sheet-group farm-only" style="--n: 5">
               <div class="panel-heading" data-i18n="panel.farm">Farm</div>
@@ -861,10 +875,11 @@
                 <button class="btn tile" id="btn-zone_palm" data-action="setMode" data-arg="zone_palm" data-i18n="btn.zonePalm">[[zone_palm]] Palm zone</button>
               </div>
             </div>
-            <div class="sheet-group" style="--n: 3">
+            <div class="sheet-group" style="--n: 4">
               <div class="panel-heading" data-i18n="panel.zones">Zones</div>
               <div class="tile-grid">
                 <button class="btn tile eats-only" id="btn-zone_relief" data-action="setMode" data-arg="zone_relief" data-i18n="btn.zoneRelief">[[dung_heap]] Relief zone</button>
+                <button class="btn tile eats-only" id="btn-zone_fishing" data-action="setMode" data-arg="zone_fishing" data-i18n="btn.zoneFishing">[[zone_fishing]] Fishing zone</button>
                 <button class="btn tile" id="btn-zone_post" data-action="setMode" data-arg="zone_post" data-i18n="btn.zonePost">[[shield]] Soldiers' posts</button>
                 <button class="btn tile" id="btn-zone_path" data-action="setMode" data-arg="zone_path" data-i18n="btn.zonePath">[[path]] Path</button>
               </div>
@@ -976,11 +991,18 @@
               </div>
             </div>
             <div class="battle-row">
-              <span class="battle-row-name" data-i18n="battle.row.highlight">Sides</span>
+              <span class="battle-row-name" data-i18n="battle.row.layout">Layout</span>
               <div class="sheet-track">
-                <button class="seg-option" data-battle-highlight="classic" data-i18n="battle.fieldHighlightClassic">Green and red</button>
-                <button class="seg-option" data-battle-highlight="team" data-i18n="battle.fieldHighlightTeam">Unit colours</button>
-                <button class="seg-option" data-battle-highlight="off" data-i18n="battle.fieldHighlightOff">Off</button>
+                <button class="seg-option" data-battle-layout="classic" data-i18n="battle.layoutClassic">Classic</button>
+                <button class="seg-option" data-battle-layout="encirclement" data-i18n="battle.layoutEncirclement">Sides</button>
+                <button class="seg-option" data-battle-layout="core" data-i18n="battle.layoutCore">Center</button>
+              </div>
+            </div>
+            <div class="battle-row">
+              <span class="battle-row-name" data-i18n="battle.row.highlight">Highlight</span>
+              <div class="sheet-track">
+                <button class="seg-option" data-battle-highlight="setup" data-i18n="battle.fieldHighlightSetup">Setup</button>
+                <button class="seg-option" data-battle-highlight="always" data-i18n="battle.fieldHighlightAlways">Always</button>
               </div>
             </div>
           </div>
@@ -1094,17 +1116,17 @@
     </div>
     <div class="dock-row" data-hud-mode="battle">
       <button class="dock-btn" data-battle-category="units" data-dock="battle:units"><i class="ic ic-worker"></i><span data-i18n="battle.cat.units">Units</span></button>
+      <button class="dock-btn" data-battle-category="nature" data-dock="battle:nature"><i class="ic ic-tree"></i><span data-i18n="battle.cat.environment">Environment</span></button>
       <button class="dock-btn" data-battle-category="buildings" data-dock="battle:buildings"><i class="ic ic-build"></i><span data-i18n="battle.cat.buildings">Buildings</span></button>
       <button class="dock-btn" data-action="toggleSheet" data-arg="battle-settings" data-dock="battle-settings"><i class="ic ic-gear"></i><span data-i18n="dock.battle">Battle</span></button>
     </div>
     <div class="dock-row" data-hud-mode="editor">
-      <!-- the two tools that put nothing down first, then what's put down, then the map's settings, each set apart -->
+      <!-- tools that put nothing down first, then environment and buildings, then the map's settings -->
       <button class="dock-btn" id="editor-hand"><i class="ic ic-move"></i><span data-i18n="dock.hand">Move</span></button>
       <button class="dock-btn" id="editor-erase"><i class="ic ic-eraser"></i><span data-i18n="dock.eraser">Eraser</span></button>
-      <button class="dock-btn dock-apart" data-editor-category="terrain" data-dock="editor:terrain"><i class="ic ic-water"></i><span data-i18n="editor.cat.terrain">Terrain</span></button>
-      <button class="dock-btn" data-editor-category="nature" data-dock="editor:nature"><i class="ic ic-tree"></i><span data-i18n="editor.cat.nature">Nature</span></button>
+      <button class="dock-btn" data-editor-category="nature" data-dock="editor:nature"><i class="ic ic-tree"></i><span data-i18n="editor.cat.environment">Environment</span></button>
       <button class="dock-btn" data-editor-category="buildings" data-dock="editor:buildings"><i class="ic ic-build"></i><span data-i18n="editor.cat.buildings">Buildings</span></button>
-      <button class="dock-btn dock-apart" data-action="toggleSheet" data-arg="editor-map" data-dock="editor-map"><i class="ic ic-gear"></i><span data-i18n="dock.map">Map</span></button>
+      <button class="dock-btn" data-action="toggleSheet" data-arg="editor-map" data-dock="editor-map"><i class="ic ic-gear"></i><span data-i18n="dock.map">Map</span></button>
     </div>
     <div id="plague-actions" class="dock-row" data-hud-mode="plague" hidden>
       <button class="dock-btn" id="plague-revive">

@@ -32,7 +32,10 @@ Object.assign(window.sim, (() => {
     const plan = getDefensePlan();
     const onTiles = settlers.filter(s => tiles.some(p => plan.squadOf.get(s).post.x === p.x && plan.squadOf.get(s).post.y === p.y)).length;
     // a wave: they go and stand there
-    const en = createConfiguredEnemy({ x: 30, y: 30 }, 'raider'); en.fromWave = true; en.speed = 0; enemies.push(en);
+    for (const x of [30, 60]) {
+      const en = createConfiguredEnemy({ x, y: 30 }, 'raider');
+      en.fromWave = true; en.speed = 0; enemies.push(en);
+    }
     run(10, { each: quiet });
     const standing = tiles.filter(p => settlers.some(s => Math.hypot(s.x - p.x, s.y - p.y) < 20)).length;
     return { onTiles, everyoneHasAPost: settlers.every(s => plan.squadOf.get(s)), standing };

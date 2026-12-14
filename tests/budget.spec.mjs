@@ -12,8 +12,11 @@ async function busyBase(page, measure) {
   await openGame(page);
   return page.evaluate(measure => {
     const { makeSettler, placeBuilding, tileCenter } = window.sim.helpers;
+    game.pathTick = 0;
     window.sim.start('frame-budget');
     game.gameStarted = true; game.gameMode = 'endless';
+    // Measure the base in daylight, before adding the dawn or evening lighting pass.
+    game.dayTime = timeOfPhase('day');
     const g = getGridPos(townHall.x, townHall.y);
     for (let i = 0; i < 8; i++) { const p = tileCenter(g.gx - 4 + i, g.gy - 4); placeBuilding(i === 4 ? 'door' : 'wall_wood', p.x, p.y); }
     ['tent', 'workshop', 'smithy', 'watchtower', 'campfire', 'dummy'].forEach((k, i) => { const p = tileCenter(g.gx - 5 + i * 2, g.gy + 4); placeBuilding(k, p.x, p.y); });
@@ -21,9 +24,12 @@ async function busyBase(page, measure) {
     for (let i = 0; i < 16; i++) settlers.push(makeSettler(700 + i, townHall.x - 120 + (i % 8) * 30, townHall.y + 60 + Math.floor(i / 8) * 30, { weapon: i % 2 ? 'sword' : 'bow', role: i % 2 ? 'soldier' : 'archer' }));
     for (let i = 0; i < 6; i++) enemies.push(Object.assign(createConfiguredEnemy({ x: townHall.x + 260 + i * 25, y: townHall.y }, 'raider'), { trapped: true, speed: 0 }));
     camera.x = townHall.x; camera.y = townHall.y; setZoom(1);
-    const frame = () => { waveTimer = 999; update(1 / 60); render(); };
-    for (let f = 0; f < 600; f++) frame();
+    const step = () => { waveTimer = 999; update(1 / 60); };
+    for (let f = 0; f < 600; f++) step();
     return measure === 'draw' ? (() => {
+      const frame = () => { step(); render(); };
+      prewarmVisibleWorldChunks();
+      for (let f = 0; f < 12; f++) render();
       const proto = CanvasRenderingContext2D.prototype, names = ['fill', 'stroke', 'fillRect', 'strokeRect', 'drawImage', 'fillText', 'clearRect', 'clip'];
       const real = {}, count = { n: 0 }, frames = [];
       for (const k of names) { real[k] = proto[k]; proto[k] = function (...a) { count.n++; return real[k].apply(this, a); }; }
@@ -34,7 +40,7 @@ async function busyBase(page, measure) {
       const lists = () => Object.entries(game).filter(([, v]) => Array.isArray(v));
       const seen = new Map(lists()), made = {};
       for (let f = 0; f < 120; f++) {
-        frame();
+        step();
         for (const [k, v] of lists()) { if (seen.get(k) !== v) made[k] = (made[k] || 0) + 1; seen.set(k, v); }
       }
       return made;

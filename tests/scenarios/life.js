@@ -105,7 +105,7 @@ Object.assign(window.sim, (() => {
     };
   }
 
-  // Player marks, fishing spots and crop plots take priority over the foreman's stock-based choice;
+  // Player marks, fishing zones and crop plots take priority over the foreman's stock-based choice;
   // the worker is sent to take the matching tool from the armory.
   function foremanFollowsPlayerMark({ kind = 'tree', tool = 'axe', output = 'wood', fishing = false, farming = false } = {}) {
     start(`foreman-mark-${kind}`); clearResources();

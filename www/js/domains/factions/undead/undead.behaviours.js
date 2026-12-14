@@ -7,13 +7,66 @@ import { TILE_SIZE, game, getGridPos, isBorderZone, townHall } from '../../../en
 import { moveSettlerToTownHall, stock, takeStock } from '../../colony/storage/index.js';
 import { hasToolFamily } from '../../colony/equipment/index.js';
 import { getBlightKeys, getNecromancy, raiseTemporaryZombie, zombiesOf } from './undead.rules.js';
-import { isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
 import { addUnitExperience, faceTowards, getRecentAttacker, getUnitHealingSpeedMultiplier, hasPlayerOrderFor, says } from '../../colony/settlers/index.js';
 import { engageEnemy, getBaseRadius, isDefenseAlert } from '../../conflict/combat/index.js';
 import { getPlayerFaction } from '../index.js';
 import { playerNecromancerKeepsBack } from '../../conflict/morale/index.js';
 
 /** @typedef {import('../../../engine/world/types.js').Settler & { healTarget?: import('../../../engine/world/types.js').Settler | null }} SettlerWithHealTarget */
+const WATER_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function nearestWaterEntry(s) {
+  const reach = getSettlerReach(s, true);
+  let best = null;
+  let bestScore = Infinity;
+  for (const water of game.waterTiles) {
+    const { gx, gy } = getGridPos(water.x, water.y);
+    for (const [dx, dy] of WATER_DIRECTIONS) {
+      const landGx = gx + dx, landGy = gy + dy;
+      if (isTileBlockedForSettler(landGx, landGy)) continue;
+      const steps = getReachSteps(reach, landGx, landGy);
+      if (steps < 0) continue;
+      const land = { x: landGx * TILE_SIZE + TILE_SIZE / 2, y: landGy * TILE_SIZE + TILE_SIZE / 2 };
+      const score = steps + Math.hypot(land.x - s.x, land.y - s.y) / (TILE_SIZE * 10000);
+      if (score < bestScore) { bestScore = score; best = { land, water }; }
+    }
+  }
+  return best;
+}
+
+function followNecromancerIntoWater(s, tick) {
+  if (s.waterPursuit === undefined) s.waterPursuit = nearestWaterEntry(s);
+  const entry = s.waterPursuit;
+  if (!entry || !waterTileAt(entry.water.x, entry.water.y)) return false;
+  const landDistance = Math.hypot(entry.land.x - s.x, entry.land.y - s.y);
+  if (!entry.entering && landDistance > s.radius + 4) {
+    moveEntityTowards(s, entry.land.x, entry.land.y, s.speed, false, tick.dt);
+    return true;
+  }
+
+  entry.entering = true;
+  const dx = entry.water.x - s.x, dy = entry.water.y - s.y;
+  const distance = Math.hypot(dx, dy);
+  const movementDt = (s.drowsy && GAME_CONFIG.daytime.drowsyPace > 0
+    ? tick.dt / GAME_CONFIG.daytime.drowsyPace : tick.dt) * (s.nightTravelPace || 1);
+  const step = Math.min(distance, Math.max(0, s.speed * GAME_CONFIG.movementScale * movementDt * 60));
+  const startX = s.x, startY = s.y;
+  if (distance > 0) {
+    s.facing = Math.atan2(dy, dx);
+    s.x += dx / distance * step;
+    s.y += dy / distance * step;
+  }
+  s.path = null;
+  s.pathTarget = null;
+  const frameSteps = movementDt * 60;
+  s.aimVx = frameSteps > 0 ? (s.x - startX) / frameSteps : 0;
+  s.aimVy = frameSteps > 0 ? (s.y - startY) / frameSteps : 0;
+  s.moveVx = s.x - startX;
+  s.moveVy = s.y - startY;
+  if (step >= distance) s.drowning = { elapsed: 0, duration: GAME_CONFIG.temporaryZombie.drownSeconds };
+  return true;
+}
 
 // The undead's necromancer: heals the wounded around it; in a fight raises corpses (any, a big one into a
 // big zombie) while it has raises and there's room in the colony; with raises spent, or nothing to raise,
@@ -46,7 +99,7 @@ export function necromancy(s, tick) {
     // not one with an enemy close to it: it would go for it and step back again (#232)
     const guarded = c => game.enemies.some(en => en.hp > 0 && Math.hypot(en.x - c.x, en.y - c.y) < GAME_CONFIG.morale.necroCorpseClear);
     for (const c of game.corpses) {
-      if (tick.raiseAssignments.has(c) || (c.raisedBy && c.raisedBy !== s && c.raisedBy.hp > 0) ||
+      if (c.boarSkeleton || tick.raiseAssignments.has(c) || (c.raisedBy && c.raisedBy !== s && c.raisedBy.hp > 0) ||
         dist(c) > necro.seekRange || guarded(c)) continue; // (#326: it goes for one far off, not stands)
       if (!corpse || dist(c) < dist(corpse)) corpse = c;
     }
@@ -172,6 +225,7 @@ export function necromancy(s, tick) {
 // (#326) A temporary zombie raised by a necromancer: it keeps within leashTiles of it, goes at the enemy it's
 // sent at, and guards itself against one within guardTiles; the necromancer gone, it's free again
 export function followMaster(s, tick) {
+  if (s.drowning) return true;
   if (s.masterId === undefined) return false;
   const master = game.settlers.find(o => o.id === s.masterId && o.hp > 0);
   if (s.plagueUnit) {
@@ -206,8 +260,12 @@ export function followMaster(s, tick) {
     if (foe && engageEnemy(s, tick, foe, foe, tick.dt)) return true;
     return returnToFormation();
   }
+  if (s.temporary !== undefined && s.waterPursuit && followNecromancerIntoWater(s, tick)) return true;
   const necro = master && getNecromancy(master);
   if (!master || !necro) { s.masterId = undefined; return false; }
+  if (s.temporary !== undefined && master.raftTrip && master.raftTrip.stage !== 'approach') {
+    if (followNecromancerIntoWater(s, tick)) return true;
+  }
   const target = master.zombieTarget && master.zombieTarget.hp > 0 && game.enemies.includes(master.zombieTarget) ? master.zombieTarget : null;
   const guard = game.enemies.find(en => en.hp > 0 && Math.hypot(en.x - s.x, en.y - s.y) < necro.guardTiles * TILE_SIZE);
   const foe = target || guard;
@@ -230,7 +288,7 @@ export function collectBones(s, tick) {
   const reach = getBaseRadius() + 3 * TILE_SIZE;
   // (not one lying by a grave: it keeps the grave working, #253)
   const graves = game.buildings.filter(b => b.type === 'grave');
-  const corpse = game.corpses.filter(k => !tick.raiseAssignments.has(k) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= reach && !graves.some(g => liesBy(k, g)))
+  const corpse = game.corpses.filter(k => !k.boarSkeleton && !tick.raiseAssignments.has(k) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= reach && !graves.some(g => liesBy(k, g)))
     .sort((a, b) => dist(a) - dist(b))[0];
   if (!corpse) { s.boneTimer = 0; return false; }
   tick.raiseAssignments.add(corpse);
@@ -337,10 +395,10 @@ export function corpsesToGraves(s, tick) {
   const grave = graves.filter(room).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
   if (!grave) return false;
   const taken = new Set(game.settlers.filter(o => o !== s && o.corpseTarget).map(o => o.corpseTarget));
-  let corpse = s.corpseTarget && game.corpses.includes(s.corpseTarget) ? s.corpseTarget : null;
+  let corpse = s.corpseTarget && game.corpses.includes(s.corpseTarget) && !s.corpseTarget.boarSkeleton ? s.corpseTarget : null;
   if (!corpse) {
     const near = Math.max(getBaseRadius(), 0) + 6 * TILE_SIZE;
-    corpse = game.corpses.filter(k => !taken.has(k) && !tick.raiseAssignments.has(k) && !graves.some(g => byGrave(k, g)) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= near)
+    corpse = game.corpses.filter(k => !k.boarSkeleton && !taken.has(k) && !tick.raiseAssignments.has(k) && !graves.some(g => byGrave(k, g)) && Math.hypot(k.x - townHall.x, k.y - townHall.y) <= near)
       .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0] || null;
   }
   s.corpseTarget = corpse;

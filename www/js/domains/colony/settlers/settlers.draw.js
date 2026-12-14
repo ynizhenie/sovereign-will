@@ -12,7 +12,7 @@ import { castShadow, drawShadowPath, drawWindFlame, getDarkness, getSun, MIN_SHA
 import { drawHeldTool, drawHeldWeapon, drawPaddle, drawWorkTool } from './settlers.items.js';
 import { getCarryCapacity } from '../storage/index.js';
 import { animationTime, animationTimeMs, ctx, getViewRect, getViewScale, setFont } from '../../../engine/platform/index.js';
-import { getEnemyColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
+import { getEnemyColor, getHealthBarColor, getPlayerFaction, getSettlerColor } from '../../factions/index.js';
 import { drawStaff, getNecromancy } from '../../factions/undead/index.js';
 import { drawBodyBlood, drawBurning, drawWeaponBlood } from '../../conflict/combat/index.js';
 import { drawHorns } from '../../factions/demons/index.js';
@@ -54,10 +54,10 @@ export function drawLevelIndicator(x, y, level) {
   ctx.drawImage(badge, x - BADGE_W + 1, y - BADGE_H / 2, BADGE_W, BADGE_H);
 }
 
-export function drawUnitHealthBar(unit, color) {
+export function drawUnitHealthBar(unit, color, factionColor = color) {
   const radius = unit.visualRadius || unit.radius || 11, top = unit.y - radius * 1.45 - 6;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(unit.x - 15, top, 30, 4);
-  ctx.fillStyle = color; ctx.fillRect(unit.x - 15, top, (Math.max(0, unit.hp) / unit.maxHp) * 30, 4);
+  ctx.fillStyle = getHealthBarColor(factionColor, color); ctx.fillRect(unit.x - 15, top, (Math.max(0, unit.hp) / unit.maxHp) * 30, 4);
 }
 
 // A strike: the held weapon or tool swings through once over `seconds`
@@ -68,14 +68,37 @@ export function startSwing(unit, seconds) {
 
 export function tickAnimation(unit, dt) {
   // walking (not striking or working): the held item turns the way it goes, not stay where it last struck
+  const doingBusyTask = !!unit.eating || !!unit.asleep || (unit.working > 0) || (unit.swingT > 0) ||
+    !!unit.carrying || unit.activity === 'followCommand';
+  if (!doingBusyTask && unit.huntingBoar && !unit.huntingBoar.isCarcass) {
+    unit.facing = Math.atan2(unit.huntingBoar.y - unit.y, unit.huntingBoar.x - unit.x);
+  }
+  if (!doingBusyTask && unit.petFlushTarget && unit.huntingBoar &&
+      (!unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget)) {
+    delete unit.petFlushTarget;
+  }
+  if (!doingBusyTask && unit.petFlushTarget && unit.huntingBoar && unit.huntingBoar.hidden && unit.petFlushTarget.until >= game.pathTick) {
+    unit.facing = Math.atan2(unit.petFlushTarget.y - unit.y, unit.petFlushTarget.x - unit.x);
+  } else if (unit.petFlushTarget) {
+    delete unit.petFlushTarget;
+  }
   if (unit.lastX !== undefined) {
     const dx = unit.x - unit.lastX, dy = unit.y - unit.lastY;
     if (Math.hypot(dx, dy) > 0.3 && !(unit.swingT > 0) && !(unit.working > 0)) {
-      const target = game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
-        hasClearEnemyLine(unit.x, unit.y, unit.fightTarget.x, unit.fightTarget.y, unit.radius)
-        ? unit.fightTarget
-        : null;
-      unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
+      if (!(unit.petFlushTarget && unit.huntingBoar?.hidden && unit.petFlushTarget.until >= game.pathTick)) {
+        const huntingTarget = unit.huntingBoar && !unit.huntingBoar.isCarcass && !unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget
+          ? unit.huntingBoar
+          : null;
+        if (huntingTarget) {
+          unit.facing = Math.atan2(huntingTarget.y - unit.y, huntingTarget.x - unit.x);
+        } else {
+          const target = !unit.panic && game.gameMode === 'battle' && !unit.isPossessed && game.enemies.includes(unit.fightTarget) && unit.fightTarget.hp > 0 &&
+            hasClearEnemyLine(unit.x, unit.y, unit.fightTarget.x, unit.fightTarget.y, unit.radius)
+            ? unit.fightTarget
+            : null;
+          unit.facing = target ? Math.atan2(target.y - unit.y, target.x - unit.x) : Math.atan2(dy, dx);
+        }
+      }
     }
     if (!unit.onRaft) unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
   }
@@ -944,7 +967,8 @@ function eatingAt(s) {
 // What a settler has in its hands, and whether what it holds is on its back instead
 /** @param {import('../../../engine/world/types.js').Settler} s */
 function settlerHands(s) {
-  const rowing = !!s.onRaft;
+  const fishing = s.tool === 'rod' && s.activity === 'fish' && (s.working || 0) > 0;
+  const rowing = !!s.onRaft && !fishing;
   const inHands = !rowing && isCarryingInHands(s);
   const crafting = isCrafting(s);
   // (#279) fighting with a torch in hand and a weapon or tool: the torch goes to its side, it fights with that
@@ -1047,6 +1071,22 @@ export function drawSettlers(only = null, bare = false) {
       drawPet(s);
       return;
     } // (#314)
+    if (s.drowning) {
+      const progress = Math.min(1, s.drowning.elapsed / s.drowning.duration);
+      const r = s.visualRadius, faction = unitKin(s);
+      ctx.save();
+      ctx.globalAlpha *= 0.7 * (1 - progress);
+      ctx.translate(s.x, s.y + progress * r * 0.7);
+      ctx.scale(1 - progress * 0.25, 1 - progress * 0.25);
+      ctx.translate(-s.x, -s.y);
+      drawFigure(s, {
+        x: s.x, y: s.y, r, body: getSettlerColor(s), camoColor: getSettlerColor(s),
+        camouflage: !!s.camouflage, skin: SKIN[faction] || SKIN.humans,
+        horns: faction === 'demons', lying: progress > 0.15, simple, shadow: false
+      });
+      ctx.restore();
+      return;
+    }
     // (#306) one or two pixels on the screen: a dab of its colour, and the ring of the one picked
     if (tiny) {
       ctx.fillStyle = s.ancientStoneGolem ? ancientStoneGolemColor(s) : getSettlerColor(s);
@@ -1176,7 +1216,7 @@ export function drawSettlers(only = null, bare = false) {
     // (talking in a knot: what they say, not dots, #279: settlers.voices.js talkInKnots)
 
     if (!bare && (!s.ancientStoneGolem || s.golemActive)) {
-      drawUnitHealthBar(s, '#2ecc71');
+      drawUnitHealthBar(s, '#2ecc71', getSettlerColor(null));
     }
     if (sway) ctx.restore();
   });

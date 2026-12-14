@@ -20,7 +20,7 @@ import { showNotification } from '../../../ui/index.js';
 import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
 import { getHarvestableResources, getMapResourceDef, getMapResourceKind, isTreeFruitReady, workResource } from '../../economy/gathering/index.js';
-import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
+import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
 import { performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
@@ -166,13 +166,15 @@ export const ORDERS = [
       const def = getMapResourceDef(kind);
       // (#326) as it does by itself: a soldier or an archer gathers nothing (it hunts, and brings in its own kill)
       if (p.role !== 'worker' && kind !== 'boar' && !target.isCarcass) return 'possess.notWorker';
-      if (def.tool && (!hasToolFamily(p.tool, def.tool) || target.isGrowing)) return `possess.needs.${def.tool}`;
+      if (def?.tool && (!hasToolFamily(p.tool, def.tool) || target.isGrowing)) return `possess.needs.${def.tool}`;
       if (kind === 'farm' && !(target.growth >= 100)) return 'possess.notRipe';
       return handsFull(p) ? 'possess.handsFull' : null;
     },
     step: (s, target, tick) => {
       const kind = tick.resourceKind.get(target);
-      if (!kind || inEnemyTerritory(target.x, target.y) || !game[getMapResourceDef(kind).list].includes(target) || handsFull(s)) return false;
+      const def = getMapResourceDef(kind);
+      const list = kind === 'boar_skeleton' ? game.corpses : def ? game[def.list] : null;
+      if (!kind || inEnemyTerritory(target.x, target.y) || !list?.includes(target) || handsFull(s)) return false;
       const spot = getResourceApproachPoint(s, target);
       if (!spot) {
         if (!canReachByRaft(s, target)) return false;
@@ -346,6 +348,16 @@ export function orderSelectedResource(p, target) {
 // anything for it, so the tap goes on as usual.
 export function orderPossessed(p, x, y) {
   const near = (o, r) => Math.hypot(x - o.x, y - o.y) < r;
+  const tappedWater = p.onRaft && waterTileAt(x, y);
+  if (tappedWater) {
+    if (!canReachByRaft(p, tappedWater)) {
+      showNotification(t('order.noRoute'), true);
+      return true;
+    }
+    p.order = { kind: 'walk', target: { x: tappedWater.x, y: tappedWater.y } };
+    p.path = null;
+    return true;
+  }
   for (const order of ORDERS) {
     if (!canTakeOrder(p, order.kind)) continue;
     const target = order.find(p, near);
@@ -361,6 +373,11 @@ export function orderPossessed(p, x, y) {
     p.path = null;
     return true;
   }
+  const waterTarget = waterTileAt(x, y);
+  if (waterTarget && !canReachByRaft(p, waterTarget)) {
+    showNotification(t('order.noRoute'), true);
+    return true;
+  }
   // (#326) on nothing for it: it walks there (the possessed move by taps, no joystick or keys)
   p.order = { kind: 'walk', target: { x, y } };
   p.path = null;
@@ -369,7 +386,7 @@ export function orderPossessed(p, x, y) {
 
 // One tick of the possessed settler's order; false once it's done or can't be carried on
 export function followOrder(s, tick) {
-  if (s.raftTrip && s.raftTrip.stage !== 'working') return true;
+  if (s.raftTrip && s.raftTrip.stage !== 'working' && !(s.isPossessed && s.onRaft)) return true;
   const order = ORDERS.find(o => o.kind === s.order.kind);
   const target = s.order.target;
   if (order && Number.isFinite(target?.x) && Number.isFinite(target?.y) &&

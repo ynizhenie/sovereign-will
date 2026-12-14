@@ -25,3 +25,7 @@ test('a ghost never speaks, including in its story by the fire', () => {
 test('one just hired says so (#252)', () => {
   expect(sim.voiceHiredSays({})).toEqual({ said: true });
 });
+
+test('a guard says its day-guard phrase even when it has just spoken', () => {
+  expect(sim.voiceDayGuardSpeaks({})).toEqual({ guarded: true, said: true });
+});

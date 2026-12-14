@@ -87,8 +87,18 @@ export function toggleBlightZone(x, y, gx, gy, clearOnly) {
 // Raised zombies crumble when their time is up; the player's leave a little rot and bones on the ground
 // where they were (#253), picked up like loot
 export function updateTemporaryZombies(dt) {
+  const drowned = game.settlers.filter(unit => {
+    if (!unit.drowning) return false;
+    unit.drowning.elapsed += dt;
+    return unit.drowning.elapsed >= unit.drowning.duration;
+  });
+  if (drowned.length) {
+    game.settlers = keepWhere(game.settlers, unit => !drowned.includes(unit));
+    if (game.selectedSettler && drowned.includes(game.selectedSettler)) game.selectedSettler = null;
+    game.selectedGroup = keepWhere(game.selectedGroup, unit => !drowned.includes(unit));
+  }
   // gone at once: no corpse, no reward, and nothing can heal them back (a necromancer would)
-  const crumbled = unit => unit.temporary !== undefined && (unit.temporary -= dt) <= 0;
+  const crumbled = unit => !unit.drowning && unit.temporary !== undefined && (unit.temporary -= dt) <= 0;
   const gone = game.settlers.filter(crumbled);
   if (gone.length) {
     game.settlers = keepWhere(game.settlers, s => !gone.includes(s));

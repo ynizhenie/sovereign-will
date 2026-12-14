@@ -3,7 +3,7 @@
 // ---- Panels
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
-import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet } from '../../ui/index.js';
+import { closeSheet, escapeHtml, hidePlacing, iconHtml, renderEnvironmentPalette, showPlacing, toggleSheet } from '../../ui/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
@@ -18,7 +18,8 @@ export function renderEditorPanel() {
   let chosen = '';
   const shown = EDITOR_TOOLS.filter(tl => tl.category === editor.category);
   const groupedBuildings = editor.category === 'buildings';
-  tools.classList.toggle('sheet-groups', groupedBuildings);
+  const environment = editor.category === 'nature';
+  tools.classList.toggle('sheet-groups', groupedBuildings || environment);
   const landmarks = new Set(['town_hall', 'outpost', 'ruin']);
   const groups = groupedBuildings
     ? [
@@ -30,42 +31,41 @@ export function renderEditorPanel() {
           (getDefinition('buildings', tl.building).group || 'economy') === group)
       }))
     ].filter(group => group.tools.length)
-    : [...new Set(shown.map(tl => tl.section || ''))].map(section => ({
-      title: '',
-      section,
-      tools: shown.filter(tl => (tl.section || '') === section)
-    }));
-  for (const group of groups) {
-    const section = groupedBuildings ? document.createElement('div') : tools;
-    if (groupedBuildings) {
+    : [];
+  if (environment) {
+    chosen = renderEnvironmentPalette(tools, shown, editor.tool, 'tool', tool => {
+      editor.tool = tool.id;
+      if (tool.category) editor.toolByCategory[tool.category] = tool.id;
+      renderEditorPanel();
+    });
+  } else {
+    for (const group of groups) {
+      const section = document.createElement('div');
       section.className = 'sheet-group panel-section';
       if (typeof section.style?.setProperty === 'function') section.style.setProperty('--n', String(group.tools.length));
-    }
-    if (groupedBuildings || groups.length > 1 || group.section) {
       const heading = document.createElement('div');
       heading.className = 'panel-heading';
-      heading.textContent = group.title || t(`editor.section.${group.section}`);
+      heading.textContent = group.title;
       section.appendChild(heading);
+      const grid = document.createElement('div');
+      grid.className = 'tile-grid';
+      for (const tool of group.tools) {
+        const button = document.createElement('button');
+        button.className = 'btn tile' + (editor.tool === tool.id ? ' active' : '');
+        button.dataset.tool = tool.id;
+        const label = tool.building ? getDefinition('buildings', tool.building).label : t(`editor.tool.${tool.id}`);
+        button.innerHTML = `<span class="tile-name">${iconHtml(tool.icon)} <b>${escapeHtml(label)}</b></span>`;
+        onTap(button, () => {
+          editor.tool = tool.id;
+          if (tool.category) editor.toolByCategory[tool.category] = tool.id;
+          renderEditorPanel();
+        });
+        grid.appendChild(button);
+        if (editor.tool === tool.id) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
+      }
+      section.appendChild(grid);
+      tools.appendChild(section);
     }
-    const grid = document.createElement('div');
-    grid.className = 'tile-grid';
-    for (const tool of group.tools) {
-      const button = document.createElement('button');
-      button.className = 'btn tile' + (editor.tool === tool.id ? ' active' : '');
-      button.dataset.tool = tool.id;
-      const label = tool.building ? getDefinition('buildings', tool.building).label : t(`editor.tool.${tool.id}`);
-      button.innerHTML = `<span class="tile-name">${iconHtml(tool.icon)} <b>${escapeHtml(label)}</b></span>`;
-      // Keep the category sheet open while choosing tools; the chip says what a map tap puts down.
-      onTap(button, () => {
-        editor.tool = tool.id;
-        if (tool.category) editor.toolByCategory[tool.category] = tool.id;
-        renderEditorPanel();
-      });
-      grid.appendChild(button);
-      if (editor.tool === tool.id) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
-    }
-    section.appendChild(grid);
-    if (groupedBuildings) tools.appendChild(section);
   }
   document.querySelectorAll('[data-start-time]').forEach(b => b.classList.toggle('on', b.dataset.startTime === editor.startTime));
   document.querySelectorAll('[data-editor-weather]').forEach(b => b.classList.toggle('on', b.dataset.editorWeather === editor.weather));
@@ -102,7 +102,7 @@ const editorMapRows = /** @type {HTMLInputElement} */ (document.getElementById('
 // (the tool to begin with: the hand, the map moved and nothing put down till something's picked)
 const EDITOR_DEFAULTS = { size: 192, custom: false, cols: 192, rows: 192, enemyCampCount: 1, ruinCount: GAME_CONFIG.ruins.defaultCount,
   hallFaction: 'humans', startTime: 'morning', brush: 1, category: 'nature', tool: 'pan',
-  toolByCategory: { terrain: 'water', nature: 'tree', buildings: 'town_hall' }, hideTimeAndWeather: true };
+  toolByCategory: { nature: 'tree', buildings: 'town_hall' }, hideTimeAndWeather: true };
 const rememberEditorChoices = () => saveData('editor-choices', {
   size: editorNewSize,
   custom: editorUsesCustomSize,
@@ -187,11 +187,20 @@ export function initEditorPanel() {
   editor.hideTimeAndWeather = saved.hideTimeAndWeather !== false;
   game.editorHideTimeAndWeather = editor.hideTimeAndWeather;
   editor.brush = [1, 3, 5].includes(Number(saved.brush)) ? Number(saved.brush) : EDITOR_DEFAULTS.brush;
-  editor.category = ['terrain', 'nature', 'buildings'].includes(saved.category) ? saved.category : EDITOR_DEFAULTS.category;
+  editor.category = saved.category === 'terrain' ? 'nature'
+    : ['nature', 'buildings'].includes(saved.category) ? saved.category : EDITOR_DEFAULTS.category;
   editor.tool = saved.tool === 'pan' || saved.tool === 'erase' || EDITOR_TOOLS.some(tool => tool.id === saved.tool) ? saved.tool : EDITOR_DEFAULTS.tool;
   editor.toolByCategory = { ...EDITOR_DEFAULTS.toolByCategory };
-  for (const [category, toolId] of Object.entries(saved.toolByCategory || {})) {
-    if (EDITOR_TOOLS.some(tool => tool.category === category && tool.id === toolId)) editor.toolByCategory[category] = toolId;
+  for (const [savedCategory, toolId] of Object.entries(saved.toolByCategory || {})) {
+    const tool = EDITOR_TOOLS.find(item => item.id === toolId);
+    const category = savedCategory === 'terrain' && tool?.category === 'nature' ? 'nature' : savedCategory;
+    if (tool?.category === category && !(savedCategory === 'terrain' && saved.toolByCategory.nature)) {
+      editor.toolByCategory[category] = toolId;
+    }
+  }
+  if (saved.category === 'terrain') {
+    const legacyTerrainTool = EDITOR_TOOLS.find(tool => tool.id === saved.toolByCategory?.terrain && tool.category === 'nature');
+    if (legacyTerrainTool) editor.toolByCategory.nature = legacyTerrainTool.id;
   }
   const savedTool = EDITOR_TOOLS.find(tool => tool.id === editor.tool);
   if (savedTool?.category) editor.toolByCategory[savedTool.category] = savedTool.id;

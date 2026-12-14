@@ -80,6 +80,32 @@ test('a path to a blocked target ends at a reachable neighboring tile', async ({
   expect(errors).toEqual([]);
 });
 
+test('unreachable cells reject construction and zone marks', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    isPaused = true;
+    window.sim.helpers.clearResources();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = window.sim.helpers.tileCenter(hall.gx + 4, hall.gy + 1);
+    const targetTile = getGridPos(target.x, target.y);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (dx || dy) naturalRocks.push({
+        x: (targetTile.gx + dx) * TILE_SIZE + 15,
+        y: (targetTile.gy + dy) * TILE_SIZE + 15
+      });
+    }
+    resetTileIndex();
+    const tap = () => { mouse.x = target.x; mouse.y = target.y; handleCanvasClick(); };
+    setMode('wall_wood'); tap();
+    const constructionRejected = blueprints.length === 0;
+    setMode('zone_path'); tap();
+    return { constructionRejected, zoneRejected: pathZones.length === 0 };
+  });
+  expect(result).toEqual({ constructionRejected: true, zoneRejected: true });
+  expect(errors).toEqual([]);
+});
+
 test('movement reaches the accessible tile beside a blocked target', async ({ page }) => {
   const errors = await openGame(page);
   await page.click('#play-button');
@@ -110,5 +136,45 @@ test('movement reaches the accessible tile beside a blocked target', async ({ pa
   });
   expect(result.atApproach).toBe(true);
   expect(result.distanceToTarget).toBeLessThanOrEqual(30);
+  expect(errors).toEqual([]);
+});
+
+test('movement does not snap to an unreachable target surrounded by rocks', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    isPaused = true;
+    window.sim.helpers.clearResources();
+    const { makeSettler } = window.sim.helpers;
+    const { moveEntityTowards } = await import('/js/engine/movement/index.js');
+    resetTileIndex();
+    const hall = getGridPos(townHall.x, townHall.y);
+    const target = { x: (hall.gx + 12) * TILE_SIZE + 15, y: (hall.gy + 10) * TILE_SIZE + 15 };
+    const start = { x: target.x - TILE_SIZE * 3, y: target.y };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (dx || dy) naturalRocks.push({ x: target.x + dx * TILE_SIZE, y: target.y + dy * TILE_SIZE });
+    }
+    resetTileIndex();
+    const results = [];
+    for (const smooth of [false, true]) {
+      const settler = makeSettler(904 + Number(smooth), start.x, start.y);
+      game.settlers.length = 0;
+      game.settlers.push(settler);
+      for (let i = 0; i < 180; i++) {
+        game.pathTick++;
+        moveEntityTowards(settler, target.x, target.y, settler.speed, false, 1 / 60, smooth);
+      }
+      results.push({
+        distanceToTarget: Math.hypot(settler.x - target.x, settler.y - target.y),
+        insideTargetTile: getGridPos(settler.x, settler.y).gx === getGridPos(target.x, target.y).gx &&
+          getGridPos(settler.x, settler.y).gy === getGridPos(target.x, target.y).gy
+      });
+    }
+    return results;
+  });
+  for (const movement of result) {
+    expect(movement.distanceToTarget).toBeGreaterThan(30);
+    expect(movement.insideTargetTile).toBe(false);
+  }
   expect(errors).toEqual([]);
 });

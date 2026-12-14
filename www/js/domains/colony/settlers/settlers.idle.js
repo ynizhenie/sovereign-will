@@ -13,6 +13,7 @@ import { baseRadiusToward, getBaseRadius, hasLineOfFire, isDefenseAlert, isInSaf
 import { isRangedWeapon, usesDagger } from '../equipment/index.js';
 import { baseMorale, getMorale, liftMorale } from '../../conflict/morale/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
+import { isNight } from '../../world/index.js';
 import { faceTowards, startSwing } from './settlers.draw.js';
 import { addUnitExperience, getUnitLevel, getUnitWeaponProgressionTrack } from './settlers.progression.js';
 
@@ -237,7 +238,10 @@ export function idlePastime(s, tick) {
           idle.angle += dir * c.patrolStep;
           idle.onPoint = 0;
           idle.progress = { x: s.x, y: s.y };
-        } else moveEntityTowards(s, point.x, point.y, s.speed * 0.7, false, tick.dt);
+        } else {
+          const nightPace = isNight() ? GAME_CONFIG.daytime.drowsyPace : 1;
+          moveEntityTowards(s, point.x, point.y, s.speed * 0.7 * nightPace, false, tick.dt);
+        }
       }
       return true;
     }

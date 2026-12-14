@@ -2,8 +2,7 @@
 // (update() and render()), so everything in it behaves exactly as in the game. The town hall is drawn as a
 // warehouse, or as an outpost in fight scenes (no hall in the menu, #200), as big as one in the game (#256). Each time the menu opens, one of
 // its scenes (#256), each by itself, as in the game:
-//  - the hunt: a soldier with a spear hunts boars, butchers them, carries the meat in; tapping the character
-//    changes its faction, tapping a boar marks it, as in the game;
+//  - the hunt: a soldier with a spear hunts boars, butchers them and carries the meat in; tapping a boar marks it;
 //  - fishing: a fisher at the water digs worms for bait and fishes, carries the fish in; a cook at the
 //    campfire by it cooks them;
 //  - a fight: a small squad (two swords with shields, a medic in armour) against zombies that keep coming
@@ -34,6 +33,7 @@ import { prewarmMenuScene, resetGame } from '../../app/index.js';
 
 const MENU_STOCK_START_DELAY = 2;
 const MENU_OUTPOST_HP = 300; // same as the menu fight's warehouse base
+const MENU_HUNT_PET_CHANCE = 0.5;
 
 export const MENU_WORLD = {
   cssScale: 1.6,        // CSS pixels per world unit, a size up from the game's usual view
@@ -120,10 +120,10 @@ export function enterMenuWorld(scene = '') {
   if (sceneChanged) pickMenuSideColors();
   if (menuWorld.scene === 'farm' && (sceneChanged || scene === 'farm')) menuWorld.farmCrop = Math.random() < 0.5 ? 'wheat' : 'rice';
   if (menuWorld.scene === 'demon') menuWorld.faction = 'demons';
-  else if (menuWorld.scene === 'hunt' || menuWorld.scene === 'islands') menuWorld.faction = menuWorld.characterFaction;
+  else if (menuWorld.scene === 'islands') menuWorld.faction = menuWorld.characterFaction;
   else if (menuWorld.scene === 'graveyard') {
     menuWorld.faction = 'undead';
-  } else menuWorld.faction = 'humans'; // (the others are the humans')
+  } else if (menuWorld.scene !== 'hunt') menuWorld.faction = 'humans'; // (the others are the humans')
   document.body.classList.add('menu-world');
   fitCanvasToScreen();
   const spr = screenPixelRatio;
@@ -325,7 +325,7 @@ export function enterMenuWorld(scene = '') {
     ...(menuWorld.terrain === 'savanna' ? { savanna: terrainTiles } : {}),
     resources: lakeScene
       ? { ...lakeResources, tree: [...lakePalms, ...homeTrees] }
-      : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass) },
+      : { tree: some(MENU_WORLD.trees), boulder: some(MENU_WORLD.boulders), grass: some(MENU_WORLD.grass * (sceneName === 'fishing' ? 2 : 1)) },
     boars: sceneName === 'hunt' ? some(MENU_WORLD.boars) : [],
     buildings: [], water: []
   };
@@ -365,6 +365,10 @@ export function enterMenuWorld(scene = '') {
   game.foodMix = {};
   game.gameMode = 'menu';
   game.menuScene = sceneName;
+  if (sceneName === 'hunt' && sceneChanged) {
+    const ready = Object.values(GAME_CONFIG.factions).filter(faction => faction.ready);
+    menuWorld.faction = ready[Math.floor(Math.random() * ready.length)].id;
+  }
   setMenuWind();
   const outpostScene = sceneName === 'fight' || sceneName === 'demon';
   townHall.hp = townHall.maxHp = outpostScene ? MENU_OUTPOST_HP : Infinity;
@@ -372,12 +376,16 @@ export function enterMenuWorld(scene = '') {
   menuWorld.stockAge = 0;
   game.settlers = [];
   if (sceneName === 'hunt') {
-    // one soldier with a spear, of the menu's faction
+    // a soldier with a spear, with a chance of his faction's hunting companion
     const soldier = createSettler(getPlayerFaction().startUnits, 1, hall[0] + 45, hall[1]);
     Object.assign(soldier, { weapon: 'spear', role: 'soldier' });
     game.settlers = [soldier];
+    const petType = menuWorld.faction === 'humans' ? 'dog' : menuWorld.faction === 'demons' ? 'beast' : null;
+    if (petType && Math.random() < MENU_HUNT_PET_CHANCE) {
+      game.settlers.push(createSettler(petType, 2, soldier.x + 25, soldier.y + 15));
+    }
   } else if (sceneName === 'fishing') {
-    for (const w of game.waterTiles) w.isFishing = w === game.waterTiles[0];
+    for (const w of game.waterTiles) w.isFishing = true;
     game.settlers = [Object.assign(createSettler('normal', 1, hall[0] + 45, hall[1]), { tool: 'rod' }), createSettler('normal', 2, hall[0] - 45, hall[1] + 20)];
   } else if (sceneName === 'fight') {
     menuWorld.fight = { next: 2, gap: 5, down: 0 };
@@ -425,7 +433,7 @@ function pickMenuSideColors() {
 function clearShoreResources() {
   const water = new Set(game.waterTiles.map(tile => `${tile.x},${tile.y}`));
   const sand = new Set([...game.desertTiles, ...game.beachTiles].map(tile => `${tile.x},${tile.y}`));
-  const allowedOnSand = new Set(['natural_rock', 'cactus', 'boulder', 'pebble']);
+  const allowedOnSand = new Set(['natural_rock', 'cactus', 'boulder', 'pebble', 'raft_wreck']);
   for (const [kind, definition] of Object.entries(GAME_CONFIG.mapResources)) {
     const resources = game[definition.list];
     if (!Array.isArray(resources)) continue;
@@ -827,15 +835,14 @@ export function leaveMenuWorld() {
 export function menuWorldTap(clientX, clientY) {
   if (!isMenuWorld()) return;
   updateInputPos(clientX, clientY);
-  const character = ['hunt', 'islands'].includes(menuWorld.scene) ? game.settlers[0] : null;
+  const character = menuWorld.scene === 'islands' ? game.settlers[0] : null;
   if (character && Math.hypot(mouse.x - character.x, mouse.y - character.y) < character.visualRadius + 12) {
-    // The next ready faction's starting unit becomes the scene's character.
+    // The next ready faction's starting unit becomes the island settler.
     const ready = Object.values(GAME_CONFIG.factions).filter(f => f.ready).map(f => f.id);
     menuWorld.faction = ready[(ready.indexOf(menuWorld.faction) + 1) % ready.length];
     menuWorld.characterFaction = menuWorld.faction;
     changeSettlerType(character, getPlayerFaction().startUnits);
-    if (menuWorld.scene === 'hunt') Object.assign(character, { weapon: 'spear', role: 'soldier' });
-    else character.role = 'worker';
+    character.role = 'worker';
     return;
   }
   // Tapping an enemy defeats it only in the two scenes built around that interaction.

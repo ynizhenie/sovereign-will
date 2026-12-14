@@ -7,6 +7,7 @@ export { updateUnitsTab } from './units-tab.js';
 export { dimGlide, initGlide } from './glide.js';
 export { closeSelectedCard, isSelectedCardVisible, openSelectedCard } from './selected-card-state.js';
 export { drawIcon, escapeHtml, fillRichText, getResourceIcon, getResourceIconName, iconHtml, initIcons, plainText, richText, setRichText } from './icons.js';
+export { renderEnvironmentPalette } from './environment-palette.js';
 export { initMapInput, setMode } from './map-input.js';
 export { initPageActions } from './page-actions.js';
 export { initTraderUI, openTraderPanel, closeTraderPanel, traderTapped } from './trader-panel.js';

@@ -11,6 +11,22 @@ test('an enemy close to the base is gone for, however far from the posts (#155)'
   expect(await sim.soldiersNearBase()).toEqual({ farFromPosts: true, engaged: true });
 });
 
+test('soldiers hold their posts until only one reachable wave enemy remains, then finish it', async () => {
+  expect(await sim.soldiersChaseLastWaveEnemy()).toEqual({
+    farFromPosts: true,
+    heldWhileSeveral: true,
+    chased: true,
+    enemyDefeated: true
+  });
+});
+
+test('soldiers keep their posts instead of chasing an unreachable final wave enemy', async () => {
+  expect(await sim.soldiersStayPostedForUnreachableLastWaveEnemy()).toEqual({
+    unreachable: true,
+    stayedPosted: true
+  });
+});
+
 test('archers climb a tower ahead of a wave with their own arrows, and stay up when enemies reach the hall (#155)', async () => {
   expect(await sim.soldiersTower()).toEqual({ up: true, stillUp: true, shotAt: true });
 });

@@ -3,13 +3,14 @@ import { openGame, started } from './helpers.mjs';
 
 // Battle mode from the main menu, with taps placed straight in world coordinates
 async function openBattle(page, size) {
-  await openGame(page);
+  const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await expect(page.locator('[data-screen="battle"]')).toBeVisible();
   if (size) await page.click(`[data-screen="battle"] [data-battle-size="${size}"]`);
   await page.click('#battle-play');
   await expect(page.locator('[data-battle-category="units"]')).toBeVisible();
+  return errors;
 }
 
 // A category's sheet, open (its dock button opens it, and closes it if it's the one open)
@@ -121,6 +122,166 @@ test('switching to savanna fills the battle field without adding map resources',
   });
 });
 
+test('battle nature tools place ground and resources and keep them when the field changes', async ({ page }) => {
+  await openBattle(page);
+  await page.click('[data-battle-category="nature"]');
+  await expect(page.locator('#battle-panel')).toHaveAttribute('data-category', 'nature');
+  await expect(page.locator('[data-battle-category="nature"]')).toHaveText('Окружение');
+  expect(await page.locator('.dock-row[data-hud-mode="battle"] [data-battle-category]')
+    .evaluateAll(buttons => buttons.map(button => button.dataset.battleCategory)))
+    .toEqual(['units', 'nature', 'buildings']);
+  await expect(page.locator('#battle-panel .battle-unit-setup')).toBeHidden();
+  await expect(page.locator('#battle-presets')).toHaveClass(/sheet-groups/);
+  await expect(page.locator('#battle-presets .sheet-group > .panel-heading')).toHaveText(['Земля', 'Природа', 'Руда']);
+  expect(await page.locator('#battle-presets [data-preset]').evaluateAll(buttons =>
+    buttons.filter(button => button.closest('.sheet-group')?.querySelector('.panel-heading')?.textContent === 'Земля')
+      .map(button => button.dataset.preset)))
+    .toEqual(['erase', 'water', 'rock', 'grass_ground', 'sand', 'savanna']);
+  await expect(page.locator('#battle-presets [data-preset="grass_ground"]')).toBeVisible();
+  await expect(page.locator('#battle-presets [data-preset="grass_ground"] .ic-grass_ground')).toHaveCount(1);
+  await expect(page.locator('#battle-presets [data-preset="tree"]')).toBeVisible();
+  await expect(page.locator('#battle-presets [data-preset="boar"]')).toBeVisible();
+
+  await page.locator('#battle-presets [data-preset="tree"]').click();
+  let placed = await page.evaluate(() => {
+    const x = 10 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('desert');
+    return { trees: game.trees.length, palm: game.trees[0]?.palm, savedTool: loadData('battle-choices', null)?.natureTool };
+  });
+  expect(placed).toEqual({ trees: 1, palm: true, savedTool: 'tree' });
+
+  await page.locator('#battle-presets [data-preset="boar"]').click();
+  placed = await page.evaluate(() => {
+    const x = 11 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('savanna');
+    return { boars: game.boars.length, savedTool: loadData('battle-choices', null)?.natureTool };
+  });
+  expect(placed).toEqual({ boars: 1, savedTool: 'boar' });
+
+  await page.locator('#battle-presets [data-preset="water"]').click();
+  placed = await page.evaluate(() => {
+    const x = 10 * TILE_SIZE + 15, y = 10 * TILE_SIZE + 15;
+    battleTap(x, y);
+    setBattleField('savanna');
+    const afterPlace = { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length };
+    const area = game.COLS * game.ROWS;
+    battle.natureTool = 'erase';
+    battleTap(x, y);
+    return { area, afterPlace, afterErase: { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length } };
+  });
+  expect(placed.afterPlace).toEqual({ water: 1, savanna: placed.area - 1, trees: 0 });
+  expect(placed.afterErase).toEqual({ water: 0, savanna: placed.area, trees: 0 });
+});
+
+test('battle nature surfaces on Backrooms floor tiles restore the Backrooms floor when erased', async ({ page }) => {
+  await openBattle(page, 'small');
+  const surfacePixels = await page.evaluate(() => {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const entries = ['water', 'grass', 'sand', 'savanna'].map((ground, i) => ({ gx: i + 2, gy: 2, ground }));
+    drawBackroomsGroundTiles(entries);
+    const pixels = entries.map(entry => {
+      const { data } = ctx.getImageData(entry.gx * TILE_SIZE + 15, entry.gy * TILE_SIZE + 15, 1, 1);
+      return [...data];
+    });
+    ctx.restore();
+    return pixels;
+  });
+  expect(surfacePixels[0][2]).toBeGreaterThan(surfacePixels[0][0] + 50);
+  expect(surfacePixels[1][1]).toBeGreaterThan(surfacePixels[1][0] + 15);
+  expect(surfacePixels[2][0]).toBeGreaterThan(surfacePixels[2][1] + 20);
+  expect(surfacePixels[3][0]).toBeGreaterThan(surfacePixels[3][2] + 30);
+  const result = await page.evaluate(() => {
+    activateBattleBackrooms();
+    const walls = new Set(game.buildings.filter(building => building.battleMazeWall)
+      .map(wall => `${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`));
+    let floor = null;
+    for (let gy = 2; gy < game.ROWS - 2 && !floor; gy++) {
+      for (let gx = 2; gx < game.COLS - 2; gx++) {
+        if (!walls.has(`${gx},${gy}`)) { floor = { gx, gy }; break; }
+      }
+    }
+    if (!floor) throw new Error('Backrooms maze has no floor tile');
+    const x = floor.gx * TILE_SIZE + 15, y = floor.gy * TILE_SIZE + 15;
+    const wallCount = walls.size;
+    battle.category = 'nature';
+    battle.natureTool = 'water';
+    battleTap(x, y);
+    const water = game.waterTiles.length;
+    battle.natureTool = 'sand';
+    battleTap(x, y);
+    const sand = { water: game.waterTiles.length, tiles: game.desertTiles.length };
+    battle.natureTool = 'savanna';
+    battleTap(x, y);
+    const savanna = {
+      water: game.waterTiles.length,
+      sand: game.desertTiles.length,
+      tiles: game.savannaTiles.length
+    };
+    battle.natureTool = 'erase';
+    battleTap(x, y);
+    battle.natureTool = 'grass_ground';
+    battleTap(x, y);
+    const grassGround = battle.environment.find(entry => entry.gx === floor.gx && entry.gy === floor.gy)?.ground;
+    const grassSurfaces = {
+      water: game.waterTiles.length,
+      sand: game.desertTiles.length,
+      savanna: game.savannaTiles.length
+    };
+    battle.natureTool = 'erase';
+    battleTap(x, y);
+    const erased = { water: game.waterTiles.length, sand: game.desertTiles.length, environment: battle.environment.length };
+    const objectTools = ['boulder', 'cactus', 'stick', 'grass', 'pebble', 'berry_bush', 'rock',
+      'iron_ore', 'iron_spawner', 'tree', 'boar'];
+    const floorTiles = [];
+    for (let gy = 2; gy < game.ROWS - 2 && floorTiles.length < objectTools.length; gy++) {
+      for (let gx = 2; gx < game.COLS - 2 && floorTiles.length < objectTools.length; gx++) {
+        if (!walls.has(`${gx},${gy}`) && (gx !== floor.gx || gy !== floor.gy)) floorTiles.push({ gx, gy });
+      }
+    }
+    objectTools.forEach((tool, i) => {
+      battle.natureTool = tool;
+      battleTap(floorTiles[i].gx * TILE_SIZE + 15, floorTiles[i].gy * TILE_SIZE + 15);
+    });
+    return {
+      field: battle.field,
+      water,
+      sand,
+      savanna,
+      grassGround,
+      grassSurfaces,
+      erased,
+      objects: {
+        boulders: game.boulders.length,
+        cacti: game.cacti.length,
+        sticks: game.sticks.length,
+        grass: game.grassList.length,
+        pebbles: game.pebbles.length,
+        berryBushes: game.berryBushes.length,
+        naturalRocks: game.naturalRocks.length,
+        ironOres: game.ironOres.length,
+        trees: game.trees.length,
+        boars: game.boars.length
+      },
+      wallsBefore: wallCount,
+      wallsAfter: game.buildings.filter(building => building.battleMazeWall).length
+    };
+  });
+  expect(result.field).toBe('backrooms');
+  expect(result.water).toBe(1);
+  expect(result.sand).toEqual({ water: 0, tiles: 1 });
+  expect(result.savanna).toEqual({ water: 0, sand: 0, tiles: 1 });
+  expect(result.grassGround).toBe('grass');
+  expect(result.grassSurfaces).toEqual({ water: 0, sand: 0, savanna: 0 });
+  expect(result.erased).toEqual({ water: 0, sand: 0, environment: 0 });
+  expect(result.objects).toEqual({
+    boulders: 1, cacti: 1, sticks: 1, grass: 1, pebbles: 1, berryBushes: 1, naturalRocks: 2, ironOres: 1, trees: 1, boars: 1
+  });
+  expect(result.wallsAfter).toBe(result.wallsBefore);
+});
+
 test('battle menu and Battle settings choose and apply the battlefield size', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
@@ -192,7 +353,7 @@ test('battle menu and Battle settings choose and apply the battlefield size', as
   await expect(page.locator('#battle-menu-rows')).toHaveValue('128');
 });
 
-test('battle field highlights can use classic colours, side colours, or be disabled', async ({ page }) => {
+test('battle highlight has setup-only or always modes', async ({ page }) => {
   await openBattle(page);
   await page.click('[data-dock="battle-settings"]');
   await page.evaluate(() => {
@@ -212,23 +373,20 @@ test('battle field highlights can use classic colours, side colours, or be disab
     return { fills, strokes, saved: saved && saved.fieldHighlight };
   });
 
-  await expect(page.locator('[data-battle-highlight="classic"]')).toHaveClass(/on/);
-  const classic = await capture();
-  expect(classic.fills.map(fill => fill.color)).toEqual(['#2ecc71', '#c0392b']);
-  expect(classic.fills.map(fill => fill.alpha)).toEqual([0.06, 0.06]);
+  await expect(page.locator('[data-battle-highlight="setup"]')).toHaveClass(/on/);
+  const setupOn = await capture();
+  expect(setupOn.fills.map(fill => fill.color)).toEqual(['#3498db', '#9b59b6']);
+  expect(setupOn.strokes).toBe(1);
 
-  await page.click('[data-battle-highlight="team"]');
-  const team = await capture();
-  expect(team.fills.map(fill => fill.color)).toEqual(['#3498db', '#9b59b6']);
-  expect(team.fills.map(fill => fill.alpha)).toEqual([0.06, 0.06]);
-  expect(team.saved).toBe('team');
+  await page.evaluate(() => battle.phase = 'fight');
+  const fightOff = await capture();
+  expect(fightOff.fills).toEqual([]);
+  expect(fightOff.strokes).toBe(0);
 
-  await page.click('[data-battle-highlight="off"]');
-  const off = await capture();
-  expect(off.fills).toEqual([]);
-  expect(off.strokes).toBe(1);
-  expect(off.saved).toBe('off');
-  await expect(page.locator('[data-battle-highlight="off"]')).toHaveClass(/on/);
+  await page.click('[data-battle-highlight="always"]');
+  const fightOn = await capture();
+  expect(fightOn.fills.map(fill => fill.color)).toEqual(['#3498db', '#9b59b6']);
+  expect(fightOn.strokes).toBe(1);
 });
 
 test('battle taps cannot select a friendly unit or mark an enemy during a fight', async ({ page }) => {
@@ -638,6 +796,52 @@ test('the battle settings pick the field: a glade, desert, or savanna, and the l
   await page.click('[data-sheet="battle-settings"] [data-battle-field="glade"]');
   const glade = await page.evaluate(() => ({ field: battle.field, sand: desertTiles.length, savanna: savannaTiles.length, units: settlers.length }));
   expect(glade).toEqual({ field: 'glade', sand: 0, savanna: 0, units: 1 });
+});
+
+test('small battlefield side and center zones are symmetric', async ({ page }) => {
+  await openBattle(page, 'small');
+  const result = await page.evaluate(() => {
+    const enc = getEncirclementZone();
+    const core = getCoreZone();
+    battle.layout = 'encirclement';
+    const encLeft = battleSide(enc.left - 1);
+    const encCenter = battleSide(game.WORLD_WIDTH / 2);
+    const encRight = battleSide(enc.right);
+    battle.layout = 'core';
+    const coreTop = battleSide(game.WORLD_WIDTH / 2, core.top - 1);
+    const coreCenter = battleSide(game.WORLD_WIDTH / 2, game.WORLD_HEIGHT / 2);
+    const coreBottom = battleSide(game.WORLD_WIDTH / 2, core.bottom);
+    return {
+      enc: [enc.left, enc.right, encLeft, encCenter, encRight, game.WORLD_WIDTH / 2],
+      core: [core.top, core.bottom, coreTop, coreCenter, coreBottom, game.WORLD_HEIGHT / 2]
+    };
+  });
+  expect(result.enc[0] + (result.enc[1] - result.enc[0]) / 2).toBe(result.enc[5]);
+  expect(result.enc.slice(2, 5)).toEqual(['red', 'green', 'red']);
+  expect(result.core[0] + (result.core[1] - result.core[0]) / 2).toBe(result.core[5]);
+  expect(result.core.slice(2, 5)).toEqual(['red', 'green', 'red']);
+  expect(result.enc[1] - result.enc[0]).toBeGreaterThan(0);
+  expect(result.core[1] - result.core[0]).toBeGreaterThan(0);
+});
+
+test('the unit preview never spawns an enemy at the top-left of a battlefield layout', async ({ page }) => {
+  const errors = await openBattle(page);
+  await page.click('[data-dock="battle-settings"]');
+  for (const layout of ['encirclement', 'core', 'classic']) {
+    await page.click(`[data-sheet="battle-settings"] [data-battle-layout="${layout}"]`);
+    await page.waitForTimeout(100);
+  }
+  await page.click('[data-dock="battle-settings"]');
+  await page.click('[data-battle-category="units"]');
+  await page.waitForTimeout(100);
+  const result = await page.evaluate(() => ({
+    settlers: settlers.length,
+    enemies: enemies.length,
+    lineup: battle.lineup.length,
+    layout: battle.layout
+  }));
+  expect(result).toEqual({ settlers: 0, enemies: 0, lineup: 0, layout: 'classic' });
+  expect(errors).toEqual([]);
 });
 
 test('ten taps on the battlefield heading activate the connected Backrooms maze without saving it', async ({ page }) => {
@@ -1712,6 +1916,106 @@ test('enemy fighters respect the 3/5 target limits', async ({ page }) => {
   expect(result).toEqual({ normalCount: 3, normalOtherCount: 1, bigCount: 5, bigOtherCount: 1 });
 });
 
+test('battle deployment overlay stays during fight without changing an existing unit side', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.preset = 'humans:sword';
+    battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    const entry = battle.lineup.find(e => e.side === 'red');
+    setBattleLayout('encirclement');
+    setBattleFieldHighlight('always');
+    startBattleFight();
+    const zone = getEncirclementZone();
+    const fillRect = ctx.fillRect;
+    let overlayDrawn = false;
+    ctx.fillRect = function (x, y, width, height) {
+      if (x === zone.left && y === 0 && width === zone.right - zone.left && height === game.WORLD_HEIGHT) overlayDrawn = true;
+      return fillRect.call(this, x, y, width, height);
+    };
+    try { render(); } finally { ctx.fillRect = fillRect; }
+    return {
+      phase: battle.phase,
+      zoneSide: battleSide(entry.x, entry.y),
+      unitSide: battleEntrySide(entry),
+      overlayDrawn
+    };
+  });
+  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'red', overlayDrawn: true });
+});
+
+test('panic speech interrupts old bubbles and uses faction phrases', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.preset = 'humans:sword';
+    battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    const modes = [];
+    for (const mode of ['battle', 'endless']) {
+      if (mode === 'endless') {
+        game.gameMode = 'endless';
+        window.sim.start('panic-voices-endless');
+        game.enemies = [createConfiguredEnemy({ x: townHall.x + 180, y: townHall.y }, 'raider')];
+      }
+      const settler = settlers[0], enemy = enemies[0];
+      settler.panic = true;
+      settler.say = { text: 'Old player phrase', until: game.pathTick + 500 };
+      settler.panicVoiceSpoken = false;
+      panic(settler, { dt: 1 / 60, tents: [] });
+
+      enemy.panic = true;
+      enemy.say = { text: 'Old enemy phrase', until: game.pathTick + 500 };
+      enemy.panicVoiceSpoken = false;
+      enemyPanic(enemy, 1 / 60);
+
+      const playerFaction = getPlayerFaction().id;
+      const playerPhrases = t(`voice.${playerFaction}.panic`).split('|');
+      const enemyFaction = enemyFactionOf(enemy.enemyKey).id;
+      const enemyPhrases = t(`voice.${enemyFaction}.panic`).split('|');
+      modes.push({
+        mode,
+        playerInterrupted: settler.say?.text !== 'Old player phrase',
+        playerInPhrases: playerPhrases.includes(settler.say?.text),
+        enemyInterrupted: enemy.say?.text !== 'Old enemy phrase',
+        enemyInPhrases: enemyPhrases.includes(enemy.say?.text),
+        playerVoiceOnce: settler.panicVoiceSpoken,
+        enemyVoiceOnce: enemy.panicVoiceSpoken
+      });
+    }
+    return modes;
+  });
+  for (const resultMode of result) {
+    expect(resultMode.playerInterrupted).toBe(true);
+    expect(resultMode.playerInPhrases).toBe(true);
+    expect(resultMode.enemyInterrupted).toBe(true);
+    expect(resultMode.enemyInPhrases).toBe(true);
+    expect(resultMode.playerVoiceOnce).toBe(true);
+    expect(resultMode.enemyVoiceOnce).toBe(true);
+  }
+});
+
+test('a panicking settler faces its escape direction, not a nearby enemy', async ({ page }) => {
+  await openBattle(page);
+  const facing = await page.evaluate(() => {
+    battle.preset = 'humans:sword';
+    battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    const settler = settlers[0], enemy = enemies[0];
+    settler.panic = true;
+    settler.fightTarget = enemy;
+    panic(settler, { dt: 1 / 60, tents: [] });
+    settler.lastX = settler.x + 5;
+    settler.lastY = settler.y;
+    tickAnimation(settler, 1 / 60);
+    return {
+      facing: settler.facing,
+      fightTargetCleared: settler.fightTarget === null
+    };
+  });
+  expect(facing.facing).toBeCloseTo(Math.PI, 1);
+  expect(facing.fightTargetCleared).toBe(true);
+});
+
 test('a fighting settler faces its movement direction instead of an enemy behind a wall', async ({ page }) => {
   await openBattle(page);
   const facing = await page.evaluate(() => {
@@ -1732,6 +2036,38 @@ test('a fighting settler faces its movement direction instead of an enemy behind
   });
   expect(facing.visible).toBe(false);
   expect(facing.facing).toBeCloseTo(-Math.PI / 2, 1);
+});
+
+test('a spear holds steady while its own wall blocks the enemy in battle', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    battle.preset = 'humans:spear';
+    battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    battle.preset = 'humans:sword';
+    battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    const spear = settlers[0], enemy = enemies[0];
+    const wall = createBuildingBlueprint('wall_stone', 20 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
+    buildings.push(wall);
+    invalidateAllPaths();
+    const startX = spear.x, startY = spear.y;
+    const tick = {
+      meleeFighting: new Map(), meleeOn: new Map(), meleeAngles: new Map(),
+      isWaveActive: false, tentAssault: false, defendersCount: 0
+    };
+    let maxMove = 0;
+    for (let i = 0; i < 60; i++) {
+      engageEnemy(spear, tick, enemy, enemy, 1 / 60);
+      maxMove = Math.max(maxMove, Math.hypot(spear.x - startX, spear.y - startY));
+    }
+    return {
+      maxMove: Math.round(maxMove),
+      moved: Math.hypot(spear.x - startX, spear.y - startY) > 1,
+      facingRight: Math.abs(spear.facing) < 0.1
+    };
+  });
+  expect(result.maxMove).toBeLessThanOrEqual(1);
+  expect(result.moved).toBe(false);
+  expect(result.facingRight).toBe(true);
 });
 
 test('melee units do not recoil while closing on a large enemy', async ({ page }) => {

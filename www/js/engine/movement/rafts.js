@@ -1,32 +1,33 @@
 // Settlers can use a dock's rafts to cross connected water, then return them after their work.
 
 import { GAME_CONFIG } from '../../content/configs/index.js';
-import { TILE_SIZE, game, getGridPos, getTileIndex, worldEpoch } from '../world/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerBlockedGrid, getSettlerReach, isTileBlockedForSettler } from './pathfinding.js';
+import { TILE_SIZE, game, getGridPos, getTileIndex, townHall, worldEpoch } from '../world/index.js';
+import { getReachDistanceToResource, getReachSteps, getSettlerBlockedGrid, getSettlerReach, isTileBlockedForSettler, isTownHallFootprintTile } from './pathfinding.js';
+
+/** @typedef {import('../world/types.js').Settler} Settler */
+/** @typedef {import('../world/types.js').Point} Point */
 
 let indexedWater = null;
 let indexedWaterStamp = '';
 let waterByKey = new Map();
 let waterComponents = new Map();
+let waterShoreTilesByComponent = new Map();
 let indexedLandStamp = '';
 let landComponents = new Int32Array(0);
 let landByWaterComponent = new Map();
 
 const RAFT_SHORE_TRANSITION_SECONDS = 0.35;
+const WATER_PATH_CACHE_LIMIT = 2;
+const WATER_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const LAND_NEIGHBOURS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+const waterPathCache = new Map();
 
 const tileKey = (x, y) => {
   const { gx, gy } = getGridPos(x, y);
   return `${gx},${gy}`;
 };
 const tileAt = (gx, gy) => ({ x: gx * TILE_SIZE + TILE_SIZE / 2, y: gy * TILE_SIZE + TILE_SIZE / 2 });
-const neighbours = (tile, map) => {
-  const out = [];
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const water = map.get(tileKey(tile.x + dx * TILE_SIZE, tile.y + dy * TILE_SIZE));
-    if (water) out.push(water);
-  }
-  return out;
-};
+const isNecromancerZombie = entity => entity.temporary !== undefined && entity.masterId !== undefined;
 
 function indexWater() {
   const first = game.waterTiles[0], last = game.waterTiles[game.waterTiles.length - 1];
@@ -36,6 +37,8 @@ function indexWater() {
   indexedWaterStamp = stamp;
   waterByKey = new Map(game.waterTiles.map(tile => [tileKey(tile.x, tile.y), tile]));
   waterComponents = new Map();
+  waterShoreTilesByComponent = new Map();
+  waterPathCache.clear();
   let component = 0;
   for (const start of game.waterTiles) {
     const key = tileKey(start.x, start.y);
@@ -44,7 +47,10 @@ function indexWater() {
     const queue = [start];
     waterComponents.set(key, component);
     for (let i = 0; i < queue.length; i++) {
-      for (const next of neighbours(queue[i], waterByKey)) {
+      const current = queue[i];
+      for (const [dx, dy] of WATER_DIRECTIONS) {
+        const next = waterByKey.get(tileKey(current.x + dx * TILE_SIZE, current.y + dy * TILE_SIZE));
+        if (!next) continue;
         const nextKey = tileKey(next.x, next.y);
         if (waterComponents.has(nextKey)) continue;
         waterComponents.set(nextKey, component);
@@ -52,6 +58,21 @@ function indexWater() {
       }
     }
   }
+  for (const water of game.waterTiles) {
+    const component = waterComponents.get(tileKey(water.x, water.y));
+    for (const [dx, dy] of WATER_DIRECTIONS) {
+      if (waterByKey.has(tileKey(water.x + dx * TILE_SIZE, water.y + dy * TILE_SIZE))) continue;
+      let shores = waterShoreTilesByComponent.get(component);
+      if (!shores) waterShoreTilesByComponent.set(component, shores = []);
+      shores.push(water);
+      break;
+    }
+  }
+}
+
+export function waterTileAt(x, y) {
+  indexWater();
+  return waterByKey.get(tileKey(x, y)) || null;
 }
 
 function indexLandComponents() {
@@ -99,7 +120,7 @@ function indexLandComponents() {
     let shores = landByWaterComponent.get(waterComponent);
     if (!shores) landByWaterComponent.set(waterComponent, shores = new Set());
     const { gx, gy } = getGridPos(water.x, water.y);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dx, dy] of WATER_DIRECTIONS) {
       const landComponent = getLandComponent(gx + dx, gy + dy);
       if (landComponent) shores.add(landComponent);
     }
@@ -111,23 +132,48 @@ function getLandComponent(gx, gy) {
   return landComponents[gy * game.COLS + gx];
 }
 
-function landComponentsNear(point, includeCenter = false) {
-  const components = new Set();
+function hallExitTiles() {
+  const hall = getGridPos(townHall.x, townHall.y);
+  const ring = Math.ceil((townHall.radius + 12) / TILE_SIZE) + 1;
+  const exits = [];
+  for (let gy = hall.gy - ring; gy <= hall.gy + ring; gy++) {
+    for (let gx = hall.gx - ring; gx <= hall.gx + ring; gx++) {
+      if (!isTileBlockedForSettler(gx, gy) &&
+          WATER_DIRECTIONS.some(([dx, dy]) => isTownHallFootprintTile(gx + dx, gy + dy))) {
+        exits.push({ gx, gy });
+      }
+    }
+  }
+  return exits;
+}
+
+function hasLandComponentNear(point, components) {
   const { gx, gy } = getGridPos(point.x, point.y);
-  if (includeCenter) {
-    const component = getLandComponent(gx, gy);
-    if (component) components.add(component);
+  const matches = (x, y) => {
+    const component = getLandComponent(x, y);
+    return component && (typeof components === 'number' ? component === components : components.has(component));
+  };
+  if (LAND_NEIGHBOURS.some(([dx, dy]) => matches(gx + dx, gy + dy))) return true;
+  return !game.plagueMode && isTownHallFootprintTile(gx, gy) &&
+    hallExitTiles().some(tile => matches(tile.gx, tile.gy));
+}
+
+function pointsShareLandComponent(first, second) {
+  const a = getGridPos(first.x, first.y);
+  const b = getGridPos(second.x, second.y);
+  for (const [adx, ady] of LAND_NEIGHBOURS) {
+    const component = getLandComponent(a.gx + adx, a.gy + ady);
+    if (!component) continue;
+    for (const [bdx, bdy] of LAND_NEIGHBOURS) {
+      if (getLandComponent(b.gx + bdx, b.gy + bdy) === component) return true;
+    }
   }
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const component = getLandComponent(gx + dx, gy + dy);
-    if (component) components.add(component);
-  }
-  return components;
+  return false;
 }
 
 function getLandApproach(water, reach) {
-  const candidates = [];
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  let best = null;
+  for (const [dx, dy] of WATER_DIRECTIONS) {
     const gx = Math.floor(water.x / TILE_SIZE) + dx, gy = Math.floor(water.y / TILE_SIZE) + dy;
     if (isTileBlockedForSettler(gx, gy)) continue;
     let steps = Infinity;
@@ -135,14 +181,15 @@ function getLandApproach(water, reach) {
       const distance = getReachSteps(path, gx, gy);
       if (distance >= 0 && distance < steps) steps = distance;
     }
-    if (steps < Infinity) candidates.push({ ...tileAt(gx, gy), steps });
+    if (steps < Infinity && (!best || steps < best.steps)) best = { ...tileAt(gx, gy), steps };
   }
-  return candidates.sort((a, b) => a.steps - b.steps)[0] || null;
+  return best;
 }
 
 function getTargetReaches(targetX, targetY) {
   const { gx, gy } = getGridPos(targetX, targetY);
-  const startTiles = isTileBlockedForSettler(gx, gy)
+  const startTiles = !game.plagueMode && isTownHallFootprintTile(gx, gy) ? hallExitTiles()
+    : isTileBlockedForSettler(gx, gy)
     ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
       .map(([dx, dy]) => ({ gx: gx + dx, gy: gy + dy }))
       .filter(tile => !isTileBlockedForSettler(tile.gx, tile.gy))
@@ -158,20 +205,36 @@ function waterPathsFrom(from) {
   const start = waterByKey.get(tileKey(from.x, from.y));
   if (!start) return null;
   const startKey = tileKey(start.x, start.y);
+  const cached = waterPathCache.get(startKey);
+  if (cached) {
+    waterPathCache.delete(startKey);
+    waterPathCache.set(startKey, cached);
+    return cached;
+  }
   const previous = /** @type {Map<string, string | null>} */ (new Map([[startKey, null]]));
   const distance = new Map([[startKey, 0]]);
-  const queue = [start];
+  const queue = [{ tile: start, steps: 0 }];
   for (let i = 0; i < queue.length; i++) {
-    for (const next of neighbours(queue[i], waterByKey)) {
+    const { tile: current, steps } = queue[i];
+    const currentKey = tileKey(current.x, current.y);
+    const nextDistance = steps + 1;
+    for (const [dx, dy] of WATER_DIRECTIONS) {
+      const next = waterByKey.get(tileKey(current.x + dx * TILE_SIZE, current.y + dy * TILE_SIZE));
+      if (!next) continue;
       const key = tileKey(next.x, next.y);
       if (previous.has(key)) continue;
-      const parentKey = tileKey(queue[i].x, queue[i].y);
-      previous.set(key, parentKey);
-      distance.set(key, (distance.get(parentKey) || 0) + 1);
-      queue.push(next);
+      previous.set(key, currentKey);
+      distance.set(key, nextDistance);
+      queue.push({ tile: next, steps: nextDistance });
     }
   }
-  return { previous, distance };
+  const routes = { previous, distance };
+  waterPathCache.set(startKey, routes);
+  if (waterPathCache.size > WATER_PATH_CACHE_LIMIT) {
+    const oldestKey = waterPathCache.keys().next().value;
+    if (oldestKey !== undefined) waterPathCache.delete(oldestKey);
+  }
+  return routes;
 }
 
 function waterPath(routes, to) {
@@ -222,6 +285,14 @@ export function getRaftApproachPoint(settler, target) {
   return candidates.sort((a, b) => a.score - b.score)[0] || null;
 }
 
+export function getRaftWorkTarget(raft) {
+  const dock = raft.dock;
+  return dock && game.buildings.includes(dock) && dock.type === 'dock' && dock.pierWater &&
+    Math.hypot(raft.x - dock.pierWater.x, raft.y - dock.pierWater.y) <= TILE_SIZE / 2
+    ? dock
+    : raft;
+}
+
 function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   indexWater();
   if (!game.rafts.length || !game.waterTiles.length) return null;
@@ -239,8 +310,7 @@ function planRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     const routes = waterPathsFrom(source.water);
     if (!routes) continue;
     let shore = null;
-    for (const water of game.waterTiles) {
-      if (waterComponents.get(tileKey(water.x, water.y)) !== component) continue;
+    for (const water of waterShoreTilesByComponent.get(component) || []) {
       const waterSteps = routes.distance.get(tileKey(water.x, water.y));
       if (waterSteps === undefined) continue;
       const land = getLandApproach(water, targetReach);
@@ -263,7 +333,12 @@ function planRaftDockReturn(settler, raft, dock, targetX, targetY) {
   const dockWater = dock.pierWater && waterByKey.get(tileKey(dock.pierWater.x, dock.pierWater.y));
   if (!dockWater) return null;
   const reach = getSettlerReach(settler, true);
-  const source = sourceFor(raft, reach);
+  const trip = settler.raftTrip;
+  const currentWater = waterByKey.get(tileKey(raft.x, raft.y));
+  const source = sourceFor(raft, reach) ||
+    (settler.onRaft && trip?.raft === raft && trip.stage === 'working' && trip.originLand && currentWater
+      ? { dock, water: currentWater, land: trip.originLand }
+      : null);
   if (!source) return null;
   const route = waterPath(waterPathsFrom(source.water), dockWater);
   if (!route) return null;
@@ -271,6 +346,125 @@ function planRaftDockReturn(settler, raft, dock, targetX, targetY) {
   const land = getLandApproach({ x: dock.x, y: dock.y }, targetReach);
   if (!land) return null;
   return { raft, source, shore: { water: dockWater, land }, route, score: route.length };
+}
+
+/** @param {Settler} settler */
+function raftCompanions(settler) {
+  return game.settlers.filter(pet => pet.raftCompanionId === settler.id);
+}
+
+/** @param {Settler} pet */
+function releaseRaftCompanion(pet) {
+  pet.onRaft = false;
+  delete pet.raftCompanionId;
+  pet.path = null;
+}
+
+/** @param {Settler} settler */
+function releaseRaftCompanions(settler) {
+  for (const pet of raftCompanions(settler)) releaseRaftCompanion(pet);
+}
+
+/** @param {Settler} settler @param {Point} land */
+function attachRaftCompanions(settler, land) {
+  const { gx, gy } = getGridPos(land.x, land.y);
+  for (const pet of game.settlers) {
+    if (pet === settler || pet.role !== 'pet' || !['dog', 'beast'].includes(pet.type) ||
+        pet.hp <= 0 || pet.isPossessed || pet.raftCompanionId === settler.id ||
+        (pet.raftCompanionId != null && pet.raftCompanionId !== settler.id)) continue;
+    const keeper = game.settlers
+      .filter(o => (o.role === 'soldier' || o.role === 'archer') && !o.leaving && o.hp > 0)
+      .reduce((best, candidate) =>
+        !best || Math.hypot(candidate.x - pet.x, candidate.y - pet.y) < Math.hypot(best.x - pet.x, best.y - pet.y)
+          ? candidate : best, /** @type {Settler | null} */ (null));
+    if (keeper !== settler || Math.hypot(settler.x - pet.x, settler.y - pet.y) >= 20 * TILE_SIZE) continue;
+    if (getReachSteps(getSettlerReach(pet, true), gx, gy) < 0) continue;
+    pet.raftCompanionId = settler.id;
+    pet.petSleep = 0;
+    pet.petHealing = false;
+    pet.petHealHome = null;
+    pet.petHealSpot = null;
+  }
+}
+
+/**
+ * @param {Settler} settler
+ * @param {{ originLand: Point }} trip
+ * @param {number} dt
+ * @param {(entity: Settler, x: number, y: number, speed: number, dt: number) => void} walkOnLand
+ */
+function moveRaftCompanionsToOrigin(settler, trip, dt, walkOnLand) {
+  attachRaftCompanions(settler, trip.originLand);
+  let ready = true;
+  for (const pet of raftCompanions(settler)) {
+    if (pet.hp <= 0 || pet.isPossessed) {
+      releaseRaftCompanion(pet);
+      continue;
+    }
+    if (Math.hypot(pet.x - trip.originLand.x, pet.y - trip.originLand.y) > 28) {
+      walkOnLand(pet, trip.originLand.x, trip.originLand.y, pet.speed, dt);
+      if (Math.hypot(pet.x - trip.originLand.x, pet.y - trip.originLand.y) > 28) ready = false;
+    }
+  }
+  return ready;
+}
+
+/** @param {Settler} settler */
+function syncRaftCompanions(settler) {
+  const trip = settler.raftTrip;
+  if (!trip) return;
+  const sideOffset = 20;
+  const angle = Number.isFinite(trip.raft.angle) ? trip.raft.angle : 0;
+  for (const pet of raftCompanions(settler)) {
+    if (pet.hp <= 0 || pet.isPossessed) {
+      releaseRaftCompanion(pet);
+      continue;
+    }
+    const side = pet.id % 2 ? 1 : -1;
+    const oldX = pet.x, oldY = pet.y;
+    pet.x = settler.x - Math.sin(angle) * sideOffset * side;
+    pet.y = settler.y + Math.cos(angle) * sideOffset * side;
+    pet.aimVx = pet.x - oldX;
+    pet.aimVy = pet.y - oldY;
+    pet.onRaft = true;
+    pet.path = null;
+  }
+}
+
+function startRaftTripToWater(settler, targetX, targetY) {
+  indexWater();
+  const destination = waterByKey.get(tileKey(targetX, targetY));
+  if (!destination) return false;
+  const reach = getSettlerReach(settler, true);
+  let best = null;
+  for (const raft of game.rafts) {
+    if (hasRaftDismantleOrder(raft) || (raft.passenger && raft.passenger !== settler)) continue;
+    const source = sourceFor(raft, reach);
+    if (!source) continue;
+    const routes = waterPathsFrom(source.water);
+    const route = waterPath(routes, destination);
+    if (!route) continue;
+    const score = source.land.steps + (routes.distance.get(tileKey(destination.x, destination.y)) || 0);
+    if (!best || score < best.score) best = { raft, source, route, score };
+  }
+  if (!best) return false;
+  const { raft, source, route } = best;
+  raft.passenger = settler;
+  raft.currentPassengerId = settler.id;
+  settler.raftTrip = {
+    raft,
+    dock: source.dock,
+    originWater: { x: source.water.x, y: source.water.y },
+    originLand: { x: source.land.x, y: source.land.y },
+    shore: null,
+    waterPath: route.map(tile => ({ x: tile.x, y: tile.y })),
+    waterIndex: 0,
+    stage: 'approach',
+    target: { x: targetX, y: targetY },
+    waterTarget: true
+  };
+  attachRaftCompanions(settler, source.land);
+  return true;
 }
 
 function targetIsOnDockLand(dock, target) {
@@ -281,31 +475,57 @@ function targetIsOnDockLand(dock, target) {
 
 function targetIsOnTripOriginLand(trip, target) {
   indexLandComponents();
-  const origin = landComponentsNear(trip.originLand, true);
-  const destination = landComponentsNear(target, true);
-  return [...destination].some(component => origin.has(component));
+  return pointsShareLandComponent(trip.originLand, target);
 }
 
-export function canReachByRaft(settler, target) {
-  const availableRafts = game.rafts.filter(raft => (!raft.passenger || raft.passenger === settler) && !hasRaftDismantleOrder(raft));
-  if (!availableRafts.length || !game.waterTiles.length) return false;
+function targetIsOnSettlerLand(settler, target) {
+  indexLandComponents();
+  return pointsShareLandComponent(settler, target);
+}
+
+export function canReachByRaft(settler, target, ignorePassenger = false) {
+  if (settler.role === 'pet' || settler.ghostly || isNecromancerZombie(settler)) return false;
+  if (!game.rafts.length || !game.waterTiles.length) return false;
   indexWater();
   indexLandComponents();
-  const sourceLand = landComponentsNear(settler, true);
-  const targetLand = landComponentsNear(target, true);
-  if (!sourceLand.size || !targetLand.size) return false;
-  for (const raft of availableRafts) {
-    const dock = game.buildings.includes(raft.dock) && raft.dock.type === 'dock' ? raft.dock : null;
+  const targetWater = waterByKey.get(tileKey(target.x, target.y));
+  if (targetWater) {
+    const currentRaft = settler.onRaft && settler.raftTrip && settler.raftTrip.raft;
+    const targetComponent = waterComponents.get(tileKey(targetWater.x, targetWater.y));
+    const currentWater = currentRaft && nearestWater(currentRaft);
+    if (currentWater && targetComponent &&
+        waterComponents.get(tileKey(currentWater.x, currentWater.y)) === targetComponent) return true;
+    const start = getGridPos(settler.x, settler.y);
+    const reach = !game.plagueMode && isTownHallFootprintTile(start.gx, start.gy)
+      ? getTargetReaches(settler.x, settler.y)
+      : getSettlerReach(settler, true);
+    for (const raft of game.rafts) {
+      if (hasRaftDismantleOrder(raft) || (!ignorePassenger && raft.passenger && raft.passenger !== settler)) continue;
+      // For a planned order, a raft already in use can be collected once it is back at its dock.
+      const dock = ignorePassenger && game.buildings.includes(raft.dock) ? raft.dock : null;
+      const source = sourceFor(raft, reach) ||
+        (dock?.pierWater && sourceFor({ ...raft, ...dock.pierWater }, reach));
+      if (!source || waterComponents.get(tileKey(source.water.x, source.water.y)) !== targetComponent) continue;
+      const sourceGrid = getGridPos(source.land.x, source.land.y);
+      const sourceLand = getLandComponent(sourceGrid.gx, sourceGrid.gy);
+      if (sourceLand && hasLandComponentNear(settler, sourceLand)) return true;
+    }
+    return false;
+  }
+  const currentRaft = settler.onRaft && settler.raftTrip && settler.raftTrip.raft;
+  if (currentRaft) {
+    const currentWater = nearestWater(currentRaft);
+    const component = currentWater && waterComponents.get(tileKey(currentWater.x, currentWater.y));
+    const shores = component && landByWaterComponent.get(component);
+    return !!shores && hasLandComponentNear(target, shores);
+  }
+  for (const raft of game.rafts) {
+    if (hasRaftDismantleOrder(raft) || (!ignorePassenger && raft.passenger && raft.passenger !== settler)) continue;
     const water = waterByKey.get(tileKey(raft.x, raft.y)) ||
-      (dock && dock.pierWater ? waterByKey.get(tileKey(dock.pierWater.x, dock.pierWater.y)) : null);
-    if (!water) continue;
-    const waterComponent = waterComponents.get(tileKey(water.x, water.y));
-    const shores = waterComponent && landByWaterComponent.get(waterComponent);
-    if (!shores) continue;
-    const atDock = dock && dock.pierWater && tileKey(water.x, water.y) === tileKey(dock.pierWater.x, dock.pierWater.y);
-    const boardLand = landComponentsNear(atDock ? dock : water);
-    if ([...boardLand].some(component => sourceLand.has(component)) &&
-        [...targetLand].some(component => shores.has(component))) return true;
+      (raft.dock && raft.dock.pierWater && waterByKey.get(tileKey(raft.dock.pierWater.x, raft.dock.pierWater.y)));
+    const component = water && waterComponents.get(tileKey(water.x, water.y));
+    const shores = component && landByWaterComponent.get(component);
+    if (shores && hasLandComponentNear(settler, shores) && hasLandComponentNear(target, shores)) return true;
   }
   return false;
 }
@@ -339,8 +559,13 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
   }
   const { raft, source, shore, route } = plan;
   const previousRaft = previousTrip && previousTrip.raft;
-  if (previousRaft && previousRaft !== raft && previousRaft.passenger === settler) previousRaft.passenger = null;
+  const alreadyAboard = !!(settler.onRaft && previousTrip && previousTrip.raft === raft);
+  if (previousRaft && previousRaft !== raft) {
+    if (previousRaft.passenger === settler) previousRaft.passenger = null;
+    if (previousRaft.currentPassengerId === settler.id) delete previousRaft.currentPassengerId;
+  }
   raft.passenger = settler;
+  raft.currentPassengerId = settler.id;
   settler.raftTrip = {
     raft,
     dock: source.dock,
@@ -349,10 +574,11 @@ function startRaftTrip(settler, targetX, targetY, preferredRaft = null) {
     shore: { x: shore.land.x, y: shore.land.y },
     waterPath: route.map(tile => ({ x: tile.x, y: tile.y })),
     waterIndex: 0,
-    stage: 'approach',
+    stage: alreadyAboard ? 'outbound' : 'approach',
     target: { x: targetX, y: targetY },
     returningHome
   };
+  if (!alreadyAboard) attachRaftCompanions(settler, source.land);
   return true;
 }
 
@@ -363,6 +589,7 @@ function setPassengerPosition(settler, raft, dx, dy) {
   settler.onRaft = true;
   settler.aimVx = settler.x - oldX;
   settler.aimVy = settler.y - oldY;
+  syncRaftCompanions(settler);
 }
 
 function startShoreTransition(trip, stage, from, to) {
@@ -387,6 +614,7 @@ function tickShoreTransition(settler, trip, dt) {
     settler.aimVx = (settler.x - oldX) / (dt * 60);
     settler.aimVy = (settler.y - oldY) / (dt * 60);
   }
+  syncRaftCompanions(settler);
   return progress >= 1;
 }
 
@@ -421,12 +649,18 @@ function sail(settler, dt) {
   return index >= path.length;
 }
 
-function nearestFreeLanding(water, settler) {
+function landingCanReachTarget(land, targetReaches) {
+  if (!targetReaches) return true;
+  const { gx, gy } = getGridPos(land.x, land.y);
+  return targetReaches.some(reach => getReachSteps(reach, gx, gy) >= 0);
+}
+
+function nearestFreeLanding(water, settler, targetReaches) {
   const candidates = [];
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const gx = Math.floor(water.x / TILE_SIZE) + dx, gy = Math.floor(water.y / TILE_SIZE) + dy;
     const land = tileAt(gx, gy);
-    if (isFreeLanding(land, settler)) candidates.push(land);
+    if (isFreeLanding(land, settler) && landingCanReachTarget(land, targetReaches)) candidates.push(land);
   }
   return candidates.sort((a, b) => Math.hypot(a.x - settler.x, a.y - settler.y) - Math.hypot(b.x - settler.x, b.y - settler.y))[0] || null;
 }
@@ -435,11 +669,15 @@ function isFreeLanding(land, settler) {
   const { gx, gy } = getGridPos(land.x, land.y);
   if (isTileBlockedForSettler(gx, gy)) return false;
   return !game.settlers.some(other => other !== settler &&
+    other.raftCompanionId !== settler.id &&
     Math.hypot(other.x - land.x, other.y - land.y) < (other.radius || 10) + 10);
 }
 
-function landingAtWater(water, settler, preferred) {
-  return preferred && isFreeLanding(preferred, settler) ? preferred : nearestFreeLanding(water, settler);
+function landingAtWater(water, settler, preferred, target) {
+  const targetReaches = target ? getTargetReaches(target.x, target.y) : null;
+  return preferred && isFreeLanding(preferred, settler) && landingCanReachTarget(preferred, targetReaches)
+    ? preferred
+    : nearestFreeLanding(water, settler, targetReaches);
 }
 
 function finishTrip(settler, water, land) {
@@ -452,6 +690,8 @@ function finishTrip(settler, water, land) {
   settler.path = null;
   settler.onRaft = false;
   settler.raftTrip = null;
+  releaseRaftCompanions(settler);
+  if (trip.returningHome || targetIsOnDockLand(trip.dock, trip.target)) delete raft.currentPassengerId;
 }
 
 function finishOutboundTrip(settler, trip) {
@@ -465,13 +705,17 @@ function finishOutboundTrip(settler, trip) {
   } else if (targetIsOnDockLand(trip.dock, trip.target)) {
     const completedTrip = settler.raftTrip;
     returnRaftToDock(settler);
-    if (settler.raftTrip !== completedTrip && settler.raftTrip && settler.raftTrip.returningHome) return true;
+    if (settler.raftTrip !== completedTrip && settler.raftTrip && settler.raftTrip.returningHome) {
+      for (const pet of raftCompanions(settler)) pet.onRaft = false;
+      return true;
+    }
     trip.stage = 'working';
     trip.behaviour = null;
   } else {
     trip.stage = 'working';
     trip.behaviour = null;
   }
+  if (settler.raftTrip === trip || !settler.raftTrip) releaseRaftCompanions(settler);
   return false;
 }
 
@@ -492,9 +736,76 @@ export function createDockRaft(dock) {
   return true;
 }
 
+function nearestRaftWreckLocation(raft) {
+  indexWater();
+  const origin = getGridPos(raft.x, raft.y);
+  const maxRadius = Math.max(game.COLS, game.ROWS);
+  for (let radius = 0; radius <= maxRadius; radius++) {
+    const candidates = [];
+    for (let gy = origin.gy - radius; gy <= origin.gy + radius; gy++) {
+      for (let gx = origin.gx - radius; gx <= origin.gx + radius; gx++) {
+        if (Math.max(Math.abs(gx - origin.gx), Math.abs(gy - origin.gy)) !== radius ||
+            isTileBlockedForSettler(gx, gy) || waterByKey.has(`${gx},${gy}`)) continue;
+        if (game.raftWrecks.some(wreck => {
+          const position = getGridPos(wreck.x, wreck.y);
+          return position.gx === gx && position.gy === gy;
+        })) continue;
+        const point = tileAt(gx, gy);
+        if (game.settlers.some(settler => settler !== raft.passenger && settler.hp > 0 &&
+            Math.hypot(settler.x - point.x, settler.y - point.y) < (settler.radius || 10) + 10)) continue;
+        candidates.push(point);
+      }
+    }
+    if (candidates.length) {
+      return candidates.sort((a, b) =>
+        Math.hypot(a.x - raft.x, a.y - raft.y) - Math.hypot(b.x - raft.x, b.y - raft.y)
+      )[0];
+    }
+  }
+  return null;
+}
+
+export function destroyLostRaft(raft) {
+  const index = game.rafts.indexOf(raft);
+  if (index < 0) return false;
+  const location = nearestRaftWreckLocation(raft);
+  const passenger = raft.passenger;
+  const cost = GAME_CONFIG.buildings.dock.raft.cost;
+  const yieldItems = Object.fromEntries(Object.entries(cost)
+    .map(/** @returns {[string, number]} */ ([item, amount]) => [item, Math.floor(amount / 2)])
+    .filter(([, amount]) => amount > 0));
+  game.rafts.splice(index, 1);
+  game.craftOrders = game.craftOrders.filter(order => order.raft !== raft);
+  if (passenger && passenger.raftTrip?.raft === raft) {
+    passenger.raftTrip = null;
+    passenger.onRaft = false;
+    releaseRaftCompanions(passenger);
+  }
+  raft.passenger = null;
+  if (location) {
+    const def = GAME_CONFIG.mapResources.raft_wreck;
+    game.raftWrecks.push({
+      ...location,
+      hp: def.hp,
+      maxHp: def.hp,
+      priority: 0,
+      yield: yieldItems
+    });
+  }
+  return true;
+}
+
 export function isRaftNeededForSettlerReturn(raft) {
   return game.settlers.some(settler => settler.hp > 0 && settler.raftTrip &&
     settler.raftTrip.stage === 'working' && settler.raftTrip.raft === raft);
+}
+
+export function destroyOrphanedRafts() {
+  for (const raft of [...game.rafts]) {
+    const passengerId = raft.passenger?.id ?? raft.currentPassengerId;
+    if (passengerId === undefined || game.settlers.some(settler => settler.id === passengerId && settler.hp > 0)) continue;
+    destroyLostRaft(raft);
+  }
 }
 
 export function returnRaftToDock(settler) {
@@ -502,7 +813,7 @@ export function returnRaftToDock(settler) {
   if (!trip || trip.stage === 'returning') return;
   const dock = trip.dock;
   if (!game.buildings.includes(dock) || dock.type !== 'dock') {
-    settler.raftTrip = null;
+    if (trip.stage === 'working') startRaftTrip(settler, trip.originLand.x, trip.originLand.y);
     return;
   }
   if (trip.raft.passenger && trip.raft.passenger !== settler) return;
@@ -510,8 +821,10 @@ export function returnRaftToDock(settler) {
   if (!plan) return;
   const previousRaft = trip.raft;
   const { raft, source, shore, route } = plan;
+  const alreadyAboard = !!(settler.onRaft && trip.stage === 'working');
   if (previousRaft !== raft && previousRaft.passenger === settler) previousRaft.passenger = null;
   raft.passenger = settler;
+  raft.currentPassengerId = settler.id;
   settler.raftTrip = {
     raft,
     dock,
@@ -520,10 +833,11 @@ export function returnRaftToDock(settler) {
     shore: { x: shore.land.x, y: shore.land.y },
     waterPath: route.map(tile => ({ x: tile.x, y: tile.y })),
     waterIndex: 0,
-    stage: 'approach',
+    stage: alreadyAboard ? 'outbound' : 'approach',
     target: { x: dock.x, y: dock.y },
     returningHome: true
   };
+  if (!alreadyAboard) attachRaftCompanions(settler, source.land);
 }
 
 export function tickRaftTrip(settler, dt, walkOnLand) {
@@ -533,15 +847,18 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
   if (!game.rafts.includes(raft) || !game.settlers.includes(settler)) {
     settler.raftTrip = null;
     settler.onRaft = false;
+    releaseRaftCompanions(settler);
     if (raft.passenger === settler) raft.passenger = null;
     return false;
   }
   if (trip.stage === 'working') return false;
   if (trip.stage === 'approach') {
+    const companionsReady = moveRaftCompanionsToOrigin(settler, trip, dt, walkOnLand);
     if (Math.hypot(trip.originLand.x - settler.x, trip.originLand.y - settler.y) > 8) {
       walkOnLand(settler, trip.originLand.x, trip.originLand.y, settler.speed, dt);
       return true;
     }
+    if (!companionsReady) return true;
     startShoreTransition(trip, 'boarding', settler, raft);
     return true;
   }
@@ -557,7 +874,13 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
     return true;
   }
   if (trip.stage === 'outbound' && sail(settler, dt)) {
-    const landing = landingAtWater(raft, settler, trip.shore);
+    if (trip.waterTarget) {
+      trip.stage = 'working';
+      settler.onRaft = true;
+      raft.passenger = settler;
+      return true;
+    }
+    const landing = landingAtWater(raft, settler, trip.shore, trip.target);
     if (!landing) return true;
     trip.shore = landing;
     raft.homeX = raft.x;
@@ -574,9 +897,10 @@ export function tickRaftTrip(settler, dt, walkOnLand) {
       raft.passenger = null;
       settler.raftTrip = null;
       settler.onRaft = false;
+      releaseRaftCompanions(settler);
       return false;
     }
-    const land = landingAtWater(water, settler, preferred);
+    const land = landingAtWater(water, settler, preferred, trip.target);
     if (!land) return true;
     trip.landingWater = water;
     settler.onRaft = false;
@@ -608,25 +932,86 @@ function nearestWater(point) {
 
 export function moveEntityByRaft(entity, targetX, targetY, speed, isEnemy, dt, walkOnLand) {
   const raftMode = game.gameMode === 'endless' || (game.gameMode === 'menu' && game.menuScene === 'islands');
-  if (isEnemy || !raftMode || entity.ghostly || entity.role === undefined) return false;
+  if (isEnemy || !raftMode || entity.ghostly || entity.role === undefined || entity.role === 'pet' || isNecromancerZombie(entity)) return false;
+  indexWater();
+  const targetWater = waterByKey.get(tileKey(targetX, targetY));
+  if (entity.onRaft && entity.raftTrip && (entity.isPossessed || entity.orderSpot || entity.order?.kind === 'walk')) {
+    const trip = entity.raftTrip;
+    const targetKey = targetWater ? tileKey(targetWater.x, targetWater.y) : null;
+    const storedTargetKey = trip.target && tileKey(trip.target.x, trip.target.y);
+    if (targetKey && trip.waterTarget && targetKey === storedTargetKey) {
+      if (trip.stage !== 'working') tickRaftTrip(entity, dt, walkOnLand);
+      return true;
+    }
+    if (!targetKey && !trip.waterTarget && storedTargetKey === tileKey(targetX, targetY) && trip.stage !== 'working') {
+      tickRaftTrip(entity, dt, walkOnLand);
+      return true;
+    }
+    const start = nearestWater(trip.raft);
+    const routes = start && waterPathsFrom(start);
+    if (!routes) return true;
+    if (targetWater) {
+      const route = waterPath(routes, targetWater);
+      if (!route) return true;
+      trip.target = { x: targetX, y: targetY };
+      trip.waterTarget = true;
+      trip.waterPath = route.map(tile => ({ x: tile.x, y: tile.y }));
+      trip.waterIndex = 0;
+      trip.stage = 'outbound';
+      tickRaftTrip(entity, dt, walkOnLand);
+      return true;
+    }
+    const targetReaches = getTargetReaches(targetX, targetY);
+    let shore = null;
+    const component = waterComponents.get(tileKey(start.x, start.y));
+    for (const water of waterShoreTilesByComponent.get(component) || []) {
+      const waterSteps = routes.distance.get(tileKey(water.x, water.y));
+      if (waterSteps === undefined) continue;
+      const land = getLandApproach(water, targetReaches);
+      if (!land) continue;
+      const score = waterSteps + land.steps;
+      if (!shore || score < shore.score) shore = { water, land, score };
+    }
+    if (!shore) return true;
+    const route = waterPath(routes, shore.water);
+    if (!route) return true;
+    trip.target = { x: targetX, y: targetY };
+    trip.waterTarget = false;
+    trip.shore = { x: shore.land.x, y: shore.land.y };
+    trip.waterPath = route.map(tile => ({ x: tile.x, y: tile.y }));
+    trip.waterIndex = 0;
+    trip.stage = 'outbound';
+    tickRaftTrip(entity, dt, walkOnLand);
+    return true;
+  }
   if (entity.raftTrip) {
     if (entity.raftTrip.stage !== 'working') {
       tickRaftTrip(entity, dt, walkOnLand);
       return true;
     }
-    if (getReachDistanceToResource(getSettlerReach(entity), { x: targetX, y: targetY }) !== Infinity) return false;
+    if (getReachDistanceToResource(getSettlerReach(entity), { x: targetX, y: targetY }) !== Infinity ||
+        (!entity.onRaft && targetIsOnSettlerLand(entity, { x: targetX, y: targetY }))) return false;
+    if (targetWater && startRaftTripToWater(entity, targetX, targetY)) {
+      tickRaftTrip(entity, dt, walkOnLand);
+      return true;
+    }
     if (!startRaftTrip(entity, targetX, targetY)) return false;
     tickRaftTrip(entity, dt, walkOnLand);
     return true;
   }
   const reach = getSettlerReach(entity);
   if (getReachDistanceToResource(reach, { x: targetX, y: targetY }) !== Infinity) return false;
+  if (targetWater && startRaftTripToWater(entity, targetX, targetY)) {
+    tickRaftTrip(entity, dt, walkOnLand);
+    return true;
+  }
   if (!startRaftTrip(entity, targetX, targetY)) return false;
   tickRaftTrip(entity, dt, walkOnLand);
   return true;
 }
 
 export function moveEntityWithRaft(entity, raft, targetX, targetY, dt, walkOnLand) {
+  if (entity.role === 'pet' || entity.ghostly || isNecromancerZombie(entity)) return false;
   if (!game.rafts.includes(raft) || (raft.passenger && raft.passenger !== entity)) return false;
   if (entity.raftTrip) {
     if (entity.raftTrip.stage === 'working') return false;

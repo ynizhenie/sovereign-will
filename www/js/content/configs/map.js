@@ -39,6 +39,7 @@ export const mapConfig = {
     pebble: { list: 'pebbles', hp: 1, yield: { stone: 1 }, regrow: 'anywhere', work: { pickup: true } },
     // a piece of a felled tree's log (#298): picked up, its own yield (its share of the tree's wood); no regrowth
     log: { list: 'logs', hp: 1, yield: { wood: 1 }, work: { pickup: true } },
+    raft_wreck: { list: 'raftWrecks', tool: 'axe', hp: 12, yield: { wood: 2, rope: 1 }, work: { seconds: 6 } },
     // what a fallen enemy dropped (#210): picked up like a stick; its yield and items are its own
     loot: { list: 'loot', hp: 1, yield: {}, work: { pickup: true } },
     grass: { list: 'grassList', hp: 1, yield: { herbs: 1 }, bonusChoice: { chance: 0.5, items: ['wheatSeeds', 'riceSeeds'] }, regrow: 'forest', work: { seconds: 1.5 } },
@@ -47,7 +48,9 @@ export const mapConfig = {
     // boars are hunted rather than worked (see huntBoar); this is what one gives.
     // wary: how close a unit can get before a calm boar bolts (see tickBoars).
     // (#298) hp 30, hit for an item's damage (no ×2 any more): not down in one blow, but by an arrow or iron
-    boar: { list: 'boars', hp: 30, yield: { rawMeat: 6, leather: 2 }, clearsPath: true,
+    // after a hit, wait regenerationDelay seconds, then recover regenerationPerSecond hp per second
+    boar: { list: 'boars', hp: 30, regenerationDelay: 30, regenerationPerSecond: 1,
+      yield: { rawMeat: 6, leather: 2 }, clearsPath: true,
       // wary: backs off from a unit this close, at waryFleeSpeed (slower than settlers, so it can be
       // caught); fleeSpeed: its sprint once it's actually hit
       wary: 100, waryFleeSpeed: 0.6, fleeSpeed: 1.35,
@@ -122,6 +125,7 @@ export const mapConfig = {
     oreSpawnerRadius: 3,
 
     boars: { min: 3, max: 8 },
+    raftWrecks: { min: 0, max: 2 },
 
     rockClusters: { min: 1, max: 20 },
     rockClusterWidth: { min: 1, max: 10 },

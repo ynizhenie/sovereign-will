@@ -1,16 +1,17 @@
-// The battle's panel: units and buildings by faction, what to place, armour and shield; its buttons
+// The battle's panel: units and buildings by faction, nature tools, what to place, and the settings
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
-import { closeSheet, escapeHtml, hidePlacing, iconHtml, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
+import { closeSheet, escapeHtml, hidePlacing, iconHtml, renderEnvironmentPalette, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
 import { isRangedWeapon } from '../../domains/colony/equipment/index.js';
 import { camera, drawingOn, getBaseScale, onTap, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setBattleColor, sides } from '../../domains/factions/index.js';
 import { showMenuScreen } from '../menu/index.js';
 import { battlePresetLabel, bigPresetOf, getBattleBuildings, getBattlePresets } from './battle.roster.js';
-import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBattleUnit, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
+import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBattleUnit, restoreBattleChoices, saveBattleChoices, setBattleDifficulty, setBattleField, setBattleFieldHighlight, setBattleFieldSize, setBattleLayout, setBattleLevel, setBattleLook, startBattleMode } from './battle.setup.js';
 import { cancelBattleFight, startBattleFight } from './battle.rules.js';
 import { drawSettlers, forgetUnitPictures, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
+import { BATTLE_NATURE_TOOLS } from './battle.nature.js';
 
 let secretFieldClicks = 0;
 let lastSecretFieldClick = 0;
@@ -92,6 +93,13 @@ export function renderBattlePanel() {
     b.classList.toggle('on', inSettings && selected);
     if (inSettings) /** @type {HTMLButtonElement} */ (b).disabled = battle.phase !== 'setup';
   });
+  document.querySelectorAll('[data-battle-layout]').forEach(b => {
+    const selected = b.dataset.battleLayout === battle.layout;
+    const inSettings = !!b.closest('[data-sheet="battle-settings"]');
+    b.classList.toggle('active', !inSettings && selected);
+    b.classList.toggle('on', inSettings && selected);
+    if (inSettings) /** @type {HTMLButtonElement} */ (b).disabled = battle.phase !== 'setup';
+  });
   document.querySelectorAll('[data-battle-highlight]').forEach(b => b.classList.toggle('on', b.dataset.battleHighlight === battle.fieldHighlight));
   document.querySelectorAll('[data-battle-difficulty]').forEach(b => {
     const selected = b.dataset.battleDifficulty === battle.difficulty;
@@ -109,7 +117,7 @@ export function renderBattlePanel() {
   panel.dataset.category = battle.category;
   const presets = document.getElementById('battle-presets');
   presets.innerHTML = '';
-  const groupedBuildings = battle.category === 'buildings';
+  const groupedTiles = battle.category === 'buildings' || battle.category === 'nature';
   presets.classList.add('sheet-groups');
   // picked: the sheet steps aside for the field, the chip says what a tap places
   let chosen = '';
@@ -125,7 +133,7 @@ export function renderBattlePanel() {
     heading.textContent = title;
     const nextGrid = document.createElement('div');
     nextGrid.className = 'tile-grid';
-    if (groupedBuildings || factionId) {
+    if (groupedTiles || factionId) {
       const group = document.createElement('div');
       group.className = 'sheet-group panel-section';
       group.style.setProperty('--n', String(count));
@@ -156,7 +164,7 @@ export function renderBattlePanel() {
     const button = document.createElement('button');
     button.className = 'btn tile' + (active ? ' active' : '');
     button.dataset.preset = id;
-    button.innerHTML = `<span class="tile-name">${icons.map(i => iconHtml(i)).join('')} <b>${escapeHtml(name)}</b></span> <span class="tile-cost">${richText(stats)}</span>`;
+    button.innerHTML = `<span class="tile-name">${icons.map(i => iconHtml(i)).join('')} <b>${escapeHtml(name)}</b></span>${stats ? ` <span class="tile-cost">${richText(stats)}</span>` : ''}`;
     onTap(button, () => { pick(); saveBattleChoices(); renderBattlePanel(); });
     grid.appendChild(button);
     if (active) chosen = /** @type {HTMLElement} */ (button.querySelector('.tile-name')).innerHTML;
@@ -178,6 +186,12 @@ export function renderBattlePanel() {
         add(id, battle.building === id, [def.icon], def.label, `[[heart]]${(def.build && def.build.hp) || ''}`, () => { battle.building = id; });
       }
     }
+  } else if (battle.category === 'nature') {
+    chosen = renderEnvironmentPalette(presets, BATTLE_NATURE_TOOLS, battle.natureTool, 'preset', tool => {
+      battle.natureTool = tool.id;
+      saveBattleChoices();
+      renderBattlePanel();
+    });
   } else {
     for (const faction of [...factions, { id: 'neutral', label: t('battle.neutralUnits') }]) {
       const factionPresets = getBattlePresets().filter(p => p.faction === faction.id && (p.size !== 'big' || p.ancientStoneGolem));
@@ -237,7 +251,7 @@ function drawBattlePreview() {
   if (!preset) return;
   const shown = (battle.big && bigPresetOf(preset)) || preset;
   const track = getUnitProgressionTrack(shown);
-  const entry = { presetId: shown.id, x: TILE_PREVIEW, y: TILE_PREVIEW, id: -1, look: previewLooks.get(shown.id), level: track ? battle.level : 1,
+  const entry = { preview: true, presetId: shown.id, x: TILE_PREVIEW, y: TILE_PREVIEW, id: -1, look: previewLooks.get(shown.id), level: track ? battle.level : 1,
     armor: battle.armor, shield: battle.shield, helmet: battle.helmet, banner: battle.banner, torch: battle.torch };
   const count = game.settlers.length;
   makeBattleUnit(entry);
@@ -422,6 +436,7 @@ export function initBattlePanel() {
     renderBattlePanel();
   }));
   document.querySelectorAll('[data-battle-field]').forEach(b => onTap(b, () => { setBattleField(b.dataset.battleField); renderBattlePanel(); }));
+  document.querySelectorAll('[data-battle-layout]').forEach(b => onTap(b, () => { setBattleLayout(b.dataset.battleLayout); renderBattlePanel(); }));
   const secretTrigger = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-battle-secret-trigger]'));
   if (secretTrigger) {
     onTap(secretTrigger, () => {
@@ -441,6 +456,9 @@ export function initBattlePanel() {
       }
     });
   }
-  document.querySelectorAll('[data-battle-highlight]').forEach(b => onTap(b, () => { setBattleFieldHighlight(b.dataset.battleHighlight); renderBattlePanel(); }));
+  document.querySelectorAll('[data-battle-highlight]').forEach(b => onTap(b, () => {
+    setBattleFieldHighlight(b.dataset.battleHighlight);
+    renderBattlePanel();
+  }));
   document.querySelectorAll('[data-battle-difficulty]').forEach(b => onTap(b, () => { setBattleDifficulty(b.dataset.battleDifficulty); renderBattlePanel(); }));
 }

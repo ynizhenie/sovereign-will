@@ -6,12 +6,16 @@ import { game } from '../../engine/world/index.js';
 import { editor } from '../../modes/editor/index.js';
 import { renderFactionPicker } from '../../modes/endless/index.js';
 import { menuWorld } from '../../modes/menu/index.js';
-import { loadData, saveData } from '../../engine/platform/index.js';
+import { loadData, loadSetting, saveData } from '../../engine/platform/index.js';
 import { getPlaguePlayerFaction } from '../../modes/plague/index.js';
 
 // the two sides: GAME_CONFIG.factions ids and the colours their units are drawn in
 // (#306) battle: the colours of Battles' two sides, chosen in its settings
 export const sides = { player: { faction: 'humans', color: '#e9c46a' }, enemy: { faction: 'humans', color: '#c0392b' }, battle: { green: '#2ecc71', red: '#c0392b' } };
+
+export function getHealthBarColor(factionColor, classicColor) {
+  return loadSetting('healthBarStyle', 'classic') === 'faction' ? factionColor : classicColor;
+}
 
 export function getPlayerFaction() {
   if (game.plagueMode) return getPlaguePlayerFaction();

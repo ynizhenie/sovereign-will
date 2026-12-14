@@ -46,6 +46,17 @@ test('undead enemies: waves of theirs; their necromancer raises temporary zombie
   });
 });
 
+test('a necromancer\'s temporary zombies follow him into water, drown, and vanish without a corpse or loot', () => {
+  expect(sim.zombiesDrownFollowingNecromancer()).toEqual({
+    raftRouteAvailable: true,
+    zombieCannotUseRaft: true,
+    didNotBoardAlone: true,
+    enteredWater: true,
+    disappeared: true,
+    noCorpseOrLoot: true
+  });
+});
+
 test('the undead spend rot: a tile of blight, hiring a zombie; what\'s missing shows in whole pieces (#204)', async () => {
   expect(await sim.undeadRotSpent()).toEqual({
     waitedWithout: true, blighted: true, rotLeft: 4,

@@ -44,7 +44,7 @@ export function cook(s, tick) {
   const job = s.carrying && s.carrying.forFire;
   // a boar the player marked comes before the fire: a soldier leaves the cooking to hunt it (#232); what
   // it was carrying for the fire goes back
-  if (soldier && game.boars.some(b => b.priority > 0 && !b.isCarcass && !b.hidden)) {
+  if (soldier && game.boars.some(b => b.priority > 0 && !b.nightOrderBlocked && !b.unreachableOrderBlocked && !b.isCarcass && !b.hidden)) {
     if (job) { stock[s.carrying.type] = (stock[s.carrying.type] || 0) + s.carrying.amount; s.carrying = null; }
     return false;
   }

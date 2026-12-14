@@ -30,3 +30,51 @@ test('player and enemy ghosts pass through rocks and trees without being pushed 
   });
 });
 
+test('undead workers gather boar skeletons into bones and deliver them; other factions leave them alone', async ({ page }) => {
+  await openGame(page);
+  const r = await sim(page, 'boarSkeletonBones');
+  expect(r.undead.gone).toBe(true);
+  expect(r.undead.bonesDelivered).toBeGreaterThanOrEqual(3);
+  expect(r.humanLeavesSkeleton).toBe(true);
+});
+
+test('undead boar butchering gives rot and skeleton gathering takes butchering time', async ({ page }) => {
+  await openGame(page);
+  const r = await sim(page, 'undeadBoarButchering');
+  expect(r.butcher).toEqual({ carriedRot: 6, carriedRawMeat: 0, bonesDelivered: 0, rotDelivered: 6, skeletonCreated: true });
+  expect(r.skeleton).toEqual({ remainsAfterHalf: true, gathered: true, carrying: 'bones' });
+});
+
+test('only the undead can mark a boar skeleton for harvesting', async ({ page }) => {
+  await openGame(page);
+  await page.click('#play-button');
+  await page.waitForFunction(() => gameStarted === true && !game.loading);
+  const result = await page.evaluate(async () => {
+    const { sides } = await import('/js/domains/factions/index.js');
+    const { getWorkableResources } = await import('/js/domains/economy/gathering/index.js');
+    const { handleCanvasClick } = await import('/js/ui/map-input.js');
+    const skeleton = {
+      x: townHall.x + 150, y: townHall.y + 50, radius: 11,
+      side: 'neutral', kind: 'boar', boarSkeleton: true, priority: 0
+    };
+    game.corpses = [skeleton];
+    game.buildMode = 'interact';
+    game.selectedSettler = null;
+    game.selectedGroup = [];
+    mouse.x = skeleton.x;
+    mouse.y = skeleton.y;
+
+    sides.player.faction = 'humans';
+    handleCanvasClick();
+    const humanCannotMark = skeleton.priority === 0;
+    sides.player.faction = 'undead';
+    handleCanvasClick();
+    return {
+      humanCannotMark,
+      undeadMarked: skeleton.priority === 1,
+      markedSkeletonWorkable: getWorkableResources().includes(skeleton)
+    };
+  });
+  expect(result).toEqual({ humanCannotMark: true, undeadMarked: true, markedSkeletonWorkable: true });
+});
+

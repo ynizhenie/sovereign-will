@@ -152,6 +152,7 @@ export function hasLineOfFire(x1, y1, x2, y2, fromTower = false) {
   return true;
 }
 
+/** @param {{ x: number, y: number, aimVx?: number, aimVy?: number } | null} [target] */
 export function performAttack(attacker, targetX, targetY, useDaggerForStructure = false, target = null) {
   if (game.plagueMode && attacker.plagueHero) return;
   const pet = attacker.role === 'pet';

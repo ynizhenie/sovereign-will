@@ -36,6 +36,58 @@ Object.assign(window.sim, (() => {
     return { farFromPosts, engaged: en.hp < en.maxHp };
   }
 
+  function chaseLastWaveEnemy({ seed = 'soldiers-chase-last-wave-enemy' } = {}) {
+    setUp(seed);
+    game.wavePreparation = null;
+    settlers = soldiers(3);
+    const first = createConfiguredEnemy(nearHall(18, 12), 'raider');
+    const second = createConfiguredEnemy(nearHall(18, 14), 'raider');
+    for (const en of [first, second]) {
+      en.fromWave = true;
+      en.speed = 0;
+      en.damage = 0;
+      en.hp = en.maxHp = 60;
+    }
+    enemies = [first, second];
+    const farFromPosts = [first, second].every(en => getDefensePlan().posts.every(post =>
+      Math.hypot(en.x - post.x, en.y - post.y) > GAME_CONFIG.defense.engageTiles * TILE_SIZE
+    ));
+    run(2, { each: () => { waveTimer = 50; } });
+    const heldWhileSeveral = settlers.every(s => !s.postTarget);
+    enemies = [first];
+    let chased = false;
+    run(20, { each: () => {
+      waveTimer = 50;
+      if (settlers.some(s => s.postTarget === first)) chased = true;
+    } });
+    return { farFromPosts, heldWhileSeveral, chased, enemyDefeated: !enemies.includes(first) };
+  }
+
+  function staysPostedForUnreachableLastWaveEnemy({ seed = 'soldiers-unreachable-last-wave-enemy' } = {}) {
+    setUp(seed);
+    game.wavePreparation = null;
+    settlers = soldiers(3);
+    const point = nearHall(18, 12);
+    const enemy = createConfiguredEnemy(point, 'raider');
+    enemy.fromWave = true;
+    enemy.speed = 0;
+    enemy.damage = 0;
+    enemies = [enemy];
+    const tile = getGridPos(point.x, point.y);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx || dy) ruinWalls.push({ x: (tile.gx + dx) * TILE_SIZE + 15, y: (tile.gy + dy) * TILE_SIZE + 15 });
+      }
+    }
+    resetTileIndex();
+    const unreachable = getReachDistanceToResource(getSettlerReach(settlers[0]), enemy) === Infinity;
+    run(2, { each: () => { waveTimer = 50; } });
+    return {
+      unreachable,
+      stayedPosted: settlers.every(s => s.postTarget !== enemy && s.activity === 'holdPost')
+    };
+  }
+
   // A tower with no arrows of its own, an archer with a full quiver: it goes up ahead of the wave and
   // stays there when the enemy reaches the town hall
   function archerTower({ seed = 'soldiers-tower' } = {}) {
@@ -240,5 +292,5 @@ Object.assign(window.sim, (() => {
     return { retaliationCleared, nearestChosen: soldier.fightTarget === nearest };
   }
 
-  return { soldiersPostsToThreat: postsToThreat, soldiersMarkedTent: markedTent, soldiersSingles: singles, soldiersNearBase: nearBase, soldiersTower: archerTower, soldiersMarked, soldiersWayIn: wayIn, soldiersDoNotChaseEnemyCamp: doNotChaseEnemyCamp, soldiersBattleTargetsEnemies: battleTargetsEnemies, soldiersRetaliationTargetStaysStable: retaliationTargetStaysStable, soldiersPicksNearestAfterRetaliationDies: picksNearestAfterRetaliationDies, soldiersClearWaveSpawner: clearWaveSpawnerWhenFewEnemies, clearWaveStructuresAfterEnemiesGone };
+  return { soldiersPostsToThreat: postsToThreat, soldiersMarkedTent: markedTent, soldiersSingles: singles, soldiersNearBase: nearBase, soldiersChaseLastWaveEnemy: chaseLastWaveEnemy, soldiersStayPostedForUnreachableLastWaveEnemy: staysPostedForUnreachableLastWaveEnemy, soldiersTower: archerTower, soldiersMarked, soldiersWayIn: wayIn, soldiersDoNotChaseEnemyCamp: doNotChaseEnemyCamp, soldiersBattleTargetsEnemies: battleTargetsEnemies, soldiersRetaliationTargetStaysStable: retaliationTargetStaysStable, soldiersPicksNearestAfterRetaliationDies: picksNearestAfterRetaliationDies, soldiersClearWaveSpawner: clearWaveSpawnerWhenFewEnemies, clearWaveStructuresAfterEnemiesGone };
 })());

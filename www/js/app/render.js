@@ -7,13 +7,13 @@ import { drawAllSpeech, drawDung, drawLevelIndicator, drawSelectedPaths, drawSet
 import { drawPiles, drawStoreContents } from '../domains/colony/storage/index.js';
 import { drawBoars, drawWallows } from '../domains/economy/hunting/index.js';
 import { drawBaseZoneBoundary, drawFarmPlots, drawFarmZones } from '../domains/economy/farming/index.js';
-import { depthSortedTrees, drawCactiBouldersGrassBushes, drawDepthTree, drawWindLeaves, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees, stillShadowsVersion } from '../domains/economy/gathering/index.js';
+import { depthSortedTrees, drawBackroomsNatureFront, drawCactiBouldersGrassBushes, drawDepthTree, drawWindLeaves, keepNatureOnCard, treesToDrawOver, drawPriorityMarks, drawStillShadows, drawSticksPebblesOre, drawTrees, stillShadowsVersion } from '../domains/economy/gathering/index.js';
 import { drawBlueprints, drawBuildGrid, drawBuildings, drawLitWindows, drawMenuOutpostHealthBar, drawTownHall, drawUpgrades } from '../domains/economy/building/index.js';
 import { drawBloodOnGround, drawCorpses, drawProjectiles } from '../domains/conflict/combat/index.js';
 import { drawBlight, drawPlagueReviveEffects, drawRaising, drawSouls } from '../domains/factions/undead/index.js';
 import { beginShadowFrame, drawDarkness, drawFireflies, drawFog, drawGrassGround, drawMapBorder, drawPaths, drawShadowLayer, endShadowFrame, drawRocks, drawSand, drawTerritory, drawWater, drawWeatherScreen, drawWeatherWorld, isContinentMap, isVisible, setPrewarmingChunks, setStaffTip } from '../domains/world/index.js';
 import { isDefeated } from '../modes/endless/index.js';
-import { battle, drawBackroomsFloor, drawBattleOverlay, drawBattleResult } from '../modes/battle/index.js';
+import { battle, drawBackroomsFloor, drawBackroomsGroundTiles, drawBattleOverlay, drawBattleResult } from '../modes/battle/index.js';
 import { drawMoraleMarks } from '../domains/conflict/morale/index.js';
 import { perfMark } from './perfmon.js';
 import { drawTrader } from '../domains/colony/trader/index.js';
@@ -55,20 +55,25 @@ export function render() {
   beginShadowFrame(ctx); // (the shadows drawn in the world from here are kept for the next frame's, see drawShadowLayer)
   perfMark('d:start');
 
-  if (game.gameMode === 'battle' && battle.field === 'backrooms') drawBackroomsFloor();
+  if (game.gameMode === 'battle' && battle.field === 'backrooms') {
+    drawBackroomsFloor();
+  }
   else drawGrassGround();
   perfMark('d:ground');
   drawPaths(); // (#248)
 
   const terrain = getTileIndex();
   drawSand(); // (the desert's tiles, over the ground they cover)
+  const backroomsBattle = game.gameMode === 'battle' && battle.field === 'backrooms';
+  if (backroomsBattle) drawBackroomsGroundTiles(battle.environment);
   drawMapBorder(); // (over the sand: the field's edge is the same on a desert as on a glade)
-  if (game.gameMode === 'battle' && battle.phase === 'setup') drawBattleOverlay(); // the halves only while placing, over the sand too
+  if (game.gameMode === 'battle') drawBattleOverlay(); // deployment zones stay visible during the fight and result
   drawBlight();
   drawFarmZones();
   drawBuildGrid();
   drawWater(terrain);
-  drawRocks(terrain);
+  drawRocks(terrain, backroomsBattle);
+  if (backroomsBattle) drawBackroomsNatureFront();
   drawTerritory(); // (the base's land, #299)
   drawBaseZoneBoundary();
   drawEditorOutposts();
@@ -193,7 +198,7 @@ function drawDepthSortedScene() {
   // With the trial on, the trees' pictures are kept on the graphics card's canvas (under this one). Here only the trees
   // that something stands by or behind (a unit, a building) are drawn, in their turn by depth, over their kept picture: so
   // that they cover what's behind them and are covered by what's in front. `near`: the tiles such trees stand on
-  const onCard = glReady();
+  const onCard = glReady() && !(game.gameMode === 'battle' && battle.field === 'backrooms');
   const trees = onCard ? null : depthSortedTrees();
   if (trees && !trees.length) {
     drawBoars();

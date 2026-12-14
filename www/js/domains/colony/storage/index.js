@@ -3,5 +3,5 @@
 
 export { deliverCarrying, deliverWhenNothingToDo, fetchFromStorage, findNearestStorage, goDeliver, isAtStorage, walkToStorage } from './storage.behaviours.js';
 export { addCarryLoad, addFood, addResources, canAfford, formatCost, getCarryCapacity, getFreeStock, getMissingCost, getResourceAmount, giveResourceToSettler, hasRoomToCarry, isFoodKind, mixStartFood, moveSettlerToTownHall, payCost, returnFood, showCostError, stock, stockLeft, syncFoodMix, takeFood, takeStock } from './storage.rules.js';
-export { dropStoreContents, haulPiles, haulPilesFirst, keepStoresInStep, roomIn, storeCapacity, storeHome, storedTotal } from './storage.stores.js';
+export { dropStoreContents, haulPiles, haulPilesFirst, keepStoresInStep, roomIn, storeCapacity, storeHome, storeInto, storedTotal } from './storage.stores.js';
 export { drawPiles, drawStoreContents } from './storage.draw.js';

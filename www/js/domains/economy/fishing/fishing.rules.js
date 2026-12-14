@@ -2,8 +2,21 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { forEachInRect, game } from '../../../engine/world/index.js';
-import { getFrontier } from '../../world/index.js';
+import { getFrontier, markFishingChanged } from '../../world/index.js';
 import { canAfford, payCost } from '../../colony/storage/index.js';
+
+export function toggleFishingZone(x, y, clear = false) {
+  const water = game.waterTiles.find(tile => tile.x === x && tile.y === y);
+  if (!water) return false;
+  if (clear) {
+    if (!water.isFishing) return true;
+    water.isFishing = false;
+  } else {
+    water.isFishing = !water.isFishing;
+  }
+  markFishingChanged();
+  return true;
+}
 
 // A fisher at the town hall takes one seed as bait for the next catch
 // The bait a fisher would take now: the first of GAME_CONFIG.fishing.bait the stock has (worms first)

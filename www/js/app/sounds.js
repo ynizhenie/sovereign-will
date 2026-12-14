@@ -119,7 +119,13 @@ function isMenuUiHidden() {
 }
 
 export function playSound(name, at, ...args) {
-  if (!audio.ctx || audio.ctx.state !== 'running' || !audio.soundOn || !SOUNDS[name]) return;
+  if (!audio.ctx || !audio.soundOn || !SOUNDS[name]) return;
+  if (audio.ctx.state === 'suspended') {
+    const resume = audio.ctx.resume();
+    if (resume && typeof resume.then === 'function') resume.then(() => playSound(name, at, ...args));
+    return;
+  }
+  if (audio.ctx.state !== 'running') return;
   const t = audio.ctx.currentTime;
   if (t - (audio.last[name] ?? -1) < (SOUND.minGap[name] || 0)) return;
   const place = soundPlace(at);
@@ -141,9 +147,11 @@ export function playSound(name, at, ...args) {
 }
 
 // Steady work makes its sound on a beat of its own per unit (chopping, mining, building...)
+/** @param {{ x: number, y: number, lastWorkSound?: number }} unit */
 export function playWorkSound(unit, name, everySeconds = 0.5) {
   const now = performance.now() / 1000;
-  if (now - (unit.lastWorkSound || 0) < everySeconds) return;
+  const last = unit.lastWorkSound;
+  if (last !== undefined && Number.isFinite(last) && now >= last && now - last < everySeconds) return;
   unit.lastWorkSound = now;
   playSound(name, unit);
 }

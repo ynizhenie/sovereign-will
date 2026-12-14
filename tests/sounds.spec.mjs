@@ -197,6 +197,21 @@ test('sounds play where things happen on screen, not far off it, and not too oft
   expect(errors).toEqual([]);
 });
 
+test('work sounds recover from a stale timer and do not save it across reloads', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(() => {
+    const worker = settlers[0];
+    worker.lastWorkSound = performance.now() / 1000 + 60;
+    audio.last.mine = -1;
+    playWorkSound(worker, 'mine');
+    const savedWorker = serializeGame().world.settlers.find(s => s.id === worker.id);
+    return { played: audio.last.mine !== -1, timerSaved: 'lastWorkSound' in savedWorker };
+  });
+  expect(result).toEqual({ played: true, timerSaved: false });
+  expect(errors).toEqual([]);
+});
+
 test('menu scene sounds are quieter while the menu is visible and full volume when it is hidden', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

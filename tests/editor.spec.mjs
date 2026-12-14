@@ -46,6 +46,7 @@ test('saved editor map preview shows desert rocks as sandstone', async ({ page }
 test('editor screens: new map, tools, save by name, open and delete saved maps (#37, #39)', async ({ page }) => {
   await openGame(page);
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-maps'); showMenuScreen('home'); });
+
   await page.locator('#mode-editor').click();
   await page.locator('#editor-open-maps').click();
   await expect(page.locator('#map-manager-list')).toContainText('Сохранённых карт пока нет');
@@ -57,7 +58,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.evaluate(() => newEditorMap(false));
   await expect(page.locator('#loading-screen')).toBeVisible();
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
-  await expect(page.locator('[data-editor-category="terrain"]')).toBeVisible(); // the editor's dock
+  await expect(page.locator('[data-editor-category="nature"]')).toBeVisible(); // combined ground and nature palette
+  await expect(page.locator('[data-editor-category]')).toHaveCount(2);
+  await expect(page.locator('[data-editor-category="nature"]')).toHaveText('Окружение');
+  await expect(page.locator('.dock-row[data-hud-mode="editor"] .dock-apart')).toHaveCount(0);
+  await expect(page.locator('#editor-tools')).toHaveClass(/sheet-groups/);
+  await expect(page.locator('#editor-tools .sheet-group > .panel-heading')).toHaveText(['Земля', 'Природа', 'Руда']);
   await expect(page.locator('[data-arg="tab-build"]')).toBeHidden();
   expect(await page.evaluate(() => getDayPhase())).toBe('morning');
   expect(await page.evaluate(() => getDarkness())).toBe(0);
@@ -127,11 +133,35 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
       mineRemoved: !buildings.some(building => building.type === 'mine' && building.x === 10 * TILE_SIZE + 15 && building.y === 10 * TILE_SIZE + 15)
     };
   })).toEqual({ retainedAfterPlacement: true, retainedAfterMineRemoval: true, mineRemoved: true });
-  await page.locator('[data-editor-category="terrain"]').click(); // its sheet
+  expect(await page.evaluate(() => {
+    const x = 20 * TILE_SIZE + 15, y = 20 * TILE_SIZE + 15;
+    const grass = EDITOR_TOOLS.find(tool => tool.id === 'grass_ground');
+    game.waterTiles = game.waterTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.desertTiles = game.desertTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.savannaTiles = game.savannaTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.waterTiles.push({ x, y, isFishing: false });
+    game.desertTiles.push({ x, y });
+    game.savannaTiles.push({ x, y });
+    game.beachTiles.push({ x, y });
+    applyEditorTool(grass, 20, 20, false);
+    return {
+      water: game.waterTiles.some(tile => tile.x === x && tile.y === y),
+      sand: game.desertTiles.some(tile => tile.x === x && tile.y === y),
+      savanna: game.savannaTiles.some(tile => tile.x === x && tile.y === y),
+      beach: game.beachTiles.some(tile => tile.x === x && tile.y === y)
+    };
+  })).toEqual({ water: false, sand: false, savanna: false, beach: false });
+  await page.locator('[data-editor-category="nature"]').click(); // its sheet
   await expect(page.locator('#editor-panel')).toBeVisible();
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="water"]')).toEqual(['[[water]] Вода']);
   await expect.poll(() => iconText(page, '#editor-tools [data-tool="savanna"]')).toEqual(['[[savanna]] Саванна']);
-  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
+  await expect(page.locator('#editor-tools [data-tool="grass_ground"]')).toContainText('Луг');
+  await expect(page.locator('#editor-tools [data-tool="grass_ground"] .ic-grass_ground')).toHaveCount(1);
+  expect(await page.locator('#editor-tools [data-tool]').evaluateAll(buttons =>
+    buttons.filter(button => button.closest('.sheet-group')?.querySelector('.panel-heading')?.textContent === 'Земля')
+      .map(button => button.dataset.tool)))
+    .toEqual(['water', 'rock', 'grass_ground', 'sand', 'savanna']);
   await page.locator('#editor-tools [data-tool="water"]').click();
   await expect(page.locator('#editor-panel')).toBeVisible();
   await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
@@ -141,7 +171,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#editor-tools [data-tool="ruin"] .ic-ruin_chest')).toHaveCount(1);
 
   // a tap on the map with the Water tool puts water there
-  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('[data-editor-category="nature"]').click();
   await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
   await page.locator('#editor-tools [data-tool="water"]').click();
   // where a tile 4 to the left of the town hall is on the screen
@@ -154,14 +184,14 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.mouse.click(spot.x, spot.y);
   expect(await page.evaluate(() => waterTiles.filter(tile => !tile.isOcean).length)).toBe(1);
 
-  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('[data-editor-category="nature"]').click();
   await page.locator('#editor-tools [data-tool="savanna"]').click();
   await page.locator('[data-editor-category="buildings"]').click();
-  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('[data-editor-category="nature"]').click();
   await expect(page.locator('#editor-tools [data-tool="savanna"]')).toHaveClass(/active/);
   const savannaSpot = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();
-    const x = townHall.x + 12 * TILE_SIZE + 15, y = townHall.y + 12 * TILE_SIZE + 15;
+    const x = townHall.x + 6 * TILE_SIZE + 15, y = townHall.y - 4 * TILE_SIZE + 15;
     return { x: rect.left + ((x - camera.x) * getViewScale() + canvas.width / 2) * rect.width / canvas.width,
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
@@ -169,18 +199,18 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   expect(await page.evaluate(() => savannaTiles.length)).toBe(1);
 
   await expect(page.locator('#editor-brush')).toBeVisible(); // (the brush: a slider at the side)
-  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('[data-editor-category="nature"]').click();
   await page.locator('#editor-tools [data-tool="water"]').click();
-  await page.locator('[data-editor-category="terrain"]').click();
+  await page.locator('[data-editor-category="nature"]').click();
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '3'; b.dispatchEvent(new Event('input')); });
   const pond = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();
-    const x = townHall.x + 8 * TILE_SIZE + 15, y = townHall.y + 8 * TILE_SIZE + 15;
+    const x = townHall.x + 8 * TILE_SIZE + 15, y = townHall.y - 6 * TILE_SIZE + 15;
     return { x: rect.left + ((x - camera.x) * getViewScale() + canvas.width / 2) * rect.width / canvas.width,
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
   await page.mouse.click(pond.x, pond.y);
-  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y + 8 * TILE_SIZE + 15))])).toEqual([10, false]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y - 6 * TILE_SIZE + 15))])).toEqual([10, false]);
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '1'; b.dispatchEvent(new Event('input')); });
 
   // Fish traps only sit on reachable water, and placing/removing one leaves water in place
@@ -262,8 +292,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#map-manager-list [data-map]')).toHaveCount(2);
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeHidden();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeHidden();
   await page.locator('#map-manager-list [data-cancel-delete="Пруд (2)"]').click();
   await expect(page.locator('#map-manager-list [data-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-rename-map="Пруд (2)"]')).toBeVisible();
+  await expect(page.locator('#map-manager-list [data-export-map="Пруд (2)"]')).toBeVisible();
   await page.locator('#map-manager-list [data-delete-map="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-confirm-delete="Пруд (2)"]').click();
   await page.locator('#map-manager-list [data-rename-map]').click();
@@ -512,4 +546,68 @@ test('saved maps have terrain previews and an empty editor previews grass', asyn
   expect(savedPreview.waterColor.b).toBeLessThan(110);
   expect(savedPreview.outside).toEqual([0, 0, 0]);
   expect(savedPreview.size).toEqual(randomPreviewSize);
+});
+
+test('editor raft wrecks preserve beach sand and survive map save/load', async ({ page }) => {
+  await openGame(page);
+  const result = await page.evaluate(async () => {
+    const { EDITOR_LISTS, EDITOR_TOOLS, applyEditorTool, clearEditorTile, hasSomethingOn } =
+      await import('/js/modes/editor/editor.tools.js');
+    const { loadCustomMap, serializeMap } = await import('/js/modes/editor/editor.maps.js');
+    game.gameMode = 'editor';
+    const gx = 6, gy = 6, x = gx * TILE_SIZE + 15, y = gy * TILE_SIZE + 15;
+    game.desertTiles = game.desertTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
+    game.raftWrecks = [];
+    game.desertTiles.push({ x, y });
+    game.beachTiles.push({ x, y });
+    const tool = EDITOR_TOOLS.find(item => item.id === 'raft_wreck');
+    applyEditorTool(tool, gx, gy, false);
+    const placed = game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y);
+    const terrainPreserved = game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+      game.beachTiles.some(tile => tile.x === x && tile.y === y);
+    const eraseRecognizesWreck = hasSomethingOn(x, y);
+    const saved = serializeMap('Wreck on beach');
+    game.raftWrecks = [];
+    loadCustomMap(saved);
+    const roundTrip = game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y) &&
+      game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+      game.beachTiles.some(tile => tile.x === x && tile.y === y);
+    clearEditorTile(x, y);
+    return {
+      placed,
+      terrainPreserved,
+      eraseRecognizesWreck,
+      roundTrip,
+      editorListIncludesWrecks: EDITOR_LISTS.includes('raftWrecks'),
+      eraseKeepsTerrain: !game.raftWrecks.some(wreck => wreck.x === x && wreck.y === y) &&
+        game.desertTiles.some(tile => tile.x === x && tile.y === y) &&
+        game.beachTiles.some(tile => tile.x === x && tile.y === y)
+    };
+  });
+  expect(result).toEqual({
+    placed: true,
+    terrainPreserved: true,
+    eraseRecognizesWreck: true,
+    roundTrip: true,
+    editorListIncludesWrecks: true,
+    eraseKeepsTerrain: true
+  });
+});
+
+test('editor restores a saved terrain selection in the combined Environment palette', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sovereign-will-editor-choices', JSON.stringify({
+    size: 128,
+    category: 'terrain',
+    tool: 'pan',
+    toolByCategory: { terrain: 'water', nature: 'tree' }
+  })));
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('home'));
+  await page.locator('#mode-editor').click();
+  await page.locator('#editor-new').click();
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('[data-editor-category="nature"]')).toHaveText('Окружение');
+  await page.locator('[data-editor-category="nature"]').click();
+  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
 });

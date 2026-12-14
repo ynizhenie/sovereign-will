@@ -8,6 +8,20 @@ test('a necromancer works a grave for bones and rot, then the grave rests; with 
   expect(sim.undeadGraveWork({ corpse: true })).toMatchObject({ works: 3 });
 });
 
+test('undead workers gather boar skeletons into bones and deliver them; other factions leave them alone', () => {
+  const result = sim.boarSkeletonBones({});
+  expect(result.undead.gone).toBe(true);
+  expect(result.undead.carriedBones).toBe(true);
+  expect(result.undead.bonesDelivered).toBeGreaterThanOrEqual(3);
+  expect(result.humanLeavesSkeleton).toBe(true);
+});
+
+test('undead boar butchering gives rot and skeleton gathering takes butchering time', () => {
+  const result = sim.undeadBoarButchering({});
+  expect(result.butcher).toEqual({ carriedRot: 6, carriedRawMeat: 0, bonesDelivered: 0, rotDelivered: 6, skeletonCreated: true });
+  expect(result.skeleton).toEqual({ remainsAfterHalf: true, gathered: true, carrying: 'bones' });
+});
+
 test('the undead start with a necromancer, a third with the staff (#253)', () => {
   expect(sim.undeadStartNecromancer({})).toEqual({ settlers: 3, staffs: 1 });
 });

@@ -499,6 +499,38 @@ export function drawLogArt(lg) {
   for (const ex of [x - w / 2, x + w / 2]) { pen().fillStyle = '#c8a46a'; pen().beginPath(); pen().ellipse(ex, y, 1.4, 2.5, 0, 0, Math.PI * 2); pen().fill(); }
 }
 
+export function drawRaftWreckArt(wreck) {
+  const g = pen(), x = wreck.x, y = wreck.y;
+  groundShadow(x, y + 3, 15, 7);
+  g.save();
+  g.translate(x, y);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const plank = (x1, y1, x2, y2, width = 5) => {
+    g.strokeStyle = '#6d4520'; g.lineWidth = width + 1.5;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    g.strokeStyle = '#a47148'; g.lineWidth = width;
+    g.beginPath(); g.moveTo(x1, y1 - 0.4); g.lineTo(x2, y2 - 0.4); g.stroke();
+  };
+  // Split slats and snapped crossbeams retain the shape and palette of an intact raft.
+  for (const [px, top, split, bottom] of [
+    [-10, -9, -1, 7], [-4, -10, -3, 8], [3, -8, 2, 10], [10, -9, -2, 6]
+  ]) {
+    plank(px, top, px, split);
+    plank(px + (px < 0 ? -1.5 : 1.5), split + 3, px + (px < 0 ? -1.5 : 1.5), bottom, 4);
+  }
+  for (const [x1, y, x2] of [
+    [-13, -8, -4], [1, -7, 13], [-12, 8, -2], [4, 7, 12]
+  ]) {
+    plank(x1, y, x2, y + (x1 < 0 ? -1 : 1), 3);
+  }
+  g.strokeStyle = '#5d351d'; g.lineWidth = 1.3;
+  for (const [px, py, dx, dy] of [[-5, -2, -2, -2], [4, 2, 2, 2], [10, -1, 2, -1]]) {
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px + dx, py + dy); g.stroke();
+  }
+  g.restore();
+}
+
 // Pebbles: a small cluster of varied stones, lit from above
 export function drawPebblesArt(pe) {
   const h = variant(pe), x = pe.x, y = pe.y, g = pen();

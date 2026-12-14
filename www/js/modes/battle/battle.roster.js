@@ -5,8 +5,8 @@ import { t } from '../../engine/platform/index.js';
 import { presetUnit } from '../../domains/conflict/waves/index.js';
 import { battle } from './battle.setup.js';
 
-// The panel's categories (#326: one for the units of both sides: the half of the field tapped says whose)
-export const BATTLE_CATEGORIES = ['units', 'buildings'];
+// The panel's categories (#326: one for units of both sides: the half tapped says whose)
+export const BATTLE_CATEGORIES = ['units', 'buildings', 'nature'];
 
 /** @typedef {{ id: string, preset: string, size: string, faction?: string, type?: string, weapon?: string, tool?: string | null, ancientStoneGolem?: boolean }} BattlePreset */
 

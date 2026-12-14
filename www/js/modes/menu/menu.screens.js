@@ -541,6 +541,17 @@ export function initMenuScreens() {
 
     }
   }));
+  const markHealthBarStyle = () => document.querySelectorAll('[data-health-bar-style]').forEach(button => {
+    const currentStyle = loadSetting('healthBarStyle', 'classic') === 'faction' ? 'faction' : 'classic';
+    button.classList.toggle('active', /** @type {HTMLElement} */ (button).dataset.healthBarStyle === currentStyle);
+  });
+  markHealthBarStyle();
+  document.querySelectorAll('[data-health-bar-style]').forEach(button => onTap(/** @type {HTMLElement} */ (button), () => {
+    const style = /** @type {HTMLElement} */ (button).dataset.healthBarStyle;
+    if (style !== 'classic' && style !== 'faction') throw new Error(`Unknown health bar style: ${style}`);
+    saveSetting('healthBarStyle', style);
+    markHealthBarStyle();
+  }));
   document.querySelectorAll('[data-mode-info]').forEach(button => onTap(button, () => {
     const mode = button.dataset.modeInfo;
     const info = MODE_INFO[mode];

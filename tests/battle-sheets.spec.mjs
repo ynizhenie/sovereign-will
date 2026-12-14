@@ -96,10 +96,23 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     expect(r.width).toBeLessThanOrEqual(760);
     expect(r.height).toBeLessThanOrEqual(r.viewportHeight * 0.3 + 1);
     expect(r.named).toBe(true);
-    expect(r.tracks).toBe(6);
+    expect(r.tracks).toBe(7);
     expect(errors).toEqual([]);
   });
 }
+
+test('custom battlefield dimensions are centered', async ({ page }) => {
+  const errors = await openBattle(page);
+  await page.click('[data-dock="battle-settings"]');
+  await page.click('[data-sheet="battle-settings"] [data-battle-size="custom"]');
+  const centers = await page.locator('.battle-size-ingame:not([hidden])').evaluate(row => {
+    const rowRect = row.getBoundingClientRect();
+    const fieldsRect = row.querySelector('.battle-size-fields').getBoundingClientRect();
+    return { row: rowRect.left + rowRect.width / 2, fields: fieldsRect.left + fieldsRect.width / 2 };
+  });
+  expect(Math.abs(centers.row - centers.fields)).toBeLessThan(1);
+  expect(errors).toEqual([]);
+});
 
 test('each side\'s Clear up in the top bar, apart from Fight!; the "place on both sides" notice comes up under Fight!, at any interface size', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

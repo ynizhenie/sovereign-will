@@ -24,27 +24,29 @@ import { renderEditorPanel } from './editor.panel.js';
 
 // What can be put on a tile, by palette category (the eraser has its own button), in sections (#255: ore
 // with the ground). kind: a GAME_CONFIG.mapResources entry; building: a GAME_CONFIG.buildings one.
-export const EDITOR_CATEGORIES = ['terrain', 'nature', 'buildings'];
+export const EDITOR_CATEGORIES = ['nature', 'buildings'];
 /** @type {{ id: string, icon: string, category?: string, section?: string, kind?: string, building?: string, list?: string, spawner?: string }[]} */
 export const EDITOR_TOOLS = [
   { id: 'erase', icon: 'eraser' },
-  { id: 'water', icon: 'water', category: 'terrain', section: 'ground' },
-  { id: 'rock', icon: 'rock', category: 'terrain', section: 'ground' },
-  { id: 'sand', icon: 'sand', category: 'terrain', section: 'ground' },
-  { id: 'savanna', icon: 'savanna', category: 'terrain', section: 'ground' },
-  { id: 'tree', icon: 'tree', kind: 'tree', category: 'nature' },
-  { id: 'apple_tree', icon: 'apple_tree', kind: 'tree', category: 'nature' },
-  { id: 'cactus', icon: 'cactus', kind: 'cactus', category: 'nature' },
-  { id: 'boulder', icon: 'boulder', kind: 'boulder', category: 'nature' },
-  { id: 'grass', icon: 'grass', kind: 'grass', category: 'nature' },
-  { id: 'berry_bush', icon: 'berry_bush', kind: 'berry_bush', category: 'nature' },
-  { id: 'stick', icon: 'stick', kind: 'stick', category: 'nature' },
-  { id: 'pebble', icon: 'pebble', kind: 'pebble', category: 'nature' },
-  { id: 'boar', icon: 'boar', category: 'nature' },
-  { id: 'iron_ore', icon: 'iron_ore', kind: 'iron_ore', category: 'terrain', section: 'ore' },
-  { id: 'coal_ore', icon: 'coal_ore', kind: 'coal_ore', category: 'terrain', section: 'ore' },
-  { id: 'iron_spawner', icon: 'iron_spawner', spawner: 'iron', category: 'terrain', section: 'ore' },
-  { id: 'coal_spawner', icon: 'coal_spawner', spawner: 'coal', category: 'terrain', section: 'ore' },
+  { id: 'water', icon: 'water', category: 'nature', section: 'ground' },
+  { id: 'rock', icon: 'rock', category: 'nature', section: 'ground' },
+  { id: 'grass_ground', icon: 'grass_ground', category: 'nature', section: 'ground' },
+  { id: 'sand', icon: 'sand', category: 'nature', section: 'ground' },
+  { id: 'savanna', icon: 'savanna', category: 'nature', section: 'ground' },
+  { id: 'tree', icon: 'tree', kind: 'tree', category: 'nature', section: 'objects' },
+  { id: 'apple_tree', icon: 'apple_tree', kind: 'tree', category: 'nature', section: 'objects' },
+  { id: 'cactus', icon: 'cactus', kind: 'cactus', category: 'nature', section: 'objects' },
+  { id: 'boulder', icon: 'boulder', kind: 'boulder', category: 'nature', section: 'objects' },
+  { id: 'grass', icon: 'grass', kind: 'grass', category: 'nature', section: 'objects' },
+  { id: 'berry_bush', icon: 'berry_bush', kind: 'berry_bush', category: 'nature', section: 'objects' },
+  { id: 'stick', icon: 'stick', kind: 'stick', category: 'nature', section: 'objects' },
+  { id: 'pebble', icon: 'pebble', kind: 'pebble', category: 'nature', section: 'objects' },
+  { id: 'raft_wreck', icon: 'raft', kind: 'raft_wreck', category: 'nature', section: 'objects' },
+  { id: 'boar', icon: 'boar', category: 'nature', section: 'objects' },
+  { id: 'iron_ore', icon: 'iron_ore', kind: 'iron_ore', category: 'nature', section: 'ore' },
+  { id: 'coal_ore', icon: 'coal_ore', kind: 'coal_ore', category: 'nature', section: 'ore' },
+  { id: 'iron_spawner', icon: 'iron_spawner', spawner: 'iron', category: 'nature', section: 'ore' },
+  { id: 'coal_spawner', icon: 'coal_spawner', spawner: 'coal', category: 'nature', section: 'ore' },
   { id: 'town_hall', icon: 'hall', category: 'buildings', section: 'hall' },
   { id: 'outpost', icon: 'enemyTent', category: 'buildings', section: 'outposts' },
   { id: 'ruin', icon: 'ruin_chest', category: 'buildings', section: 'outposts' },
@@ -73,14 +75,14 @@ export const tileKey = (x, y) => `${x},${y}`;
 export function clearEditorTile(x, y) {
   const here = o => Math.abs(o.x - x) < TILE_SIZE / 2 && Math.abs(o.y - y) < TILE_SIZE / 2;
   for (const list of ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'ironOres', 'coalOres',
-    'naturalRocks', 'waterTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins']) {
+    'raftWrecks', 'naturalRocks', 'waterTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins']) {
     game[list] = game[list].filter(o => !here(o));
   }
 }
 
 export function hasSomethingOn(x, y) {
   return (isTileOccupied(x, y) || game.editorOutposts.some(o => o.x === x && o.y === y) ||
-    game.editorRuins.some(o => o.x === x && o.y === y)) &&
+    game.editorRuins.some(o => o.x === x && o.y === y) || game.raftWrecks.some(o => o.x === x && o.y === y)) &&
     Math.hypot(x - townHall.x, y - townHall.y) >= townHall.radius + 15;
 }
 
@@ -93,6 +95,8 @@ export function tileHasTool(tool, gx, gy) {
   if (tool.id === 'water') return !!at('waterTiles');
   if (tool.id === 'sand') return !!at('desertTiles');
   if (tool.id === 'savanna') return !!at('savannaTiles');
+  if (tool.id === 'grass_ground') return !at('waterTiles') && !at('desertTiles') && !at('savannaTiles') &&
+    !game.beachTiles.some(tile => tile.x === x && tile.y === y);
   if (tool.id === 'rock') { const r = at('naturalRocks'); return !!r && !r.oreSpawner; }
   if (tool.spawner) { const r = at('naturalRocks'); return !!r && r.oreSpawner === tool.spawner; }
   if (tool.id === 'boar') return !!at('boars');
@@ -113,6 +117,7 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     if (!tileHasTool(tool, gx, gy)) return;
     if (tool.id === 'outpost') game.editorOutposts = game.editorOutposts.filter(o => o.x !== x || o.y !== y);
     else if (tool.id === 'ruin') game.editorRuins = game.editorRuins.filter(o => o.x !== x || o.y !== y);
+    else if (tool.id === 'grass_ground') return;
     else if (tool.id === 'sand') game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
     else if (tool.id === 'savanna') game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
     else if (tool.building && (GAME_CONFIG.buildings[tool.building].onWater || GAME_CONFIG.buildings[tool.building].onSpawner)) {
@@ -142,6 +147,13 @@ export function applyEditorTool(tool, gx, gy, clearing) {
     game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
     game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     if (!game.savannaTiles.some(d => d.x === x && d.y === y)) game.savannaTiles.push({ x, y });
+    return;
+  }
+  if (tool.id === 'grass_ground') {
+    game.waterTiles = game.waterTiles.filter(w => w.x !== x || w.y !== y);
+    game.desertTiles = game.desertTiles.filter(d => d.x !== x || d.y !== y);
+    game.savannaTiles = game.savannaTiles.filter(d => d.x !== x || d.y !== y);
+    game.beachTiles = game.beachTiles.filter(tile => tile.x !== x || tile.y !== y);
     return;
   }
   // the town hall's own tiles stay free
@@ -309,7 +321,7 @@ export function clearEditorMap() {
 }
 
 export const EDITOR_LISTS = ['trees', 'cacti', 'boulders', 'grassList', 'berryBushes', 'sticks', 'pebbles', 'ironOres', 'coalOres',
-  'naturalRocks', 'waterTiles', 'desertTiles', 'savannaTiles', 'beachTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins'];
+  'raftWrecks', 'naturalRocks', 'waterTiles', 'desertTiles', 'savannaTiles', 'beachTiles', 'boars', 'buildings', 'editorOutposts', 'editorRuins'];
 
 // ---- Opening and leaving the editor
 
