@@ -9,7 +9,7 @@ const nothing = new Proxy(function () {}, {
 });
 // an element: what's set on it is kept (value, hidden, textContent, style.x...), the rest is `nothing`
 const element = () => {
-  const own = { style: new Proxy({}, { get: (o, k) => (k in o ? o[k] : ''), set: (o, k, v) => { o[k] = v; return true; } }), dataset: {} };
+  const own = { style: new Proxy({ setProperty(name, value) { this[name] = value; } }, { get: (o, k) => (k in o ? o[k] : ''), set: (o, k, v) => { o[k] = v; return true; } }), dataset: {} };
   return new Proxy(own, { get: (o, k) => (k in o ? o[k] : nothing), set: (o, k, v) => { o[k] = v; return true; } });
 };
 const elements = new Map();

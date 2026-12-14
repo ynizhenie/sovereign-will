@@ -134,6 +134,7 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       const waiting = { x: soldier.x, y: soldier.y };
       let decoyHiddenWhenTargetFlushed = false;
       for (let frame = 0; frame < 60 * 15 && target.hidden; frame++) {
+        game.pathTick++;
         huntBoar(soldier, target, tick);
         tickPet(pet, tick);
         if (!target.hidden) decoyHiddenWhenTargetFlushed = decoy.hidden;
@@ -183,7 +184,7 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       const hunter = createSettler(petType === 'beast' ? 'demon' : 'normal', 900, townHall.x, townHall.y);
       Object.assign(hunter, { role: 'soldier', weapon: 'sword', x: townHall.x + 180, y: townHall.y });
       const pet = createSettler(petType, 901, hunter.x, hunter.y);
-      Object.assign(pet, { x: hunter.x + 30, y: hunter.y, petHunger: 1.1, petHungry: true, flushAfter: game.pathTick + 60 });
+      Object.assign(pet, { x: hunter.x + 30, y: hunter.y, petHunger: 1.1, petHungry: true, flushAfter: game.pathTick + 600 });
       game.settlers = [hunter, pet];
       const grass = addMapResource('grass', hunter.x + 10, hunter.y);
       const boar = { x: hunter.x + 5, y: hunter.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
@@ -191,7 +192,10 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       const tick = { dt: 1 / 60, isWaveActive: false };
       huntBoar(hunter, boar, tick);
       const waitsForFlush = hunter.huntingBoar === boar && boar.hidden;
-      tickPet(pet, tick);
+      for (let frame = 0; frame < 180 && boar.hidden; frame++) {
+        game.pathTick++;
+        tickPet(pet, tick);
+      }
       const petFlushed = !boar.hidden && !boar.hideTarget;
       return { waitsForFlush, petFlushed };
     }, type);
@@ -220,7 +224,10 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
       const boar = { x: pet.x, y: pet.y, hp: 100, maxHp: 100, hidden: true, hideTarget: grass };
       hunter.huntingBoar = boar;
       game.boars = [boar];
-      tickPet(pet, { dt: 1 / 60, isWaveActive: false });
+      for (let frame = 0; frame < 180 && boar.hidden; frame++) {
+        game.pathTick++;
+        tickPet(pet, { dt: 1 / 60, isWaveActive: false });
+      }
       return { hungry, flushed: !boar.hidden };
     }, type);
     expect(result).toEqual({ hungry: false, flushed: true });
@@ -251,17 +258,17 @@ test('a dog waits for the keeper target to hide before flushing it', async ({ pa
     tickPet(dog, { dt: 1 / 60, isWaveActive: false });
     const beforeHidden = decoy.hidden;
     target.hidden = true;
-    target.hideTarget = decoyGrass;
-    hunter.huntingBoar = target;
-    tickPet(dog, { dt: 1 / 60, isWaveActive: false });
-    target.hidden = false;
-    target.hideTarget = null;
+    target.hideTarget = addMapResource('grass', target.x, target.y);
+    for (let frame = 0; frame < 240 && target.hidden; frame++) {
+      game.pathTick++;
+      tickPet(dog, { dt: 1 / 60, isWaveActive: false });
+    }
     tickAnimation(hunter, 1 / 60);
     const facingAtBoar = hunter.petFlushTarget === undefined &&
       Math.abs(hunter.facing - Math.atan2(target.y - hunter.y, target.x - hunter.x)) < 0.1;
-    return { beforeHidden, flushedAfterHidden: !decoy.hidden, facingAtBoar };
+    return { beforeHidden, flushedAfterHidden: !target.hidden, keptDecoyHidden: decoy.hidden, facingAtBoar };
   });
-  expect(result).toEqual({ beforeHidden: true, flushedAfterHidden: true, facingAtBoar: true });
+  expect(result).toEqual({ beforeHidden: true, flushedAfterHidden: true, keptDecoyHidden: true, facingAtBoar: true });
   expect(errors).toEqual([]);
 });
 
@@ -350,7 +357,7 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
 for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 'demons', type: 'beast' }]) {
   test(`a hunter with a ${type} chases a fleeing boar near grass, but waits when it is farther away`, async ({ page }) => {
     const errors = await start(page, faction);
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async petType => {
       const { huntBoar } = await import('/js/domains/economy/hunting/hunting.behaviours.js');
       window.sim.helpers.clearResources();
       game.enemies = [];

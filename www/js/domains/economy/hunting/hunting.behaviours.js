@@ -88,27 +88,18 @@ export function huntBoar(s, boar, tick) {
     s.patrolTarget = null;
     return;
   }
-  if (boar.hidden || boar.hideTarget) {
-    const hasCompanion = hasFlushCompanion(s, boar);
-    if (hasCompanion && !(boar.hideTarget && !boar.hidden)) {
-      s.path = null;
-      s.pathTarget = null;
-      s.patrolTarget = null;
-      s.moveVx = 0;
-      s.moveVy = 0;
-      return;
-    }
-    if (boar.hidden) {
+  if (boar.hidden) {
+    if (!hasFlushCompanion(s, boar)) {
       s.huntingBoar = null;
       if (s.markTarget === boar) s.markTarget = null;
       s.boarSearch = null;
-      s.path = null;
-      s.pathTarget = null;
-      s.patrolTarget = null;
-      s.moveVx = 0;
-      s.moveVy = 0;
-      return;
     }
+    s.path = null;
+    s.pathTarget = null;
+    s.patrolTarget = null;
+    s.moveVx = 0;
+    s.moveVy = 0;
+    return;
   }
   // (27.10, 6) one in the dark: where it is isn't known, only about where; looked for there, from spot to
   // spot round it, till it's seen
@@ -124,10 +115,10 @@ export function huntBoar(s, boar, tick) {
   }
   s.boarSearch = null;
   const hunt = getWeaponStats(s, 'hunt');
-  if (boar.hideTarget && !boar.hidden && hasFlushCompanion(s, boar)) {
+  if (boar.hideTarget && !boar.hidden) {
     const chaseRange = 3 * TILE_SIZE;
     const distanceToGrass = Math.hypot(boar.x - boar.hideTarget.x, boar.y - boar.hideTarget.y);
-    if (distanceToGrass <= chaseRange) {
+    if (distanceToGrass <= chaseRange && hasFlushCompanion(s, boar)) {
       moveEntityTowards(s, boar.x, boar.y, s.speed, false, dt);
     } else {
       s.path = null;

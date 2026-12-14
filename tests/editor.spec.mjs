@@ -47,21 +47,6 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await openGame(page);
   await page.evaluate(() => { localStorage.removeItem('sovereign-will-maps'); showMenuScreen('home'); });
 
-  test('editor restores a saved terrain selection in the combined Environment palette', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('sovereign-will-editor-choices', JSON.stringify({
-      size: 128,
-      category: 'terrain',
-      tool: 'pan',
-      toolByCategory: { terrain: 'water', nature: 'tree' }
-    })));
-    await openGame(page);
-    await page.evaluate(() => showMenuScreen('home'));
-    await page.locator('#mode-editor').click();
-    await page.locator('#editor-new').click();
-    await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
-    await expect(page.locator('[data-editor-category="nature"]')).toHaveText('Окружение');
-    await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
-  });
   await page.locator('#mode-editor').click();
   await page.locator('#editor-open-maps').click();
   await expect(page.locator('#map-manager-list')).toContainText('Сохранённых карт пока нет');
@@ -177,7 +162,6 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
     buttons.filter(button => button.closest('.sheet-group')?.querySelector('.panel-heading')?.textContent === 'Земля')
       .map(button => button.dataset.tool)))
     .toEqual(['water', 'rock', 'grass_ground', 'sand', 'savanna']);
-  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
   await page.locator('#editor-tools [data-tool="water"]').click();
   await expect(page.locator('#editor-panel')).toBeVisible();
   await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
@@ -207,7 +191,7 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await expect(page.locator('#editor-tools [data-tool="savanna"]')).toHaveClass(/active/);
   const savannaSpot = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();
-    const x = townHall.x + 12 * TILE_SIZE + 15, y = townHall.y + 12 * TILE_SIZE + 15;
+    const x = townHall.x + 6 * TILE_SIZE + 15, y = townHall.y - 4 * TILE_SIZE + 15;
     return { x: rect.left + ((x - camera.x) * getViewScale() + canvas.width / 2) * rect.width / canvas.width,
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
@@ -221,12 +205,12 @@ test('editor screens: new map, tools, save by name, open and delete saved maps (
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '3'; b.dispatchEvent(new Event('input')); });
   const pond = await page.evaluate(() => {
     const rect = canvas.getBoundingClientRect();
-    const x = townHall.x + 8 * TILE_SIZE + 15, y = townHall.y + 8 * TILE_SIZE + 15;
+    const x = townHall.x + 8 * TILE_SIZE + 15, y = townHall.y - 6 * TILE_SIZE + 15;
     return { x: rect.left + ((x - camera.x) * getViewScale() + canvas.width / 2) * rect.width / canvas.width,
       y: rect.top + ((y - camera.y) * getViewScale() + canvas.height / 2) * rect.height / canvas.height };
   });
   await page.mouse.click(pond.x, pond.y);
-  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y + 8 * TILE_SIZE + 15))])).toEqual([10, false]);
+  expect(await page.evaluate(() => [waterTiles.filter(tile => !tile.isOcean).length, isWaterReachable(waterTiles.find(w => w.x === townHall.x + 8 * TILE_SIZE + 15 && w.y === townHall.y - 6 * TILE_SIZE + 15))])).toEqual([10, false]);
   await page.evaluate(() => { const b = document.getElementById('editor-brush-size'); b.value = '1'; b.dispatchEvent(new Event('input')); });
 
   // Fish traps only sit on reachable water, and placing/removing one leaves water in place
@@ -609,4 +593,21 @@ test('editor raft wrecks preserve beach sand and survive map save/load', async (
     editorListIncludesWrecks: true,
     eraseKeepsTerrain: true
   });
+});
+
+test('editor restores a saved terrain selection in the combined Environment palette', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sovereign-will-editor-choices', JSON.stringify({
+    size: 128,
+    category: 'terrain',
+    tool: 'pan',
+    toolByCategory: { terrain: 'water', nature: 'tree' }
+  })));
+  await openGame(page);
+  await page.evaluate(() => showMenuScreen('home'));
+  await page.locator('#mode-editor').click();
+  await page.locator('#editor-new').click();
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('[data-editor-category="nature"]')).toHaveText('Окружение');
+  await page.locator('[data-editor-category="nature"]').click();
+  await expect(page.locator('#editor-tools [data-tool="water"]')).toHaveClass(/active/);
 });

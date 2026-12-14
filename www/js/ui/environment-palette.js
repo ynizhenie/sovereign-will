@@ -1,5 +1,4 @@
-import { onTap } from '../engine/platform/dom.js';
-import { t } from '../engine/platform/i18n.js';
+import { onTap, t } from '../engine/platform/index.js';
 import { escapeHtml, iconHtml } from './icons.js';
 
 const SECTIONS = ['ground', 'objects', 'ore'];

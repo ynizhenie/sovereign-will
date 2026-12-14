@@ -1,7 +1,7 @@
 // The battle's panel: units and buildings by faction, nature tools, what to place, and the settings
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
-import { closeSheet, escapeHtml, hidePlacing, iconHtml, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
+import { closeSheet, escapeHtml, hidePlacing, iconHtml, renderEnvironmentPalette, openSheet, richText, setRichText, showPlacing, toggleSheet } from '../../ui/index.js';
 import { isRangedWeapon } from '../../domains/colony/equipment/index.js';
 import { camera, drawingOn, getBaseScale, onTap, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
@@ -12,7 +12,6 @@ import { activateBattleBackrooms, battle, battleArmor, clearBattleSide, makeBatt
 import { cancelBattleFight, startBattleFight } from './battle.rules.js';
 import { drawSettlers, forgetUnitPictures, getUnitHealthBonus, getUnitProgressionTrack, unitPictures } from '../../domains/colony/settlers/index.js';
 import { BATTLE_NATURE_TOOLS } from './battle.nature.js';
-import { renderEnvironmentPalette } from '../../ui/environment-palette.js';
 
 let secretFieldClicks = 0;
 let lastSecretFieldClick = 0;
@@ -119,7 +118,7 @@ export function renderBattlePanel() {
   const presets = document.getElementById('battle-presets');
   presets.innerHTML = '';
   const groupedTiles = battle.category === 'buildings' || battle.category === 'nature';
-  presets.classList.toggle('sheet-groups', groupedTiles);
+  presets.classList.add('sheet-groups');
   // picked: the sheet steps aside for the field, the chip says what a tap places
   let chosen = '';
   // (#326) in sections under headings, as Endless's Build and Craft: no sub-tabs. Units: a faction each;

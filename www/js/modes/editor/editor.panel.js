@@ -3,11 +3,10 @@
 // ---- Panels
 
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
-import { closeSheet, escapeHtml, hidePlacing, iconHtml, showPlacing, toggleSheet } from '../../ui/index.js';
+import { closeSheet, escapeHtml, hidePlacing, iconHtml, renderEnvironmentPalette, showPlacing, toggleSheet } from '../../ui/index.js';
 import { loadData, onTap, saveData, t } from '../../engine/platform/index.js';
 import { game } from '../../engine/world/index.js';
 import { setStartingWeather, timeOfPhase } from '../../domains/world/index.js';
-import { renderEnvironmentPalette } from '../../ui/environment-palette.js';
 import { initSegmentedOptions, refreshWorldPreviews, showMenuScreen, syncMenuGeneratorControls } from '../menu/index.js';
 import { renderCustomMapList, setMapSource } from '../endless/index.js';
 import { initMapManager } from './editor.maps.js';

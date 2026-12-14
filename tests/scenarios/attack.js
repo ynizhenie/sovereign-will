@@ -394,7 +394,7 @@ Object.assign(window.sim, (() => {
       return wall;
     });
     const wall = siegeWalls[2];
-    const settler = makeSettler(1, wall.x - 30, wall.y, { weapon: 'sword', role: 'soldier' });
+    const settler = makeSettler(1, wall.x + 30, wall.y + 35, { weapon: 'sword', role: 'soldier' });
     const enemy = createConfiguredEnemy({ x: wall.x + 27, y: wall.y }, 'raider');
     enemy.fromWave = true;
     enemy.isBlockedPath = true;

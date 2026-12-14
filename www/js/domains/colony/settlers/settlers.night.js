@@ -28,6 +28,7 @@ export const needsTorches = () => !!GAME_CONFIG.resources.torches.factions && GA
 
 // A soldier to cover a settler who has no torch: they go with them into the dark instead
 // Only workers need an escort; fighters follow the same torch limit as everyone else
+/** @param {ReadonlySet<object> | null} [excluded] */
 export function findEscort(s, allowOnWatch = false, excluded = null) {
   if (!s || s.role !== 'worker') return null;
   const assigned = s.escortId != null && game.settlers.find(o => o.id === s.escortId);
@@ -132,7 +133,7 @@ function needsEscortForNightOrder(s, tick) {
     return reach !== Infinity && Math.hypot(target.x - townHall.x, target.y - townHall.y) > reach;
   };
   const manualTarget = selectedNightOrderTarget(s);
-  const markedOrderNeedsEscort = s.drowsy && (
+  const markedOrderNeedsEscort = !!s.drowsy && (
     tick.markedResources.some(r =>
       r.priority > 0 && !r.nightOrderBlocked && !r.unreachableOrderBlocked && outsideReach(r)
     ) || game.blueprints.some(outsideReach)

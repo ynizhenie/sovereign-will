@@ -108,8 +108,13 @@ test('enemy tents and faction spawners summon the current wave presets', async (
       const tent = { x: townHall.x + 200, y: townHall.y, hp: 1000, maxHp: 1000, summonTimer: 0, summonsLeft: 20, summonWave: 20, waveActive: true };
       enemyTents = [tent];
       const allowed = new Set(getWavePresetPool(faction, 20).map(option => option.enemyKey));
-      for (let i = 0; i < 20; i++) tickEnemyTents(GAME_CONFIG.enemyTents.summonInterval);
-      return { enemies: enemies.map(enemy => ({ key: enemy.enemyKey, weapon: enemy.weapon, summoned: enemy.summoned })), allowed: [...allowed], faction };
+      const summoned = [];
+      for (let i = 0; i < 20; i++) {
+        tickEnemyTents(GAME_CONFIG.enemyTents.summonInterval);
+        summoned.push(...enemies);
+        enemies = []; // Let each batch leave the spawn area before the next summon.
+      }
+      return { enemies: summoned.map(enemy => ({ key: enemy.enemyKey, weapon: enemy.weapon, summoned: enemy.summoned })), allowed: [...allowed], faction };
     });
   })();
   for (const result of results) {

@@ -516,8 +516,11 @@ export function tickSettlers(dt) {
     for (const behaviour of SETTLER_BEHAVIOURS) {
       if (s.drowsy && !NIGHT_ORDER_ONLY.has(behaviour)) continue;
       if (onNightWatch && !NIGHT_WATCH_ONLY.has(behaviour)) continue;
-      if (s.nightResting && (s.carrying?.forBlueprint?.nightOrderBlocked ||
-          (behaviour !== deliverCarrying && behaviour !== deliverMaterials))) continue;
+      if (s.nightResting) {
+        const blueprint = s.carrying?.forBlueprint;
+        if (blueprint?.nightOrderBlocked || (behaviour !== deliverCarrying && behaviour !== deliverMaterials &&
+            !(blueprint && behaviour === fetchNightTorch))) continue;
+      }
       if (behaviour(s, tick)) { took(s, behaviour); return; }
     }
     if (s.raftTrip && s.raftTrip.stage === 'working' && !s.isPossessed) returnRaftToDock(s);

@@ -112,7 +112,8 @@ test('enemy archers can hit a fighter with their dagger at dagger range', async 
     enemy.y = player.y;
     player.hp = player.maxHp = 1000000;
     enemy.hp = enemy.maxHp = 1000000;
-    const oldReach = player.visualRadius + enemy.radius + enemy.reach;
+    const definition = getEnemyDef(enemy);
+    const oldReach = player.visualRadius + enemy.radius + GAME_CONFIG.enemies[definition.quiver.melee].reach;
     let daggerStrikeDistance = 0;
     for (let frame = 0; frame < 600; frame++) {
       update(1 / 60);

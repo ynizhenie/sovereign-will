@@ -154,7 +154,7 @@ export function holdPost(s, tick) {
       en.hp > 0 && !en.menuStaged && !isCampGuardUnavailable(en) &&
       canDefendEnemy(en) && (en.fromWave || en.waveSummoned)
     );
-    if (remainingWaveEnemies.length === 1 &&
+    if (remainingWaveEnemies.length === 1 && !remainingWaveEnemies[0].markedTarget &&
         getReachDistanceToResource(getSettlerReach(s), remainingWaveEnemies[0]) !== Infinity) {
       nearest = remainingWaveEnemies[0];
     }
@@ -495,6 +495,9 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     }
     if (inReach) {
       if (!shoots) tick.meleeFighting.set(targetEnemy, (tick.meleeFighting.get(targetEnemy) || 0) + 1);
+      if (game.gameMode !== 'battle' && meleeSlotTarget && Math.hypot(meleeSlotTarget.x - s.x, meleeSlotTarget.y - s.y) > 8) {
+        moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt);
+      }
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
     } else if (!shoots && ownBuildingBlocksBattleLine(s, targetEnemy)) {
       faceTowards(s, targetEnemy.x, targetEnemy.y);

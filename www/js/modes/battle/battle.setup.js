@@ -38,7 +38,7 @@ function setBattleGolemHealth(unit) {
 
 /** @type {{ phase: string, category: string, preset: string, building: string, armor: boolean | string,
  *   shield: boolean, helmet: boolean | string, big: boolean, banner: boolean, torch: boolean, field: string, fieldSize: string,
- *   fieldCols: number, layout: string, time: string, weather: string, level: number,
+ *   fieldCols: number, fieldRows: number, layout: string, time: string, weather: string, level: number,
  *   natureTool: string, environment: { gx: number, gy: number, ground?: string, resource?: string }[],
  *   lineup: { preview?: boolean, side?: 'green' | 'red', presetId?: string, building?: string, variant?: string, x: number, y: number, level?: number, experience?: number, progression?: Object<string, number>, armor?: boolean | string, shield?: boolean, helmet?: boolean | string, banner?: boolean, torch?: boolean,
  *   look?: { female: boolean, style: number, shade: number, coat?: number }, golemVariant?: number, id?: number }[],
@@ -184,6 +184,7 @@ export function applyBattleLook() {
 }
 
 // The midline: left of it is green, right of it red
+/** @returns {'red' | 'green'} */
 export function battleSide(x, y = game.WORLD_HEIGHT / 2) {
   if (battle.layout === 'encirclement') {
     const zone = getEncirclementZone();

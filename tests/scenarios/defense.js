@@ -152,6 +152,9 @@ Object.assign(window.sim, (() => {
     const post = getDefensePlan().posts[0];
     const squad = settlers.filter(s => getDefensePlan().squadOf.get(s).post === post);
     en.x = post.x; en.y = post.y - 12 * TILE_SIZE;
+    const reserve = createConfiguredEnemy({ x: en.x + TILE_SIZE, y: en.y }, 'raider');
+    Object.assign(reserve, { fromWave: true, speed: 0 });
+    enemies.push(reserve);
     run(8, { each: () => { waveTimer = 50; } });
     const held = squad.every(s => Math.hypot(s.x - post.x, s.y - post.y) < 30);
     en.y = post.y - 4 * TILE_SIZE; // now within 6 tiles of the post

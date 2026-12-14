@@ -8,14 +8,13 @@ import { BORDER_MARGIN, TILE_SIZE, game, getGridPos, getTileIndex, townHall } fr
 import { getFrontier, isOutskirts, isVisible } from '../../world/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
 import { moveSettlerToTownHall } from '../../colony/storage/index.js';
-import { faceTowards, getRecentAttacker, startSwing } from '../../colony/settlers/index.js';
+import { faceTowards, getRecentAttacker, speak, startSwing } from '../../colony/settlers/index.js';
 import { isRangedWeapon } from '../../colony/equipment/index.js';
 import { collidesWithWall, findPathAStar, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { liftMorale } from './morale.rules.js';
 import { enemyFactionOf, getEnemyDef } from '../waves/index.js';
 import { healAtTent } from '../healing/index.js';
-import { speak } from '../../colony/settlers/settlers.voices.js';
 
 const config = () => GAME_CONFIG.morale;
 const supportSpotCache = new WeakMap();

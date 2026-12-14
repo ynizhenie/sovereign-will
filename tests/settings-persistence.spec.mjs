@@ -52,6 +52,7 @@ test('Endless setup and map-generator choices survive reload', async ({ page }) 
 
 test('health bar colors can be switched between classic and faction colors and survive reload', async ({ page }) => {
   await openGame(page);
+  await page.evaluate(() => showMenuScreen('settings'));
   const classic = page.locator('[data-health-bar-style="classic"]');
   const faction = page.locator('[data-health-bar-style="faction"]');
   await expect(classic).toHaveClass(/active/);

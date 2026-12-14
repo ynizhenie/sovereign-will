@@ -96,7 +96,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     expect(r.width).toBeLessThanOrEqual(760);
     expect(r.height).toBeLessThanOrEqual(r.viewportHeight * 0.3 + 1);
     expect(r.named).toBe(true);
-    expect(r.tracks).toBe(6);
+    expect(r.tracks).toBe(7);
     expect(errors).toEqual([]);
   });
 }

@@ -3,13 +3,14 @@ import { openGame, started } from './helpers.mjs';
 
 // Battle mode from the main menu, with taps placed straight in world coordinates
 async function openBattle(page, size) {
-  await openGame(page);
+  const errors = await openGame(page);
   await page.evaluate(() => showMenuScreen('home'));
   await page.evaluate(() => showMenuScreen('modes')); await page.click('#mode-battles');
   await expect(page.locator('[data-screen="battle"]')).toBeVisible();
   if (size) await page.click(`[data-screen="battle"] [data-battle-size="${size}"]`);
   await page.click('#battle-play');
   await expect(page.locator('[data-battle-category="units"]')).toBeVisible();
+  return errors;
 }
 
 // A category's sheet, open (its dock button opens it, and closes it if it's the one open)
@@ -135,7 +136,7 @@ test('battle nature tools place ground and resources and keep them when the fiel
   expect(await page.locator('#battle-presets [data-preset]').evaluateAll(buttons =>
     buttons.filter(button => button.closest('.sheet-group')?.querySelector('.panel-heading')?.textContent === 'Земля')
       .map(button => button.dataset.preset)))
-    .toEqual(['water', 'rock', 'grass_ground', 'sand', 'savanna']);
+    .toEqual(['erase', 'water', 'rock', 'grass_ground', 'sand', 'savanna']);
   await expect(page.locator('#battle-presets [data-preset="grass_ground"]')).toBeVisible();
   await expect(page.locator('#battle-presets [data-preset="grass_ground"] .ic-grass_ground')).toHaveCount(1);
   await expect(page.locator('#battle-presets [data-preset="tree"]')).toBeVisible();
@@ -166,6 +167,7 @@ test('battle nature tools place ground and resources and keep them when the fiel
     setBattleField('savanna');
     const afterPlace = { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length };
     const area = game.COLS * game.ROWS;
+    battle.natureTool = 'erase';
     battleTap(x, y);
     return { area, afterPlace, afterErase: { water: game.waterTiles.length, savanna: game.savannaTiles.length, trees: game.trees.length } };
   });
@@ -230,6 +232,7 @@ test('battle nature surfaces on Backrooms floor tiles restore the Backrooms floo
     };
     battle.natureTool = 'erase';
     battleTap(x, y);
+    const erased = { water: game.waterTiles.length, sand: game.desertTiles.length, environment: battle.environment.length };
     const objectTools = ['boulder', 'cactus', 'stick', 'grass', 'pebble', 'berry_bush', 'rock',
       'iron_ore', 'iron_spawner', 'tree', 'boar'];
     const floorTiles = [];
@@ -249,7 +252,7 @@ test('battle nature surfaces on Backrooms floor tiles restore the Backrooms floo
       savanna,
       grassGround,
       grassSurfaces,
-      erased: { water: game.waterTiles.length, sand: game.desertTiles.length, environment: battle.environment.length },
+      erased,
       objects: {
         boulders: game.boulders.length,
         cacti: game.cacti.length,
@@ -1916,25 +1919,29 @@ test('enemy fighters respect the 3/5 target limits', async ({ page }) => {
 test('battle deployment overlay stays during fight without changing an existing unit side', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
-    battle.layout = 'encirclement';
     battle.preset = 'humans:sword';
     battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
     battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
-    const entry = battle.lineup.find(e => !e.building);
-    entry.side = 'green';
-    resetBattleUnits();
-    const greenX = settlers[0].x;
+    const entry = battle.lineup.find(e => e.side === 'red');
+    setBattleLayout('encirclement');
+    setBattleFieldHighlight('always');
     startBattleFight();
+    const zone = getEncirclementZone();
+    const fillRect = ctx.fillRect;
+    let overlayDrawn = false;
+    ctx.fillRect = function (x, y, width, height) {
+      if (x === zone.left && y === 0 && width === zone.right - zone.left && height === game.WORLD_HEIGHT) overlayDrawn = true;
+      return fillRect.call(this, x, y, width, height);
+    };
+    try { render(); } finally { ctx.fillRect = fillRect; }
     return {
       phase: battle.phase,
-      greenX,
+      zoneSide: battleSide(entry.x, entry.y),
       unitSide: battleEntrySide(entry),
-      overlayDrawn: game.gameMode === 'battle' && battle.phase === 'fight'
+      overlayDrawn
     };
   });
-  expect(result.phase).toBe('fight');
-  expect(result.unitSide).toBe('green');
-  expect(result.overlayDrawn).toBe(true);
+  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'red', overlayDrawn: true });
 });
 
 test('panic speech interrupts old bubbles and uses faction phrases', async ({ page }) => {
@@ -1943,10 +1950,14 @@ test('panic speech interrupts old bubbles and uses faction phrases', async ({ pa
     battle.preset = 'humans:sword';
     battleTap(18 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
     battleTap(22 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
-    const settler = settlers[0], enemy = enemies[0];
     const modes = [];
     for (const mode of ['battle', 'endless']) {
-      game.gameMode = mode;
+      if (mode === 'endless') {
+        game.gameMode = 'endless';
+        window.sim.start('panic-voices-endless');
+        game.enemies = [createConfiguredEnemy({ x: townHall.x + 180, y: townHall.y }, 'raider')];
+      }
+      const settler = settlers[0], enemy = enemies[0];
       settler.panic = true;
       settler.say = { text: 'Old player phrase', until: game.pathTick + 500 };
       settler.panicVoiceSpoken = false;
