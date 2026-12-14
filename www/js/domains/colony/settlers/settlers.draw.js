@@ -68,14 +68,16 @@ export function startSwing(unit, seconds) {
 
 export function tickAnimation(unit, dt) {
   // walking (not striking or working): the held item turns the way it goes, not stay where it last struck
-  if (unit.huntingBoar && !unit.huntingBoar.isCarcass) {
+  const doingBusyTask = !!unit.eating || !!unit.asleep || (unit.working > 0) || (unit.swingT > 0) ||
+    !!unit.carrying || unit.activity === 'followCommand';
+  if (!doingBusyTask && unit.huntingBoar && !unit.huntingBoar.isCarcass) {
     unit.facing = Math.atan2(unit.huntingBoar.y - unit.y, unit.huntingBoar.x - unit.x);
   }
-  if (unit.petFlushTarget && unit.huntingBoar &&
+  if (!doingBusyTask && unit.petFlushTarget && unit.huntingBoar &&
       (!unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget)) {
     delete unit.petFlushTarget;
   }
-  if (unit.petFlushTarget && unit.huntingBoar && unit.huntingBoar.hidden && unit.petFlushTarget.until >= game.pathTick) {
+  if (!doingBusyTask && unit.petFlushTarget && unit.huntingBoar && unit.huntingBoar.hidden && unit.petFlushTarget.until >= game.pathTick) {
     unit.facing = Math.atan2(unit.petFlushTarget.y - unit.y, unit.petFlushTarget.x - unit.x);
   } else if (unit.petFlushTarget) {
     delete unit.petFlushTarget;

@@ -74,6 +74,9 @@ export function goEat(s, tick) {
   if (task && taskIsStillActive(s, task)) return false;
   mealTasks.delete(s);
   s.patrolTarget = null;
+  s.huntingBoar = null;
+  s.markTarget = null;
+  s.petFlushTarget = null;
   const storage = findNearestStorage(s);
   if (!isAtStorage(s, storage)) { walkToStorage(s, storage, tick.dt); return true; }
   const look = foodLook();

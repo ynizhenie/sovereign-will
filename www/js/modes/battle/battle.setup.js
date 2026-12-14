@@ -194,7 +194,7 @@ export function battleSide(x, y = game.WORLD_HEIGHT / 2) {
     const zone = getCoreZone();
     return x >= zone.left && x < zone.right && y >= zone.top && y < zone.bottom ? 'green' : 'red';
   }
-  return x < game.WORLD_WIDTH / 2 ? 'green' : 'red';
+  return x < Math.floor(game.COLS / 2) * TILE_SIZE ? 'green' : 'red';
 }
 
 export function battleEntrySide(entry) {
@@ -207,17 +207,25 @@ export function getEncirclementZone() {
   if (game.COLS % 2 === 0 && width % 2 !== 0) width++;
   if (game.COLS % 2 !== 0 && width % 2 === 0) width++;
   width = Math.min(width, game.COLS);
-  const left = (game.COLS - width) * TILE_SIZE / 2;
+  const start = Math.floor((game.COLS - width) / 2);
+  const left = start * TILE_SIZE;
   return { width, left, right: left + width * TILE_SIZE };
 }
 
 export function getCoreZone() {
-  let size = Math.max(5, Math.round(Math.min(game.COLS, game.ROWS) * 0.5));
-  if (size % 2 !== 0) size++;
-  size = Math.min(size, game.COLS, game.ROWS);
-  const left = (game.COLS - size) * TILE_SIZE / 2;
-  const top = (game.ROWS - size) * TILE_SIZE / 2;
-  return { size, left, top, right: left + size * TILE_SIZE, bottom: top + size * TILE_SIZE };
+  let width = Math.max(5, Math.round(game.COLS * 0.5));
+  let height = Math.max(5, Math.round(game.ROWS * 0.5));
+  if (game.COLS % 2 === 0 && width % 2 !== 0) width++;
+  if (game.COLS % 2 !== 0 && width % 2 === 0) width++;
+  if (game.ROWS % 2 === 0 && height % 2 !== 0) height++;
+  if (game.ROWS % 2 !== 0 && height % 2 === 0) height++;
+  width = Math.min(width, game.COLS);
+  height = Math.min(height, game.ROWS);
+  const leftTile = Math.floor((game.COLS - width) / 2);
+  const topTile = Math.floor((game.ROWS - height) / 2);
+  const left = leftTile * TILE_SIZE;
+  const top = topTile * TILE_SIZE;
+  return { size: width, left, top, right: left + width * TILE_SIZE, bottom: top + height * TILE_SIZE };
 }
 
 export function getEncirclementZoneForSize(cols) {
@@ -225,24 +233,31 @@ export function getEncirclementZoneForSize(cols) {
   if (cols % 2 === 0 && width % 2 !== 0) width++;
   if (cols % 2 !== 0 && width % 2 === 0) width++;
   width = Math.min(width, cols);
-  const left = (cols - width) * TILE_SIZE / 2;
-  const start = Math.ceil(left / TILE_SIZE);
+  const start = Math.floor((cols - width) / 2);
+  const left = start * TILE_SIZE;
   return { width, start, end: start + width - 1, left, right: left + width * TILE_SIZE };
 }
 
 export function getCoreZoneForSize(cols, rows) {
-  let size = Math.max(5, Math.round(Math.min(cols, rows) * 0.5));
-  if (size % 2 !== 0) size++;
-  size = Math.min(size, cols, rows);
-  const left = (cols - size) * TILE_SIZE / 2;
-  const top = (rows - size) * TILE_SIZE / 2;
+  let width = Math.max(5, Math.round(cols * 0.5));
+  let height = Math.max(5, Math.round(rows * 0.5));
+  if (cols % 2 === 0 && width % 2 !== 0) width++;
+  if (cols % 2 !== 0 && width % 2 === 0) width++;
+  if (rows % 2 === 0 && height % 2 !== 0) height++;
+  if (rows % 2 !== 0 && height % 2 === 0) height++;
+  width = Math.min(width, cols);
+  height = Math.min(height, rows);
+  const leftTile = Math.floor((cols - width) / 2);
+  const topTile = Math.floor((rows - height) / 2);
+  const left = leftTile * TILE_SIZE;
+  const top = topTile * TILE_SIZE;
   return {
-    size,
-    leftTile: Math.ceil(left / TILE_SIZE),
-    rightTile: Math.floor((left + size * TILE_SIZE) / TILE_SIZE) - 1,
-    topTile: Math.ceil(top / TILE_SIZE),
-    bottomTile: Math.floor((top + size * TILE_SIZE) / TILE_SIZE) - 1,
-    left, top, right: left + size * TILE_SIZE, bottom: top + size * TILE_SIZE
+    size: width,
+    leftTile,
+    rightTile: leftTile + width - 1,
+    topTile,
+    bottomTile: topTile + height - 1,
+    left, top, right: left + width * TILE_SIZE, bottom: top + height * TILE_SIZE
   };
 }
 

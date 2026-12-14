@@ -119,7 +119,13 @@ function isMenuUiHidden() {
 }
 
 export function playSound(name, at, ...args) {
-  if (!audio.ctx || audio.ctx.state !== 'running' || !audio.soundOn || !SOUNDS[name]) return;
+  if (!audio.ctx || !audio.soundOn || !SOUNDS[name]) return;
+  if (audio.ctx.state === 'suspended') {
+    const resume = audio.ctx.resume();
+    if (resume && typeof resume.then === 'function') resume.then(() => playSound(name, at, ...args));
+    return;
+  }
+  if (audio.ctx.state !== 'running') return;
   const t = audio.ctx.currentTime;
   if (t - (audio.last[name] ?? -1) < (SOUND.minGap[name] || 0)) return;
   const place = soundPlace(at);

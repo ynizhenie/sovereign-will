@@ -187,6 +187,7 @@ export function upgradeToBig(target) {
   target.speed = big.speed;
   target.radius = big.radius;
   target.visualRadius = big.visualRadius;
+  playSound('craftDone', target);
   showNotification(t('upgrade.done', { name: big.label }), false);
 }
 
