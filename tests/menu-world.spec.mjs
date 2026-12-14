@@ -257,12 +257,15 @@ test('a tapped boar is marked and hunted, butchered and carried to the warehouse
   await page.evaluate(() => { isPaused = false; });
   const hunt = await page.evaluate(i => {
     const target = boars[i];
+    // Keep the menu boar from hiding in random tall grass when no hunting pet spawned in this scene.
+    grassList.length = 0;
+    const yieldKey = menuWorld.faction === 'undead' ? 'rot' : 'rawMeat';
     let butchered = false;
-    for (let f = 0; f < 60 * 90 && stock.rawMeat === 0; f++) {
+    for (let f = 0; f < 60 * 90 && (stock[yieldKey] || 0) === 0; f++) {
       update(1 / 60);
       if (target.isCarcass && target.butcher > 0) butchered = true;
     }
-    return { butchered, meat: stock.rawMeat, gone: !boars.includes(target) };
+    return { butchered, meat: stock[yieldKey] || 0, gone: !boars.includes(target) };
   }, boar.i);
   expect(hunt.butchered).toBe(true);
   expect(hunt.gone).toBe(true);

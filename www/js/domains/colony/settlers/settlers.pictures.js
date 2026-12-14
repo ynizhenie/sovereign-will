@@ -16,7 +16,7 @@ export const POSES_PER_SECOND = 60;
 // off: every unit and building drawn straight on the screen each frame, as before (the tests compare the two)
 export const unitPictures = { on: true };
 
-/** @typedef {{ canvas: HTMLCanvasElement, key: string, scale: number, pose: number, w: number, h: number, left: number, up: number, shadows: any[] }} Picture */
+/** @typedef {{ canvas: HTMLCanvasElement, key: string, scale: number, pose: number, facing: number, walk: number, w: number, h: number, left: number, up: number, shadows: any[] }} Picture */
 /** @type {WeakMap<object, Picture>} */
 let pictures = new WeakMap();
 // Every picture painted again on its next drawing: what a key doesn't say changed for all at once (a side's colour)
@@ -28,18 +28,20 @@ let nextTurn = 0;
 // (#425) At most POSE_BUDGET pictures painted a frame for a new pose (what one looks like changing is painted at once
 // regardless): in a big battle the rest hold their pose a little longer, but never more than
 // half a second's worth of poses, instead of the frame going slow (a Mi Pad 4 with 70 units fighting: ~25 painted a frame, 20 ms)
-const POSE_BUDGET = 8;
+const POSE_BUDGET = 4;
+// Time cap (ms) per frame for routine pose/resize repaints so slow CPUs hold poses a frame longer instead of dropping FPS
+const POSE_MS = 2;
 // Zooming, the pictures aren't all painted again at the new size each frame (a Mi Pad 4 with 30 buildings and a few units:
 // 35-50 fps while pinching, 60 still): the old picture is stretched to its place meanwhile, and once the zoom has stopped
 // they're painted again within the frame's budget. A picture stretched past FAR_SCALE either way (too soft or too coarse)
 // is painted at once
 const FAR_SCALE = 1.6;
-let poseBudget = { frame: -1, left: POSE_BUDGET }, frameScale = 0, zooming = false;
+let poseBudget = { frame: -1, left: POSE_BUDGET, ms: 0 }, frameScale = 0, zooming = false;
 // a frame begins (render.js)
 export function newPictureFrame() {
   const scale = getViewScale();
   zooming = scale !== frameScale; frameScale = scale;
-  poseBudget = { frame: poseBudget.frame + 1, left: POSE_BUDGET };
+  poseBudget = { frame: poseBudget.frame + 1, left: POSE_BUDGET, ms: 0 };
 }
 
 // How many pictures have been painted and laid down since the page opened (the tests, and the performance monitor)
@@ -48,8 +50,18 @@ export const unitPictureTotals = { painted: 0, laid: 0 };
 // What's round a unit of radius r, in world units: its weapon held out, a spear or a banner over its head, a shield.
 // Keep equal room above and below: a down-facing held item is not behind or below a thinner vertical bound, and a
 // swung blade can reach in either direction independently of facing.
-/** @param {number} r */
-const boxOf = r => { const side = Math.max(45, r * 4.1); const vertical = Math.max(45, r * 4.1); return { left: side, right: side, up: vertical, down: vertical }; };
+// Sleeping or unarmed/unencumbered units use a tighter box so mobile GPUs don't alpha-blend huge empty margins.
+/** @param {any} unit */
+function boxOfUnit(unit) {
+  const r = unit.visualRadius || unit.radius || 11;
+  const compact = !!unit.asleep || (
+    (!unit.weapon || unit.weapon === 'fist') &&
+    (!unit.tool || unit.tool === 'none') &&
+    !unit.banner && !unit.carrying && !unit.onRaft && !unit.torchInHand && !unit.swingT
+  );
+  const side = compact ? Math.max(26, r * 2.4) : Math.max(45, r * 4.1);
+  return { left: side, right: side, up: side, down: side };
+}
 // (round a building: the biggest, the hall-sized dens, are two tiles; its shadow isn't in the picture)
 const BUILDING_BOX = { left: 34, right: 34, up: 40, down: 30 };
 
@@ -64,15 +76,18 @@ function drawPicture(owner, key, pose, box, paint, catching) {
   const far = !!pic && resized && (pic.scale / scale > FAR_SCALE || scale / pic.scale > FAR_SCALE);
   const waiting = (posed || (resized && !zooming)) && !far;
   const poseStale = Math.round(getAnimationFps() / 2);
-  const due = !pic || pic.key !== key || far || (waiting && (poseBudget.left > 0 || (posed && pose - pic.pose >= poseStale)));
+  const hasBudget = poseBudget.left > 0 && poseBudget.ms < POSE_MS;
+  const due = !pic || pic.key !== key || far || (waiting && (hasBudget || (posed && pose - pic.pose >= poseStale)));
   if (waiting && due) poseBudget.left--;
   if (due) {
+    const paintStart = performance.now();
     const { left, right, up, down } = box;
     const w = Math.max(1, Math.ceil((left + right) * scale)), h = Math.max(1, Math.ceil((up + down) * scale));
-    if (!pic) { pic = { canvas: document.createElement('canvas'), key, scale, pose, w, h, left, up, shadows: [] }; pictures.set(owner, pic); }
+    if (!pic) { pic = { canvas: document.createElement('canvas'), key, scale, pose, facing: facingStep(owner.facing), walk: owner.walk || 0, w, h, left, up, shadows: [] }; pictures.set(owner, pic); }
     const c = pic.canvas;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+    const g = c.getContext('2d');
+    if (!g) { paint(); return; }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     g.globalAlpha = 1;
@@ -85,7 +100,8 @@ function drawPicture(owner, key, pose, box, paint, catching) {
       drawingOn(was);
       if (catching) pic.shadows = caughtShadows();
     }
-    Object.assign(pic, { key, scale, pose, w, h, left, up });
+    poseBudget.ms += performance.now() - paintStart;
+    Object.assign(pic, { key, scale, pose, facing: facingStep(owner.facing), walk: owner.walk || 0, w, h, left, up });
     unitPictureTotals.painted++;
   }
   if (!pic) return; // (made above when there was none)
@@ -100,14 +116,31 @@ function drawPicture(owner, key, pose, box, paint, catching) {
 }
 
 // Draws the unit's picture where it is, painting it again first (paint(), the unit's own drawing at its place)
-// when its turn has come, its key changed or the zoom did
+// when its turn has come, its key changed or the zoom did. A sleeping or motionless unit holds its picture
+// until it wakes, moves, turns, or acts (at 60 anim fps, repainting 10 still/sleeping units saturated POSE_BUDGET every frame)
 /** @param {any} unit @param {string} key @param {() => void} paint */
 export function drawUnitPicture(unit, key, paint) {
   if (!unitPictures.on) { paint(); return; }
+  const kept = pictures.get(unit);
+  const acting = !!(
+    unit.swingT || unit.working || unit.eating || unit.swaying || unit.onRaft ||
+    unit.torchInHand || unit.torch || (unit.crafting && unit.crafting.until >= game.pathTick)
+  );
+  const walkUnchanged = kept ? Math.abs((unit.walk || 0) - kept.walk) < 0.05 : false;
+  const still = !!unit.asleep || (!acting && walkUnchanged);
+  const facing = facingStep(unit.facing);
+  const box = boxOfUnit(unit);
+  if (still && kept && kept.key === key && kept.facing === facing) {
+    drawPicture(unit, key, kept.pose, box, paint, false);
+    return;
+  }
   let turn = unit.id;
   if (turn === undefined) { turn = turns.get(unit); if (turn === undefined) turns.set(unit, (turn = nextTurn++)); }
-  const pose = Math.floor((game.pathTick + turn) * getAnimationFps() / 60);
-  drawPicture(unit, key, pose, boxOf(unit.visualRadius || unit.radius || 11), paint, false);
+  // Cap pose repaints: 30 Hz when swinging/working/acting, 15 Hz for routine walking (movement itself still
+  // interpolates at full frame rate), so weak devices don't saturate POSE_BUDGET on camp idle/patrol crowds
+  const poseRate = Math.min(getAnimationFps(), acting ? 30 : 15);
+  const pose = Math.floor((game.pathTick + turn) * poseRate / 60);
+  drawPicture(unit, key, still && kept ? kept.pose + 1 : pose, box, paint, false);
 }
 
 // (#425) A building's picture where it stands, painted again only when its key or the zoom changes; the shadows it
