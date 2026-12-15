@@ -20,8 +20,12 @@ import { drawTrader } from '../domains/colony/trader/index.js';
 
 /** @type {{ depth: number, order: number, actor: any, draw: (actor: any) => void }[]} */
 const sceneItems = [];
+/** @type {Set<number>} */
+const nearSet = new Set();
 // (a necromancer's staff's light from its stone as drawn: the world's lights don't reach into the colony's drawing)
 setStaffTip(staffTipAt);
+
+let ctxDirty = false;
 
 export function render() {
   newPictureFrame(); // (#425: the units' pictures painted this frame, counted from here)
@@ -29,31 +33,43 @@ export function render() {
     if (!game.loadingRender) return; // (#326) keep the last frame under the loading screen while the world is made
     game.loadingRenderFrame = (game.loadingRenderFrame || 0) + 1;
   }
+  // Recover cleanly if a previous frame threw mid-render and left a leaked transform/clip on ctx
+  if (ctxDirty) {
+    ctxDirty = false;
+    if (typeof /** @type {any} */ (ctx).reset === 'function') /** @type {any} */ (ctx).reset();
+    else { for (let i = 0; i < 32; i++) ctx.restore(); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  } else {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
   // (#326) past the map's edge: the fog's own dark
   // (the ground on the graphics card's canvas under this one: this one clear to begin with, see engine/platform/gl.js)
   const onCard = glReady();
   if (onCard) { glBeginFrame(canvas.width, canvas.height); ctx.clearRect(0, 0, canvas.width, canvas.height); }
   else { ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  let left = 0, top = 0, right = canvas.width, bottom = canvas.height;
   ctx.save();
-  const viewScale = getViewScale();
-  const origin = viewOrigin(viewScale);
-  ctx.translate(origin.x, origin.y);
-  ctx.scale(viewScale, viewScale);
-  if (onCard) { glCamera(viewScale, origin.x, origin.y); keepNatureOnCard(); }
-  // the map on the screen, on whole pixels: a fractional edge leaves a resampling fringe outside it
-  const transform = ctx.getTransform();
-  const left = Math.ceil(transform.e), top = Math.ceil(transform.f);
-  const right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
-  const bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
-  if (isContinentMap()) {
-    ctx.beginPath();
-    ctx.rect((left - transform.e) / transform.a, (top - transform.f) / transform.d,
-      (right - left) / transform.a, (bottom - top) / transform.d);
-    ctx.clip();
-    ctx.beginPath();
-  }
-  beginShadowFrame(ctx); // (the shadows drawn in the world from here are kept for the next frame's, see drawShadowLayer)
-  perfMark('d:start');
+  try {
+    const viewScale = getViewScale();
+    const origin = viewOrigin(viewScale);
+    ctx.translate(origin.x, origin.y);
+    ctx.scale(viewScale, viewScale);
+    if (onCard) { glCamera(viewScale, origin.x, origin.y); keepNatureOnCard(); }
+    // the map on the screen, on whole pixels: a fractional edge leaves a resampling fringe outside it
+    const transform = ctx.getTransform();
+    left = Math.ceil(transform.e); top = Math.ceil(transform.f);
+    right = Math.floor(transform.a * game.WORLD_WIDTH + transform.e);
+    bottom = Math.floor(transform.d * game.WORLD_HEIGHT + transform.f);
+    if (isContinentMap()) {
+      ctx.beginPath();
+      ctx.rect((left - transform.e) / transform.a, (top - transform.f) / transform.d,
+        (right - left) / transform.a, (bottom - top) / transform.d);
+      ctx.clip();
+      ctx.beginPath();
+    }
+    beginShadowFrame(ctx); // (the shadows drawn in the world from here are kept for the next frame's, see drawShadowLayer)
+    perfMark('d:start');
 
   if (game.gameMode === 'battle' && battle.field === 'backrooms') {
     drawBackroomsFloor();
@@ -120,8 +136,14 @@ export function render() {
   drawFog(); // (what the colony hasn't seen dark, what it doesn't see now dimmed, #299)
   endShadowFrame();
   perfMark('d:weather/fog');
-
-  ctx.restore();
+  } catch (err) {
+    ctxDirty = true;
+    throw err;
+  } finally {
+    ctx.restore();
+    const m = ctx.getTransform();
+    if (m.a !== 1 || m.b !== 0 || m.c !== 0 || m.d !== 1 || m.e !== 0 || m.f !== 0) ctxDirty = true;
+  }
   // (the graphics card's canvas isn't clipped to the map: its ground's pieces land on the nearest pixel and its wavelets reach past
   // the edge tiles, so a pixel of sea showed round the map past the fog when the camera went past the edge (Lima). Outside the
   // map: the fog's own dark over it, as without the card)
@@ -135,10 +157,15 @@ export function render() {
   }
   if (onCard) glEndFrame();
   perfMark('d:gl');
-  drawDarkness(); // (night, with its lights, #257)
-  drawFireflies();
-  drawLitWindows(); // (the hall's, bright in the dark)
-  drawWeatherScreen(); // (rain, lightning, #308)
+  try {
+    drawDarkness(); // (night, with its lights, #257)
+    drawFireflies();
+    drawLitWindows(); // (the hall's, bright in the dark)
+    drawWeatherScreen(); // (rain, lightning, #308)
+  } catch (err) {
+    ctxDirty = true;
+    throw err;
+  }
   perfMark('d:night/rain');
 
   if (game.gameMode === 'battle') drawBattleResult();
@@ -215,11 +242,11 @@ function drawDepthSortedScene() {
     count++;
   };
   /** @type {Set<number> | null} */
-  const near = onCard ? new Set() : null;
+  const near = onCard ? (nearSet.clear(), nearSet) : null;
   const T = TILE_SIZE, SPAN = 4096;
   const markNear = o => {
     const gx = Math.floor(o.x / T), gy = Math.floor(o.y / T);
-    for (let dy = -1; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (gx + dx >= 0 && gy + dy >= 0) /** @type {Set<number>} */ (near).add((gy + dy) * SPAN + gx + dx);
+    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) if (gx + dx >= 0 && gy + dy >= 0) /** @type {Set<number>} */ (near).add((gy + dy) * SPAN + gx + dx);
   };
   const addActors = (list, offset, order, draw) => {
     for (const actor of list) {

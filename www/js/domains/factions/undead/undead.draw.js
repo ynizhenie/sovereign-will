@@ -3,7 +3,7 @@
 import { isTabShown } from '../../../ui/index.js';
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { TILE_SIZE, game } from '../../../engine/world/index.js';
-import { animationDuration, animationTick, ctx } from '../../../engine/platform/index.js';
+import { animationDuration, animationTick, ctx, getViewRect } from '../../../engine/platform/index.js';
 import { updateBlightCache } from './undead.rules.js';
 
 // A necromancer's staff, a pale purple orb at its top
@@ -92,51 +92,84 @@ export function drawPlagueReviveEffects() {
   }
 }
 
+// Cached blight tile layout and 8 px edge-fade strips so drawBlight doesn't split strings or createLinearGradient per edge every frame
+const BLIGHT_BLEND = 8;
+/** @type {{ keys: Set<string>, tiles: { key: string, bx: number, by: number, mask: number }[] } | null} */
+let blightLayout = null;
+/** @type {{ left: HTMLCanvasElement, right: HTMLCanvasElement, top: HTMLCanvasElement, bottom: HTMLCanvasElement } | null} */
+let blightEdges = null;
+function getBlightEdges() {
+  if (blightEdges || typeof document === 'undefined') return blightEdges;
+  const make = (w, h, x0, y0, x1, y1) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const grad = g.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, 'rgba(74, 35, 90, 0.28)');
+    grad.addColorStop(1, 'rgba(74, 35, 90, 0)');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    return c;
+  };
+  const left = make(BLIGHT_BLEND, 1, BLIGHT_BLEND, 0, 0, 0);
+  const right = make(BLIGHT_BLEND, 1, 0, 0, BLIGHT_BLEND, 0);
+  const top = make(1, BLIGHT_BLEND, 0, BLIGHT_BLEND, 0, 0);
+  const bottom = make(1, BLIGHT_BLEND, 0, 0, 0, BLIGHT_BLEND);
+  if (!left || !right || !top || !bottom) return null;
+  blightEdges = { left, right, top, bottom };
+  return blightEdges;
+}
+
 // The undead's blighted ground, and ground marked for it (while the Blight tab is open)
 export function drawBlight() {
-  const fading = new Map(game.blightZones.filter(z => z.clearing !== undefined).map(z => [`${z.x},${z.y}`, z.clearing / GAME_CONFIG.blight.clearSeconds]));
   const blight = updateBlightCache();
-  for (const key of blight.keys) {
-    const [bx, by] = key.split(',').map(Number);
-    const share = blight.base.has(key) ? 1 : (fading.get(key) ?? 1);
-    const alpha = 0.28 * Math.max(0, share);
-    ctx.fillStyle = `rgba(74, 35, 90, ${alpha})`;
-    ctx.fillRect(bx - TILE_SIZE / 2, by - TILE_SIZE / 2, TILE_SIZE, TILE_SIZE);
-
-    const blend = 8;
-    const neighbours = [
-      [bx - TILE_SIZE, by, -1, 0],
-      [bx + TILE_SIZE, by, 1, 0],
-      [bx, by - TILE_SIZE, 0, -1],
-      [bx, by + TILE_SIZE, 0, 1],
-    ];
-    for (const [nx, ny, dx, dy] of neighbours) {
-      if (blight.keys.has(`${nx},${ny}`)) continue;
-      let gradient;
-      if (dx) {
-        const side = bx + (dx > 0 ? TILE_SIZE / 2 : -TILE_SIZE / 2);
-        gradient = ctx.createLinearGradient(dx > 0 ? side : side - blend, 0, dx > 0 ? side + blend : side, 0);
-        if (dx > 0) {
-          gradient.addColorStop(0, `rgba(74, 35, 90, ${alpha})`);
-          gradient.addColorStop(1, 'rgba(74, 35, 90, 0)');
-        } else {
-          gradient.addColorStop(0, 'rgba(74, 35, 90, 0)');
-          gradient.addColorStop(1, `rgba(74, 35, 90, ${alpha})`);
+  if (blight.keys.size) {
+    if (!blightLayout || blightLayout.keys !== blight.keys) {
+      const tiles = [];
+      for (const key of blight.keys) {
+        const comma = key.indexOf(','), bx = Number(key.slice(0, comma)), by = Number(key.slice(comma + 1));
+        const mask =
+          (blight.keys.has(`${bx - TILE_SIZE},${by}`) ? 0 : 1) |
+          (blight.keys.has(`${bx + TILE_SIZE},${by}`) ? 0 : 2) |
+          (blight.keys.has(`${bx},${by - TILE_SIZE}`) ? 0 : 4) |
+          (blight.keys.has(`${bx},${by + TILE_SIZE}`) ? 0 : 8);
+        tiles.push({ key, bx, by, mask });
+      }
+      blightLayout = { keys: blight.keys, tiles };
+    }
+    /** @type {Map<string, number> | null} */
+    let fading = null;
+    for (const z of game.blightZones) {
+      if (z.clearing !== undefined) {
+        if (!fading) fading = new Map();
+        fading.set(`${z.x},${z.y}`, z.clearing / GAME_CONFIG.blight.clearSeconds);
+      }
+    }
+    const v = getViewRect(TILE_SIZE + BLIGHT_BLEND), half = TILE_SIZE / 2, edges = getBlightEdges();
+    ctx.fillStyle = 'rgba(74, 35, 90, 0.28)';
+    for (const { key, bx, by, mask } of blightLayout.tiles) {
+      if (bx < v.x0 || bx > v.x1 || by < v.y0 || by > v.y1) continue;
+      const share = !fading || blight.base.has(key) ? 1 : (fading.get(key) ?? 1);
+      if (share <= 0) continue;
+      const x0 = bx - half, y0 = by - half;
+      if (share === 1) {
+        ctx.fillRect(x0, y0, TILE_SIZE, TILE_SIZE);
+        if (edges && mask) {
+          if (mask & 1) ctx.drawImage(edges.left, x0 - BLIGHT_BLEND, y0, BLIGHT_BLEND, TILE_SIZE);
+          if (mask & 2) ctx.drawImage(edges.right, x0 + TILE_SIZE, y0, BLIGHT_BLEND, TILE_SIZE);
+          if (mask & 4) ctx.drawImage(edges.top, x0, y0 - BLIGHT_BLEND, TILE_SIZE, BLIGHT_BLEND);
+          if (mask & 8) ctx.drawImage(edges.bottom, x0, y0 + TILE_SIZE, TILE_SIZE, BLIGHT_BLEND);
         }
-        ctx.fillStyle = gradient;
-        ctx.fillRect(dx > 0 ? side : side - blend, by - TILE_SIZE / 2, blend, TILE_SIZE);
       } else {
-        const side = by + (dy > 0 ? TILE_SIZE / 2 : -TILE_SIZE / 2);
-        gradient = ctx.createLinearGradient(0, dy > 0 ? side : side - blend, 0, dy > 0 ? side + blend : side);
-        if (dy > 0) {
-          gradient.addColorStop(0, `rgba(74, 35, 90, ${alpha})`);
-          gradient.addColorStop(1, 'rgba(74, 35, 90, 0)');
-        } else {
-          gradient.addColorStop(0, 'rgba(74, 35, 90, 0)');
-          gradient.addColorStop(1, `rgba(74, 35, 90, ${alpha})`);
+        const was = ctx.globalAlpha;
+        ctx.globalAlpha = was * share;
+        ctx.fillRect(x0, y0, TILE_SIZE, TILE_SIZE);
+        if (edges && mask) {
+          if (mask & 1) ctx.drawImage(edges.left, x0 - BLIGHT_BLEND, y0, BLIGHT_BLEND, TILE_SIZE);
+          if (mask & 2) ctx.drawImage(edges.right, x0 + TILE_SIZE, y0, BLIGHT_BLEND, TILE_SIZE);
+          if (mask & 4) ctx.drawImage(edges.top, x0, y0 - BLIGHT_BLEND, TILE_SIZE, BLIGHT_BLEND);
+          if (mask & 8) ctx.drawImage(edges.bottom, x0, y0 + TILE_SIZE, TILE_SIZE, BLIGHT_BLEND);
         }
-        ctx.fillStyle = gradient;
-        ctx.fillRect(bx - TILE_SIZE / 2, dy > 0 ? side : side - blend, TILE_SIZE, blend);
+        ctx.globalAlpha = was;
       }
     }
   }

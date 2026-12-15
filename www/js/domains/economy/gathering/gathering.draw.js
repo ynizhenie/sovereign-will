@@ -453,34 +453,47 @@ function drawTreeNear(t, overPicture = false) {
   }
 }
 
-// Cacti, boulders, grass and berry bushes
-export function drawCactiBouldersGrassBushes() {
-  const wallAt = new Map(game.ruinWalls.map(wall =>
-    [`${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`, wall.ruinId]));
-  const linksOf = wall => {
+// Cached ruin-wall neighbour links and chunk buckets (ruin walls are static per map, except in the editor)
+let ruinCache = { epoch: -1, count: -1, first: null, last: null, links: new Map(), byChunk: new Map(), stamps: new Map() };
+function getRuinWallCache() {
+  const list = game.ruinWalls, epoch = worldEpoch();
+  if (ruinCache.epoch === epoch && ruinCache.count === list.length && ruinCache.first === list[0] && ruinCache.last === list[list.length - 1]) return ruinCache;
+  const wallAt = new Map();
+  for (const wall of list) wallAt.set(`${Math.floor(wall.x / TILE_SIZE)},${Math.floor(wall.y / TILE_SIZE)}`, wall.ruinId);
+  const links = new Map(), byChunk = new Map(), stamps = new Map();
+  for (const wall of list) {
     const gx = Math.floor(wall.x / TILE_SIZE), gy = Math.floor(wall.y / TILE_SIZE), id = wall.ruinId;
-    return (wallAt.get(`${gx},${gy - 1}`) === id ? LINK.n : 0) |
+    const mask = (wallAt.get(`${gx},${gy - 1}`) === id ? LINK.n : 0) |
       (wallAt.get(`${gx + 1},${gy}`) === id ? LINK.e : 0) |
       (wallAt.get(`${gx},${gy + 1}`) === id ? LINK.s : 0) |
       (wallAt.get(`${gx - 1},${gy}`) === id ? LINK.w : 0);
-  };
-  const ruinWalls = seenOf(game.ruinWalls);
-  drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: linksOf(wall) })), 'ruins');
-  const wallsByChunk = new Map();
-  for (const wall of game.ruinWalls) {
-    const links = linksOf(wall), item = { wall, links };
+    links.set(wall, mask);
+    const item = { wall, links: mask };
     const cx0 = Math.floor((wall.x - 32) / (CHUNK * TILE_SIZE));
     const cx1 = Math.floor((wall.x + 32) / (CHUNK * TILE_SIZE));
     const cy0 = Math.floor((wall.y - 32) / (CHUNK * TILE_SIZE));
     const cy1 = Math.floor((wall.y + 32) / (CHUNK * TILE_SIZE));
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const key = `${cx},${cy}`;
-      if (!wallsByChunk.has(key)) wallsByChunk.set(key, []);
-      wallsByChunk.get(key).push(item);
+      let bucket = byChunk.get(key);
+      if (!bucket) byChunk.set(key, (bucket = []));
+      bucket.push(item);
     }
   }
-  const wallStamp = (cx, cy) => (wallsByChunk.get(`${cx},${cy}`) || [])
-    .map(({ wall, links }) => `${wall.x},${wall.y},${wall.ruinId || ''},${links},${wall.ruinMossy ? 1 : 0},${wall.ruinDesertVariant ?? ''}`).join(';');
+  for (const [key, items] of byChunk) {
+    stamps.set(key, items.map(({ wall, links: l }) => `${wall.x},${wall.y},${wall.ruinId || ''},${l},${wall.ruinMossy ? 1 : 0},${wall.ruinDesertVariant ?? ''}`).join(';'));
+  }
+  ruinCache = { epoch, count: list.length, first: list[0], last: list[list.length - 1], links, byChunk, stamps };
+  return ruinCache;
+}
+
+// Cacti, boulders, grass and berry bushes
+export function drawCactiBouldersGrassBushes() {
+  const ruins = getRuinWallCache();
+  const ruinWalls = seenOf(game.ruinWalls);
+  if (ruinWalls.length) drawWallShadows(ruinWalls.map(wall => ({ x: wall.x, y: wall.y, type: 'wall_stone', mask: ruins.links.get(wall) || 0 })), 'ruins');
+  const wallsByChunk = ruins.byChunk;
+  const wallStamp = (cx, cy) => ruins.stamps.get(`${cx},${cy}`) || '';
   wallStamp.empty = (cx, cy) => !wallsByChunk.has(`${cx},${cy}`);
   wallStamp.dirty = (cx, cy) => {
     const now = `${game.COLS}x${game.ROWS}|${wallStamp(cx, cy)}`, suffix = `|${cx},${cy}`;

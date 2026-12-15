@@ -6,7 +6,7 @@
 
 import { GAME_CONFIG } from '../../../content/configs/index.js';
 import { game } from '../../../engine/world/index.js';
-import { animationTick, ctx, getAnimationFps, setFont } from '../../../engine/platform/index.js';
+import { animationTick, ctx, getAnimationFps } from '../../../engine/platform/index.js';
 import { castShadow } from '../../world/index.js';
 import { petKindOf } from '../settlers/index.js';
 import { drawBodyBlood } from '../../conflict/combat/index.js';
@@ -161,11 +161,25 @@ function drawBone(x, y) {
   ctx.restore();
 }
 
+/** @type {{ z: HTMLCanvasElement, Z: HTMLCanvasElement } | null} */
+let petZSprites = null;
+function getPetZSprites() {
+  if (petZSprites || typeof document === 'undefined') return petZSprites;
+  const make = ch => {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d');
+    if (g) { g.fillStyle = 'rgba(236, 240, 241, 0.85)'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 8, 8); }
+    return c;
+  };
+  petZSprites = { z: make('z'), Z: make('Z') };
+  return petZSprites;
+}
 function drawZs(x, y) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif');
+  const sprites = getPetZSprites();
+  if (!sprites) return;
+  const was = ctx.globalAlpha;
   const t = (animationTick(game.pathTick) % 90) / 90;
-  ctx.globalAlpha = 1 - t; ctx.fillText('z', x, y - t * 8);
-  ctx.globalAlpha = Math.max(0, 1 - ((t + 0.5) % 1)); ctx.fillText('Z', x + 4, y - 4 - ((t + 0.5) % 1) * 8);
-  ctx.restore();
+  ctx.globalAlpha = was * (1 - t); ctx.drawImage(sprites.z, x - 4, y - t * 8 - 5, 8, 8);
+  ctx.globalAlpha = was * Math.max(0, 1 - ((t + 0.5) % 1)); ctx.drawImage(sprites.Z, x, y - 4 - ((t + 0.5) % 1) * 8 - 5, 8, 8);
+  ctx.globalAlpha = was;
 }

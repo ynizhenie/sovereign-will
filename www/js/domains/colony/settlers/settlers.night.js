@@ -175,21 +175,49 @@ function fishingAtZone(s) {
   });
 }
 
+// Per-tick cache for night watch & fuel duty (avoids O(N^3 log N) repeated filter+sort inside sleepAtNight)
+let nightRoleTick = -1, nightRoleCount = -1, nightRoleHalf = false;
+/** @type {Set<object>} */
+let watchCache = new Set();
+/** @type {object | null} */
+let fuelDutyCache = null;
+let fuelDutyComputed = false;
+
+function refreshWatchCache() {
+  const half = nightProgress() < 0.5;
+  if (nightRoleTick === game.pathTick && nightRoleCount === game.settlers.length && nightRoleHalf === half) return;
+  nightRoleTick = game.pathTick;
+  nightRoleCount = game.settlers.length;
+  nightRoleHalf = half;
+  watchCache = new Set();
+  fuelDutyCache = null;
+  fuelDutyComputed = false;
+  const fighters = game.settlers.filter(isFighter).sort((a, b) => a.id - b.id);
+  for (let k = 0; k < fighters.length; k++) {
+    if ((k % 2 === 0) === half) watchCache.add(fighters[k]);
+  }
+}
+
 // Its watch: the fighters by id, half on in the first half of the night, the other half in the second
 export function onWatch(s) {
   if (!isNight() || !isFighter(s)) return false;
-  const fighters = game.settlers.filter(isFighter).sort((a, b) => a.id - b.id);
-  const k = fighters.indexOf(s);
-  return k >= 0 && (k % 2 === 0) === (nightProgress() < 0.5);
+  refreshWatchCache();
+  return watchCache.has(s);
 }
 
 // The one up getting firewood for the night (a woodcutter, while a soldier's on watch to guard it)
 export function onFuelDuty(s) {
   if (!isNight() || (stock.firewood || 0) >= 1) return false;
-  if (!game.buildings.some(b => b.side !== 'red' && (b.type === 'torch' || b.type === 'campfire'))) return false;
-  if (!game.settlers.some(o => onWatch(o))) return false;
-  const cutter = game.settlers.filter(o => o.role === 'worker' && getDefinition('tools', o.tool) && getDefinition('tools', o.tool).family === 'axe' && !o.isPossessed).sort((a, b) => a.id - b.id)[0];
-  return cutter === s;
+  refreshWatchCache();
+  if (!fuelDutyComputed) {
+    fuelDutyComputed = true;
+    if (watchCache.size > 0 && game.buildings.some(b => b.side !== 'red' && (b.type === 'torch' || b.type === 'campfire'))) {
+      fuelDutyCache = game.settlers
+        .filter(o => o.role === 'worker' && getDefinition('tools', o.tool) && getDefinition('tools', o.tool).family === 'axe' && !o.isPossessed)
+        .sort((a, b) => a.id - b.id)[0] || null;
+    }
+  }
+  return fuelDutyCache === s;
 }
 
 function nearbyEnemyThreat(s) {
@@ -447,32 +475,43 @@ const HALL_SLEEP_NEIGHBOURS = SLEEP_NEIGHBOURS.concat(
   [-1, 0, 1].flatMap(d => [[-2, d], [2, d]])
 );
 function sleepSpotFor(s) {
-  const homes = game.buildings
-    .filter(b => { const def = getDefinition('buildings', b.type) || {}; return b.side !== 'red' && (def.population || def.healPerSecond); })
-    .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
-  const candidates = [...homes, townHall];
-  const reachable = getSettlerReach(s);
   const occupied = (home, gx, gy) => game.settlers.some(o => {
     if (o === s || o.sleepAt !== home || !o.sleepSpot) return false;
     const tile = getGridPos(o.sleepSpot.x, o.sleepSpot.y);
     return tile.gx === gx && tile.gy === gy;
   });
+
+  if (s.sleepAt && s.sleepSpot) {
+    const homeAlive = s.sleepAt === townHall || game.buildings.includes(s.sleepAt);
+    if (homeAlive) {
+      const tile = getGridPos(s.sleepSpot.x, s.sleepSpot.y);
+      const homeGrid = getGridPos(s.sleepAt.x, s.sleepAt.y);
+      const radius = s.sleepAt === townHall ? 2 : 1;
+      if (Math.abs(tile.gx - homeGrid.gx) <= radius && Math.abs(tile.gy - homeGrid.gy) <= radius &&
+        (tile.gx !== homeGrid.gx || tile.gy !== homeGrid.gy) &&
+        !isTileBlockedForSettler(tile.gx, tile.gy) && !occupied(s.sleepAt, tile.gx, tile.gy)) {
+        if (game.pathTick - (s.sleepCheckTick ?? -999) < 30) {
+          return { home: s.sleepAt, spot: s.sleepSpot };
+        }
+        const reachable = getSettlerReach(s);
+        if (getReachSteps(reachable, tile.gx, tile.gy) !== -1) {
+          s.sleepCheckTick = game.pathTick;
+          return { home: s.sleepAt, spot: s.sleepSpot };
+        }
+      }
+    }
+  }
+
+  const homes = game.buildings
+    .filter(b => { const def = getDefinition('buildings', b.type) || {}; return b.side !== 'red' && (def.population || def.healPerSecond); })
+    .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+  const candidates = [...homes, townHall];
+  const reachable = getSettlerReach(s);
   const canUse = (home, gx, gy) => {
     const spot = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 };
     if (isTileBlockedForSettler(gx, gy) || getReachSteps(reachable, gx, gy) === -1 || occupied(home, gx, gy)) return null;
     return spot;
   };
-
-  if (s.sleepAt && s.sleepSpot) {
-    const tile = getGridPos(s.sleepSpot.x, s.sleepSpot.y);
-    const radius = s.sleepAt === townHall ? 2 : 1;
-    if (candidates.includes(s.sleepAt) && Math.abs(tile.gx - getGridPos(s.sleepAt.x, s.sleepAt.y).gx) <= radius &&
-      Math.abs(tile.gy - getGridPos(s.sleepAt.x, s.sleepAt.y).gy) <= radius &&
-      (tile.gx !== getGridPos(s.sleepAt.x, s.sleepAt.y).gx || tile.gy !== getGridPos(s.sleepAt.x, s.sleepAt.y).gy) &&
-      canUse(s.sleepAt, tile.gx, tile.gy)) {
-      return { home: s.sleepAt, spot: s.sleepSpot };
-    }
-  }
 
   for (const home of candidates) {
   const angle = Math.atan2(s.y - home.y, s.x - home.x) + ((s.id % 5) - 2) * 0.25;
@@ -487,7 +526,7 @@ function sleepSpotFor(s) {
       const score = steps * TILE_SIZE + directionPenalty * TILE_SIZE;
       if (score < bestScore) { best = spot; bestScore = score; }
     }
-    if (best) return { home, spot: best };
+    if (best) { s.sleepCheckTick = game.pathTick; return { home, spot: best }; }
   }
   return null;
 }
@@ -495,21 +534,24 @@ function sleepSpotFor(s) {
 // At night (a behaviour, early): to bed, unless on watch, on fuel duty, possessed or with a wave coming
 export function sleepAtNight(s, tick) {
   s.nightResting = false;
-  const ordered = isNight() && !waveDue() && !onWatch(s) && !onFuelDuty(s) && upForOrder(s, tick);
+  const night = isNight();
+  const wave = night ? waveDue() : false;
+  const watching = night ? onWatch(s) : false;
+  const fuel = night && !watching ? onFuelDuty(s) : false;
+  const ordered = night && !wave && !watching && !fuel && upForOrder(s, tick);
   s.drowsy = ordered;
   const escortedWorker = s.escortingId != null && game.settlers.find(o => o.id === s.escortingId);
   const escortDuty = !!escortedWorker && escortedWorker.escortId === s.id && escortedWorker.role === 'worker' &&
     escortedWorker.hp > 0 && !escortedWorker.isPossessed && !escortedWorker.torchInHand && upForOrder(escortedWorker, tick);
-  if (!ordered && !escortDuty && !onWatch(s) && !onFuelDuty(s) && !waveDue() && !upForTents(s)) {
+  if (!ordered && !escortDuty && !watching && !fuel && !wave && !upForTents(s)) {
     releaseEscort(s);
     s.torchPickup = false;
   }
   if (ordered && !s.asleep && game.pathTick - (s.grumbledAt || -1e9) > 60 * 25 && says(s, 'sleepy')) s.grumbledAt = game.pathTick; // (once said, not again for a while)
   const hasEquipmentWork = !!s.targetEquipment || game.craftOrders.some(order => order.for === s || order.crafter === s) ||
     nightCraftOrderFor(s, tick);
-  const night = isNight();
-  const threat = waveDue() || tick.isWaveActive || nearbyEnemyThreat(s);
-  const duty = onWatch(s) || onFuelDuty(s);
+  const threat = wave || tick.isWaveActive || nearbyEnemyThreat(s);
+  const duty = watching || fuel;
   const hasNightWork = s.isPossessed || s.temporary !== undefined || upForTents(s) || ordered || escortDuty ||
     hasEquipmentWork || fishingAtZone(s);
   const awake = !night || threat || duty || hasNightWork;
@@ -520,11 +562,11 @@ export function sleepAtNight(s, tick) {
     s.sleepSpot = null; // (a new one when it goes to bed again, from where it is then)
     if (s.asleep) {
       s.asleep = false;
-      if (isNight() && waveDue()) { s.orderBubble = { icon: 'warn', until: game.pathTick + 120 }; playSound('alarm'); } // (woken for the wave)
+      if (night && wave) { s.orderBubble = { icon: 'warn', until: game.pathTick + 120 }; playSound('alarm'); } // (woken for the wave)
       if (getPlayerFaction().eats) s.hunger = Math.min(s.hunger ?? 1, 1);
     }
     // on watch: walking the edge, or by the campfire (its pastime for the night)
-    if (onWatch(s) && !tick.isWaveActive && (!s.idle || (s.idle.act !== 'patrolEdge' && s.idle.act !== 'campfire'))) {
+    if (watching && !tick.isWaveActive && (!s.idle || (s.idle.act !== 'patrolEdge' && s.idle.act !== 'campfire'))) {
       let free = s.id % 2 ? freeCampfireSeat(s) : null; // (#298: a seat at it free, or on patrol)
       if (!free && s.id % 2 && hasCampfireFuel()) free = freeCampfireSeat(s, true);
       s.idle = free ? { act: 'campfire', left: 999, spot: { x: free.fire.x, y: free.fire.y }, partnerId: null, seat: free.seat } : { act: 'patrolEdge', left: 999, spot: null, partnerId: null };
@@ -547,6 +589,18 @@ export function sleepAtNight(s, tick) {
     }
   }
   s.patrolTarget = null;
+  // Fast path: already asleep at a still-valid, unblocked shelter spot — skip full BFS reach & building sort
+  if (s.asleep && s.sleepAt && s.sleepSpot &&
+    (s.sleepAt === townHall || game.buildings.includes(s.sleepAt)) &&
+    Math.hypot(s.sleepSpot.x - s.x, s.sleepSpot.y - s.y) <= 12) {
+    const tile = getGridPos(s.sleepSpot.x, s.sleepSpot.y);
+    if (!isTileBlockedForSettler(tile.gx, tile.gy)) {
+      const mend = (getDefinition('buildings', s.sleepAt.type) || {}).healPerSecond || config().sleepHealPerSecond;
+      if (s.hp < s.maxHp) s.hp = Math.min(s.maxHp, s.hp + mend * tick.dt);
+      playWorkSound(s, 'snore', 3 + (s.id % 3)); // (#252)
+      return true;
+    }
+  }
   const assignment = sleepSpotFor(s);
   if (!assignment) { s.sleepSpot = null; s.sleepAt = null; s.asleep = true; return true; }
   const { home, spot } = assignment;

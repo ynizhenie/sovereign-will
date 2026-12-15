@@ -10,6 +10,14 @@ import { getBaseRadius } from '../conflict/combat/index.js';
 import { tileVariantHash } from './world.draw.js';
 
 const config = () => GAME_CONFIG.paths;
+// Bumped only when a tile crosses a visible threshold (shown, pebbles, or core) so the WebGL path layer isn't
+// repainted and re-uploaded to the GPU 6 times a second when nothing visibly changed
+let pathsVersion = 0;
+const pathStage = (w, shows) => {
+  if (!(w >= shows)) return 0;
+  const a = (w - shows) / (1 - shows);
+  return a > 0.5 ? 3 : a >= 0.4 ? 2 : 1;
+};
 
 // (#306) a field is no road: the tiles of a plot or a marked zone take no wear and draw none, so no trodden
 // lanes come up between the wheat
@@ -34,13 +42,19 @@ export function tickPaths() {
       const g = getGridPos(s.x, s.y), key = `${g.gx},${g.gy}`;
       if (tiles.buildings.has(`${g.gx * TILE_SIZE + 15},${g.gy * TILE_SIZE + 15}`)) continue;
       if (fields.has(key)) continue;
-      game.paths[key] = Math.min(1, (game.paths[key] || 0) + c.wear);
+      const before = game.paths[key] || 0;
+      const after = Math.min(1, before + c.wear);
+      game.paths[key] = after;
+      if (pathStage(before, c.shows) !== pathStage(after, c.shows)) pathsVersion++;
     }
   }
   if (game.pathTick % c.fadeTicks === 0) {
     for (const key of Object.keys(game.paths)) {
-      game.paths[key] -= c.fade;
-      if (game.paths[key] <= 0) delete game.paths[key];
+      const before = game.paths[key];
+      const after = before - c.fade;
+      if (after <= 0) delete game.paths[key];
+      else game.paths[key] = after;
+      if (pathStage(before, c.shows) !== pathStage(after, c.shows)) pathsVersion++;
     }
   }
 }
@@ -54,7 +68,7 @@ export function tickPaths() {
 /** @type {{ key: string, tiles: Map<string, number>, bins: Map<string, { gx: number, gy: number, a: number }[]> }} */
 let shown = { key: '', tiles: new Map(), bins: new Map() };
 function pathStrengths() {
-  const key = `${worldEpoch()}|${Math.floor(game.pathTick / 10)}|${(game.pathZones || []).length}|${Object.keys(game.paths || {}).length}`;
+  const key = `${worldEpoch()}|${pathsVersion}|${(game.pathZones || []).length}|${Object.keys(game.paths || {}).length}|${game.farmPlots.length}|${game.farmZones.length}`;
   if (shown.key === key) return shown.tiles;
   const shows = config().shows, fields = fieldTiles(), worn = game.paths || {};
   /** @type {Map<string, number>} */

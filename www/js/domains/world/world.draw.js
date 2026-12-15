@@ -108,7 +108,9 @@ function releaseWorldDerivedIndexes() {
   terrainListsSeen = -1;
   grassStamps = { lists: [], stamps: new Map() };
   savannaWeightEpoch = -1;
-  savannaWeightSignature = '';
+  savannaWeightLen = -1;
+  savannaWeightFirst = null;
+  savannaWeightLast = null;
   savannaWeightCache.clear();
   rockMassPaletteCache = { signature: -1, palettes: new Map() };
   rockCorners = { tiles: null, of: new Map() };
@@ -372,11 +374,11 @@ export function drawChunks(layer, res, stamp, paint, preview, target = ctx, keep
   // sides last, half a second on a Mac and longer on a phone: a piece of trees takes longer than a frame has to spare)
   // (and only once the frame before had nothing on or round the screen of any layer still to paint: painted on the first
   // layer's spare time, they left the later layers' ring round the screen waiting, and a step of the camera found it bare)
-  if (FAR_LAYERS.has(layer) && !prewarmingChunks && stats.pending === 0 && !nearWanted && !nearWantedLast && framePaints < framePaintLimit && framePaintMs < PAINT_MS &&
+  if (FAR_LAYERS.has(layer) && !prewarmingChunks && stats.pending === 0 && !nearWanted && !nearWantedLast && frameOf % 2 === 0 && framePaints < 1 && framePaintMs < PAINT_MS &&
       (layer === framePaintLayer || priorityPassed)) {
     const across = lastX + 1, total = across * (lastY + 1);
     let cursor = farCursor.get(layer) || 0;
-    for (let looked = 0; looked < FAR_LOOKS && framePaints < framePaintLimit && framePaintMs < PAINT_MS; looked++) {
+    for (let looked = 0; looked < FAR_LOOKS && framePaints < 1 && framePaintMs < PAINT_MS; looked++) {
       const at = cursor++ % total, cx = at % across, cy = (at - cx) / across;
       if (stamp.empty && stamp.empty(cx, cy)) continue;
       const key = `${FAR_RES}|${cx},${cy}`, chunk = chunks.get(key);
@@ -464,37 +466,56 @@ const chunkRes = () => {
 };
 const terrainRes = chunkRes;
 
+/** @type {Map<string, [number, number, number]>} */
+const hexRgbCache = new Map();
+function hexRgb(color) {
+  let rgb = hexRgbCache.get(color);
+  if (!rgb) {
+    const n = parseInt(color.slice(1), 16);
+    rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    hexRgbCache.set(color, rgb);
+  }
+  return rgb;
+}
+
 function mixGrassColor(from, to, amount) {
   // (most of the map is all one or all the other: nothing to mix)
   if (amount <= 0) return from;
   if (amount >= 1) return to;
-  const channel = (color, shift) => parseInt(color.slice(shift, shift + 2), 16);
-  const mixed = [1, 3, 5].map(shift => Math.round(channel(from, shift) * (1 - amount) + channel(to, shift) * amount));
-  return `#${mixed.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+  const a = hexRgb(from), b = hexRgb(to), inv = 1 - amount;
+  const r = Math.round(a[0] * inv + b[0] * amount);
+  const g = Math.round(a[1] * inv + b[1] * amount);
+  const bl = Math.round(a[2] * inv + b[2] * amount);
+  return `rgb(${r},${g},${bl})`;
 }
 
 let savannaWeightEpoch = -1;
-let savannaWeightSignature = '';
+let savannaWeightLen = -1;
+/** @type {any} */
+let savannaWeightFirst = null;
+/** @type {any} */
+let savannaWeightLast = null;
 const savannaWeightCache = new Map();
 let savannaNear = new Uint8Array(0);
 
 function savannaWeightAt(x, y) {
   const epoch = worldEpoch();
-  const first = game.savannaTiles[0], last = game.savannaTiles[game.savannaTiles.length - 1];
-  const signature = `${epoch}|${game.savannaTiles.length}|${first?.x ?? ''},${first?.y ?? ''}|${last?.x ?? ''},${last?.y ?? ''}`;
-  if (savannaWeightEpoch !== epoch || savannaWeightSignature !== signature) {
+  const list = game.savannaTiles, len = list.length, first = list[0], last = list[len - 1];
+  if (savannaWeightEpoch !== epoch || savannaWeightLen !== len || savannaWeightFirst !== first || savannaWeightLast !== last) {
     savannaWeightEpoch = epoch;
-    savannaWeightSignature = signature;
+    savannaWeightLen = len;
+    savannaWeightFirst = first;
+    savannaWeightLast = last;
     savannaWeightCache.clear();
     // (which tiles are savanna, 2, or within the fade's reach of one, 1: anywhere else there's none to look for)
     savannaNear = new Uint8Array(game.COLS * game.ROWS);
-    for (const tile of game.savannaTiles) {
+    for (const tile of list) {
       const tx = Math.floor(tile.x / TILE_SIZE), ty = Math.floor(tile.y / TILE_SIZE);
       for (let gy = Math.max(0, ty - 3); gy <= Math.min(game.ROWS - 1, ty + 3); gy++) {
         for (let gx = Math.max(0, tx - 3); gx <= Math.min(game.COLS - 1, tx + 3); gx++) if (!savannaNear[gy * game.COLS + gx]) savannaNear[gy * game.COLS + gx] = 1;
       }
     }
-    for (const tile of game.savannaTiles) {
+    for (const tile of list) {
       const tx = Math.floor(tile.x / TILE_SIZE), ty = Math.floor(tile.y / TILE_SIZE);
       if (tx >= 0 && ty >= 0 && tx < game.COLS && ty < game.ROWS) savannaNear[ty * game.COLS + tx] = 2;
     }
@@ -541,7 +562,7 @@ function paintGrass(g, x0, y0, x1, y1) {
       const least = Math.min(...cornerWeights), most = Math.max(...cornerWeights);
       if (most <= 0) continue;
       if (least >= 1) { g.fillStyle = SAVANNA_GRASS_BASE; g.fillRect(x, y, TILE_SIZE + 0.5, TILE_SIZE + 0.05); continue; }
-      const gradientRows = 10;
+      const gradientRows = g.getTransform().a <= 0.5 ? 2 : 4;
       const rowHeight = TILE_SIZE / gradientRows;
       for (let row = 0; row < gradientRows; row++) {
         const t = (row + 0.5) / gradientRows;
