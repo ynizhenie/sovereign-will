@@ -11,12 +11,16 @@
   height: 0;
   display: none;
 }
+:root {
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--browser-bottom, 0px));
+}
 html, body {
   margin: 0;
   padding: 0;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  height: var(--app-h, 100dvh);
   overflow: hidden;
   background: #000;
   color: #eee;
@@ -46,11 +50,12 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  height: var(--app-h, 100dvh);
   overflow: hidden;
   background: #111;
   /* the HUD's sizes and motion: the menu's own easing (title-drop, menu-rise), the buttons' spring */
   --top-h: calc(50px + env(safe-area-inset-top));
-  --dock-h: calc(60px + env(safe-area-inset-bottom));
+  --dock-h: calc(60px + var(--safe-bottom));
   /* (the bars are zoomed by the Interface size: what lies over the map unzoomed, the FPS, a toast, the defeat
      panel, measures them in the screen's own pixels: the top bar's bottom, under the stock's strip, the dock's top) */
   --hud-top: calc(var(--top-h) * var(--ui-scale, 1));
@@ -304,9 +309,9 @@ body.menu-world #gameCanvas, body.menu-world #worldCanvas { filter: brightness(0
 body.menu-ui-hidden #main-menu .main-menu-content, body.menu-ui-hidden #menu-title, body.menu-ui-hidden #menu-eye-box { display: none !important; }
 body.menu-ui-hidden #main-menu::before { opacity: 0; }
 body.menu-ui-hidden.menu-world #gameCanvas, body.menu-ui-hidden.menu-world #worldCanvas { filter: none; }
-#menu-eye-box { left: auto; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: none; }
+#menu-eye-box { left: auto; right: 12px; bottom: max(12px, var(--safe-bottom)); display: none; }
 body.menu-world #menu-eye-box { display: flex; }
-#menu-scene-bar { left: auto; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: none; flex-direction: row; width: auto; gap: 8px; }
+#menu-scene-bar { left: auto; right: 12px; bottom: max(12px, var(--safe-bottom)); display: none; flex-direction: row; width: auto; gap: 8px; }
 body.menu-ui-hidden #menu-scene-bar { display: flex; }
 
 /* ---- The game opening, as the page loads (#main-menu.intro, main.js; the curtain lifted, menu-scene.js):
@@ -427,15 +432,15 @@ body.menu-world #defeat-overlay { display: none !important; }
 /* (--ui-scale: the player's Interface size, Settings > General, on the menu and the game's panels alike) */
 #main-menu { --menu-auto: 1; --menu-zoom: calc(var(--menu-auto) * var(--ui-scale, 1)); zoom: var(--menu-zoom);
   --menu-top: clamp(16px, 9vh, 96px);
-  --menu-room: calc(100vh / var(--menu-zoom) - var(--menu-top) - 24px - env(safe-area-inset-bottom));
-  --menu-room: calc(100dvh / var(--menu-zoom) - var(--menu-top) - 24px - env(safe-area-inset-bottom)); }
+  --menu-room: calc(100vh / var(--menu-zoom) - var(--menu-top) - 24px - var(--safe-bottom));
+  --menu-room: calc(var(--app-h, 100dvh) / var(--menu-zoom) - var(--menu-top) - 24px - var(--safe-bottom)); }
 .hud-layer, #pause-menu { zoom: var(--ui-scale, 1); }
 /* a screen other than the first: from near the top, not in the middle of the screen (room below for a group's panel
    on a phone, and Modes not floating halfway down) */
 #main-menu:not([data-menu-screen="home"]) {
   justify-content: center;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    max(16px, var(--safe-bottom)) max(16px, env(safe-area-inset-left));
 }
 .menu-title {
   position: relative;
@@ -905,7 +910,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 }
 #pause-menu .main-menu-content {
   max-height: calc(100vh / var(--ui-scale, 1) - 24px);
-  max-height: calc(100dvh / var(--ui-scale, 1) - 24px - env(safe-area-inset-bottom));
+  max-height: calc(var(--app-h, 100dvh) / var(--ui-scale, 1) - 24px - var(--safe-bottom));
   overflow-y: auto;
   touch-action: pan-y;
 }
@@ -1350,7 +1355,7 @@ body.sheet-open #sheet-frame {
 .hud-sheet.open { display: flex; flex-direction: column; gap: 6px; }
 
 /* ---- The dock: one row per mode */
-#dock { bottom: 0; height: var(--dock-h); padding-bottom: env(safe-area-inset-bottom); }
+#dock { bottom: 0; height: var(--dock-h); padding-bottom: var(--safe-bottom); }
 .dock-row { display: none; height: 100%; max-width: 640px; margin: 0 auto; gap: 4px; padding: 5px 6px; }
 /* (the editor's: its kinds of button set apart by a wider gap) */
 .dock-row .dock-apart { margin-left: 14px; }
@@ -1780,7 +1785,7 @@ body.loading #main-menu .main-menu-content, body.loading #menu-title, body.loadi
 #btn-leave-unit { align-self: center; margin-bottom: 8px; padding: 8px 16px; border-radius: 6px; pointer-events: auto; }
 
 /* (#326) the eye and language flag use matching compact control boxes at opposite corners */
-.flag-box { position: fixed; left: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 5;
+.flag-box { position: fixed; left: 12px; bottom: max(12px, var(--safe-bottom)); z-index: 5;
   display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; width: 44px; box-sizing: border-box;
   background: rgba(13, 20, 13, 0.94); border: 1px solid rgba(180, 195, 180, 0.28); border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); }
