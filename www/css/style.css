@@ -16,6 +16,7 @@ html, body {
   padding: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #000;
   color: #eee;
@@ -44,6 +45,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #111;
   /* the HUD's sizes and motion: the menu's own easing (title-drop, menu-rise), the buttons' spring */
@@ -424,11 +426,17 @@ body.menu-world #defeat-overlay { display: none !important; }
    scrolls inside itself, rather than going off the bottom) */
 /* (--ui-scale: the player's Interface size, Settings > General, on the menu and the game's panels alike) */
 #main-menu { --menu-auto: 1; --menu-zoom: calc(var(--menu-auto) * var(--ui-scale, 1)); zoom: var(--menu-zoom);
-  --menu-top: clamp(16px, 9vh, 96px); --menu-room: calc(100vh / var(--menu-zoom) - var(--menu-top) - 24px); }
+  --menu-top: clamp(16px, 9vh, 96px);
+  --menu-room: calc(100vh / var(--menu-zoom) - var(--menu-top) - 24px - env(safe-area-inset-bottom));
+  --menu-room: calc(100dvh / var(--menu-zoom) - var(--menu-top) - 24px - env(safe-area-inset-bottom)); }
 .hud-layer, #pause-menu { zoom: var(--ui-scale, 1); }
 /* a screen other than the first: from near the top, not in the middle of the screen (room below for a group's panel
    on a phone, and Modes not floating halfway down) */
-#main-menu:not([data-menu-screen="home"]) { justify-content: center; padding: 16px; }
+#main-menu:not([data-menu-screen="home"]) {
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
 .menu-title {
   position: relative;
   z-index: 1;
@@ -897,6 +905,7 @@ body.battle-mode #save-game-button, body.editor-mode #save-game-button { display
 }
 #pause-menu .main-menu-content {
   max-height: calc(100vh / var(--ui-scale, 1) - 24px);
+  max-height: calc(100dvh / var(--ui-scale, 1) - 24px - env(safe-area-inset-bottom));
   overflow-y: auto;
   touch-action: pan-y;
 }
@@ -1234,7 +1243,7 @@ body:not([data-hud="endless"]) .btn-worldmap { display: none; }
 .world-map-foot { justify-content: space-between; flex-wrap: wrap; font-size: 13px; color: #d4cfb6; }
 .world-map-foot .btn { margin-left: auto; padding: 7px 12px; font-size: 14px; }
 /* (not the game's own canvas filling the screen: its side the room there is, a side shorter for a map not square) */
-#world-map-canvas { --side: min(calc(100vw - 52px), calc(100vh - 170px)); position: static; width: calc(var(--side) * var(--map-w, 1)) !important; height: calc(var(--side) * var(--map-h, 1)) !important;
+#world-map-canvas { --side: min(calc(100vw - 52px), calc(100dvh - 170px)); position: static; width: calc(var(--side) * var(--map-w, 1)) !important; height: calc(var(--side) * var(--map-h, 1)) !important;
   image-rendering: pixelated; border-radius: 4px; touch-action: manipulation; }
 
 /* ---- Endless: the main stock under the top bar, and all of it dropped down */
@@ -1270,6 +1279,7 @@ body.resources-open .strip-more { transform: rotate(180deg); }
   translate: -50% 0;
   width: min(760px, calc(100% - 12px));
   max-height: max(0px, calc(100vh / var(--ui-scale, 1) - var(--top-h) - 42px - var(--dock-h)));
+  max-height: max(0px, calc(100dvh / var(--ui-scale, 1) - var(--top-h) - 42px - var(--dock-h)));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1318,6 +1328,7 @@ body.placing:not(.sheet-open) #placing-chip { display: flex; animation: chip-pop
   width: min(760px, 100%);
   height: auto;
   max-height: 30vh;
+  max-height: 30dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
