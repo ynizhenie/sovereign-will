@@ -93,9 +93,33 @@ export function drawProgressBar(cx, cy, share, width = 24) {
   ctx.strokeRect(x, y, width, 4);
 }
 
+let lastAppH = -1, lastBrowserBottom = -1;
+function syncViewportVars() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const vv = window.visualViewport;
+  const root = document.documentElement;
+  if (!vv || !root || vv.height <= 0) return;
+  const appH = Math.round(vv.height);
+  const bottomInset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  if (appH !== lastAppH) {
+    lastAppH = appH;
+    root.style.setProperty('--app-h', `${appH}px`);
+  }
+  if (bottomInset !== lastBrowserBottom) {
+    lastBrowserBottom = bottomInset;
+    root.style.setProperty('--browser-bottom', `${bottomInset}px`);
+  }
+}
+
 // What this file sets up as the game starts (called by app/boot.js)
 export function initCanvas() {
-  window.addEventListener('resize', () => { markCanvasSizeStale(); fitCanvasToScreen(); });
+  const onViewportChange = () => { syncViewportVars(); markCanvasSizeStale(); fitCanvasToScreen(); };
+  syncViewportVars();
+  window.addEventListener('resize', onViewportChange);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', onViewportChange);
+    window.visualViewport.addEventListener('scroll', syncViewportVars);
+  }
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(markCanvasSizeStale).observe(canvas);
   if (GL) initGl(/** @type {HTMLCanvasElement} */ (canvas));
 }
