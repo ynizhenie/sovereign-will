@@ -159,7 +159,9 @@ export function showCraftKind(kind) {
 let shown = '';
 export function updateCraftLists(force = false) {
   const built = Object.fromEntries(PLACES.map(place => [place, !!findWorkplace(place)]));
-  const key = JSON.stringify(game.armory) + '|' + JSON.stringify(stock) + '|' + JSON.stringify(built) +
+  let stockKey = '';
+  for (const k of Object.keys(stock)) stockKey += `${k}:${Math.floor(stock[k] || 0)},`;
+  const key = JSON.stringify(game.armory) + '|' + stockKey + '|' + JSON.stringify(built) +
     `|${game.rafts.length}|${getRaftDismantleOrderCount()}|${getRaftDismantleOrderableCount()}`;
   if (!force && key === shown) return;
   shown = key;

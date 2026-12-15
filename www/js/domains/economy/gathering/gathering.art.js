@@ -566,50 +566,86 @@ export function drawPebblesArt(pe) {
 // A farm plot: dark, watered soil and scattered fertiliser granules; wheat and rice grow from shoots
 // to grain heads
 export function drawFarmPlotArt(f) {
-  const x = f.x, y = f.y, g = Math.max(0, Math.min(100, f.growth || 0)) / 100;
-  const rice = f.crop === 'rice', time = animationTime();
-  pen().fillStyle = f.watered ? '#4a3020' : '#5c4033'; pen().fillRect(x - 13, y - 13, 26, 26);
-  pen().strokeStyle = 'rgba(0, 0, 0, 0.3)'; pen().lineWidth = 1;
-  for (let k = -9; k <= 9; k += 6) { pen().beginPath(); pen().moveTo(x - 12, y + k); pen().lineTo(x + 12, y + k); pen().stroke(); }
-  const ripe = g >= 1;
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      const sx = x - 9 + col * 6, sy = y - 8 + row * 6, tall = 2 + 7 * g, bend = windVector(sx, sy, tall, time);
-      const headX = sx + bend.x, headY = sy + 2 - tall + bend.y; // (in the wind, #308)
-      if (rice) {
-        pen().strokeStyle = ripe ? '#5e8a3c' : g > 0.6 ? '#85b957' : '#39a868'; pen().lineWidth = 1.1;
-        pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY); pen().stroke();
+  const c = pen(), x = f.x, y = f.y, g = Math.max(0, Math.min(100, f.growth || 0)) / 100;
+  const rice = f.crop === 'rice', time = animationTime(), ripe = g >= 1, tall = 2 + 7 * g;
+  c.fillStyle = f.watered ? '#4a3020' : '#5c4033'; c.fillRect(x - 13, y - 13, 26, 26);
+  c.strokeStyle = 'rgba(0, 0, 0, 0.3)'; c.lineWidth = 1;
+  c.beginPath();
+  for (let k = -9; k <= 9; k += 6) { c.moveTo(x - 12, y + k); c.lineTo(x + 12, y + k); }
+  c.stroke();
+
+  if (rice) {
+    c.strokeStyle = ripe ? '#5e8a3c' : g > 0.6 ? '#85b957' : '#39a868'; c.lineWidth = 1.1;
+    c.beginPath();
+    /** @type {number[] | null} */
+    const heads = ripe ? [] : null;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const sx = x - 9 + col * 6, sy = y - 8 + row * 6, bend = windVector(sx, sy, tall, time);
+        const headX = sx + bend.x, headY = sy + 2 - tall + bend.y;
+        c.moveTo(sx, sy + 2);
+        c.quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY);
         if (g > 0.2) {
-          for (const side of [-1, 1]) {
-            pen().beginPath(); pen().moveTo(sx, sy + 2);
-            pen().quadraticCurveTo(sx + side * 2, sy + 2 - tall * 0.35, sx + side * (1.5 + g * 1.5), sy + 2 - tall * 0.65); pen().stroke();
-          }
+          c.moveTo(sx, sy + 2);
+          c.quadraticCurveTo(sx - 2, sy + 2 - tall * 0.35, sx - (1.5 + g * 1.5), sy + 2 - tall * 0.65);
+          c.moveTo(sx, sy + 2);
+          c.quadraticCurveTo(sx + 2, sy + 2 - tall * 0.35, sx + (1.5 + g * 1.5), sy + 2 - tall * 0.65);
         }
-        if (ripe) {
-          pen().strokeStyle = '#5e8a3c'; pen().beginPath(); pen().moveTo(headX, headY);
-          pen().quadraticCurveTo(headX + 1.5, headY + 0.5, headX + 1.8, headY + 3); pen().stroke();
-          pen().fillStyle = '#7fae48';
-          for (let grain = 0; grain < 3; grain++) {
-            pen().beginPath(); pen().ellipse(headX + 1.8 + (grain % 2 ? 0.7 : -0.6), headY + 1 + grain * 1.2, 0.9, 1.3, 0.3, 0, Math.PI * 2); pen().fill();
-          }
+        if (heads) {
+          c.moveTo(headX, headY);
+          c.quadraticCurveTo(headX + 1.5, headY + 0.5, headX + 1.8, headY + 3);
+          heads.push(headX, headY);
         }
-        continue;
       }
-      pen().strokeStyle = ripe ? '#d4ac0d' : g > 0.6 ? '#9acd32' : '#2ecc71'; pen().lineWidth = 1.2;
-      pen().beginPath(); pen().moveTo(sx, sy + 2); pen().quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY); pen().stroke();
-      if (ripe || g > 0.6) { pen().fillStyle = ripe ? '#f4d03f' : '#c5e384'; pen().beginPath(); pen().ellipse(headX, headY - 1, 1.4, 2.6, bend.x * 0.08, 0, Math.PI * 2); pen().fill(); }
+    }
+    c.stroke();
+    if (heads) {
+      c.fillStyle = '#7fae48';
+      c.beginPath();
+      for (let i = 0; i < heads.length; i += 2) {
+        const hx = heads[i], hy = heads[i + 1];
+        for (let grain = 0; grain < 3; grain++) {
+          const gx = hx + 1.8 + (grain % 2 ? 0.7 : -0.6), gy = hy + 1 + grain * 1.2;
+          c.moveTo(gx + 0.9, gy);
+          c.ellipse(gx, gy, 0.9, 1.3, 0.3, 0, Math.PI * 2);
+        }
+      }
+      c.fill();
+    }
+  } else {
+    c.strokeStyle = ripe ? '#d4ac0d' : g > 0.6 ? '#9acd32' : '#2ecc71'; c.lineWidth = 1.2;
+    c.beginPath();
+    /** @type {number[] | null} */
+    const heads = ripe || g > 0.6 ? [] : null;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const sx = x - 9 + col * 6, sy = y - 8 + row * 6, bend = windVector(sx, sy, tall, time);
+        const headX = sx + bend.x, headY = sy + 2 - tall + bend.y;
+        c.moveTo(sx, sy + 2);
+        c.quadraticCurveTo(sx + bend.x * 0.3, sy + 2 - tall * 0.6 + bend.y * 0.6, headX, headY);
+        if (heads) heads.push(headX, headY, bend.x * 0.08);
+      }
+    }
+    c.stroke();
+    if (heads) {
+      c.fillStyle = ripe ? '#f4d03f' : '#c5e384';
+      c.beginPath();
+      for (let i = 0; i < heads.length; i += 3) {
+        const hx = heads[i], hy = heads[i + 1] - 1;
+        c.moveTo(hx + 1.4, hy);
+        c.ellipse(hx, hy, 1.4, 2.6, heads[i + 2], 0, Math.PI * 2);
+      }
+      c.fill();
     }
   }
   if (f.fertilized) {
-    pen().save();
-    pen().fillStyle = '#e0b56d'; pen().strokeStyle = '#6d4c2a'; pen().lineWidth = 0.6;
+    c.fillStyle = '#e0b56d'; c.strokeStyle = '#6d4c2a'; c.lineWidth = 0.6;
     for (const [dx, dy, rx, ry, rotation] of [
       [-9, -9, 1.2, 0.9, -0.3], [-2, -8, 0.9, 1.2, 0.4], [7, -5, 0.8, 1.1, -0.5],
       [-6, -1, 1.1, 0.8, 0.2], [4, 2, 0.9, 1.1, -0.4], [-9, 7, 0.8, 1, 0.3],
       [-1, 6, 1.2, 0.8, -0.2], [8, 9, 1.1, 0.9, 0.5]
     ]) {
-      pen().beginPath(); pen().ellipse(x + dx, y + dy, rx, ry, rotation, 0, Math.PI * 2); pen().fill(); pen().stroke();
+      c.beginPath(); c.ellipse(x + dx, y + dy, rx, ry, rotation, 0, Math.PI * 2); c.fill(); c.stroke();
     }
-    pen().restore();
   }
 }

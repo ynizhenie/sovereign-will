@@ -1,7 +1,7 @@
 // The start: texts and panel made, the canvas fitted, and the loop: the game in fixed steps of 1/60 s,
 // drawn as often as the frame rate setting allows
 
-import { refreshAffordability, renderConfigHud, syncHudMode, updateUI } from '../ui/index.js';
+import { getOpenSheet, refreshAffordability, renderConfigHud, syncHudMode, updateUI } from '../ui/index.js';
 import { applyPageTexts, camera, canvas, clampCamera, fitCanvasToScreen, getViewScale, glReady, loadSetting, onTap, saveSetting } from '../engine/platform/index.js';
 import { chunkPaintTotals } from '../domains/world/index.js';
 import { getCameraFollowed, isPossessionCameraFollowing } from '../domains/colony/settlers/index.js';
@@ -43,7 +43,9 @@ function refreshHud(now) {
   if (!hud.due || now - hud.last < 1000 / HUD_PER_SECOND - 1) return;
   hud.due = false; hud.last = now;
   updateUI();
-  if (++hud.count % 3 === 0) refreshAffordability(true);
+  if (++hud.count % 3 === 0 && (getOpenSheet() === 'colony' || document.getElementById('selected-bar')?.classList.contains('has-settler'))) {
+    refreshAffordability(true);
+  }
 }
 
 export function gameLoop(now) {
@@ -70,10 +72,8 @@ export function gameLoop(now) {
     steps++;
   }
   if (loop.stepTime >= STEP && (steps === MAX_STEPS_PER_FRAME || performance.now() - started >= STEP_BUDGET_MS)) loop.stepTime = 0;
-  refreshHud(now);
   const stepped = performance.now();
   detail.step += stepped - started;
-  perfMark('hud');
 
   let drawn = 0;
   if (frameDue(now)) {
@@ -83,6 +83,9 @@ export function gameLoop(now) {
     detail.draw += drawn;
     countFrame(now);
   }
+  // Run DOM HUD updates after canvas rendering so ctx.font calls inside render() don't force a synchronous style recalc
+  refreshHud(now);
+  perfMark('hud');
   perfFrame(now, performance.now(), stepped - started, drawn, steps); // (the performance monitor, when it's on: see perfmon.js)
 }
 

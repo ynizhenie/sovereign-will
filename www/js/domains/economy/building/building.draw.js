@@ -2,7 +2,7 @@
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
 import { drawIcon, fillRichText, getResourceIconName } from '../../../ui/index.js';
-import { animationTimeMs, ctx, getViewRect, mouse, setFont, t } from '../../../engine/platform/index.js';
+import { animationTimeMs, ctx, getViewRect, getViewScale, mouse, setFont, t, viewOrigin } from '../../../engine/platform/index.js';
 import { TILE_SIZE, forEachInRect, game, isBorderZone, townHall } from '../../../engine/world/index.js';
 import { formatCost } from '../../colony/storage/index.js';
 import { getHallRepairStep, getSmelterLimits, needsRepair } from './building.rules.js';
@@ -29,7 +29,8 @@ const PICTURE_KEYS = {
   dummy: b => b.variant || '',
   cage: b => (b.captive ? 1 : 0),
   dock: b => b.pierWater ? `${b.pierWater.x},${b.pierWater.y}` : '',
-  corpse_pit: b => (b.corpses || []).length
+  corpse_pit: b => (b.corpses || []).length,
+  smelter: b => `${b.oreLoaded || 0},${b.ironProduced || 0},${b.coalLoaded || 0},${Math.round((b.smeltProgress || 0) * 10)}`
 };
 
 // A damaged building looks it: cracks spread over it as it loses hp, soot darkens it, and below a
@@ -174,6 +175,8 @@ export function drawTownHall() {
     else drawMenuWarehouse();
     return;
   }
+  const v = getViewRect(90);
+  if (townHall.x < v.x0 || townHall.x > v.x1 || townHall.y < v.y0 || townHall.y > v.y1) return;
  // each faction's own, not round (building.art.js, #251)
   drawHallArt(townHall.x, townHall.y);
 
@@ -311,7 +314,11 @@ export function drawLitWindows() {
   const v = getViewRect(60);
   if (townHall.x < v.x0 || townHall.x > v.x1 || townHall.y < v.y0 || townHall.y > v.y1) return;
   const lit = Math.min(1, dark / 0.3); // (on early in the evening)
+  const viewScale = getViewScale();
+  const origin = viewOrigin(viewScale);
   ctx.save();
+  ctx.translate(origin.x, origin.y);
+  ctx.scale(viewScale, viewScale);
   for (const wx of [-18, 12]) {
     const x = townHall.x + wx, y = townHall.y + 9;
     ctx.globalCompositeOperation = 'screen';

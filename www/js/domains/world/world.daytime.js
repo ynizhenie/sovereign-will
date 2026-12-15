@@ -6,7 +6,8 @@
 import { GAME_CONFIG, getDefinition } from '../../content/configs/index.js';
 import { TILE_SIZE, forEachInRect, game, townHall } from '../../engine/world/index.js';
 import { isVisible } from './world.fog.js';
-import { animationTime, camera, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio } from '../../engine/platform/index.js';
+import { animationTime, canvas, ctx, getViewRect, getViewScale, glLayer, glReady, loadSetting, saveSetting, screenPixelRatio, viewOrigin } from '../../engine/platform/index.js';
+import { chunkPaintTotals, chunkStats } from './world.draw.js';
 import { getBuildingColor, getEnemyColor, getSettlerColor } from '../factions/index.js';
 
 const config = () => {
@@ -155,6 +156,10 @@ const SHEET_SCALE = 1 / 3;
 const WARM_LIGHT = '#ffb060'; // (firelight)
 /** @type {HTMLCanvasElement | null} */
 let sheet = null;
+/** @type {HTMLCanvasElement | null} */
+let glowSheet = null;
+/** @type {HTMLCanvasElement | null} */
+let fireflyGlow = null;
 export function drawDarkness() {
   drawDuskTint();
   const dark = getDarkness();
@@ -162,17 +167,20 @@ export function drawDarkness() {
   if (!sheet) sheet = document.createElement('canvas');
   const sw = Math.max(1, Math.ceil(canvas.width * SHEET_SCALE)), sh = Math.max(1, Math.ceil(canvas.height * SHEET_SCALE));
   if (sheet.width !== sw || sheet.height !== sh) { sheet.width = sw; sheet.height = sh; }
-  const g = /** @type {CanvasRenderingContext2D} */ (sheet.getContext('2d'));
+  const g = sheet.getContext('2d');
+  if (!g) return;
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, sheet.width, sheet.height);
   g.fillStyle = `rgba(8, 12, 35, ${dark})`;
   g.fillRect(0, 0, sheet.width, sheet.height);
   g.globalCompositeOperation = 'destination-out';
-  const scale = getViewScale() * SHEET_SCALE, lights = getLights();
+  const viewScale = getViewScale(), origin = viewOrigin(viewScale);
+  const sx = sheet.width / canvas.width, sy = sheet.height / canvas.height;
+  const scale = viewScale * SHEET_SCALE, lights = getLights();
   const flicker = 1 + Math.sin(animationTime() * 1000 / 120) * 0.02;
   for (const light of lights) {
     if (light.color) continue;
-    const x = (light.x - camera.x) * scale + sheet.width / 2, y = (light.y - camera.y) * scale + sheet.height / 2;
+    const x = (origin.x + light.x * viewScale) * sx, y = (origin.y + light.y * viewScale) * sy;
     const r = light.r * scale * flicker;
     if (x < -r || y < -r || x > sheet.width + r || y > sheet.height + r) continue;
     const grad = g.createRadialGradient(x, y, r * 0.5, x, y, r); // (clear inside half its reach, soft beyond)
@@ -183,27 +191,39 @@ export function drawDarkness() {
   }
   ctx.save(); ctx.imageSmoothingEnabled = true;
   ctx.drawImage(sheet, 0, 0, canvas.width, canvas.height);
-  const viewScale = getViewScale();
-  ctx.globalCompositeOperation = 'screen';
   // (a fire's or a window's light is warm: where the dark is cut away the ground and those in it take a little of its colour,
-  // more the darker the night; a light with a colour of its own glows in that, as before)
+  // more the darker the night; a light with a colour of its own glows in that, as before. Painted on the same 1/3-scale
+  // sheet as the darkness so soft glows cost a ninth of the pixels on weak devices)
   const warm = dark / (config().darkness || 1);
-  for (const light of lights) {
-    const match = /^#([\da-f]{6})$/i.exec(light.color || WARM_LIGHT);
-    if (!match) continue;
-    const value = Number.parseInt(match[1], 16);
-    const color = `${value >> 16}, ${(value >> 8) & 255}, ${value & 255}`;
-    const x = (light.x - camera.x) * viewScale + canvas.width / 2;
-    const y = (light.y - camera.y) * viewScale + canvas.height / 2;
-    const r = light.r * viewScale * flicker;
-    if (x < -r || y < -r || x > canvas.width + r || y > canvas.height + r) continue;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const strength = light.color ? 1 : warm;
-    glow.addColorStop(0, `rgba(${color}, ${0.24 * strength})`);
-    glow.addColorStop(0.55, `rgba(${color}, ${0.12 * strength})`);
-    glow.addColorStop(1, `rgba(${color}, 0)`);
-    ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  if (!glowSheet) glowSheet = document.createElement('canvas');
+  if (glowSheet.width !== sw || glowSheet.height !== sh) { glowSheet.width = sw; glowSheet.height = sh; }
+  const gg = glowSheet.getContext('2d');
+  if (gg) {
+    gg.globalCompositeOperation = 'source-over';
+    gg.clearRect(0, 0, sw, sh);
+    gg.globalCompositeOperation = 'screen';
+    let hasGlow = false;
+    for (const light of lights) {
+      const match = /^#([\da-f]{6})$/i.exec(light.color || WARM_LIGHT);
+      if (!match) continue;
+      const x = (origin.x + light.x * viewScale) * sx, y = (origin.y + light.y * viewScale) * sy;
+      const r = light.r * scale * flicker;
+      if (x < -r || y < -r || x > sw + r || y > sh + r) continue;
+      const value = Number.parseInt(match[1], 16);
+      const color = `${value >> 16}, ${(value >> 8) & 255}, ${value & 255}`;
+      const glow = gg.createRadialGradient(x, y, 0, x, y, r);
+      const strength = light.color ? 1 : warm;
+      glow.addColorStop(0, `rgba(${color}, ${0.24 * strength})`);
+      glow.addColorStop(0.55, `rgba(${color}, ${0.12 * strength})`);
+      glow.addColorStop(1, `rgba(${color}, 0)`);
+      gg.fillStyle = glow;
+      gg.beginPath(); gg.arc(x, y, r, 0, Math.PI * 2); gg.fill();
+      hasGlow = true;
+    }
+    if (hasGlow) {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.drawImage(glowSheet, 0, 0, canvas.width, canvas.height);
+    }
   }
   ctx.restore();
 }
@@ -213,11 +233,24 @@ export function drawFireflies() {
   const phase = getDayPhase();
   const scale = getViewScale();
   if ((phase !== 'evening' && phase !== 'night') || scale < 0.25) return;
-  const view = getViewRect(TILE_SIZE);
+  if (!fireflyGlow && typeof document !== 'undefined') {
+    fireflyGlow = document.createElement('canvas');
+    fireflyGlow.width = fireflyGlow.height = 16;
+    const fg = /** @type {CanvasRenderingContext2D} */ (fireflyGlow.getContext('2d'));
+    if (fg) {
+      const glow = fg.createRadialGradient(8, 8, 0, 8, 8, 8);
+      glow.addColorStop(0, 'rgba(220, 255, 145, 0.8)');
+      glow.addColorStop(1, 'rgba(220, 255, 145, 0)');
+      fg.fillStyle = glow;
+      fg.fillRect(0, 0, 16, 16);
+    }
+  }
+  const view = getViewRect(TILE_SIZE), origin = viewOrigin(scale);
   const seconds = animationTime();
   const dusk = Math.min(1, getDarkness() / (config().darkness || 1));
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = '#efffa7';
   forEachInRect(game.grassList, view.x0, view.y0, view.x1, view.y1, grass => {
     if (!isVisible(grass.x, grass.y)) return;
     const gx = Math.floor(grass.x / TILE_SIZE), gy = Math.floor(grass.y / TILE_SIZE);
@@ -228,16 +261,11 @@ export function drawFireflies() {
       const angle = seconds * 1.4 + seedPhase + i * Math.PI;
       const x = grass.x + Math.cos(angle) * 9;
       const y = grass.y - 12 + Math.sin(angle * 1.35) * 5;
-      const sx = (x - camera.x) * scale + canvas.width / 2;
-      const sy = (y - camera.y) * scale + canvas.height / 2;
+      const sx = origin.x + x * scale;
+      const sy = origin.y + y * scale;
       const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(seconds * 3 + seedPhase + i));
       ctx.globalAlpha = pulse * (0.3 + 0.7 * dusk);
-      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 8);
-      glow.addColorStop(0, 'rgba(220, 255, 145, 0.8)');
-      glow.addColorStop(1, 'rgba(220, 255, 145, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#efffa7';
+      if (fireflyGlow) ctx.drawImage(fireflyGlow, sx - 8, sy - 8);
       ctx.beginPath(); ctx.arc(sx, sy, 1.3, 0, Math.PI * 2); ctx.fill();
     }
   });
@@ -350,8 +378,8 @@ function fillShadow(g, transform, shape, sunAlpha) {
 // This frame's shadows laid on the ground (with c's transform the world's): drawStill(g) lays the still things' pictures
 // into the shadows' picture g (which has the world's transform), drawNow() draws the figures' shadows
 /** @param {(g: CanvasRenderingContext2D) => void} drawStill @param {() => void} drawNow */
-// (after the still things changed, the picture is made again for SETTLE_FRAMES: their pieces are painted again one a frame)
-const SETTLE_FRAMES = 30;
+// (after the still things changed, the picture is made again only while visible shadow pieces still need painting,
+// instead of blindly repainting and re-uploading for 30 frames on every stick or grass pickup anywhere on the map)
 let stillSeen = -1, settleLeft = 0;
 /** @param {(g: CanvasRenderingContext2D) => void} drawStill @param {() => void} drawNow @param {CanvasRenderingContext2D} [c] @param {() => number} [stillVersion] */
 export function drawShadowLayer(drawStill, drawNow, c = ctx, stillVersion) {
@@ -371,7 +399,7 @@ export function drawShadowLayer(drawStill, drawNow, c = ctx, stillVersion) {
   for (const s of lastShadows) if (s.sig) shapes = (Math.imul(shapes, 31) + s.sig + Math.round(s.at.e * 4) * 7 + Math.round(s.at.f * 4) * 13) | 0;
   const key = `${width}x${height}|${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}|${lastShadows.length}|${shapes}|${Math.round(sun.dx * 20)},${Math.round(sun.dy * 20)}`;
   const version = stillVersion ? stillVersion() : 0;
-  if (version !== stillSeen) { stillSeen = version; settleLeft = SETTLE_FRAMES; }
+  if (version !== stillSeen) { stillSeen = version; settleLeft = 1; }
   const remade = c !== ctx || key !== layerFor.key || pose !== layerFor.pose || settleLeft > 0;
   if (settleLeft > 0) settleLeft--;
   if (remade) {
@@ -385,7 +413,9 @@ export function drawShadowLayer(drawStill, drawNow, c = ctx, stillVersion) {
     g.fillStyle = '#000';
     const world = toLayer().multiply(m);
     g.setTransform(world);
+    const paintsBefore = chunkPaintTotals().count;
     drawStill(g);
+    if (chunkStats().pending > 0 || chunkPaintTotals().count > paintsBefore) settleLeft = Math.max(settleLeft, 1);
     for (const shadow of lastShadows) fillShadow(g, world.multiply(shadow.at), shadow, sun.alpha);
   }
   // (with the ground on the graphics card's canvas the shadows lie there too, on the ground and under what stands on it;

@@ -4,13 +4,23 @@ import { escapeHtml, iconHtml, setRichText } from './icons.js';
 import { onTap, t } from '../engine/platform/index.js';
 import { stock } from '../domains/colony/storage/index.js';
 import { getCraftOrderCost } from '../domains/colony/equipment/index.js';
+import { getOpenSheet } from './sheets.js';
 
 // Buttons with a price (#UI): what the stock is short of shows in red, and a button that can't be paid
 // for is dimmed, as the stock changes (a few times a second)
 export let affordabilityTick = 0;
 export function refreshAffordability(force = false) {
   if (!force && ++affordabilityTick % 8 !== 0) return;
-  for (const button of document.querySelectorAll('#bottom-panel button, #selected-bar button')) {
+  let selector = '#bottom-panel button, #selected-bar button';
+  if (!force) {
+    const colonyOpen = getOpenSheet() === 'colony';
+    const selectedOpen = !!document.getElementById('selected-bar')?.classList.contains('has-settler');
+    if (!colonyOpen && !selectedOpen) return;
+    selector = colonyOpen && selectedOpen
+      ? '#bottom-panel .tab-pane.active button, #selected-bar button'
+      : colonyOpen ? '#bottom-panel .tab-pane.active button' : '#selected-bar button';
+  }
+  for (const button of document.querySelectorAll(selector)) {
     const parts = button.querySelectorAll('.cost-part');
     if (!parts.length) continue;
     let short = false;

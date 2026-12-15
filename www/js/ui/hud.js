@@ -13,15 +13,18 @@ import { getPlayerFaction, isForPlayerFaction } from '../domains/factions/index.
 import { getDayPhase, getWeather } from '../domains/world/index.js';
 import { updateUnitsTab } from './units-tab.js';
 import { isSelectedCardVisible, isSelectedNameEditing } from './selected-card-state.js';
+import { activeTab } from './bottom-panel.js';
+import { getOpenSheet } from './sheets.js';
 
 export function updateUI() {
   updateWave();
   updateResourcePanel(); // (#279)
   const coinsChip = document.getElementById(resourceHudId('coins'))?.closest('.res-chip');
   if (coinsChip) coinsChip.hidden = game.gameMode === 'endless' && game.traderEnabled === false;
+  const colonyOpen = getOpenSheet() === 'colony';
   renderBuildingCard();
   updateCraftLists();
-  updateUnitsTab(); // (#326, 27.10, 7)
+  if (colonyOpen && activeTab === 'tab-units') updateUnitsTab(); // (#326, 27.10, 7)
   // the blight-by-itself switch (#253): lit while on, greyed for good with none left
   const autoBlight = document.getElementById('btn-auto-blight');
   if (autoBlight) { autoBlight.classList.toggle('on', !!game.autoBlight); autoBlight.disabled = !!game.autoBlightDone; }

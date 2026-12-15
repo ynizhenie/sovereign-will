@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '../content/configs/index.js';
 import { escapeHtml, iconHtml, richText } from './icons.js';
 import { onTap, t } from '../engine/platform/index.js';
 import { game } from '../engine/world/index.js';
-import { renderCraftLists } from '../domains/colony/equipment/index.js';
+import { renderCraftLists, updateCraftLists } from '../domains/colony/equipment/index.js';
 import { formatCost } from '../domains/colony/storage/index.js';
 import { renderResourceStrip, renderResourceTiles, renderSheetStock, updateUI } from './hud.js';
 import { applyFactionCosts, getPlayerFaction, sides } from '../domains/factions/index.js';
@@ -37,6 +37,8 @@ function showTab(tabId) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
   renderSheetStock(tabId);
   if (tabId === 'tab-units') updateUnitsTab(true); // (at once, paused too)
+  if (tabId === 'tab-craft') updateCraftLists(true);
+  refreshAffordability(true);
 }
 
 // A dock button: its tab's sheet opens, or closes if it's the one open (a picked

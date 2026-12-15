@@ -57,15 +57,22 @@ function drawBoarBody(b, dead) {
   ctx.fillStyle = body; ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.ellipse(-1, 0, 12, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   if (look.marks) {
-    ctx.save(); ctx.beginPath(); ctx.ellipse(-1, 0, 11.4, 7, 0, 0, Math.PI * 2); ctx.clip();
     if (look.marks === 'spots') {
       ctx.fillStyle = 'rgba(30, 20, 14, 0.45)';
-      for (const [sx, sy, sr] of [[-6, -1, 2.6], [1, 2, 2], [-1, -4, 1.6], [5, -2, 1.8]]) { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath();
+      for (const [sx, sy, sr] of [[-6, -1, 2.6], [1, 2, 2], [-1, -4, 1.6], [5, -2, 1.8]]) {
+        ctx.moveTo(sx + sr, sy); ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      }
+      ctx.fill();
     } else {
       ctx.strokeStyle = 'rgba(240, 220, 180, 0.45)'; ctx.lineWidth = 1.2;
-      for (const sy of [-3, 0, 3]) { ctx.beginPath(); ctx.moveTo(-12, sy); ctx.quadraticCurveTo(-1, sy - 1.5, 10, sy); ctx.stroke(); }
+      ctx.beginPath();
+      for (const sy of [-3, 0, 3]) {
+        const half = Math.sqrt(Math.max(0, 1 - (sy * sy) / 49)) * 10.6;
+        ctx.moveTo(-1 - half, sy); ctx.quadraticCurveTo(-1, sy - 1.5, -1 + half, sy);
+      }
+      ctx.stroke();
     }
-    ctx.restore();
   }
   ctx.strokeStyle = bristle; ctx.lineWidth = 1;
   for (let k = -9; k <= 5; k += 2.5) { ctx.beginPath(); ctx.moveTo(k, -6.5); ctx.lineTo(k + 1, -9); ctx.stroke(); }

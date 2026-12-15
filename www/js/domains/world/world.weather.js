@@ -221,7 +221,7 @@ export function drawWeatherWorld() {
     // (#322) the wavelets of a lake: each was its own path, its own stroke and its own colour string (a thousand a frame on a big lake).
     // Now their strokes are grouped by how bright they are now (six steps, the way they fade in and out), a path and a stroke for each step;
     // and half of them (the other half's alike) when the view's not close
-    const WAVES = 6, waves = Array.from({ length: WAVES }, () => new Path2D());
+    const WAVES = 6;
     const sparse = scale < 1.2;
     const RAIN_STEPS = 8;
     const rainPaths = rain > 0.05 ? Array.from({ length: RAIN_STEPS }, () => new Path2D()) : null;
@@ -229,6 +229,7 @@ export function drawWeatherWorld() {
     const rainEvery = Math.max(lowDetail ? 2 : 1, scale >= 1.2 ? 1 : scale >= 0.9 ? 2 : 4);
     // (with the trial on the wavelets are kept on the graphics card's canvas and move there: only the rain's rings are drawn here)
     const onCard = glReady(), weather = getWeather(), wind = Number.isFinite(weather.wind) ? weather.wind : 0;
+    const waves = onCard ? null : Array.from({ length: WAVES }, () => new Path2D());
     const windX = Math.cos(weather.windAngle || 0), windY = Math.sin(weather.windAngle || 0);
     if (onCard) keepWavesOnCard(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH, t, lowDetail || sparse, wind, windX, windY);
     if (!onCard || rain > 0.05) for (const tile of seen(game.waterTiles)) {
@@ -248,8 +249,10 @@ export function drawWeatherWorld() {
       // a light wavelet drifting across it
       const p = ((t * 0.25 + (h & 255) / 255) % 1);
       const wx = tile.x - 12 + p * (14 + windX * wind * 10), wy = tile.y - 6 + ((h >>> 8) % 12) + p * windY * wind * 10;
-      const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
-      if (!onCard) { path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy); }
+      if (waves) {
+        const path = waves[Math.min(WAVES - 1, Math.floor(Math.sin(p * Math.PI) * WAVES))];
+        path.moveTo(wx - 5, wy); path.quadraticCurveTo(wx, wy - 2, wx + 5, wy);
+      }
     }
     if (rainPaths && rainCounts) {
       ctx.lineWidth = 0.8;
@@ -259,7 +262,7 @@ export function drawWeatherWorld() {
       }
     }
     ctx.lineWidth = 1.2;
-    if (!onCard) waves.forEach((path, i) => { ctx.strokeStyle = `rgba(255, 255, 255, ${0.16 * (i + 0.5) / WAVES})`; ctx.stroke(path); });
+    if (waves) waves.forEach((path, i) => { ctx.strokeStyle = `rgba(255, 255, 255, ${0.16 * (i + 0.5) / WAVES})`; ctx.stroke(path); });
     // the desert's air shimmering in the day's heat (not in rain)
     const heat = Math.max(0, getSun().alpha - 0.16) / 0.08 * (1 - rain);
     if (heat > 0.05) {
@@ -299,53 +302,77 @@ export function drawWeatherWorld() {
 }
 
 // A seamless cloudy alpha texture: broad value-noise shapes replace the repeated circular fog banks.
+// Precomputes the two 64x64 noise fields only when `shape` advances (every 24 s) instead of running
+// ~400k hash/noise evaluations every 0.5 s on the main thread.
 /** @type {HTMLCanvasElement | null} */
 let fogTextureCanvas = null;
+/** @type {ImageData | null} */
+let fogTextureImage = null;
 let fogTextureFrame = -1;
+let fogShapeCached = -1;
+/** @type {Float32Array | null} */
+let fogFieldA = null;
+/** @type {Float32Array | null} */
+let fogFieldB = null;
+const FOG_SIZE = 128;
+const fogSmooth = t => t * t * (3 - 2 * t);
+function fogHash(x, y, salt) {
+  let h = Math.imul(x + salt, 374761393) + Math.imul(y - salt, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+function fogNoise(x, y, cells, salt) {
+  const px = x * cells, py = y * cells, ix = Math.floor(px), iy = Math.floor(py);
+  const fx = fogSmooth(px - ix), fy = fogSmooth(py - iy);
+  const sample = (sx, sy) => fogHash((sx % cells + cells) % cells, (sy % cells + cells) % cells, salt) / 0xffffffff;
+  const top = sample(ix, iy) * (1 - fx) + sample(ix + 1, iy) * fx;
+  const bottom = sample(ix, iy + 1) * (1 - fx) + sample(ix + 1, iy + 1) * fx;
+  return top * (1 - fy) + bottom * fy;
+}
+function buildFogField(shape) {
+  const field = new Float32Array(FOG_SIZE * FOG_SIZE), seed = shape * 997;
+  for (let y = 0; y < FOG_SIZE; y++) {
+    const v = y / (FOG_SIZE - 1);
+    for (let x = 0; x < FOG_SIZE; x++) {
+      const u = x / (FOG_SIZE - 1);
+      field[y * FOG_SIZE + x] = fogNoise(u, v, 2, 17 + seed) * 0.56 +
+        fogNoise(u, v, 4, 43 + seed) * 0.29 +
+        fogNoise(u, v, 8, 91 + seed) * 0.15;
+    }
+  }
+  return field;
+}
 /** @param {number} time */
 function fogTexture(time) {
   const frame = Math.floor(time * 2);
   if (fogTextureCanvas && frame === fogTextureFrame) return fogTextureCanvas;
-  const size = 128;
   if (!fogTextureCanvas) {
     fogTextureCanvas = document.createElement('canvas');
-    fogTextureCanvas.width = fogTextureCanvas.height = size;
+    fogTextureCanvas.width = fogTextureCanvas.height = FOG_SIZE;
   }
   fogTextureFrame = frame;
-  const c = /** @type {CanvasRenderingContext2D} */ (fogTextureCanvas.getContext('2d'));
-  const hash = (x, y, salt) => {
-    let h = Math.imul(x + salt, 374761393) + Math.imul(y - salt, 668265263);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return (h ^ (h >>> 16)) >>> 0;
-  };
-  const smooth = t => t * t * (3 - 2 * t);
-  const noise = (x, y, cells, salt) => {
-    const px = x * cells, py = y * cells, ix = Math.floor(px), iy = Math.floor(py);
-    const fx = smooth(px - ix), fy = smooth(py - iy), wrap = (n, m) => (n % m + m) % m;
-    const sample = (sx, sy) => hash(wrap(sx, cells), wrap(sy, cells), salt) / 0xffffffff;
-    const top = sample(ix, iy) * (1 - fx) + sample(ix + 1, iy) * fx;
-    const bottom = sample(ix, iy + 1) * (1 - fx) + sample(ix + 1, iy + 1) * fx;
-    return top * (1 - fy) + bottom * fy;
-  };
-  const noiseAt = (u, v, shape) => {
-    const seed = shape * 997;
-    return noise(u, v, 2, 17 + seed) * 0.56 +
-      noise(u, v, 4, 43 + seed) * 0.29 +
-      noise(u, v, 8, 91 + seed) * 0.15;
-  };
-  const phase = time / 24, shape = Math.floor(phase), morph = smooth(phase - shape);
-  const image = c.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / (size - 1), v = y / (size - 1);
-      const value = noiseAt(u, v, shape) * (1 - morph) + noiseAt(u, v, shape + 1) * morph;
-      const cloud = Math.max(0, Math.min(1, (value - 0.42) / 0.28));
-      const alpha = Math.round(smooth(cloud) * 210);
-      const i = (y * size + x) * 4;
-      image.data[i] = 205; image.data[i + 1] = 216; image.data[i + 2] = 222; image.data[i + 3] = alpha;
+  const c = fogTextureCanvas.getContext('2d');
+  if (!c) return fogTextureCanvas;
+  const phase = time / 24, shape = Math.floor(phase), morph = fogSmooth(phase - shape);
+  if (shape !== fogShapeCached || !fogFieldA || !fogFieldB) {
+    fogFieldA = shape === fogShapeCached + 1 && fogFieldB ? fogFieldB : buildFogField(shape);
+    fogFieldB = buildFogField(shape + 1);
+    fogShapeCached = shape;
+  }
+  if (!fogTextureImage) {
+    fogTextureImage = c.createImageData(FOG_SIZE, FOG_SIZE);
+    for (let i = 0; i < FOG_SIZE * FOG_SIZE; i++) {
+      const p = i * 4;
+      fogTextureImage.data[p] = 205; fogTextureImage.data[p + 1] = 216; fogTextureImage.data[p + 2] = 222;
     }
   }
-  c.putImageData(image, 0, 0);
+  const data = fogTextureImage.data, inv = 1 - morph;
+  for (let i = 0; i < FOG_SIZE * FOG_SIZE; i++) {
+    const value = fogFieldA[i] * inv + fogFieldB[i] * morph;
+    const cloud = Math.max(0, Math.min(1, (value - 0.42) / 0.28));
+    data[i * 4 + 3] = Math.round(fogSmooth(cloud) * 210);
+  }
+  c.putImageData(fogTextureImage, 0, 0);
   return fogTextureCanvas;
 }
 

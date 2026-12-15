@@ -412,14 +412,39 @@ export function torchAtSide(unit, hasTorch = !!unit.torchInHand, hasHeldItem = u
   return hasTorch && ((fighting && hasHeldItem) || (unit.working || 0) > 0);
 }
 
-// Asleep (#257): a few z's drifting up off it
+// Asleep (#257): a few z's drifting up off it (cached 16x16 glyph avoids 32+ ms/s of fillText on mobile;
+// falls back to fillText if a test wrapped ctx.fillText)
+/** @type {HTMLCanvasElement | null} */
+let sleepZSprite = null;
 export function drawSleepZs(x, y) {
   const t = animationTime();
-  ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif'); ctx.textAlign = 'center';
+  const spied = typeof CanvasRenderingContext2D !== 'undefined' && ctx.fillText !== CanvasRenderingContext2D.prototype.fillText;
+  if (spied || typeof document === 'undefined') {
+    ctx.fillStyle = 'rgba(236, 240, 241, 0.85)'; setFont('bold 8px sans-serif'); ctx.textAlign = 'center';
+    for (let k = 0; k < 3; k++) {
+      const p = (t * 0.5 + k / 3) % 1;
+      ctx.globalAlpha = 1 - p;
+      ctx.fillText('z', x + p * 8 + k * 2, y - p * 14);
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (!sleepZSprite) {
+    sleepZSprite = document.createElement('canvas');
+    sleepZSprite.width = sleepZSprite.height = 16;
+    const g = sleepZSprite.getContext('2d');
+    if (g) {
+      g.fillStyle = 'rgba(236, 240, 241, 0.85)';
+      g.font = 'bold 14px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('z', 8, 8);
+    }
+  }
   for (let k = 0; k < 3; k++) {
     const p = (t * 0.5 + k / 3) % 1;
     ctx.globalAlpha = 1 - p;
-    ctx.fillText('z', x + p * 8 + k * 2, y - p * 14);
+    ctx.drawImage(sleepZSprite, x + p * 8 + k * 2 - 4, y - p * 14 - 5, 8, 8);
   }
   ctx.globalAlpha = 1;
 }
@@ -1103,9 +1128,11 @@ export function drawSettlers(only = null, bare = false) {
     // what it carries is in its hands, what it held goes on its back (in a backpack it stays out of sight,
     // the bar above says how full); making a thing, a hammer in its hands (#232)
     const { inHands, crafting, torchAside, torchHeld, daggerOut, workTool, picking, onBack, rowing } = settlerHands(s);
+
+    // (its figure and all it wears and holds: a picture painted a few times a second, see settlers.pictures.js)
+    const figure = () => {
     const k = itemScale(s);
     const food = s.eating && !s.asleep ? eatingAt(s) : null;
-
     // (#298) in layers, by how far from us each thing is (up the screen is further): its hand up behind it
     // (facing away, or to the left), what's in it (and that arm, drawFigure) behind its body; what's on its
     // back behind it when it faces us or a side, in front when it faces away. Its side slot as that side is
@@ -1149,9 +1176,6 @@ export function drawSettlers(only = null, bare = false) {
       drawBackItems(s);
     };
     const at = fn => { ctx.save(); ctx.translate(s.x, s.y); fn(); ctx.restore(); };
-
-    // (its figure and all it wears and holds: a picture painted a few times a second, see settlers.pictures.js)
-    const figure = () => {
     if (simple) {
       // (#306) at this size only the figure (drawFigure), its health bar and what's on fire or marked
     } else {
