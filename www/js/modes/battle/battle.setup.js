@@ -730,6 +730,7 @@ export function setBattleLayout(layout) {
   if ((battle.phase !== 'setup' && battle.phase !== 'off') || battle.layout === layout ||
     !['classic', 'encirclement', 'core'].includes(layout)) return;
   battle.layout = layout;
+  for (const entry of battle.lineup) entry.side = battleSide(entry.x, entry.y);
   if (battle.phase === 'setup') {
     setUpBattleField();
     resetBattleUnits(true);

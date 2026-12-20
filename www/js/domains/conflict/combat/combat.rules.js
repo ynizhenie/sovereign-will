@@ -650,6 +650,17 @@ export function tickProjectiles(dt = 1 / 60) {
         townHall.hp -= proj.damage;
         hit = true;
       }
+      for (const golem of game.enemies) {
+        if (hit) break;
+        if (!golem.ancientStoneGolem || !golem.golemActive) continue;
+        if (Math.hypot(golem.x - proj.x, golem.y - proj.y) < golem.radius + 3) {
+          damageEnemy(golem, proj.damage);
+          golem.struckBy = proj.owner;
+          golem.struckTick = game.pathTick;
+          hit = true;
+          host = golem;
+        }
+      }
       for (let s of game.settlers) {
         if (hit) break;
         if (isUntouchable(s)) continue; // (through a ghost, #314)

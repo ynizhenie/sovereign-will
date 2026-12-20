@@ -76,7 +76,7 @@ export function createSettlerTick(dt) {
   const { allResources, resourceSet, resourceKind, doorBlockers, markedResources, activeWaterSpots } = resourceState();
 
   const defendersCount = game.settlers.filter(s => s.weapon !== 'fist').length;
-  const activeEnemies = game.enemies.filter(en => !(en.ancientStoneGolem && !en.golemActive) &&
+  const activeEnemies = game.enemies.filter(en => !en.ancientStoneGolem &&
     (!en.campGuard || (game.raidActive && en.campId === game.raidCampId)));
   const grassByPosition = new Map(game.grassList.map(grass => [`${grass.x},${grass.y}`, grass]));
   const reliefGrassReservations = new Set();
@@ -198,7 +198,7 @@ export function relieve(s, tick) {
   if (!s.needsRelief || s.isPossessed || isDefenseAlert() || tick.isWaveActive || s.towerAssignment) return false;
   const relief = GAME_CONFIG.relief;
   if (!s.reliefSpot) {
-    const zoneSpot = reliefZoneSpot(s, z => canReach(s, z));
+    const zoneSpot = reliefZoneSpot(s, z => safeFromActiveRuinGolem(z) && canReach(s, z));
     if (zoneSpot) {
       s.reliefSpot = zoneSpot;
       s.reliefGrass = null;
@@ -252,6 +252,15 @@ function canReach(s, p) {
   return getReachSteps(getSettlerReach(s), g.gx, g.gy) !== -1;
 }
 
+function safeFromActiveRuinGolem(p) {
+  const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+  return !game.enemies.some(golem => {
+    if (!golem.ancientStoneGolem || !golem.golemActive) return false;
+    const home = golem.golemHome || golem;
+    return Math.hypot(p.x - home.x, p.y - home.y) <= radius;
+  });
+}
+
 // The nearest spot the settler can walk to that's far enough from every building (and the town hall):
 // grass first, then any free tile; where it stands if there's none. Spots it gave up on are left out
 export function findReliefSpot(s, tick) {
@@ -262,7 +271,7 @@ export function findReliefSpot(s, tick) {
   const reachable = p => { const g = getGridPos(p.x, p.y); return getReachSteps(reach, g.gx, g.gy) !== -1; };
   // not where it already couldn't get to
   const tried = p => (s.reliefAvoid || []).some(a => Math.hypot(a.x - p.x, a.y - p.y) < TILE_SIZE * 2);
-  const nearest = list => list.filter(p => away(p) && reachable(p) && !tried(p))
+  const nearest = list => list.filter(p => away(p) && reachable(p) && safeFromActiveRuinGolem(p) && !tried(p))
     .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
   // beside a grass tuft, not on it
   const byGrass = nearest(game.grassList.map(grass => ({ x: grass.x + TILE_SIZE, y: grass.y, grass }))

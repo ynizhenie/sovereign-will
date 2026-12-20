@@ -70,16 +70,15 @@ export function drawBurning(x, y, r) {
   ctx.beginPath(); ctx.moveTo(x - r * 0.3, y); ctx.quadraticCurveTo(x, y - r - flicker, x + r * 0.3, y); ctx.fill();
 }
 
-// Enemy the player marked as a priority target: a red reticle
+// Enemy the player marked as a priority target: a red square reticle
 export function drawTargetMark(en) {
-  const r = en.radius + 6;
   ctx.strokeStyle = en.unreachableOrderBlocked ? '#7f8c8d' : en.raftRequired ? '#3498db' : '#ff5c5c'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeRect(en.x - 15, en.y - 15, 30, 30);
   ctx.beginPath();
-  ctx.moveTo(en.x - r - 4, en.y); ctx.lineTo(en.x - r + 3, en.y);
-  ctx.moveTo(en.x + r - 3, en.y); ctx.lineTo(en.x + r + 4, en.y);
-  ctx.moveTo(en.x, en.y - r - 4); ctx.lineTo(en.x, en.y - r + 3);
-  ctx.moveTo(en.x, en.y + r - 3); ctx.lineTo(en.x, en.y + r + 4);
+  ctx.moveTo(en.x - 19, en.y); ctx.lineTo(en.x - 12, en.y);
+  ctx.moveTo(en.x + 12, en.y); ctx.lineTo(en.x + 19, en.y);
+  ctx.moveTo(en.x, en.y - 19); ctx.lineTo(en.x, en.y - 12);
+  ctx.moveTo(en.x, en.y + 12); ctx.lineTo(en.x, en.y + 19);
   ctx.stroke();
 }
 

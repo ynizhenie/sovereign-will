@@ -441,7 +441,10 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     return;
   }
   // (#326) one that hit it a moment ago, still on its feet: it turns on that one, not on with the wall or tent it was breaking
-  const struck = en.struckBy && game.settlers.includes(en.struckBy) && en.struckBy.hp > 0 && !isUntouchable(en.struckBy) &&
+  const struckByGolem = en.struckBy?.ancientStoneGolem && en.struckBy.golemActive &&
+    !game.wavePreparation && (en.fromWave || en.waveSummoned);
+  const struck = en.struckBy && (game.settlers.includes(en.struckBy) || struckByGolem) && en.struckBy.hp > 0 &&
+    !isUntouchable(en.struckBy) &&
     game.pathTick - (en.struckTick || -Infinity) < STRUCK_TICKS ? en.struckBy : null;
   if (struck) en.attackTarget = struck;
   const { target, minDist } = chooseEnemyTarget(en, tick);
@@ -503,18 +506,27 @@ function tickRuinGolem(golem, dt) {
   if (isStunned(golem)) return;
   const isLiveUnit = unit => unit && unit.hp > 0 && !isUntouchable(unit) &&
     (game.settlers.includes(unit) || game.enemies.includes(unit));
+  const preparingWaveEnemy = unit => unit?.fromWave && game.wavePreparation &&
+    unit.prepWave === game.wavePreparation.wave;
+  if (preparingWaveEnemy(golem.golemAggroTarget)) golem.golemAggroTarget = null;
   const struckRecently = game.pathTick - (golem.struckTick ?? -Infinity) < STRUCK_TICKS;
-  if (struckRecently && isLiveUnit(golem.struckBy)) golem.golemAggroTarget = golem.struckBy;
+  if (struckRecently && isLiveUnit(golem.struckBy) && !preparingWaveEnemy(golem.struckBy)) golem.golemAggroTarget = golem.struckBy;
   else if (golem.golemAggroTarget === golem.struckBy) golem.golemAggroTarget = null;
-  if (!isLiveUnit(golem.golemAggroTarget)) golem.golemAggroTarget = null;
   const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
   const inRange = unit => Math.hypot(unit.x - golem.golemHome.x, unit.y - golem.golemHome.y) <= radius;
+  const reachable = unit => !!findPathAStar(golem.x, golem.y, unit.x, unit.y, true, 100)?.reached;
+  if (!isLiveUnit(golem.golemAggroTarget) || preparingWaveEnemy(golem.golemAggroTarget) ||
+      !inRange(golem.golemAggroTarget) || !reachable(golem.golemAggroTarget)) golem.golemAggroTarget = null;
   let target = golem.golemAggroTarget;
   if (!target) {
     if (!isLiveUnit(golem.golemTarget) || !inRange(golem.golemTarget) ||
+        preparingWaveEnemy(golem.golemTarget) ||
+        (!preparingWaveEnemy(golem.golemTarget) && !reachable(golem.golemTarget)) ||
         (golem.golemTarget.ancientStoneGolem && !golem.golemTarget.golemActive)) golem.golemTarget = null;
     target = golem.golemTarget || [...game.settlers, ...game.enemies]
       .filter(unit => unit !== golem && isLiveUnit(unit) && inRange(unit) &&
+        !preparingWaveEnemy(unit) &&
+        reachable(unit) &&
         (!unit.ancientStoneGolem || unit.golemActive))
       .sort((a, b) => Math.hypot(a.x - golem.x, a.y - golem.y) - Math.hypot(b.x - golem.x, b.y - golem.y))[0] || null;
     golem.golemTarget = target;
@@ -972,10 +984,31 @@ function chooseEnemyTarget(en, tick) {
       minDist = distance;
     }
   }
+  const canTargetGolem = !game.wavePreparation && (en.fromWave || en.waveSummoned);
+  const eligibleGolem = unit => {
+    if (!unit) return false;
+    if (!unit.ancientStoneGolem || !unit.golemActive || unit.hp <= 0 || isUntouchable(unit)) return false;
+    const aggro = unit.golemAggroTarget || unit.golemTarget;
+    return game.enemies.includes(aggro) && aggro !== unit &&
+      (aggro.fromWave || aggro.waveSummoned) &&
+      !!findPathAStar(en.x, en.y, unit.x, unit.y, true, 100)?.reached;
+  };
+  if (canTargetGolem) {
+    const golem = game.enemies.filter(eligibleGolem)
+      .sort((a, b) => Math.hypot(en.x - a.x, en.y - a.y) - Math.hypot(en.x - b.x, en.y - b.y))[0];
+    if (golem) {
+      const distance = Math.hypot(en.x - golem.x, en.y - golem.y);
+      if (distance < minDist && !isFull(golem) && sees(golem, distance)) {
+        target = golem;
+        minDist = distance;
+      }
+    }
+  }
 
   let lockedTarget = en.attackTarget;
   const lockedSettler = game.settlers.find(settler => settler === lockedTarget) || null;
-  if (lockedTarget && ((!lockedSettler && lockedTarget !== trader) || lockedTarget.hp <= 0 ||
+  const lockedGolem = canTargetGolem && eligibleGolem(lockedTarget) ? lockedTarget : null;
+  if (lockedTarget && ((!lockedSettler && lockedTarget !== trader && !lockedGolem) || lockedTarget.hp <= 0 ||
       (lockedSettler && isUntouchable(lockedSettler)) || isFull(lockedTarget) ||
       (!en.scoutChasing && en.campIntruderTarget !== lockedTarget &&
         !sees(lockedTarget, Math.hypot(en.x - lockedTarget.x, en.y - lockedTarget.y) * (foggy ? 0.7 : 1))))) lockedTarget = null;
@@ -1273,6 +1306,11 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
     let splashDamage = blow * en.damage * enemyDef.splash.share;
     if (target === townHall) townHall.hp -= blow * en.damage;
     else if (target === trader) damageTrader(target, blow * en.damage);
+    else if (target.ancientStoneGolem) {
+      damageEnemy(target, blow * en.damage);
+      target.struckBy = en;
+      target.struckTick = game.pathTick;
+    }
     else {
       damageSettler(target, blow * en.damage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);
@@ -1294,6 +1332,11 @@ function enemyStrike(en, enemyDef, meleeDef, target, dt) {
   } else {
     if (target === townHall) townHall.hp -= cooldown * meleeDamage;
     else if (target === trader) damageTrader(target, cooldown * meleeDamage);
+    else if (target.ancientStoneGolem) {
+      damageEnemy(target, cooldown * meleeDamage);
+      target.struckBy = en;
+      target.struckTick = game.pathTick;
+    }
     else {
       damageSettler(target, cooldown * meleeDamage, en, getUnitWeaponProgressionTrack(en));
       tryGolemStun(en, target);

@@ -1916,7 +1916,7 @@ test('enemy fighters respect the 3/5 target limits', async ({ page }) => {
   expect(result).toEqual({ normalCount: 3, normalOtherCount: 1, bigCount: 5, bigOtherCount: 1 });
 });
 
-test('battle deployment overlay stays during fight without changing an existing unit side', async ({ page }) => {
+test('battle deployment overlay stays during fight and layout changes recalculate an existing unit side', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
     battle.preset = 'humans:sword';
@@ -1941,7 +1941,7 @@ test('battle deployment overlay stays during fight without changing an existing 
       overlayDrawn
     };
   });
-  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'red', overlayDrawn: true });
+  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'green', overlayDrawn: true });
 });
 
 test('panic speech interrupts old bubbles and uses faction phrases', async ({ page }) => {

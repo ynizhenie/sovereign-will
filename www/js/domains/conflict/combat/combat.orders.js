@@ -89,11 +89,6 @@ function strike(s, target, dt) {
 export function fightByOrders(s, dt, auto) {
   if (!s.orderSpot) s.orderSpot = { x: s.x, y: s.y };
   if (s.orderTarget && !alive(s.orderTarget)) s.orderTarget = null;
-  if (s.orderTarget?.ancientStoneGolem && !canReachGolemOnFoot(s, s.orderTarget) &&
-      !canReachByRaft(s, s.orderTarget)) {
-    s.orderTarget = null;
-    return;
-  }
   const outOfArrows = game.gameMode !== 'battle' && isRangedWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0);
   const attacker = getRecentAttacker(s);
   const hitter = attacker && game.enemies.includes(attacker) && targetableEnemy(attacker) ? attacker : null;

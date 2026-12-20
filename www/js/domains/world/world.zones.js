@@ -65,12 +65,12 @@ export function reliefZoneSpot(s, reachable) {
     const inIt = p => zone.some(z => onTile(p, z));
     if (game.dung.filter(inIt).length + going.filter(inIt).length >= max) continue;
     for (const z of zone) {
-      if (reachable && !reachable(z)) continue;
       const d = Math.hypot(z.x - s.x, z.y - s.y);
       if (d >= bestD) continue;
       // a place on the tile not on a pile already
       const spots = [[0, 0], [-8, -8], [8, -8], [-8, 8], [8, 8], [0, -9], [0, 9], [-9, 0], [9, 0]].map(([dx, dy]) => ({ x: z.x + dx, y: z.y + dy }));
-      const spot = spots.find(p => ![...game.dung, ...going].some(dp => Math.hypot(dp.x - p.x, dp.y - p.y) < 7));
+      const spot = spots.find(p => (!reachable || reachable(p)) &&
+        ![...game.dung, ...going].some(dp => Math.hypot(dp.x - p.x, dp.y - p.y) < 7));
       if (spot) { best = spot; bestD = d; }
     }
   }
