@@ -688,6 +688,95 @@ test('workers taunt a ruin golem only while it is attacking', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('a marked spearman holds position against an active ruin golem', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const spearman = createSettler('normal', 91001, 900, 900);
+    spearman.weapon = 'spear';
+    spearman.role = 'soldier';
+    spearman.hp = spearman.maxHp = 100000;
+    const golem = createConfiguredEnemy({ x: 1050, y: 900 }, 'ancient_stone_golem', 'big');
+    golem.ancientStoneGolem = true;
+    golem.golemActive = true;
+    golem.golemHome = { x: golem.x, y: golem.y };
+    golem.golemAggroTarget = spearman;
+    golem.golemTarget = spearman;
+    golem.golemAttackCooldown = 0;
+    golem.hp = golem.maxHp = 100000;
+    golem.markedTarget = true;
+    game.settlers = [spearman];
+    game.enemies = [golem];
+    let startX = spearman.x;
+    let maxBacktrack = 0;
+    for (let frame = 0; frame < 300; frame++) {
+      tickEnemies(1 / 60);
+      const tick = createSettlerTick(1 / 60);
+      engageEnemy(spearman, tick, golem, null, 1 / 60);
+      maxBacktrack = Math.max(maxBacktrack, Math.abs(spearman.x - startX));
+    }
+    return {
+      moved: Math.hypot(spearman.x - startX, spearman.y - 900),
+      maxBacktrack,
+      distance: Math.hypot(spearman.x - golem.x, spearman.y - golem.y)
+    };
+  });
+  expect(result.maxBacktrack).toBeLessThan(120);
+  expect(result.distance).toBeGreaterThan(20);
+  expect(errors).toEqual([]);
+});
+
+test('a player stone golem does not shelter from enemies in Endless', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const golem = createSettler('big', 91002, 700, 700, { ancientStoneGolem: true });
+    Object.assign(golem, {
+      ancientStoneGolem: true,
+      golemActive: true,
+      role: 'soldier',
+      weapon: 'fist',
+      tool: 'none',
+      hp: 100000,
+      maxHp: 100000
+    });
+    const enemy = createConfiguredEnemy({ x: 760, y: 700 }, 'raider');
+    game.gameMode = 'endless';
+    game.settlers = [golem];
+    game.enemies = [enemy];
+    const tick = createSettlerTick(1 / 60);
+    tick.defendersCount = 1;
+    engageEnemy(golem, tick, enemy, null, 1 / 60);
+    return {
+      sheltering: golem.shelteringFromEnemy === enemy,
+      movedTowardEnemy: golem.x < 700 || golem.moveVx !== 0 || golem.moveVy !== 0
+    };
+  });
+  expect(result.sheltering).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('stone golem strike poses reset on both sides', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 91003, 700, 700, { ancientStoneGolem: true });
+    const enemyGolem = createConfiguredEnemy({ x: 760, y: 700 }, 'ancient_stone_golem', 'big');
+    for (const golem of [playerGolem, enemyGolem]) {
+      golem.ancientStoneGolem = true;
+      golem.golemActive = true;
+      startSwing(golem, 0.1);
+      tickAnimation(golem, 0.2);
+    }
+    game.pathTick += 20;
+    tickAnimation(playerGolem, 1 / 60);
+    tickAnimation(enemyGolem, 1 / 60);
+    return [
+      ancientStoneGolemStrikePose(playerGolem),
+      ancientStoneGolemStrikePose(enemyGolem)
+    ].map(pose => pose === null);
+  });
+  expect(result).toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
+
 test('a ruin golem guards seven tiles and workers retaliate when it attacks', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {

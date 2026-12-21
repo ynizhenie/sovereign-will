@@ -167,7 +167,7 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
     : null;
   const normalStats = getWeaponStats(attacker, 'combat');
   const stats = attacker.ancientStoneGolem
-    ? { ...normalStats, damage: GAME_CONFIG.ruins.golem.strikeDamage, cooldown: GAME_CONFIG.ruins.golem.strikeCooldown, multiplier: 1 }
+    ? { ...normalStats, range: Math.max(normalStats.range + 8, 44), damage: GAME_CONFIG.ruins.golem.strikeDamage, cooldown: GAME_CONFIG.ruins.golem.strikeCooldown, multiplier: 1 }
     : dagger ? { ...dagger, multiplier: normalStats.multiplier } : normalStats;
   const attackCooldown = game.gameMode === 'battle' ? stats.cooldown / (attacker.battleAttackSpeed || 1) : stats.cooldown;
 
@@ -206,17 +206,19 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
     const range = stats.range;
     const dmg = stats.damage * stats.multiplier;
     const inReach = (o, pad) => Math.hypot(o.x - attacker.x, o.y - attacker.y) <= range + pad;
+    const targetIsEnemy = !!target && game.enemies.includes(target);
+    const targetIsStructure = !!target && (game.enemyTents.includes(target) || game.buildings.includes(target));
     // everything within reach of the blow, and what hitting it does
     const struck = [
-      ...game.enemies.filter(en => !en.ghostly && inReach(en, en.radius) && hasMeleeReach(attacker, en)).map(en => ({ at: en, hit: () => { en.lastHitBy = attacker; en.lastHitTrack = getUnitWeaponProgressionTrack(attacker) || undefined; damageEnemy(en, dmg); tryGolemStun(attacker, en); en.struckBy = attacker; en.struckTick = game.pathTick; bleed(en, attacker, dagger ? 'dagger' : attacker.weapon); playSound('hit', en); } })),
-      ...game.enemyTents.filter(et => (!et.campStructure || (game.raidActive && et.campId === game.raidCampId)) && inReach(et, 15)).map(et => ({ at: et, hit: () => { et.hp -= dmg; } })),
+      ...(!targetIsStructure ? game.enemies.filter(en => !en.ghostly && inReach(en, en.visualRadius || en.radius) && hasMeleeReach(attacker, en)).map(en => ({ at: en, hit: () => { en.lastHitBy = attacker; en.lastHitTrack = getUnitWeaponProgressionTrack(attacker) || undefined; damageEnemy(en, dmg); tryGolemStun(attacker, en); en.struckBy = attacker; en.struckTick = game.pathTick; bleed(en, attacker, dagger ? 'dagger' : attacker.weapon); playSound('hit', en); } })) : []),
+      ...(!targetIsEnemy ? game.enemyTents.filter(et => (!et.campStructure || (game.raidActive && et.campId === game.raidCampId)) && inReach(et, 15)).map(et => ({ at: et, hit: () => { et.hp -= dmg; } })) : []),
       // (#326) the enemy's buildings (a battle's red half, a raid's camp): broken through when in the way
-      ...game.buildings.filter(b => b.side === 'red' && (!b.enemyCampStructure || (game.raidActive && b.campId === game.raidCampId)) && b.type !== 'spikes' && inReach(b, 0) && !(getDefinition('buildings', b.type) || {}).walkable)
-        .map(b => ({ at: b, hit: () => { b.hp -= dmg; if (b.hp <= 0) removeBuilding(b); } })),
-      ...game.boars.filter(b => !b.isCarcass && !b.hidden && !b.hideTarget && inReach(b, 12) && !((b.fleeTimer || 0) > 0 && b.sprinting))
+      ...(!targetIsEnemy ? game.buildings.filter(b => b.side === 'red' && (!b.enemyCampStructure || (game.raidActive && b.campId === game.raidCampId)) && b.type !== 'spikes' && inReach(b, 0) && !(getDefinition('buildings', b.type) || {}).walkable)
+        .map(b => ({ at: b, hit: () => { b.hp -= dmg; if (b.hp <= 0) removeBuilding(b); } })) : []),
+      ...(!targetIsEnemy && !targetIsStructure ? game.boars.filter(b => !b.isCarcass && !b.hidden && !b.hideTarget && inReach(b, 12) && !((b.fleeTimer || 0) > 0 && b.sprinting))
         .map(b => ({ at: b, hit: () => {
           woundBoar(b, dmg * getUnitHuntingDamageMultiplier(attacker), attacker, attacker.x, attacker.y);
-        } }))
+        } })) : [])
     ];
     // a big settler's blow hits up to splashMax round it, the one aimed at first (#209); anyone else hits
     // one: the one aimed at
@@ -427,6 +429,13 @@ export function damageEnemy(en, amount) {
 
 // a normal settler's drawn radius plus a normal enemy's: what melee `approach` distances are set for
 export const NORMAL_BODIES = 21;
+
+export function meleeStrikeDistance(attacker, target, range) {
+  const attackerRadius = attacker.visualRadius || attacker.radius || 11;
+  const targetRadius = target.visualRadius || target.radius || 11;
+  const golemBonus = attacker.ancientStoneGolem ? 15 : 0;
+  return attackerRadius + targetRadius + Math.max(8, (range || 0) + golemBonus - 30);
+}
 
 /** @param {{x: number, y: number}} target @param {number} baseAngle @param {number} slot @param {number} radius @param {boolean} [isEnemy] */
 export function meleeApproachPoint(target, baseAngle, slot, radius, isEnemy = false) {

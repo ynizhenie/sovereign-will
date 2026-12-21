@@ -661,6 +661,64 @@ test('battle golems stun non-golem targets from either side', async ({ page }) =
   expect(result).toEqual({ greenStunned: 120, redStunned: 120 });
 });
 
+test('a player stone golem can hit enemy golems and big units', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    Object.assign(playerGolem, { ancientStoneGolem: true, golemActive: true, weapon: 'fist', attackCooldown: 0 });
+    const enemyGolem = createConfiguredEnemy({ x: 1040, y: 1000 }, 'ancient_stone_golem', 'big');
+    Object.assign(enemyGolem, { ancientStoneGolem: true, golemActive: true });
+    const bigSpearman = createConfiguredEnemy({ x: 1040, y: 1000 }, 'demon_brute', 'big');
+    bigSpearman.weapon = 'spear';
+    game.settlers = [playerGolem];
+    game.enemies = [enemyGolem];
+    const enemyGolemHp = enemyGolem.hp;
+    performAttack(playerGolem, enemyGolem.x, enemyGolem.y, false, enemyGolem);
+    game.enemies = [bigSpearman];
+    bigSpearman.x = 1040; bigSpearman.y = 1000;
+    const bigSpearmanHp = bigSpearman.hp;
+    playerGolem.attackCooldown = 0;
+    performAttack(playerGolem, bigSpearman.x, bigSpearman.y, false, bigSpearman);
+    return {
+      enemyGolemHit: enemyGolem.hp < enemyGolemHp,
+      bigSpearmanHit: bigSpearman.hp < bigSpearmanHp
+    };
+  });
+  expect(result).toEqual({ enemyGolemHit: true, bigSpearmanHit: true });
+});
+
+test('stone golems use golem building attack range and damage', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const enemyGolem = createConfiguredEnemy({ x: 1040, y: 1000 }, 'ancient_stone_golem', 'big');
+    const playerBuildingStats = enemyBuildingAttack(getEnemyDef(enemyGolem));
+    return {
+      enemyGolemDamage: playerBuildingStats.damage,
+      enemyGolemRange: playerBuildingStats.range
+    };
+  });
+  expect(result.enemyGolemDamage).toBe(GAME_CONFIG.ruins.golem.strikeDamage);
+  expect(result.enemyGolemRange).toBe(36);
+});
+
+test('a player stone golem hitting a platform archer does not also hit the platform', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    Object.assign(playerGolem, { ancientStoneGolem: true, golemActive: true, weapon: 'fist', attackCooldown: 0 });
+    const archer = createConfiguredEnemy({ x: 1040, y: 1000 }, 'raider_archer');
+    archer.radius = archer.visualRadius = 18;
+    const platform = { x: 1040, y: 1000, side: 'red', hp: 100, maxHp: 100, type: 'watchtower', enemyCampStructure: false };
+    game.settlers = [playerGolem];
+    game.enemies = [archer];
+    game.buildings = [platform];
+    const platformHp = platform.hp;
+    performAttack(playerGolem, archer.x, archer.y, false, archer);
+    return { archerHit: archer.hp < archer.maxHp, platformHit: platform.hp < platformHp };
+  });
+  expect(result).toEqual({ archerHit: true, platformHit: false });
+});
+
 test('a battle golem has the same rendered height on either side', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {

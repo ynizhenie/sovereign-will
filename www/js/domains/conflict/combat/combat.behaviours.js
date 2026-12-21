@@ -6,7 +6,7 @@ import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapo
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
 import { faceTowards, getRecentAttacker, getRetaliationTarget, says } from '../../colony/settlers/index.js';
 import { canReachByRaft, collidesWithBoxList, getReachDistanceToResource, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
-import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, performAttack, shouldUseRangedDagger } from './combat.rules.js';
+import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, meleeStrikeDistance, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
 import { isNight } from '../../world/index.js';
@@ -226,6 +226,7 @@ export function fightEnemies(s, tick) {
   const choice = chooseSettlerTarget(s, tick);
   if (!choice) return false; // on the way to the enemy tents, with nothing in the way
   const { targetEnemy, attacker } = choice;
+  if (targetEnemy && s.huntingBoar) s.huntingBoar = null;
   if (isArrowWeapon(s.weapon) && s.quiver && restockArrows(s, dt)) return true;
   // an archer with nothing to shoot keeps out of the fight at the town hall while there's an enemy about
   // (#232: it went out to its post empty); with none, it gets on with its other work
@@ -475,7 +476,7 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     // settler or a brute counts as in reach that much sooner
     const extraBody = Math.max(0, (s.visualRadius || s.radius) + targetEnemy.radius - NORMAL_BODIES);
     // (#326, 27.10, 16) approach as far past the bodies as the weapon can strike (a sword's extra reach is 12 px).
-    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(8, (stats.range || 0) - 30);
+    const pastBodies = meleeStrikeDistance(s, targetEnemy, stats.range);
     const inReach = shoots
       ? dist < approach && hasLineOfFire(s.x, s.y, targetEnemy.x, targetEnemy.y)
       : dist <= Math.max(approach + extraBody, pastBodies) && hasMeleeReach(s, targetEnemy);
@@ -525,7 +526,7 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
 }
 
 function canShelterFrom(s, tick, enemy, attacker) {
-  if (game.gameMode === 'battle' || !tick.defendersCount || attacker || !enemy) return false;
+  if (game.gameMode === 'battle' || s.ancientStoneGolem || !tick.defendersCount || attacker || !enemy) return false;
   if (s.weapon !== 'fist' || getNecromancy(s)) return false;
   const toolWorker = hasAxeTool(s.tool) || hasPickaxeTool(s.tool);
   const enemyNearTownHall = Math.hypot(enemy.x - townHall.x, enemy.y - townHall.y) < 240;
@@ -566,7 +567,9 @@ function ownBuildingBlocksBattleLine(settler, target) {
 function breakWhatsInTheWay(s) {
   const ranged = isRangedWeapon(s.weapon);
   const weapon = GAME_CONFIG.weapons[s.weapon] || GAME_CONFIG.weapons.fist;
-  const reach = ranged ? weapon.dagger.range : getWeaponStats(s, 'combat').range;
+  const reach = s.ancientStoneGolem
+    ? Math.max(36, getWeaponStats(s, 'combat').range + 8)
+    : ranged ? weapon.dagger.range : getWeaponStats(s, 'combat').range;
   // (#326: what's walked onto, spikes and iron traps, isn't broken: it's walked over, as the enemies walk onto the player's)
   // (#322: the building on that tile, not looked for through all of them for each of eight tiles, every tick)
   const canBreak = o => o.side === 'red' && (!o.enemyCampStructure || (game.raidActive && o.campId === game.raidCampId)) &&

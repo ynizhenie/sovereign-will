@@ -1,7 +1,7 @@
 // What enemies do by themselves, each tick
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
-import { isRangedWeapon } from '../../colony/equipment/index.js';
+import { getWeaponStats, isRangedWeapon, isSpearWeapon } from '../../colony/equipment/index.js';
 import { TILE_SIZE, firstOf, game, getGridPos, isDoor, rand, someNear, townHall } from '../../../engine/world/index.js';
 import { getTerritoryMask, hasFog, inEnemyTerritory, inTerritory, isNight } from '../../world/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
@@ -13,7 +13,7 @@ import { fellTree, scheduleRespawn } from '../../economy/gathering/index.js';
 import { isShelter } from '../healing/index.js';
 import { enemyNecromancy } from '../../factions/undead/index.js';
 import { clampEntityToBounds, collidesWithBoxList, findPathAStar, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
-import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, meleeApproachPoint, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
+import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, meleeApproachPoint, meleeStrikeDistance, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
 import { findTowerExit } from '../towers/index.js';
 import { playSound } from '../../../app/index.js';
 import { enemyMedicKeepsBack, enemyPanic, ghostScare, isStunned, necromancerKeepsBack, shakeMorale } from '../morale/index.js';
@@ -545,7 +545,10 @@ function tickRuinGolem(golem, dt) {
   golem.golemSpawn ||= { x: golem.x, y: golem.y };
   golem.attackTarget = target;
   const distance = Math.hypot(target.x - golem.x, target.y - golem.y);
-  const reach = golem.radius + (target.visualRadius || target.radius) + 10;
+  const spearTarget = game.settlers.includes(target) && isSpearWeapon(target.weapon);
+  const spearStats = spearTarget ? getWeaponStats(target, 'combat') : null;
+  const spearReach = spearStats ? meleeStrikeDistance(golem, target, spearStats.range) : 0;
+  const reach = spearTarget ? spearReach : golem.radius + (target.visualRadius || target.radius) + 10;
   if (distance > reach || !hasMeleeReach(golem, target)) {
     moveEntityTowards(golem, target.x, target.y, golem.speed, true, dt);
     return;

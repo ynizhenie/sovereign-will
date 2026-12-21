@@ -222,7 +222,7 @@ export function drawEnemy(en) {
     at(() => { if (en.captain) drawEnemyBanner(en); }); // (the flag shows even zoomed out)
     };
     const key = `${simple ? 1 : 0}|${en.enemyKey}|${en.ancientStoneGolem ? 1 : 0}|${en.golemVariant || 0}|${en.weapon}|${en.armor}|${en.helmet}|${en.shield ? 1 : 0}|${en.asleep ? 1 : 0}|${en.torch ? 1 : 0}|`
-      + `${en.captain ? 1 : 0}|${healing ? 1 : 0}|${building ? 1 : 0}|${(en.arrows || 0) > 0 ? 1 : 0}|${facingStep(en.facing)}`;
+      + `${en.captain ? 1 : 0}|${healing ? 1 : 0}|${building ? 1 : 0}|${(en.arrows || 0) > 0 ? 1 : 0}|${facingStep(en.facing)}|${(en.swingT || 0) > 0 ? 1 : 0}`;
     drawUnitPicture(en, key, figure);
     if (!simple && !en.asleep && torchAside) at(() => drawSideTorch(en.facing, en.radius));
     if (en.asleep && !en.ancientStoneGolem) drawSleepZs(en.x + en.radius, en.y - en.radius);
