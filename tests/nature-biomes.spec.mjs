@@ -182,13 +182,18 @@ test('berry bushes are drawn before trees at close zoom', async ({ page }) => {
   expect(result.actual).toEqual(result.expected);
 });
 
-test('ordinary, apple, savanna, and palm trees each have two distinct visual variants', async ({ page }) => {
+test('ordinary, apple, savanna, and palm trees each have seven distinct variants', async ({ page }) => {
   await openGame(page);
   const result = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 80;
     const g = canvas.getContext('2d');
     const samples = [];
+    const signature = data => {
+      let value = 2166136261;
+      for (const byte of data) value = Math.imul(value ^ byte, 16777619);
+      return value >>> 0;
+    };
     paintOn(g);
     try {
       for (const tree of [
@@ -198,13 +203,13 @@ test('ordinary, apple, savanna, and palm trees each have two distinct visual var
         { x: 40, y: 42, palm: true }
       ]) {
         const variants = [];
-        for (const variant of [0, 1]) {
+        for (let variant = 0; variant < 7; variant++) {
           g.clearRect(0, 0, canvas.width, canvas.height);
           paintVariant(variant, false);
           drawTreeArt(tree);
-          variants.push(Array.from(g.getImageData(0, 0, canvas.width, canvas.height).data));
+          variants.push(signature(g.getImageData(0, 0, canvas.width, canvas.height).data));
         }
-        samples.push(variants[0].some((value, i) => value !== variants[1][i]));
+        samples.push(new Set(variants).size);
       }
     } finally {
       paintVariant(null);
@@ -212,7 +217,80 @@ test('ordinary, apple, savanna, and palm trees each have two distinct visual var
     }
     return samples;
   });
-  expect(result).toEqual([true, true, true, true]);
+  expect(result).toEqual([7, 7, 7, 7]);
+});
+
+test('fallen ordinary, apple, savanna, and palm trees each have seven distinct variants', async ({ page }) => {
+  await openGame(page);
+  const variants = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 140; canvas.height = 100;
+    const g = canvas.getContext('2d');
+    const results = [];
+    const signature = data => {
+      let value = 2166136261;
+      for (const byte of data) value = Math.imul(value ^ byte, 16777619);
+      return value >>> 0;
+    };
+    paintOn(g);
+    try {
+      for (const kind of [{}, { apple: true, applesReady: true }, { savanna: true }, { palm: true }]) {
+        const images = [];
+        for (let variant = 0; variant < 7; variant++) {
+          g.clearRect(0, 0, canvas.width, canvas.height);
+          paintVariant(variant, false);
+          drawTreeArt({
+            ...kind, x: 60, y: 50,
+            hp: GAME_CONFIG.mapResources.tree.hp * GAME_CONFIG.mapResources.tree.fellInTwo.logHp * 0.8,
+            maxHp: GAME_CONFIG.mapResources.tree.hp, fallen: true, fallAt: -999, fallAngle: 0
+          });
+          images.push(signature(g.getImageData(0, 0, canvas.width, canvas.height).data));
+        }
+        results.push(new Set(images).size);
+      }
+    } finally {
+      paintVariant(null);
+      paintOn(null);
+    }
+    return results;
+  });
+  expect(variants).toEqual([7, 7, 7, 7]);
+});
+
+test('a tree keeps its variant when it starts falling', async ({ page }) => {
+  await openGame(page);
+  const matches = await page.evaluate(() => {
+    window.sim.start('tree-variant-stays-the-same');
+    const tile = { x: 300, y: 300 };
+    game.savannaTiles.push(tile);
+    const signature = canvas => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let value = 2166136261;
+      for (const byte of pixels) value = Math.imul(value ^ byte, 16777619);
+      return value >>> 0;
+    };
+    const direct = tree => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 54; canvas.height = 60;
+      const g = canvas.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 27 - tree.x, 43 - tree.y);
+      paintOn(g); paintVariant(null, false);
+      try { drawTreeArt(tree); } finally { paintVariant(null); paintOn(null); }
+      return canvas;
+    };
+    try {
+      return [{}, { apple: true, applesReady: true }, { savanna: true }, { palm: true, coconutsReady: true }].map(kind => {
+        const tree = { ...kind, x: tile.x, y: tile.y, hp: GAME_CONFIG.mapResources.tree.hp, maxHp: GAME_CONFIG.mapResources.tree.hp };
+        const standing = pictureOf('tree', tree, 1);
+        const falling = direct({ ...tree, fallen: true, fallAt: game.pathTick, fallAngle: 0 });
+        return signature(standing) === signature(falling);
+      });
+    } finally {
+      game.savannaTiles.splice(game.savannaTiles.indexOf(tile), 1);
+      paintVariant(null); paintOn(null);
+    }
+  });
+  expect(matches).toEqual([true, true, true, true]);
 });
 
 test('a fallen palm keeps its palm silhouette', async ({ page }) => {

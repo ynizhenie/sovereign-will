@@ -27,13 +27,130 @@ let fixedSway = null;
 /** @param {number | null} h @param {boolean} [withShadow] @param {number | null} [sway] */
 export function paintVariant(h, withShadow = true, sway = null) { forced = h; shadows = withShadow; fixedSway = sway; }
 
+export const TREE_VARIANTS = 48;
+export const spriteVariantHash = (kind, variant) => tileVariantHash(variant * 7919 + kind.length, variant * 104729 + 13);
 const variant = o => (forced !== null ? forced : tileVariantHash(Math.round(o.x), Math.round(o.y)));
+const treeVariant = o => forced !== null ? forced
+  : spriteVariantHash('tree', tileVariantHash(Math.round(o.x), Math.round(o.y)) % TREE_VARIANTS);
 const isSavanna = o => o.savanna === true || thingAt(game.savannaTiles, o.x, o.y);
 const blob = (x, y, r, fill) => { pen().fillStyle = fill; pen().beginPath(); pen().arc(x, y, r, 0, Math.PI * 2); pen().fill(); };
 // (#307) cast away from the sun by the thing's height (about its size)
 const groundShadow = (x, y, rx, ry) => { if (shadows) castShadow(pen(), x, y + 4, rx, ry, rx * 0.9); };
 // each kind's shadow as its art casts it: [dx, dy, rx, ry] from where the thing stands (for the shadows laid down together)
 export const SHADOWS = { stump: [0, -2, 4, 2], tree: [0, 0, 14, 10], cactus: [0, 6, 8, 4], boulder: [0, 2, 12, 8], grass: [0, -2, 8, 2.8], bush: [0, 2, 11, 7], stick: [0, -3, 7, 2], pebbles: [0, -3, 5, 2] };
+
+const TREE_PALETTES = [
+  ['#1e3d14', '#2e5d20', '#3e7a2c'],
+  ['#254519', '#376b27', '#57903a'],
+  ['#263e17', '#496a25', '#78943a'],
+  ['#1b3d20', '#32643a', '#5b9150'],
+  ['#3b4818', '#5e7026', '#91a245'],
+  ['#203d2d', '#376949', '#61946b'],
+  ['#34451b', '#577432', '#8eaa54']
+];
+const APPLE_TREE_PALETTES = [['#27501a', '#3f7a2a', '#5a9a3c'], ['#315a22', '#4b8731', '#70aa49']];
+const SAVANNA_TREE_PALETTES = [
+  ['#596936', '#7b8b43', '#a2ad55'],
+  ['#5d6d38', '#829148', '#b0b45d'],
+  ['#536332', '#73843f', '#99a64d']
+];
+const FALLEN_TREE_PALETTES = [
+  ['#1e3d14', '#2e5d20', '#3e7a2c'],
+  ['#1b3912', '#2a581d', '#3a7328'],
+  ['#21421a', '#336527', '#448434']
+];
+const TREE_CROWNS = [
+  [[0, -24, 7.5], [-8, -18, 7], [8, -17, 7], [-4, -10, 7], [5, -9, 6]],
+  [[-12, -16, 7], [-5, -21, 7], [5, -20, 7], [13, -15, 6], [0, -11, 7]],
+  [[-12, -19, 7], [-8, -11, 7], [1, -22, 8], [10, -17, 7], [12, -9, 6]],
+  [[-9, -21, 7], [0, -17, 8], [9, -21, 7], [-8, -10, 6], [8, -10, 6]],
+  [[-14, -15, 6], [-8, -21, 7], [1, -17, 8], [8, -23, 7], [14, -13, 6]]
+];
+const FALLEN_TREE_CROWNS = [
+  [[-10, 0, 5], [-5, -2, 6], [2, 0, 7], [9, -1, 5]],
+  [[-11, -1, 4.5], [-5, 1, 6], [1, -2, 5], [7, 1, 6], [12, -1, 4]],
+  [[-10, 1, 5], [-6, -2, 5], [0, 0, 6], [7, -2, 5], [11, 1, 4]],
+  [[-12, 0, 4], [-7, -2, 5], [-1, 1, 5], [5, -2, 5], [11, 0, 5]],
+  [[-8, 0, 5], [-3, -2, 6], [4, 0, 6], [10, -1, 5]]
+];
+const SAVANNA_CROWN_SHAPES = [
+  { spread: 1.04, peak: -28, left: -20, right: -17 },
+  { spread: 0.96, peak: -31, left: -19, right: -23 },
+  { spread: 1.12, peak: -26, left: -16, right: -20 },
+  { spread: 1.00, peak: -33, left: -22, right: -18 },
+  { spread: 1.08, peak: -29, left: -17, right: -24 }
+];
+const PALM_STYLES = [
+  { lean: -1.5, height: 21, length: 19, dark: '#1e7040', light: '#45a85a', fronds: [-2.65, -2.0, -1.45, -0.85, -0.25] },
+  { lean: 2.5, height: 24, length: 17, dark: '#24613a', light: '#4b9b52', fronds: [-2.8, -2.2, -1.65, -1.05, -0.4, 0.35] },
+  { lean: -3, height: 23, length: 18, dark: '#1e7040', light: '#55ad61', fronds: [-2.9, -2.35, -1.8, -1.2, -0.6, 0.05] },
+  { lean: 1, height: 26, length: 20, dark: '#24613a', light: '#58a85c', fronds: [-2.8, -2.1, -1.45, -0.75, -0.1] },
+  { lean: -2, height: 20, length: 16, dark: '#1b6039', light: '#48a75b', fronds: [-3.0, -2.45, -1.9, -1.35, -0.8, -0.25] },
+  { lean: 3, height: 25, length: 19, dark: '#266b3c', light: '#61ad5a', fronds: [-2.7, -2.0, -1.35, -0.7, -0.05, 0.6] },
+  { lean: 0, height: 22, length: 21, dark: '#1e7040', light: '#56a963', fronds: [-3.05, -2.5, -1.95, -1.4, -0.85, -0.3, 0.25] }
+];
+const LOG_BARKS = ['#5d4037', '#5d4037', '#624331', '#684833', '#573a2e', '#674432', '#5b4130'];
+const treeShape = h => h % TREE_PALETTES.length;
+
+function treePalette(t, h) {
+  if (t.apple) return APPLE_TREE_PALETTES[h & 1];
+  if (isSavanna(t)) return SAVANNA_TREE_PALETTES[(h >>> 1) % SAVANNA_TREE_PALETTES.length];
+  return TREE_PALETTES[treeShape(h)];
+}
+
+function drawExtraTreeCrown(x, y, h, shape, dark, mid, light) {
+  const clusters = TREE_CROWNS[shape - 2];
+  for (const [k, [dx, dy, radius]] of clusters.entries()) {
+    const px = x + dx + ((h >>> (k * 3)) % 3) - 1, py = y + dy + ((h >>> (k * 4 + 2)) % 3) - 1;
+    blob(px, py, radius, dark);
+  }
+  for (const [k, [dx, dy, radius]] of clusters.entries()) {
+    blob(x + dx * 0.6 + ((h >>> (k * 3 + 1)) % 3) - 1, y + dy * 0.6 + 1, radius * 0.66, mid);
+  }
+  for (let k = 0; k < 4; k++) {
+    const [dx, dy] = clusters[(k * 2 + shape) % clusters.length];
+    blob(x + dx * 0.62, y + dy * 0.68, 2.8 + (k % 2) * 0.6, light);
+  }
+}
+
+function drawExtraSavannaCrown(g, x, y, h, shape, width, lean, greens) {
+  const form = SAVANNA_CROWN_SHAPES[shape - 2];
+  g.fillStyle = greens[0];
+  g.beginPath();
+  g.moveTo(x - width * form.spread, y - 14);
+  g.quadraticCurveTo(x - width * (form.spread + 0.08), y - 21, x - width * 0.58, y + form.left);
+  g.quadraticCurveTo(x - width * 0.24, y + form.peak, x + lean * 0.25, y + form.peak - 2);
+  g.quadraticCurveTo(x + width * 0.52, y + form.right, x + width * form.spread, y - 17);
+  g.quadraticCurveTo(x + width * (form.spread + 0.06), y - 12, x + width * 0.62, y - 10);
+  g.quadraticCurveTo(x + lean, y - 8, x - width * 0.58, y - 11);
+  g.quadraticCurveTo(x - width * (form.spread + 0.04), y - 11, x - width * form.spread, y - 14);
+  g.closePath(); g.fill();
+  g.fillStyle = greens[1];
+  g.beginPath();
+  g.moveTo(x - width * 0.76, y - 15);
+  g.quadraticCurveTo(x - width * 0.5, y + form.peak + 5, x + lean * 0.2, y + form.peak + 3);
+  g.quadraticCurveTo(x + width * 0.56, y + form.peak + 6, x + width * 0.78, y - 15);
+  g.quadraticCurveTo(x + lean, y - 12, x - width * 0.76, y - 15);
+  g.closePath(); g.fill();
+  for (let k = 0; k < 5; k++) {
+    const offset = (k - 2) * width * 0.32;
+    blob(x + lean + offset, y + form.peak * 0.68 + ((h >>> (k * 2)) % 3), 2.8 + (k % 2) * 0.4, greens[2]);
+  }
+}
+
+function drawExtraAppleCrown(x, y, h, shape, dark, mid, light, applesReady) {
+  const clusters = TREE_CROWNS[shape - 2];
+  drawExtraTreeCrown(x, y, h, shape, dark, mid, light);
+  if (!applesReady) return;
+  for (let k = 0; k < clusters.length; k++) {
+    if (k % 2 === shape % 2) {
+      const [dx, dy] = clusters[k];
+      const ax = x + dx * 0.62, ay = y + dy * 0.68 + 2;
+      blob(ax, ay, 2.3, '#e74c3c');
+      blob(ax - 0.7, ay - 0.7, 0.8, '#f5b7b1');
+    }
+  }
+}
 
 // A tree: its shadow, a bit of trunk under a crown of overlapping leafy clumps, lit from the top left.
 // (#279) Felled, it falls over away from its cutter (turned about its foot), and lies there, a log with its
@@ -71,7 +188,7 @@ function drawLyingPalmTree(t, side, footX, footY, cut) {
   pen().rotate(side * Math.PI / 2);
   pen().scale(1, length);
   pen().translate(-t.x, -(t.y + 13));
-  drawPalmTree(t, variant(t), true);
+  drawPalmTree(t, treeVariant(t), true);
   pen().restore();
 }
 
@@ -85,25 +202,41 @@ export function drawStumpArt(st) {
 // On the ground: a log along the ground from its stump, its crown at the far end squashed flat; cut up (cut,
 // 0..1), the crown's lopped off first and the log gets shorter, its cut end showing
 function drawLyingTree(t, side, footX, footY, cut) {
-  const h = variant(t), y = footY - 2;
+  const h = treeVariant(t), shape = treeShape(h);
+  const palette = t.apple ? APPLE_TREE_PALETTES[h & 1]
+    : isSavanna(t) ? ['#596a2b', '#63732e', '#81913a']
+      : shape < 2 ? FALLEN_TREE_PALETTES[h % 3] : TREE_PALETTES[shape];
+  const [dark, mid, light] = palette, y = footY - 2;
   const len = 24 * (1 - 0.6 * cut), x0 = footX + side * 4, x1 = x0 + side * len;
   groundShadow((x0 + x1) / 2, y + 3, len / 2 + 2, 3);
   if (cut < 0.5) {
     const cx = x0 + side * 30, a = 1 - cut * 2;
     pen().save(); pen().globalAlpha = a;
     groundShadow(cx, y + 4, 12, 5);
-    const dark = t.apple ? '#27501a' : isSavanna(t) ? '#596a2b' : ['#1e3d14', '#1b3912', '#21421a'][h % 3];
-    const mid = t.apple ? '#3f7a2a' : isSavanna(t) ? '#63732e' : ['#2e5d20', '#2a581d', '#336527'][h % 3];
-    const light = t.apple ? '#5a9a3c' : isSavanna(t) ? '#81913a' : ['#3e7a2c', '#3a7328', '#448434'][h % 3];
-    for (let k = 0; k < 5; k++) blob(cx + side * (k - 2) * 4, y + ((h >>> k) % 3) - 1, 6, dark);
-    blob(cx, y - 1, 7, mid);
-    for (let k = 0; k < 3; k++) blob(cx + side * (k * 4 - 4), y - 3 + ((h >>> (k * 4)) % 3), 3, light);
+    if (shape < 2) {
+      for (let k = 0; k < 5; k++) blob(cx + side * (k - 2) * 4, y + ((h >>> k) % 3) - 1, 6, dark);
+      blob(cx, y - 1, 7, mid);
+      for (let k = 0; k < 3; k++) blob(cx + side * (k * 4 - 4), y - 3 + ((h >>> (k * 4)) % 3), 3, light);
+    } else {
+      for (const [k, [dx, dy, radius]] of FALLEN_TREE_CROWNS[shape - 2].entries()) {
+        const px = cx + side * (dx + ((h >>> (k * 3)) % 3) - 1), py = y + dy + ((h >>> (k * 4 + 2)) % 3) - 1;
+        blob(px, py, radius, dark);
+        blob(px - side, py - 1, radius * 0.66, mid);
+        if (k % 2 === 0) blob(px - side * 2, py - 2, radius * 0.32, light);
+      }
+    }
     pen().restore();
   }
-  pen().fillStyle = '#5d4037'; pen().fillRect(Math.min(x0, x1), y - 2.5, len, 5);
+  const logHeight = [5, 5, 4.5, 5.7, 4.8, 5.4, 4.6][shape];
+  pen().fillStyle = LOG_BARKS[shape]; pen().fillRect(Math.min(x0, x1), y - logHeight / 2, len, logHeight);
   pen().fillStyle = 'rgba(0, 0, 0, 0.25)'; pen().fillRect(Math.min(x0, x1), y + 1, len, 1.5);
   pen().strokeStyle = '#3e2723'; pen().lineWidth = 0.7;
   for (let k = 5; k < len - 2; k += 5) { const bx = x0 + side * k; pen().beginPath(); pen().moveTo(bx, y - 2); pen().lineTo(bx + side * 2, y + 1); pen().stroke(); }
+  for (let k = 0; k < shape % 4; k++) {
+    const bx = x0 + side * len * (0.25 + k * 0.18);
+    pen().strokeStyle = LOG_BARKS[(shape + k + 1) % LOG_BARKS.length]; pen().lineWidth = 1.2;
+    pen().beginPath(); pen().moveTo(bx, y); pen().lineTo(bx + side * (2 + k), y - 3 - (k % 2)); pen().stroke();
+  }
   // its cut end (or the broken top before it's cut)
   pen().fillStyle = cut > 0 ? '#c8a46a' : '#6d4c2f'; pen().beginPath(); pen().ellipse(x1, y, 1.6, 2.6, 0, 0, Math.PI * 2); pen().fill();
   // logs cut off it, stacked by it
@@ -115,19 +248,15 @@ function drawLyingTree(t, side, footX, footY, cut) {
 }
 
 function drawStandingTree(t, lying = false) {
-  const h = variant(t), x = t.x, y = t.y;
+  const h = treeVariant(t), x = t.x, y = t.y;
   if (t.palm) {
     drawPalmTree(t, h, lying);
     return;
   }
   if (isSavanna(t) && !t.apple) {
-    const shape = h & 1;
+    const shape = treeShape(h);
     const width = 18 + (h >>> 4) % 5, lean = (h >>> 9) % 7 - 3;
-    const greens = [
-      ['#596936', '#7b8b43', '#a2ad55'],
-      ['#5d6d38', '#829148', '#b0b45d'],
-      ['#536332', '#73843f', '#99a64d']
-    ][(h >>> 1) % 3];
+    const greens = SAVANNA_TREE_PALETTES[(h >>> 1) % SAVANNA_TREE_PALETTES.length];
     if (!lying) groundShadow(x, y, 20, 6);
     const g = pen();
     g.fillStyle = '#67482e';
@@ -143,6 +272,11 @@ function drawStandingTree(t, lying = false) {
     g.moveTo(x - 0.4, y - 8); g.lineTo(x - width * 0.83, y - 16);
     g.moveTo(x + 0.3, y - 7); g.lineTo(x + width * 0.84, y - 17);
     g.stroke();
+
+    if (shape >= 2) {
+      drawExtraSavannaCrown(g, x, y, h, shape, width, lean, greens);
+      return;
+    }
 
     if (shape) {
       g.fillStyle = greens[0];
@@ -201,13 +335,22 @@ function drawStandingTree(t, lying = false) {
     }
     return;
   }
-  const shape = h & 1;
-  const palette = (t.apple
-    ? [['#27501a', '#3f7a2a', '#5a9a3c'], ['#315a22', '#4b8731', '#70aa49']]
-    : [['#1e3d14', '#2e5d20', '#3e7a2c'], ['#254519', '#376b27', '#57903a']])[shape];
-  const [dark, mid, light] = palette;
+  const shape = treeShape(h);
+  const [dark, mid, light] = treePalette(t, h);
   if (!lying) groundShadow(x, y, shape ? 18 : 17, 8);
   const g = pen();
+  if (!t.apple && shape >= 2) {
+    const lean = ((h >>> 8) % 5) - 2;
+    g.fillStyle = LOG_BARKS[shape];
+    g.beginPath();
+    g.moveTo(x - 2.7, y + 13); g.lineTo(x - 1.8 + lean, y - 11);
+    g.lineTo(x + lean, y - 17 - shape % 3); g.lineTo(x + 2.2 + lean, y - 11);
+    g.lineTo(x + 2.7, y + 13); g.closePath(); g.fill();
+    g.strokeStyle = '#98714a'; g.lineWidth = 0.9;
+    g.beginPath(); g.moveTo(x - 0.5, y + 9); g.lineTo(x + lean * 0.5, y - 14 - shape % 3); g.stroke();
+    drawExtraTreeCrown(x + lean, y, h, shape, dark, mid, light);
+    return;
+  }
   g.fillStyle = '#5d4037';
   g.beginPath();
   if (shape) {
@@ -228,6 +371,10 @@ function drawStandingTree(t, lying = false) {
   g.moveTo(x - 0.3, y - (shape ? 14 : 6)); g.lineTo(x - (shape ? 11 : 9), y - (shape ? 19 : 12));
   g.moveTo(x + 0.4, y - (shape ? 13 : 5)); g.lineTo(x + (shape ? 8 : 9), y - (shape ? 22 : 13));
   g.stroke();
+  if (t.apple && shape >= 2) {
+    drawExtraAppleCrown(x, y, h, shape, dark, mid, light, t.applesReady);
+    return;
+  }
   if (t.apple) {
     g.fillStyle = dark;
     g.beginPath();
@@ -285,8 +432,8 @@ function drawStandingTree(t, lying = false) {
 }
 
 function drawPalmTree(t, h, lying) {
-  const { x, y } = t, shape = h & 1, lean = shape ? 2.5 : -1.5;
-  const crownX = x + lean, crownY = y - (shape ? 24 : 21);
+  const { x, y } = t, shape = h % PALM_STYLES.length, style = PALM_STYLES[shape], lean = style.lean;
+  const crownX = x + lean, crownY = y - style.height;
   const g = pen();
   if (!lying) groundShadow(x, y + 2, 11, 6);
 
@@ -303,13 +450,9 @@ function drawPalmTree(t, h, lying) {
     g.beginPath(); g.moveTo(x - 2 + lean * (band / 4), by); g.lineTo(x + 2 + lean * (band / 4), by - 0.5); g.stroke();
   }
 
-  const fronds = shape
-    ? [-2.8, -2.2, -1.65, -1.05, -0.4, 0.35]
-    : [-2.65, -2.0, -1.45, -0.85, -0.25];
-  const dark = shape ? '#24613a' : '#1e7040';
-  const light = shape ? '#4b9b52' : '#45a85a';
+  const fronds = style.fronds, dark = style.dark, light = style.light;
   for (let i = 0; i < fronds.length; i++) {
-    const angle = fronds[i], length = (shape ? 17 : 19) + ((h >>> (i + 3)) % 4);
+    const angle = fronds[i], length = style.length + ((h >>> (i + 3)) % 4);
     const tipX = crownX + Math.cos(angle) * length;
     const tipY = crownY + Math.sin(angle) * length * 0.68;
     g.strokeStyle = dark; g.lineWidth = 2;
