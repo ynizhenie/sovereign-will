@@ -10,7 +10,7 @@ import { game } from '../../../engine/world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { faceTowards, getRecentAttacker, getSelectedSettler, getSelection, toggleInGroup } from '../../colony/settlers/index.js';
 import { canReachByRaft, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
-import { canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
+import { breakEnemyBuildingOnPath, canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
 import { showNotification } from '../../../ui/index.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -79,6 +79,7 @@ function strike(s, target, dt) {
     : structure ? combat.range
       : combat.approach + (target.radius || 10);
   const bow = isRangedWeapon(s.weapon);
+  if (breakEnemyBuildingOnPath(s)) return;
   if (dist(s, target) > reach || (!structure && !hasMeleeReach(s, target)) ||
       (bow && !ranged && !hasLineOfFire(s.x, s.y, target.x, target.y))) moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
   else { faceTowards(s, target.x, target.y); performAttack(s, target.x, target.y, ranged, target); }

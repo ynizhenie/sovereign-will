@@ -30,6 +30,14 @@ test('enemy melee fighters take separate positions instead of shoving one anothe
   expect(errors).toEqual([]);
 });
 
+test('enemy spear approach distance matches the player weapon reach', async ({ page }) => {
+  const errors = await openGame(page);
+  const result = await sim(page, 'meleeApproachWeaponRange', {});
+  expect(result.playerRadius).toBeGreaterThan(50);
+  expect(result.enemyRadius).toBeCloseTo(result.playerRadius, 1);
+  expect(errors).toEqual([]);
+});
+
 test('both sides choose an open melee approach when the preferred attack tile is blocked', async ({ page }) => {
   const errors = await openGame(page);
   const result = await page.evaluate(() => {
@@ -98,7 +106,13 @@ test('a player fighter does not steer away from allies while closing on an enemy
 test('melee units break enemy buildings only inside their weapon reach', async ({ page }) => {
   const errors = await openGame(page);
   const r = await sim(page, 'enemyBuildingWeaponRange', {});
-  expect(r).toEqual({ noHitOutOfRange: true, hitInRange: true, archerNoHitOutOfRange: true, archerHitInRange: true });
+  expect(r).toEqual({
+    noHitOutOfRange: true, hitInRange: true,
+    fistNoHitOutOfRange: true, fistHitInRange: true,
+    archerNoHitOutOfRange: true, archerHitInRange: true,
+    rifleNoHitOutOfRange: true, rifleHitInRange: true,
+    golemNoHitOutOfRange: true, golemHitInRange: true
+  });
   expect(errors).toEqual([]);
 });
 
@@ -118,8 +132,18 @@ test('enemy building attacks use the current weapon reach', async ({ page }) => 
     fistInRange: true,
     fistOutOfRange: false,
     daggerInRange: true,
-    daggerOutOfRange: false
+    daggerOutOfRange: false,
+    bigInRange: true,
+    bigOutOfRange: false,
+    dogAtContact: true,
+    beastAtContact: true
   });
+  expect(errors).toEqual([]);
+});
+
+test('enemy ruin golems break blocking player walls', async ({ page }) => {
+  const errors = await openGame(page);
+  expect(await sim(page, 'enemyRuinGolemBreaksWall', {})).toEqual({ wallDamaged: true });
   expect(errors).toEqual([]);
 });
 
@@ -128,7 +152,17 @@ test('both sides route around short building detours and breach long ones', asyn
   const result = await sim(page, 'settlerBreaksWallOnAttackPath', {});
   expect(result.shortDetour).toEqual({ playerBlocked: false, enemyBlocked: false, wallDamaged: false });
   expect(result.boundaryDetour).toEqual({ playerBlocked: false, enemyBlocked: false });
-  expect(result.longDetour).toEqual({ playerBlocked: true, enemyBlocked: true, wallDamaged: true });
+  expect(result.longDetour).toEqual({
+    playerBlocked: true, enemyBlocked: true, wallDamaged: true, enemyWallDamaged: true
+  });
+  expect(result.sealedFortDamaged).toBe(true);
+  expect(result.golemSealedFortDamaged).toBe(true);
+  expect(result.playerGolemTargetsEnclosedGolem).toBe(true);
+  expect(result.playerGolemBreachesFort).toBe(true);
+  expect(result.bigSealedFortDamaged).toBe(true);
+  expect(result.dogSealedFortDamaged).toBe(true);
+  expect(result.beastSealedFortDamaged).toBe(true);
+  expect(result.ownWallBypass).toBe(true);
   expect(errors).toEqual([]);
 });
 

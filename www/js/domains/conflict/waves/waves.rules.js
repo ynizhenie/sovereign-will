@@ -244,7 +244,7 @@ export function enemyBuildingAttack(definition) {
     return {
       damage: GAME_CONFIG.ruins.golem.strikeDamage,
       cooldown: GAME_CONFIG.ruins.golem.strikeCooldown,
-      range: 36
+      range: 44
     };
   }
   const unit = enemyPlayerUnit(definition);

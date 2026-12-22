@@ -569,7 +569,7 @@ const SETTLER_MAX_NODES = 2000;
 const ENEMY_MAX_NODES = 3000;
 
 // (#326) A settler's way through the enemy's buildings (its walls, doors and the like count ENEMY_PATH_COST.building
-// tiles each, to break): isBlockedPath, so it strikes what's in the way (see breakWhatsInTheWay)
+// tiles each, to break): isBlockedPath, so it strikes what's in the way (see breakEnemyBuildingOnPath)
 /** @param {((gx: number, gy: number) => boolean) | null} [extraBlocked] */
 function findSettlerPathThrough(startG, endG, targetX, targetY, allowBattleBorder = false, extraBlocked = null) {
   const result = findGridPath(startG, endG, targetX, targetY, {

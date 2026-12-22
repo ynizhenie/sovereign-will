@@ -1,9 +1,9 @@
 // Platforms (watchtowers): ranged fighters climb while there's tower duty and shoot with their own weapons;
 // arrow users come down when empty (#326), while riflemen reload their magazines on the platform
 
-import { TILE_SIZE, game, getGridPos, townHall } from '../../../engine/world/index.js';
+import { TILE_SIZE, game, getGridPos } from '../../../engine/world/index.js';
 import { getWeaponStats, isArrowWeapon, isCrossbowWeapon, isRangedWeapon } from '../../colony/equipment/index.js';
-import { getReachSteps, getSettlerReach, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
+import { getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { getProjectileAimPoint, hasLineOfFire, isDefenseAlert } from '../combat/index.js';
 import { faceTowards, startSwing } from '../../colony/settlers/index.js';
 import { playSound } from '../../../app/index.js';
@@ -37,11 +37,14 @@ export function assignTowerArchers() {
     }
     if (!canGuard || settler.towerAssignment || game.pathTick < (settler.towerRestUntil || 0)) return;
 
-    const tower = (!usesArrows || hasArrows) &&
-      towers.find(candidate => isTowerDutyOn(candidate) && candidate.guards.length < candidate.tower.capacity);
-    if (tower) {
+    for (const tower of towers) {
+      if ((usesArrows && !hasArrows) || !isTowerDutyOn(tower) || tower.guards.length >= tower.tower.capacity) continue;
+      const entry = findTowerEntry(tower, settler);
+      if (!entry) continue;
       tower.guards.push(settler);
       settler.towerAssignment = tower;
+      settler.towerEntry = { tower, x: entry.x, y: entry.y };
+      break;
     }
   });
 }
@@ -53,66 +56,43 @@ export function isTowerDutyOn(tower) {
   return game.enemies.length >= tower.tower.minEnemies || isDefenseAlert();
 }
 
-// Where a guard climbs down: the free tile next to the tower (then further out) that can be walked to from
-// the town hall, nearest the side it faces, so it never lands inside a wall or in a sealed pocket
-export function findTowerExit(tower, settler) {
+// A guard can only climb down to a free, orthogonally adjacent tile.
+export function findTowerExit(tower, settler, isEnemy = false) {
   const start = getGridPos(tower.x, tower.y);
-  const hallReach = getSettlerReach({ x: townHall.x, y: townHall.y });
   const facing = Math.atan2(settler.y - tower.y, settler.x - tower.x) || 0;
-  for (let ring = 1; ring <= 4; ring++) {
-    let best = null, bestScore = Infinity;
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const gx = start.gx + dx, gy = start.gy + dy;
-        if (isTileBlockedForSettler(gx, gy) || getReachSteps(hallReach, gx, gy) === -1) continue;
-        let turn = Math.abs(Math.atan2(dy, dx) - facing) % (Math.PI * 2);
-        if (turn > Math.PI) turn = Math.PI * 2 - turn;
-        const score = turn + (dx !== 0 && dy !== 0 ? Math.PI / 2 : 0); // prefer a straight side to any corner
-        if (score < bestScore) { bestScore = score; best = { x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 }; }
-      }
-    }
-    if (best) return best;
-  }
-  // walled in from the town hall: any free tile next to it, rather than into a wall
-  for (let ring = 1; ring <= 4; ring++) {
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === ring && !isTileBlockedForSettler(start.gx + dx, start.gy + dy)) {
-          return { x: (start.gx + dx) * TILE_SIZE + 15, y: (start.gy + dy) * TILE_SIZE + 15 };
-        }
-      }
-    }
-  }
-  return { x: tower.x, y: tower.y };
+  const candidates = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+    .map(([dx, dy]) => ({ dx, dy, gx: start.gx + dx, gy: start.gy + dy }))
+    .filter(({ gx, gy }) => isEnemy ? !isTileBlockedForEnemyStrict(gx, gy) : !isTileBlockedForSettler(gx, gy));
+  candidates.sort((a, b) => {
+    const turn = ({ dx, dy }) => {
+      let value = Math.abs(Math.atan2(dy, dx) - facing) % (Math.PI * 2);
+      if (value > Math.PI) value = Math.PI * 2 - value;
+      return value;
+    };
+    return turn(a) - turn(b);
+  });
+  const exit = candidates[0];
+  return exit ? { x: exit.gx * TILE_SIZE + 15, y: exit.gy * TILE_SIZE + 15 } : null;
 }
 
 function findTowerEntry(tower, settler) {
   const centre = getGridPos(tower.x, tower.y);
   const reach = getSettlerReach(settler, true);
-  for (let ring = 1; ring <= 4; ring++) {
-    const candidates = [];
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const gx = centre.gx + dx, gy = centre.gy + dy;
-        if (isTileBlockedForSettler(gx, gy) || getReachSteps(reach, gx, gy) === -1) continue;
-        candidates.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15, dx, dy });
-      }
-    }
-    candidates.sort((a, b) =>
-      Number(a.dx !== 0 && a.dy !== 0) - Number(b.dx !== 0 && b.dy !== 0) ||
-      Math.hypot(a.x - settler.x, a.y - settler.y) - Math.hypot(b.x - settler.x, b.y - settler.y));
-    if (candidates.length) return candidates[0];
-  }
-  return null;
+  const candidates = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+    .map(([dx, dy]) => ({ dx, dy, gx: centre.gx + dx, gy: centre.gy + dy }))
+    .filter(({ gx, gy }) => !isTileBlockedForSettler(gx, gy) && getReachSteps(reach, gx, gy) !== -1)
+    .sort((a, b) => Math.hypot(a.gx * TILE_SIZE + 15 - settler.x, a.gy * TILE_SIZE + 15 - settler.y) -
+      Math.hypot(b.gx * TILE_SIZE + 15 - settler.x, b.gy * TILE_SIZE + 15 - settler.y));
+  const entry = candidates[0];
+  return entry ? { x: entry.gx * TILE_SIZE + 15, y: entry.gy * TILE_SIZE + 15, dx: entry.dx, dy: entry.dy } : null;
 }
 
 export function releaseTowerGuard(settler) {
   const tower = settler.towerAssignment;
   if (!tower) return;
-  tower.guards = tower.guards.filter(guard => guard !== settler);
   const spot = findTowerExit(tower, settler);
+  if (!spot) return;
+  tower.guards = tower.guards.filter(guard => guard !== settler);
   settler.x = spot.x;
   settler.y = spot.y;
   settler.path = null;
@@ -134,7 +114,21 @@ export function updateTowerGuard(settler, tower, dt) {
       }
       settler.towerEntry = { tower, x: point.x, y: point.y };
     }
-    const entry = settler.towerEntry;
+    let entry = settler.towerEntry;
+    const entryGrid = getGridPos(entry.x, entry.y);
+    const centre = getGridPos(tower.x, tower.y);
+    if (Math.abs(entryGrid.gx - centre.gx) + Math.abs(entryGrid.gy - centre.gy) !== 1 ||
+        isTileBlockedForSettler(entryGrid.gx, entryGrid.gy)) {
+      const point = findTowerEntry(tower, settler);
+      if (!point) {
+        tower.guards = tower.guards.filter(guard => guard !== settler);
+        settler.towerAssignment = null;
+        settler.towerEntry = null;
+        settler.towerRestUntil = game.pathTick + (tower.tower.restSeconds || 10) * 60;
+        return;
+      }
+      entry = settler.towerEntry = { tower, x: point.x, y: point.y };
+    }
     if (Math.hypot(entry.x - settler.x, entry.y - settler.y) > 8) {
       moveEntityTowards(settler, entry.x, entry.y, settler.speed, false, dt);
       return;

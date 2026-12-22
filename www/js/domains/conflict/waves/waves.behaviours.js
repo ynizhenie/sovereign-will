@@ -10,7 +10,6 @@ import { getEnemyFaction } from '../../factions/index.js';
 import { stepScoutExit } from './waves.scouts.js';
 import { addUnitExperience, damageSettler, faceTowards, getUnitAttackSpeedMultiplier, getUnitHealingSpeedMultiplier, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, startSwing, tauntOnSight } from '../../colony/settlers/index.js';
 import { fellTree, scheduleRespawn } from '../../economy/gathering/index.js';
-import { isShelter } from '../healing/index.js';
 import { enemyNecromancy } from '../../factions/undead/index.js';
 import { clampEntityToBounds, collidesWithBoxList, findPathAStar, invalidateAllPaths, isTileBlockedForEnemyStrict, isTileBlockedForSettler, moveEntityTowards } from '../../../engine/movement/index.js';
 import { damageEnemy, getProjectileAimPoint, hasLineOfFire, hasMeleeReach, meleeApproachPoint, meleeStrikeDistance, shouldUseRangedDagger, tryGolemStun } from '../combat/index.js';
@@ -464,7 +463,8 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   const daggerStats = enemyDef.ranged && meleeDef !== enemyDef
     ? (GAME_CONFIG.weapons[enemyDef.weapon] || {}).dagger
     : null;
-  const attackRange = targetRadius + (daggerStats ? daggerStats.range : en.radius + meleeDef.reach);
+  const meleeWeapon = getDefinition('weapons', meleeDef.weapon) || GAME_CONFIG.weapons.fist;
+  const attackRange = meleeStrikeDistance(en, target, daggerStats ? daggerStats.range : meleeWeapon.combat.range);
   let meleeSlotTarget = null;
   if (inMelee) {
     const slot = tick.meleeOn.get(target) || 0;
@@ -474,7 +474,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     }
     const bodyDistance = targetRadius + en.radius;
     // Keep long-reach weapons outside the crowding distance while still inside their strike range.
-    const slotRadius = Math.max(bodyDistance, Math.min(bodyDistance + 8, attackRange - 1));
+    const slotRadius = Math.max(bodyDistance + 8, attackRange - 4);
     if (meleePathClear) {
       meleeSlotTarget = meleeApproachPoint(target, tick.meleeAngles.get(target), slot, slotRadius, true);
       moveTarget = meleeSlotTarget;
@@ -484,7 +484,7 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
   const canStrike = inMelee && minDist < attackRange && meleePathClear;
   const canShoot = shooting && clearShot && minDist < shotOf(enemyDef).range;
   const holdsGround = keepsAway || canStrike || canShoot;
-  const breakingThrough = walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, !!struck && target === struck, canStrike || canShoot);
+  const breakingThrough = walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, canStrike || canShoot);
   if (breakingThrough) return;
   if (shooting) enemyShoot(en, enemyDef, target, minDist, clearShot, dt);
   if (canStrike) {
@@ -550,7 +550,7 @@ function tickRuinGolem(golem, dt) {
   const spearReach = spearStats ? meleeStrikeDistance(golem, target, spearStats.range) : 0;
   const reach = spearTarget ? spearReach : golem.radius + (target.visualRadius || target.radius) + 10;
   if (distance > reach || !hasMeleeReach(golem, target)) {
-    moveEntityTowards(golem, target.x, target.y, golem.speed, true, dt);
+    walkOrBreakThrough(golem, getEnemyDef(golem), target, false, dt, false, true);
     return;
   }
   faceTowards(golem, target.x, target.y);
@@ -621,21 +621,14 @@ function tickPlagueEnemy(en, dt) {
 const PLATFORM_TILES = 12;
 function findEnemyPlatformEntry(en, tower) {
   const centre = getGridPos(tower.x, tower.y);
-  for (let ring = 1; ring <= 4; ring++) {
-    const candidates = [];
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const gx = centre.gx + dx, gy = centre.gy + dy;
-        if (isTileBlockedForEnemyStrict(gx, gy)) continue;
-        candidates.push({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
-      }
-    }
-    candidates.sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y));
-    for (const point of candidates) {
-      const path = findPathAStar(en.x, en.y, point.x, point.y, true);
-      if (path.reached) return point;
-    }
+  const candidates = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+    .map(([dx, dy]) => ({ gx: centre.gx + dx, gy: centre.gy + dy }))
+    .filter(({ gx, gy }) => !isTileBlockedForEnemyStrict(gx, gy))
+    .map(({ gx, gy }) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 }))
+    .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y));
+  for (const point of candidates) {
+    const path = findPathAStar(en.x, en.y, point.x, point.y, true);
+    if (path.reached && !path.isBlockedPath) return point;
   }
   return null;
 }
@@ -646,9 +639,16 @@ function enemyOnPlatform(en, enemyDef, dt) {
   if (!en.platform && game.pathTick < (en.platformRestUntil || 0)) return false; // (down a while ago with nothing in reach)
   if (!en.platform) {
     const taken = new Set(game.enemies.map(o => o.platform).filter(Boolean));
-    en.platform = game.buildings.filter(b => b.type === 'watchtower' && b.side === 'red' && !taken.has(b) && Math.hypot(b.x - en.x, b.y - en.y) < PLATFORM_TILES * 30)
-      .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y))[0] || null;
-    en.platformEntry = null;
+    const candidates = game.buildings.filter(b => b.type === 'watchtower' && b.side === 'red' && !taken.has(b) &&
+      Math.hypot(b.x - en.x, b.y - en.y) < PLATFORM_TILES * 30)
+      .sort((a, b) => Math.hypot(a.x - en.x, a.y - en.y) - Math.hypot(b.x - en.x, b.y - en.y));
+    for (const candidate of candidates) {
+      const point = findEnemyPlatformEntry(en, candidate);
+      if (!point) continue;
+      en.platform = candidate;
+      en.platformEntry = { tower: candidate, ...point };
+      break;
+    }
     if (!en.platform) return false;
   }
   const tower = /** @type {any} */ (en.platform);
@@ -662,7 +662,20 @@ function enemyOnPlatform(en, enemyDef, dt) {
     }
     en.platformEntry = { tower, ...point };
   }
-  const entry = en.platformEntry;
+  let entry = en.platformEntry;
+  const entryGrid = getGridPos(entry.x, entry.y);
+  const centre = getGridPos(tower.x, tower.y);
+  if (Math.abs(entryGrid.gx - centre.gx) + Math.abs(entryGrid.gy - centre.gy) !== 1 ||
+      isTileBlockedForEnemyStrict(entryGrid.gx, entryGrid.gy)) {
+    const point = findEnemyPlatformEntry(en, tower);
+    if (!point) {
+      en.platform = null;
+      en.platformEntry = null;
+      en.platformRestUntil = game.pathTick + (tower.tower.restSeconds || 10) * 60;
+      return false;
+    }
+    entry = en.platformEntry = { tower, ...point };
+  }
   if (Math.hypot(tower.x - en.x, tower.y - en.y) > 1 && Math.hypot(entry.x - en.x, entry.y - en.y) > 8) {
     moveEntityTowards(en, entry.x, entry.y, en.speed, true, dt);
     return true;
@@ -676,7 +689,8 @@ function enemyOnPlatform(en, enemyDef, dt) {
   if (!target) {
     en.platformIdle = (en.platformIdle || 0) + dt;
     if (en.platformIdle > (tower.tower.idleSeconds || 4)) {
-      const down = findTowerExit(tower, en);
+      const down = findTowerExit(tower, en, true);
+      if (!down) { en.platformIdle = 0; return true; }
       Object.assign(en, { x: down.x, y: down.y, path: null, platformIdle: 0, platform: null, platformEntry: null, platformRestUntil: game.pathTick + (tower.tower.restSeconds || 10) * 60 });
       return false;
     }
@@ -1120,8 +1134,7 @@ function enemyShoot(en, enemyDef, target, minDist, clearShot, dt, fromTower = nu
 }
 
 // Walking on, or breaking what's in the way: a building it touches, or (on a blocked path) a resource.
-// turned: going for one that just hit it: a building it touches is broken only if it's what blocks the only way there
-function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = false, prioritizeTarget = false) {
+function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, prioritizeTarget = false, buildingsOnly = false) {
   // box distance, not center distance: an enemy pressed against a wall off-center is still touching it.
   // Use the same collision body as movement, so big enemies don't hit things beside the corridor.
   const contactRadius = Math.min(en.radius, 13) + 2;
@@ -1139,9 +1152,7 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = 
     }
     // (#326) its own it never breaks: round it
     const own = touchingBuilding.side === 'red';
-    if (!prioritizeTarget && !own && isShelter(touchingBuilding) && !turned) {
-      return breakBuilding(en, touchingBuilding, enemyDef, dt);
-    } else if (!prioritizeTarget && !own && en.isBlockedPath) {
+    if (!prioritizeTarget && !own && en.isBlockedPath) {
       // Break only when the chosen path actually goes through it. Once a breach opens, connected
       // neighbouring walls are no longer treated as obstacles if the replanned route goes around.
       return breakBuilding(en, touchingBuilding, enemyDef, dt);
@@ -1168,7 +1179,7 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, turned = 
   if (pathBuilding && Math.hypot(pathBuilding.x - en.x, pathBuilding.y - en.y) <= range) {
     return breakBuilding(en, pathBuilding, enemyDef, dt);
   }
-  const blockedRes = en.isBlockedPath ? findBlockingResource(en, contactRadius, enemyDef) : null;
+  const blockedRes = !buildingsOnly && en.isBlockedPath ? findBlockingResource(en, contactRadius, enemyDef) : null;
   if (blockedRes && !prioritizeTarget) return breakResource(en, blockedRes, enemyDef, dt);
   if (!holdsGround) moveEntityTowards(en, moveTarget.x, moveTarget.y, en.speed, true, dt);
   return false;

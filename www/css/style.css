@@ -287,7 +287,7 @@ button.btn-no { animation: btn-no 0.35s ease; }
   color: #eee;
 }
 /* behind the main menu: a little world of the game's own (#193, menu-scene.js), the game's panels hidden */
-#main-menu { background: #0b0c0e; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
+#main-menu { background: #0b0c0e; overflow: hidden; overscroll-behavior: none; touch-action: pan-y; }
 /* the world behind the menu steps back (darker, duller, darker still at the edges) so the menu stands out;
    no blur (#256) */
 body.menu-world #main-menu { background: transparent; }

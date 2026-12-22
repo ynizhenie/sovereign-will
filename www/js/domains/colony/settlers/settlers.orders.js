@@ -21,7 +21,7 @@ import { getPossessed, petKindOf } from './settlers.rules.js';
 import { devour, haunt } from '../pets/index.js';
 import { getHarvestableResources, getMapResourceDef, getMapResourceKind, isTreeFruitReady, workResource } from '../../economy/gathering/index.js';
 import { canReachByRaft, getReachDistanceToResource, getResourceApproachPoint, getSettlerReach, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
-import { performAttack } from '../../conflict/combat/index.js';
+import { breakEnemyBuildingOnPath, hasMeleeReach, performAttack } from '../../conflict/combat/index.js';
 import { faceTowards } from './settlers.draw.js';
 import { addUnitExperience, getUnitHealingSpeedMultiplier } from './settlers.progression.js';
 import { fetchBait, fishAt, getFishingBait } from '../../economy/fishing/index.js';
@@ -51,7 +51,8 @@ export const ORDERS = [
       if (isArrowWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0)) return false;
       const combat = getWeaponStats(s, 'combat');
       const reach = game.enemyTents.includes(target) ? combat.tentReach : combat.approach + target.radius;
-      if (Math.hypot(target.x - s.x, target.y - s.y) > reach) walkTo(s, target.x, target.y, tick);
+      if (breakEnemyBuildingOnPath(s)) return true;
+      if (Math.hypot(target.x - s.x, target.y - s.y) > reach || !hasMeleeReach(s, target)) walkTo(s, target.x, target.y, tick);
       else performAttack(s, target.x, target.y, false, target);
       return true;
     }

@@ -698,7 +698,7 @@ test('stone golems use golem building attack range and damage', async ({ page })
     };
   });
   expect(result.enemyGolemDamage).toBe(GAME_CONFIG.ruins.golem.strikeDamage);
-  expect(result.enemyGolemRange).toBe(36);
+  expect(result.enemyGolemRange).toBe(44);
 });
 
 test('a player stone golem hitting a platform archer does not also hit the platform', async ({ page }) => {
@@ -2096,7 +2096,7 @@ test('a fighting settler faces its movement direction instead of an enemy behind
   expect(facing.facing).toBeCloseTo(-Math.PI / 2, 1);
 });
 
-test('a spear holds steady while its own wall blocks the enemy in battle', async ({ page }) => {
+test('a spear routes around its own wall while approaching an enemy in battle', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
     battle.preset = 'humans:spear';
@@ -2113,19 +2113,19 @@ test('a spear holds steady while its own wall blocks the enemy in battle', async
       isWaveActive: false, tentAssault: false, defendersCount: 0
     };
     let maxMove = 0;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 180; i++) {
       engageEnemy(spear, tick, enemy, enemy, 1 / 60);
       maxMove = Math.max(maxMove, Math.hypot(spear.x - startX, spear.y - startY));
     }
     return {
       maxMove: Math.round(maxMove),
       moved: Math.hypot(spear.x - startX, spear.y - startY) > 1,
-      facingRight: Math.abs(spear.facing) < 0.1
+      ownWallUntouched: wall.hp === wall.maxHp
     };
   });
-  expect(result.maxMove).toBeLessThanOrEqual(1);
-  expect(result.moved).toBe(false);
-  expect(result.facingRight).toBe(true);
+  expect(result.maxMove).toBeGreaterThan(1);
+  expect(result.moved).toBe(true);
+  expect(result.ownWallUntouched).toBe(true);
 });
 
 test('melee units do not recoil while closing on a large enemy', async ({ page }) => {

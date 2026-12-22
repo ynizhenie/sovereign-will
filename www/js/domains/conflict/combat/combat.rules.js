@@ -2,10 +2,10 @@
 // before and during a wave
 
 import { GAME_CONFIG, getDefinition } from '../../../content/configs/index.js';
-import { game, getGridPos, getTileIndex, isDoor, onceThisTick, rand, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
+import { firstOf, game, getGridPos, getTileIndex, isDoor, onceThisTick, rand, someNear, thingAt, TILE_SIZE, townHall, keepWhere } from '../../../engine/world/index.js';
 import { armorOf, getWeaponStats, helmetOf, isArrowWeapon, isCrossbowWeapon, isRangedWeapon, usesDagger } from '../../colony/equipment/index.js';
-import { damageSettler, faceTowards, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, speakGolemActivation, startSwing } from '../../colony/settlers/index.js';
-import { getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../../engine/movement/index.js';
+import { damageSettler, faceTowards, getUnitAttackSpeedMultiplier, getUnitHuntingDamageMultiplier, getUnitLevel, getUnitWeaponProgressionTrack, isBigBody, isUntouchable, speak, speakGolemActivation, startSwing } from '../../colony/settlers/index.js';
+import { collidesWithBoxList, getReachDistanceToResource, getReachSteps, getSettlerReach, isTileBlockedForEnemyStrict, isTileBlockedForSettler } from '../../../engine/movement/index.js';
 import { woundBoar } from '../../economy/hunting/index.js';
 import { removeBuilding } from '../../economy/building/index.js';
 import { territoryRadiusToward, tileVariantHash } from '../../world/index.js';
@@ -162,13 +162,18 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
   faceTowards(attacker, targetX, targetY);
 
   const rangedWeapon = isRangedWeapon(attacker.weapon);
-  const dagger = isArrowWeapon(attacker.weapon) && (useDaggerForStructure || usesDagger(attacker))
+  const dagger = (isArrowWeapon(attacker.weapon) && usesDagger(attacker)) ||
+    (useDaggerForStructure && isRangedWeapon(attacker.weapon))
     ? (getDefinition('weapons', attacker.weapon) || {}).dagger
     : null;
   const normalStats = getWeaponStats(attacker, 'combat');
   const stats = attacker.ancientStoneGolem
     ? { ...normalStats, range: Math.max(normalStats.range + 8, 44), damage: GAME_CONFIG.ruins.golem.strikeDamage, cooldown: GAME_CONFIG.ruins.golem.strikeCooldown, multiplier: 1 }
-    : dagger ? { ...dagger, multiplier: normalStats.multiplier } : normalStats;
+    : dagger ? {
+      ...dagger,
+      cooldown: dagger.cooldown / getUnitAttackSpeedMultiplier(attacker, 'melee'),
+      multiplier: normalStats.multiplier
+    } : normalStats;
   const attackCooldown = game.gameMode === 'battle' ? stats.cooldown / (attacker.battleAttackSpeed || 1) : stats.cooldown;
 
   if (rangedWeapon && !dagger && !usesDagger(attacker)) { // (#326: out of arrows, its dagger in melee)
@@ -213,7 +218,7 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
       ...(!targetIsStructure ? game.enemies.filter(en => !en.ghostly && inReach(en, en.visualRadius || en.radius) && hasMeleeReach(attacker, en)).map(en => ({ at: en, hit: () => { en.lastHitBy = attacker; en.lastHitTrack = getUnitWeaponProgressionTrack(attacker) || undefined; damageEnemy(en, dmg); tryGolemStun(attacker, en); en.struckBy = attacker; en.struckTick = game.pathTick; bleed(en, attacker, dagger ? 'dagger' : attacker.weapon); playSound('hit', en); } })) : []),
       ...(!targetIsEnemy ? game.enemyTents.filter(et => (!et.campStructure || (game.raidActive && et.campId === game.raidCampId)) && inReach(et, 15)).map(et => ({ at: et, hit: () => { et.hp -= dmg; } })) : []),
       // (#326) the enemy's buildings (a battle's red half, a raid's camp): broken through when in the way
-      ...(!targetIsEnemy ? game.buildings.filter(b => b.side === 'red' && (!b.enemyCampStructure || (game.raidActive && b.campId === game.raidCampId)) && b.type !== 'spikes' && inReach(b, 0) && !(getDefinition('buildings', b.type) || {}).walkable)
+      ...(!targetIsEnemy ? game.buildings.filter(b => canBreakEnemyBuilding(b) && canReachEnemyStructure(attacker, b))
         .map(b => ({ at: b, hit: () => { b.hp -= dmg; if (b.hp <= 0) removeBuilding(b); } })) : []),
       ...(!targetIsEnemy && !targetIsStructure ? game.boars.filter(b => !b.isCarcass && !b.hidden && !b.hideTarget && inReach(b, 12) && !((b.fleeTimer || 0) > 0 && b.sprinting))
         .map(b => ({ at: b, hit: () => {
@@ -230,6 +235,44 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
     startSwing(attacker, Math.min(0.35, attackCooldown * 0.8));
     playSound('swing', attacker);
   }
+}
+
+function getStructureAttackRange(attacker) {
+  const normalStats = getWeaponStats(attacker, 'combat');
+  const weapon = getDefinition('weapons', attacker.weapon) || GAME_CONFIG.weapons.fist;
+  const range = attacker.ancientStoneGolem
+    ? Math.max(normalStats.range + 8, 44)
+    : isRangedWeapon(attacker.weapon) ? weapon.dagger.range : normalStats.range;
+  return range;
+}
+
+function canReachEnemyStructure(attacker, building) {
+  if (attacker.role === 'pet') {
+    const contactRadius = Math.min(attacker.radius || 0, 13) + 2;
+    return collidesWithBoxList(attacker.x, attacker.y, contactRadius, [building], 15);
+  }
+  return Math.hypot(building.x - attacker.x, building.y - attacker.y) <= getStructureAttackRange(attacker);
+}
+
+export function canBreakEnemyBuilding(building) {
+  return building.hp > 0 && building.side === 'red' &&
+    (!building.enemyCampStructure || (game.raidActive && building.campId === game.raidCampId)) &&
+    building.type !== 'spikes' && !(getDefinition('buildings', building.type) || {}).walkable;
+}
+
+export function breakEnemyBuildingOnPath(attacker) {
+  const building = attacker.isBlockedPath && attacker.path?.length
+    ? attacker.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1, b =>
+      canBreakEnemyBuilding(b) &&
+      Math.abs(b.x - next.x) < 1 && Math.abs(b.y - next.y) < 1))
+      .find(b => b && canReachEnemyStructure(attacker, b))
+    : null;
+  if (!building) return false;
+  const ranged = isRangedWeapon(attacker.weapon);
+  if (ranged) attacker.daggerTarget = building;
+  performAttack(attacker, building.x, building.y, ranged);
+  attacker.patrolTarget = null;
+  return true;
 }
 
 // A unit was hurt: blood on it, a splat under it (at most every half second per unit) and on the melee

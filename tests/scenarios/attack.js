@@ -205,6 +205,41 @@ Object.assign(window.sim, (() => {
     return { minSpacing, hitHall };
   }
 
+  function meleeApproachWeaponRange({ seed = 'melee-approach-weapon-range' } = {}) {
+    start(seed);
+    clearResources();
+    game.gameMode = 'battle';
+    game.wavePreparation = null;
+    const hall = getGridPos(townHall.x, townHall.y);
+    const center = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+    const startPos = center(hall.gx + 6, hall.gy);
+    const targetPos = center(hall.gx + 11, hall.gy);
+
+    const playerFighter = makeSettler(9100, startPos.x, startPos.y, {
+      type: 'big', weapon: 'spear', role: 'soldier', radius: 18, visualRadius: 18, speed: 1
+    });
+    const playerTarget = createConfiguredEnemy(targetPos, 'raider');
+    playerTarget.fromWave = true;
+    settlers = [playerFighter]; enemies = [playerTarget]; buildings = [];
+    resetTileIndex(); invalidateAllPaths();
+    engageEnemy(playerFighter, createSettlerTick(1 / 60), playerTarget, null, 1 / 60);
+    const playerRadius = playerFighter.pathTarget &&
+      Math.hypot(playerFighter.pathTarget.x - playerTarget.x, playerFighter.pathTarget.y - playerTarget.y);
+
+    const enemyFighter = createConfiguredEnemy(startPos, 'brute');
+    enemyFighter.fromWave = true;
+    enemyFighter.speed = 1;
+    const enemyTarget = makeSettler(9101, targetPos.x, targetPos.y, {
+      weapon: 'sword', role: 'soldier', speed: 1
+    });
+    settlers = [enemyTarget]; enemies = [enemyFighter]; buildings = [];
+    resetTileIndex(); invalidateAllPaths();
+    tickEnemy(enemyFighter, 1 / 60);
+    const enemyRadius = enemyFighter.pathTarget &&
+      Math.hypot(enemyFighter.pathTarget.x - enemyTarget.x, enemyFighter.pathTarget.y - enemyTarget.y);
+    return { playerRadius, enemyRadius };
+  }
+
   function closestMeleeTargetAfterRangedHit({ seed = 'closest-melee-after-ranged-hit' } = {}) {
     start(seed);
     game.gameMode = 'endless';
@@ -268,6 +303,25 @@ Object.assign(window.sim, (() => {
     engageEnemy(s, createSettlerTick(1 / 60), enemy, null, 1 / 60);
     const hitInRange = wall.hp < 1000;
 
+    const bareHands = makeSettler(4, townHall.x + 120, townHall.y + 360, {
+      weapon: 'fist', role: 'soldier', speed: 0
+    });
+    const bareHandsEnemy = createConfiguredEnemy({ x: bareHands.x + 400, y: bareHands.y }, 'raider');
+    const fistRange = getWeaponStats(bareHands, 'combat').range;
+    const fistWall = { type: 'wall_wood', side: 'red', x: bareHands.x + fistRange + 1, y: bareHands.y, hp: 1000, maxHp: 1000 };
+    game.settlers = [bareHands]; game.enemies = [bareHandsEnemy]; game.buildings = [fistWall];
+    bareHands.path = [{ x: fistWall.x, y: fistWall.y }];
+    bareHands.isBlockedPath = true;
+    resetTileIndex();
+    engageEnemy(bareHands, createSettlerTick(1 / 60), bareHandsEnemy, null, 1 / 60);
+    const fistNoHitOutOfRange = fistWall.hp === 1000;
+    fistWall.x = bareHands.x + fistRange - 1;
+    resetTileIndex();
+    bareHands.attackCooldown = 0;
+    bareHands.path = [{ x: fistWall.x, y: fistWall.y }];
+    engageEnemy(bareHands, createSettlerTick(1 / 60), bareHandsEnemy, null, 1 / 60);
+    const fistHitInRange = fistWall.hp < 1000;
+
     const archer = makeSettler(2, townHall.x + 120, townHall.y + 120, {
       weapon: 'bow', role: 'archer', quiver: true, arrows: 0, speed: 0
     });
@@ -287,7 +341,46 @@ Object.assign(window.sim, (() => {
     archer.isBlockedPath = true;
     archer.attackCooldown = 0;
     engageEnemy(archer, createSettlerTick(1 / 60), archerEnemy, null, 1 / 60);
-    return { noHitOutOfRange, hitInRange, archerNoHitOutOfRange, archerHitInRange: archerWall.hp < 1000 };
+    const rifleDaggerRange = GAME_CONFIG.weapons.rifle.dagger.range;
+    const rifleman = makeSettler(5, townHall.x + 120, townHall.y + 180, {
+      weapon: 'rifle', role: 'archer', rifleAmmo: 30, speed: 0
+    });
+    const rifleEnemy = createConfiguredEnemy({ x: rifleman.x + 400, y: rifleman.y }, 'raider');
+    const rifleWall = { type: 'wall_wood', side: 'red', x: rifleman.x + rifleDaggerRange + 1, y: rifleman.y, hp: 1000, maxHp: 1000 };
+    game.settlers = [rifleman]; game.enemies = [rifleEnemy]; game.buildings = [rifleWall];
+    rifleman.path = [{ x: rifleWall.x, y: rifleWall.y }];
+    rifleman.isBlockedPath = true;
+    resetTileIndex();
+    engageEnemy(rifleman, createSettlerTick(1 / 60), rifleEnemy, null, 1 / 60);
+    const rifleNoHitOutOfRange = rifleWall.hp === 1000;
+    rifleWall.x = rifleman.x + rifleDaggerRange - 1;
+    resetTileIndex();
+    rifleman.attackCooldown = 0;
+    rifleman.path = [{ x: rifleWall.x, y: rifleWall.y }];
+    engageEnemy(rifleman, createSettlerTick(1 / 60), rifleEnemy, null, 1 / 60);
+    const rifleHitInRange = rifleWall.hp < 1000;
+    const golem = makeSettler(3, townHall.x + 120, townHall.y + 240, {
+      type: 'big', role: 'soldier', ancientStoneGolem: true, speed: 0
+    });
+    const golemEnemy = createConfiguredEnemy({ x: golem.x + 400, y: golem.y }, 'raider');
+    const golemWall = { type: 'wall_wood', side: 'red', x: golem.x + 45, y: golem.y, hp: 1000, maxHp: 1000 };
+    game.settlers = [golem]; game.enemies = [golemEnemy]; game.buildings = [golemWall];
+    golem.path = [{ x: golemWall.x, y: golemWall.y }];
+    golem.isBlockedPath = true;
+    resetTileIndex();
+    engageEnemy(golem, createSettlerTick(1 / 60), golemEnemy, null, 1 / 60);
+    const golemNoHitOutOfRange = golemWall.hp === 1000;
+    golemWall.x = golem.x + 43;
+    resetTileIndex();
+    golem.attackCooldown = 0;
+    golem.path = [{ x: golemWall.x, y: golemWall.y }];
+    engageEnemy(golem, createSettlerTick(1 / 60), golemEnemy, null, 1 / 60);
+    return {
+      noHitOutOfRange, hitInRange, fistNoHitOutOfRange, fistHitInRange,
+      archerNoHitOutOfRange, archerHitInRange: archerWall.hp < 1000,
+      rifleNoHitOutOfRange, rifleHitInRange,
+      golemNoHitOutOfRange, golemHitInRange: golemWall.hp < 1000
+    };
   }
 
   function enemyBuildingWeaponReach({ seed = 'enemy-building-weapon-reach' } = {}) {
@@ -323,8 +416,36 @@ Object.assign(window.sim, (() => {
       fistInRange: damageAt('raider_fist', 27),
       fistOutOfRange: damageAt('raider_fist', 29),
       daggerInRange: damageAt('raider_archer', 29),
-      daggerOutOfRange: damageAt('raider_archer', 31)
+      daggerOutOfRange: damageAt('raider_archer', 31),
+      bigInRange: damageAt('brute', 64),
+      bigOutOfRange: damageAt('brute', 66),
+      dogAtContact: damageAt('raider_dog', 20),
+      beastAtContact: damageAt('demon_beast', 20)
     };
+  }
+
+  function enemyRuinGolemBreaksWall({ seed = 'enemy-ruin-golem-breaks-wall' } = {}) {
+    start(seed);
+    clearResources();
+    game.gameMode = 'endless';
+    const hall = getGridPos(townHall.x, townHall.y);
+    const center = (gx, gy) => ({ x: gx * TILE_SIZE + 15, y: gy * TILE_SIZE + 15 });
+    const wallPos = center(hall.gx + 9, hall.gy);
+    const wall = { type: 'wall_wood', side: 'blue', ...wallPos, hp: 1000, maxHp: 1000 };
+    const target = makeSettler(1, wall.x + 120, wall.y, { role: 'soldier', speed: 0 });
+    const golem = createConfiguredEnemy({ x: wall.x - 43, y: wall.y }, 'ancient_stone_golem', 'big');
+    Object.assign(golem, {
+      golemActive: true, golemHome: { x: golem.x, y: golem.y },
+      golemSpawn: { x: golem.x, y: golem.y }, golemLevelApplied: true,
+      golemTarget: target, isBlockedPath: true, path: [{ x: wall.x, y: wall.y }]
+    });
+    game.buildings = [wall]; game.settlers = [target]; game.enemies = [golem];
+    resetTileIndex();
+    for (let i = 0; i < 2; i++) {
+      game.pathTick++;
+      tickEnemy(golem, 1 / 60);
+    }
+    return { wallDamaged: wall.hp < wall.maxHp };
   }
 
   function enemyRoutesAroundOwnWall({ seed = 'enemy-routes-around-own-wall' } = {}) {
@@ -419,7 +540,7 @@ Object.assign(window.sim, (() => {
     return { melee, ranged, siegeOnly, arrivedFighter: { enemyHitBeforeWallBreak, noMoreWallDamageAfterContact } };
   }
 
-  function settlerBreaksWallOnAttackPath({ seed = 'settler-breaks-wall-on-attack-path' } = {}) {
+  async function settlerBreaksWallOnAttackPath({ seed = 'settler-breaks-wall-on-attack-path' } = {}) {
     start(seed);
     clearResources();
     const hall = getGridPos(townHall.x, townHall.y);
@@ -472,10 +593,130 @@ Object.assign(window.sim, (() => {
     }
     const longPlayerPath = route(longPlayerWalls, false), longEnemyPath = route(longEnemyWalls, true);
     const longDetour = attackWall(longPlayerWalls, longPlayerPath, longPlayerWalls.find(wall => wall.y === startPos.y));
+    const longEnemyWall = longEnemyWalls.find(wall => wall.y === startPos.y);
+    const longEnemy = createConfiguredEnemy(startPos, 'raider');
+    const longEnemyTarget = makeSettler(7, target.x, target.y, { weapon: 'fist', role: 'soldier', speed: 0, hp: 100000, maxHp: 100000 });
+    longEnemy.fromWave = true;
+    longEnemy.speed = 0;
+    longEnemy.path = longEnemyPath.path;
+    longEnemy.pathTarget = target;
+    longEnemy.isBlockedPath = longEnemyPath.isBlockedPath;
+    game.gameMode = 'endless';
+    game.buildings = longEnemyWalls; game.settlers = [longEnemyTarget]; game.enemies = [longEnemy];
+    resetTileIndex();
+    game.pathTick++;
+    tickEnemy(longEnemy, 1 / 60);
+    const longEnemyWallDamaged = longEnemyWall.hp < longEnemyWall.maxHp;
+
+    const sealedTarget = center(hall.gx + 8, hall.gy);
+    const sealedStart = center(hall.gx + 6, hall.gy);
+    const sealedWalls = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (dx === 0 && dy === 0) continue;
+      sealedWalls.push(makeWall(center(hall.gx + 8 + dx, hall.gy + dy), 'red'));
+    }
+    const sealedWall = sealedWalls.find(wall => wall.x === sealedTarget.x - TILE_SIZE && wall.y === sealedTarget.y);
+    const sealedSettler = makeSettler(2, sealedStart.x, sealedStart.y, { weapon: 'sword', role: 'soldier', speed: 0 });
+    const sealedEnemy = createConfiguredEnemy(sealedTarget, 'raider');
+    game.gameMode = 'battle';
+    game.buildings = sealedWalls; game.settlers = [sealedSettler]; game.enemies = [sealedEnemy];
+    resetTileIndex();
+    for (let i = 0; i < 3; i++) {
+      game.pathTick++;
+      sealedSettler.attackCooldown = 0;
+      engageEnemy(sealedSettler, createSettlerTick(1 / 60), sealedEnemy, null, 1 / 60);
+    }
+
+    const sealedPetDamaged = async type => {
+      const walls = sealedWalls.map(wall => ({ ...wall, hp: wall.maxHp }));
+      const wall = walls.find(candidate => candidate.x === sealedTarget.x - TILE_SIZE && candidate.y === sealedTarget.y);
+      const pet = makeSettler(3, sealedStart.x, sealedStart.y, { type, role: 'pet', speed: 1.5, petSleep: 0 });
+      const enemy = createConfiguredEnemy(sealedTarget, 'raider');
+      game.gameMode = 'battle';
+      game.buildings = walls; game.settlers = [pet]; game.enemies = [enemy];
+      resetTileIndex();
+      const { tickPet } = await import('/js/domains/colony/pets/pets.behaviours.js');
+      for (let i = 0; i < 80; i++) {
+        game.pathTick++;
+        pet.attackCooldown = 0;
+        tickPet(pet, { dt: 1 / 60, isWaveActive: false });
+      }
+      return wall.hp < wall.maxHp;
+    };
+
+    const golemWalls = sealedWalls.map(wall => ({ ...wall, hp: wall.maxHp }));
+    const golemWall = golemWalls.find(wall => wall.x === sealedTarget.x - TILE_SIZE && wall.y === sealedTarget.y);
+    const golem = makeSettler(4, sealedStart.x, sealedStart.y, {
+      type: 'big', role: 'soldier', speed: 0, ancientStoneGolem: true
+    });
+    const golemEnemy = createConfiguredEnemy(sealedTarget, 'raider');
+    game.gameMode = 'battle';
+    game.buildings = golemWalls; game.settlers = [golem]; game.enemies = [golemEnemy];
+    resetTileIndex();
+    for (let i = 0; i < 3; i++) {
+      game.pathTick++;
+      golem.attackCooldown = 0;
+      engageEnemy(golem, createSettlerTick(1 / 60), golemEnemy, null, 1 / 60);
+    }
+
+    const enemyGolemWalls = sealedWalls.map(wall => ({ ...wall, hp: wall.maxHp }));
+    const enemyGolemWall = enemyGolemWalls.find(wall => wall.x === sealedTarget.x - TILE_SIZE && wall.y === sealedTarget.y);
+    const playerGolem = makeSettler(7, sealedStart.x, sealedStart.y, {
+      type: 'big', role: 'soldier', ancientStoneGolem: true, golemActive: true, asleep: false
+    });
+    const enclosedEnemyGolem = createConfiguredEnemy(sealedTarget, 'ancient_stone_golem', 'big');
+    Object.assign(enclosedEnemyGolem, { golemActive: true, asleep: false });
+    game.gameMode = 'battle';
+    game.buildings = enemyGolemWalls; game.settlers = [playerGolem]; game.enemies = [enclosedEnemyGolem];
+    resetTileIndex();
+    for (let i = 0; i < 180; i++) {
+      game.pathTick++;
+      playerGolem.attackCooldown = Math.max(0, playerGolem.attackCooldown - 1 / 60);
+      fightEnemies(playerGolem, createSettlerTick(1 / 60));
+    }
+    const playerGolemTargetsEnclosedGolem = playerGolem.fightTarget === enclosedEnemyGolem;
+
+    const bigWalls = sealedWalls.map(wall => ({ ...wall, hp: wall.maxHp }));
+    const bigWall = bigWalls.find(wall => wall.x === sealedTarget.x - TILE_SIZE && wall.y === sealedTarget.y);
+    const big = makeSettler(6, sealedStart.x, sealedStart.y, { type: 'big', weapon: 'sword', role: 'soldier', speed: 0 });
+    const bigEnemy = createConfiguredEnemy(sealedTarget, 'raider');
+    game.gameMode = 'battle';
+    game.buildings = bigWalls; game.settlers = [big]; game.enemies = [bigEnemy];
+    resetTileIndex();
+    for (let i = 0; i < 3; i++) {
+      game.pathTick++;
+      big.attackCooldown = 0;
+      engageEnemy(big, createSettlerTick(1 / 60), bigEnemy, null, 1 / 60);
+    }
+
+    const ownWall = makeWall(wallAt, 'blue');
+    const ownSettler = makeSettler(5, startPos.x, startPos.y, { weapon: 'sword', role: 'soldier', speed: 2 });
+    const ownEnemy = createConfiguredEnemy(target, 'raider');
+    game.gameMode = 'battle';
+    game.buildings = [ownWall]; game.settlers = [ownSettler]; game.enemies = [ownEnemy];
+    resetTileIndex();
+    for (let i = 0; i < 80; i++) {
+      game.pathTick++;
+      ownSettler.attackCooldown = 0;
+      engageEnemy(ownSettler, createSettlerTick(1 / 60), ownEnemy, null, 1 / 60);
+    }
+    const ownWallBypass = Math.abs(ownSettler.y - startPos.y) > 2 && ownWall.hp === ownWall.maxHp;
+
     return {
       shortDetour: { playerBlocked: shortDetour.pathBlocked, enemyBlocked: shortEnemyPath.isBlockedPath, wallDamaged: shortDetour.damaged },
       boundaryDetour: { playerBlocked: boundaryPlayerPath.isBlockedPath, enemyBlocked: boundaryEnemyPath.isBlockedPath },
-      longDetour: { playerBlocked: longDetour.pathBlocked, enemyBlocked: longEnemyPath.isBlockedPath, wallDamaged: longDetour.damaged }
+      longDetour: {
+        playerBlocked: longDetour.pathBlocked, enemyBlocked: longEnemyPath.isBlockedPath,
+        wallDamaged: longDetour.damaged, enemyWallDamaged: longEnemyWallDamaged
+      },
+      sealedFortDamaged: sealedWall.hp < sealedWall.maxHp,
+      golemSealedFortDamaged: golemWall.hp < golemWall.maxHp,
+      playerGolemTargetsEnclosedGolem,
+      playerGolemBreachesFort: enemyGolemWall.hp < enemyGolemWall.maxHp,
+      bigSealedFortDamaged: bigWall.hp < bigWall.maxHp,
+      dogSealedFortDamaged: await sealedPetDamaged('dog'),
+      beastSealedFortDamaged: await sealedPetDamaged('beast'),
+      ownWallBypass
     };
   }
 
@@ -653,5 +894,5 @@ Object.assign(window.sim, (() => {
     return { buildingDamaged: wall.hp < wall.maxHp, soundPlayed: Number.isFinite(audio.last.swing) };
   }
 
-  return { struckWhileCarrying, meleeSlots, enemyMeleeSlots, closestMeleeTargetAfterRangedHit, enemyHealer, enemyHealerHerbs, oneBlow, campProtection, enemyBuildingWeaponRange, enemyBuildingWeaponReach, enemyRoutesAroundOwnWall, enemyDoesNotAttackWhileBreakingBuilding, settlerBreaksWallOnAttackPath, enemyBreaksTreeWithAnimation, enemyBreaksOreAndRespawns, rangedUnitsUseDaggersOnStructures, holdsBehindBreachedWall, enemyBuildingBreakSound, markedAttackAccessColors };
+  return { struckWhileCarrying, meleeSlots, enemyMeleeSlots, meleeApproachWeaponRange, closestMeleeTargetAfterRangedHit, enemyHealer, enemyHealerHerbs, oneBlow, campProtection, enemyBuildingWeaponRange, enemyBuildingWeaponReach, enemyRuinGolemBreaksWall, enemyRoutesAroundOwnWall, enemyDoesNotAttackWhileBreakingBuilding, settlerBreaksWallOnAttackPath, enemyBreaksTreeWithAnimation, enemyBreaksOreAndRespawns, rangedUnitsUseDaggersOnStructures, holdsBehindBreachedWall, enemyBuildingBreakSound, markedAttackAccessColors };
 })());
