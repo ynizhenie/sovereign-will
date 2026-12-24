@@ -57,6 +57,8 @@ test('only the undead can mark a boar skeleton for harvesting', async ({ page })
       x: townHall.x + 150, y: townHall.y + 50, radius: 11,
       side: 'neutral', kind: 'boar', boarSkeleton: true, priority: 0
     };
+    window.sim.helpers.clearResources();
+    game.enemies = [];
     game.corpses = [skeleton];
     game.buildMode = 'interact';
     game.selectedSettler = null;
