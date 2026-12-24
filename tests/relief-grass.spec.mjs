@@ -73,3 +73,34 @@ test('grass reserved for relief is skipped automatically, but remains available 
   });
   expect(errors).toEqual([]);
 });
+
+test('relief avoids grass in an active ruin golem guard zone', async ({ page }) => {
+  const errors = await openGame(page);
+  await page.click('#play-button');
+  const result = await page.evaluate(async () => {
+    const { findReliefSpot } = await import('/js/domains/colony/settlers/settlers.behaviours.js');
+    window.sim.start('relief-active-golem');
+    window.sim.helpers.clearResources();
+    const settler = window.sim.helpers.makeSettler(1, townHall.x, townHall.y);
+    const home = { x: townHall.x + 300, y: townHall.y };
+    game.enemies = [{
+      ancientStoneGolem: true,
+      golemActive: true,
+      golemHome: home
+    }];
+    game.grassList = [
+      { x: home.x + 20, y: home.y, hp: 3, maxHp: 3 },
+      { x: townHall.x + 500, y: townHall.y + 300, hp: 3, maxHp: 3 }
+    ];
+    resetTileIndex();
+    const spot = findReliefSpot(settler, { reliefGrassReservations: new Set() });
+    const radius = GAME_CONFIG.ruins.golem.activationRadiusTiles * TILE_SIZE;
+    return {
+      outsideGuard: Math.hypot(spot.x - home.x, spot.y - home.y) > radius,
+      choseNearbyGrass: settler.reliefGrass &&
+        Math.hypot(settler.reliefGrass.x - home.x, settler.reliefGrass.y - home.y) <= radius
+    };
+  });
+  expect(result).toEqual({ outsideGuard: true, choseNearbyGrass: false });
+  expect(errors).toEqual([]);
+});

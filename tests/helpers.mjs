@@ -74,7 +74,15 @@ export async function openGame(page) {
   // (#417) the menu's demon or graveyard scene makes the HUD and the costs that faction's: the humans' for the tests
   // (it's made on the next frame, a tenth of a second in the tests: waited for first)
   await page.waitForFunction(() => !!menuWorld.scene, null, { timeout: 5000 }).catch(() => {});
-  await page.evaluate(() => { if (['demon', 'graveyard'].includes(menuWorld.scene)) { enterMenuWorld('fishing'); rebuildConfigHud(); } });
+  await page.evaluate(async () => {
+    if (['demon', 'graveyard'].includes(menuWorld.scene)) enterMenuWorld('fishing');
+    if (menuWorld.faction && menuWorld.faction !== 'humans') {
+      menuWorld.faction = 'humans';
+      const { applyFactionCosts } = await import('/js/domains/factions/index.js');
+      applyFactionCosts();
+    }
+    rebuildConfigHud();
+  });
   // Keep each scenario a separate script while sending them to the page in one call.
   await page.evaluate(scripts => {
     for (const { path, content } of scripts) {

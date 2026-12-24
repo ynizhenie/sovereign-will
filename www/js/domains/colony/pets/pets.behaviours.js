@@ -15,7 +15,7 @@ import { deselectSettler, faceTowards, getRecentAttacker, petKindOf, playerContr
 import { fetchFromStorage, isFoodKind, returnFood, stockLeft, takeFood } from '../storage/index.js';
 import { getPlayerFaction } from '../../factions/index.js';
 import { getWeaponStats } from '../equipment/index.js';
-import { baseRadiusToward, performAttack } from '../../conflict/combat/index.js';
+import { baseRadiusToward, breakEnemyBuildingOnPath, hasMeleeReach, performAttack } from '../../conflict/combat/index.js';
 import { ghostScare, isStunned } from '../../conflict/morale/index.js';
 import { makeBoarFlee } from '../../economy/hunting/index.js';
 import { isTileOccupied } from '../../economy/building/index.js';
@@ -152,7 +152,8 @@ function tickBeast(s, tick, kind) {
   // an enemy near: at it, and bite
   if (foe) {
     const bite = getWeaponStats(s, 'combat');
-    if (Math.hypot(foe.x - s.x, foe.y - s.y) > bite.approach + foe.radius) moveEntityTowards(s, foe.x, foe.y, speed, false, tick.dt);
+    if (breakEnemyBuildingOnPath(s)) return 'petFight';
+    if (Math.hypot(foe.x - s.x, foe.y - s.y) > bite.approach + foe.radius || !hasMeleeReach(s, foe)) moveEntityTowards(s, foe.x, foe.y, speed, false, tick.dt);
     else performAttack(s, foe.x, foe.y, false, foe);
     return 'petFight';
   }

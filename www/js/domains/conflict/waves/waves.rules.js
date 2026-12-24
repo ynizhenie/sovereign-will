@@ -240,6 +240,13 @@ function unitHit(definition) {
 // Structures are hit once per weapon cooldown, like they are by the player's units. Ranged units use
 // their dagger rather than arrows against a building.
 export function enemyBuildingAttack(definition) {
+  if (definition.ancientStoneGolem) {
+    return {
+      damage: GAME_CONFIG.ruins.golem.strikeDamage,
+      cooldown: GAME_CONFIG.ruins.golem.strikeCooldown,
+      range: 44
+    };
+  }
   const unit = enemyPlayerUnit(definition);
   const kind = GAME_CONFIG.settlerTypes[unit.type] || GAME_CONFIG.settlerTypes.normal;
   if (kind.bite) return { damage: kind.bite.damage, cooldown: kind.bite.cooldown, range: null };

@@ -11,8 +11,17 @@ test('an archer climbs a tower walled in on three sides (#173)', async () => {
   expect(await sim.climbWalledTower()).toEqual({ up: true });
 });
 
-test('an archer comes down from a walled-in tower onto a free tile, not into a wall (#173)', async () => {
-  expect(await sim.climbDownInPocket()).toEqual({ onFreeTile: true, offTower: true });
+test('an archer stays on a tower when every adjacent exit is blocked (#173)', async () => {
+  expect(await sim.climbDownInPocket()).toEqual({ onTower: true, assignmentRetained: true });
+});
+
+test('player and enemy archers cannot climb onto towers through blocked sides', async () => {
+  expect(await sim.blockedTowerApproach()).toEqual({
+    playerStayedOffPlatform: true,
+    playerUnassigned: true,
+    enemyStayedOffPlatform: true,
+    enemyPlatformUnassigned: true
+  });
 });
 
 test('arrows and bullets disappear past every edge of the map', () => {

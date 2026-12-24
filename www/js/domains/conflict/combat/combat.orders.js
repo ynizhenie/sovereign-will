@@ -10,7 +10,7 @@ import { game } from '../../../engine/world/index.js';
 import { getWeaponStats, isRangedWeapon } from '../../colony/equipment/index.js';
 import { faceTowards, getRecentAttacker, getSelectedSettler, getSelection, toggleInGroup } from '../../colony/settlers/index.js';
 import { canReachByRaft, moveEntityTowards, waterTileAt } from '../../../engine/movement/index.js';
-import { canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
+import { breakEnemyBuildingOnPath, canReachGolemOnFoot, hasLineOfFire, hasMeleeReach, performAttack } from './combat.rules.js';
 import { showNotification } from '../../../ui/index.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -79,6 +79,7 @@ function strike(s, target, dt) {
     : structure ? combat.range
       : combat.approach + (target.radius || 10);
   const bow = isRangedWeapon(s.weapon);
+  if (breakEnemyBuildingOnPath(s)) return;
   if (dist(s, target) > reach || (!structure && !hasMeleeReach(s, target)) ||
       (bow && !ranged && !hasLineOfFire(s.x, s.y, target.x, target.y))) moveEntityTowards(s, target.x, target.y, s.speed, false, dt);
   else { faceTowards(s, target.x, target.y); performAttack(s, target.x, target.y, ranged, target); }
@@ -89,11 +90,6 @@ function strike(s, target, dt) {
 export function fightByOrders(s, dt, auto) {
   if (!s.orderSpot) s.orderSpot = { x: s.x, y: s.y };
   if (s.orderTarget && !alive(s.orderTarget)) s.orderTarget = null;
-  if (s.orderTarget?.ancientStoneGolem && !canReachGolemOnFoot(s, s.orderTarget) &&
-      !canReachByRaft(s, s.orderTarget)) {
-    s.orderTarget = null;
-    return;
-  }
   const outOfArrows = game.gameMode !== 'battle' && isRangedWeapon(s.weapon) && (!s.quiver || (s.arrows || 0) <= 0);
   const attacker = getRecentAttacker(s);
   const hitter = attacker && game.enemies.includes(attacker) && targetableEnemy(attacker) ? attacker : null;
@@ -123,6 +119,7 @@ export function fightByOrders(s, dt, auto) {
 // every settler's (and a pet's), after a panic
 export function followCommand(s, tick) {
   if (game.gameMode !== 'endless' || s.raider || (!s.orderTarget && !s.orderSpot)) return false;
+  if (s.huntingBoar) s.huntingBoar = null;
   if (s.orderSpot && !s.holdOrder && !getSelection().includes(s)) { delete s.orderSpot; if (!s.orderTarget) return false; }
   if (s.asleep) { s.asleep = false; s.sleepSpot = null; }
   if (s.petSleep > 0) s.petSleep = 0;

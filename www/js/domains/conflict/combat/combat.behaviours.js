@@ -6,7 +6,7 @@ import { getWeaponStats, hasAxeTool, hasPickaxeTool, hasToolFamily, isArrowWeapo
 import { findNearestStorage, isAtStorage, moveSettlerToTownHall, stock, takeStock, walkToStorage } from '../../colony/storage/index.js';
 import { faceTowards, getRecentAttacker, getRetaliationTarget, says } from '../../colony/settlers/index.js';
 import { canReachByRaft, collidesWithBoxList, getReachDistanceToResource, getSettlerReach, moveEntityTowards } from '../../../engine/movement/index.js';
-import { NORMAL_BODIES, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, performAttack, shouldUseRangedDagger } from './combat.rules.js';
+import { NORMAL_BODIES, breakEnemyBuildingOnPath, canBreakEnemyBuilding, canReachGolemOnFoot, getBaseRadius, getDefensePlan, hasLineOfFire, hasMeleeReach, isDefenseAlert, isInsideBase, isNearBaseStructure, meleeApproachPoint, meleeStrikeDistance, performAttack, shouldUseRangedDagger } from './combat.rules.js';
 import { getNecromancy } from '../../factions/undead/index.js';
 import { getEnemyDef } from '../waves/index.js';
 import { isNight } from '../../world/index.js';
@@ -16,7 +16,8 @@ const isCampGuardUnavailable = en => en.campGuard &&
 const isPreparingWaveEnemy = en => !!game.wavePreparation &&
   en.fromWave && en.prepWave === game.wavePreparation.wave;
 const isPrematureWaveTarget = en => isPreparingWaveEnemy(en) && !isNearBaseStructure(en);
-const canWalkToEnemy = (settler, enemy) => !enemy.ancientStoneGolem || canReachGolemOnFoot(settler, enemy);
+const canWalkToEnemy = (settler, enemy) => !enemy.ancientStoneGolem ||
+  game.gameMode === 'battle' || canReachGolemOnFoot(settler, enemy);
 const canDefendEnemy = en => !en.ghostly &&
   (!en.ancientStoneGolem || game.gameMode === 'battle' || en.markedTarget) &&
   !isPrematureWaveTarget(en) && (game.gameMode === 'battle' || en.menuThreat || isInsideBase(en) ||
@@ -226,6 +227,7 @@ export function fightEnemies(s, tick) {
   const choice = chooseSettlerTarget(s, tick);
   if (!choice) return false; // on the way to the enemy tents, with nothing in the way
   const { targetEnemy, attacker } = choice;
+  if (targetEnemy && s.huntingBoar) s.huntingBoar = null;
   if (isArrowWeapon(s.weapon) && s.quiver && restockArrows(s, dt)) return true;
   // an archer with nothing to shoot keeps out of the fight at the town hall while there's an enemy about
   // (#232: it went out to its post empty); with none, it gets on with its other work
@@ -475,7 +477,7 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
     // settler or a brute counts as in reach that much sooner
     const extraBody = Math.max(0, (s.visualRadius || s.radius) + targetEnemy.radius - NORMAL_BODIES);
     // (#326, 27.10, 16) approach as far past the bodies as the weapon can strike (a sword's extra reach is 12 px).
-    const pastBodies = (s.visualRadius || s.radius) + targetEnemy.radius + Math.max(8, (stats.range || 0) - 30);
+    const pastBodies = meleeStrikeDistance(s, targetEnemy, stats.range);
     const inReach = shoots
       ? dist < approach && hasLineOfFire(s.x, s.y, targetEnemy.x, targetEnemy.y)
       : dist <= Math.max(approach + extraBody, pastBodies) && hasMeleeReach(s, targetEnemy);
@@ -499,21 +501,16 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
         moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt);
       }
       performAttack(s, targetEnemy.x, targetEnemy.y, closeDagger, targetEnemy);
-    } else if (!shoots && ownBuildingBlocksBattleLine(s, targetEnemy)) {
-      faceTowards(s, targetEnemy.x, targetEnemy.y);
-      s.moveVx = 0;
-      s.moveVy = 0;
-      s.aimVx = 0;
-      s.aimVy = 0;
-      s.path = null;
-      s.pathTarget = null;
-      s.isBlockedPath = false;
-      s.patrolTarget = null;
-    } else if (breakWhatsInTheWay(s)) {
+    } else if (breakEnemyBuildingOnPath(s)) {
       // (#326) the enemy's wall or door in its way, broken through
     } else if (meleeSlotTarget) {
       // in melee each takes a side of its own round the enemy (#208)
-      moveEntityTowards(s, meleeSlotTarget.x, meleeSlotTarget.y, s.speed, false, dt, game.gameMode === 'battle');
+      const enemyWallInLine = !shoots && !hasMeleeReach(s, targetEnemy) &&
+        game.buildings.some(building => canBreakEnemyBuilding(building) &&
+          lineCrossesBuilding(s.x, s.y, targetEnemy.x, targetEnemy.y, building));
+      const friendlyWallInLine = !shoots && ownBuildingBlocksBattleLine(s, targetEnemy);
+      const approachTarget = enemyWallInLine || friendlyWallInLine ? targetEnemy : meleeSlotTarget;
+      moveEntityTowards(s, approachTarget.x, approachTarget.y, s.speed, false, dt, game.gameMode === 'battle');
     } else {
       moveEntityTowards(s, targetEnemy.x, targetEnemy.y, s.speed, false, dt);
     }
@@ -525,7 +522,7 @@ export function engageEnemy(s, tick, targetEnemy, attacker, dt) {
 }
 
 function canShelterFrom(s, tick, enemy, attacker) {
-  if (game.gameMode === 'battle' || !tick.defendersCount || attacker || !enemy) return false;
+  if (game.gameMode === 'battle' || s.ancientStoneGolem || !tick.defendersCount || attacker || !enemy) return false;
   if (s.weapon !== 'fist' || getNecromancy(s)) return false;
   const toolWorker = hasAxeTool(s.tool) || hasPickaxeTool(s.tool);
   const enemyNearTownHall = Math.hypot(enemy.x - townHall.x, enemy.y - townHall.y) < 240;
@@ -537,8 +534,7 @@ function isAloneMedic(s) {
     (o.weapon !== 'fist' || getNecromancy(o)));
 }
 
-// In a battle, a player wall between a fighter and its target must stop all approach movement.
-// Otherwise melee slotting can push the fighter against the wall and pull it back every tick.
+// In battles, bypass slotting when a friendly wall lies between the fighter and its target.
 function ownBuildingBlocksBattleLine(settler, target) {
   if (game.gameMode !== 'battle' || !settler || !target) return false;
   const dx = target.x - settler.x, dy = target.y - settler.y;
@@ -559,29 +555,6 @@ function ownBuildingBlocksBattleLine(settler, target) {
     if (building) return true;
   }
   return false;
-}
-
-// (#326) On a way through the enemy's buildings (findPathAStar's, when the way round is long): the one next on
-// it struck once it's in reach. True while that keeps it busy
-function breakWhatsInTheWay(s) {
-  const ranged = isRangedWeapon(s.weapon);
-  const weapon = GAME_CONFIG.weapons[s.weapon] || GAME_CONFIG.weapons.fist;
-  const reach = ranged ? weapon.dagger.range : getWeaponStats(s, 'combat').range;
-  // (#326: what's walked onto, spikes and iron traps, isn't broken: it's walked over, as the enemies walk onto the player's)
-  // (#322: the building on that tile, not looked for through all of them for each of eight tiles, every tick)
-  const canBreak = o => o.side === 'red' && (!o.enemyCampStructure || (game.raidActive && o.campId === game.raidCampId)) &&
-    !(getDefinition('buildings', o.type) || {}).walkable;
-  const pathBuilding = s.isBlockedPath && s.path?.length
-    ? s.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1,
-      o => canBreak(o) && Math.abs(o.x - next.x) < 1 && Math.abs(o.y - next.y) < 1))
-      .find(building => building && Math.hypot(building.x - s.x, building.y - s.y) <= reach)
-    : null;
-  if (!pathBuilding) return false;
-  const b = pathBuilding;
-  if (ranged) s.daggerTarget = b;
-  performAttack(s, b.x, b.y, ranged);
-  s.patrolTarget = null;
-  return true;
 }
 
 // Who goes to destroy enemy tents: anyone armed, and unarmed workers only when nobody is armed
@@ -636,7 +609,7 @@ function attackTent(s, tent, tick) {
   const attackStats = ranged ? weapon.dagger : getWeaponStats(s, 'combat');
   const attackDist = attackStats.tentReach;
   if (dist > attackDist) {
-    if (!breakWhatsInTheWay(s)) moveEntityTowards(s, tent.x, tent.y, s.speed, false, tick.dt);
+    if (!breakEnemyBuildingOnPath(s)) moveEntityTowards(s, tent.x, tent.y, s.speed, false, tick.dt);
   } else {
     performAttack(s, tent.x, tent.y, ranged);
   }

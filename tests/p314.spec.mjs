@@ -204,6 +204,27 @@ for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 
   });
 }
 
+test('a soldier stops looking at a hunting target when it is given another target', async ({ page }) => {
+  const errors = await start(page, 'humans');
+  const result = await page.evaluate(() => {
+    const soldier = settlers.find(s => s.type === 'normal');
+    const boar = { x: soldier.x - 100, y: soldier.y, hp: 100, maxHp: 100, hidden: false };
+    const enemy = { x: soldier.x + 100, y: soldier.y, hp: 100, hpMax: 100 };
+    game.boars = [boar];
+    game.enemies = [enemy];
+    soldier.huntingBoar = boar;
+    soldier.orderTarget = enemy;
+    soldier.lastX = soldier.x - 5;
+    soldier.lastY = soldier.y;
+    soldier.facing = Math.PI;
+    tickAnimation(soldier, 1 / 60);
+    const facingError = Math.atan2(Math.sin(soldier.facing), Math.cos(soldier.facing));
+    return { facingRight: Math.abs(facingError) < 0.1, huntingTargetKept: soldier.huntingBoar === boar };
+  });
+  expect(result).toEqual({ facingRight: true, huntingTargetKept: true });
+  expect(errors).toEqual([]);
+});
+
 for (const { faction, type } of [{ faction: 'humans', type: 'dog' }, { faction: 'demons', type: 'beast' }]) {
   test(`the menu hunt keeps its ${type} able to flush a boar`, async ({ page }) => {
     const errors = await start(page, faction);

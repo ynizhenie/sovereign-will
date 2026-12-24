@@ -42,8 +42,7 @@ Object.assign(window.sim, (() => {
     return { up };
   }
 
-  // A tower walled right round, in a walled-off pocket the town hall can't reach: the guard comes down
-  // onto a free tile
+  // A tower walled right round: without an adjacent exit the guard stays on the platform.
   function climbDownInPocket({ seed = 'archer-down' } = {}) {
     start(seed);
     clearResources();
@@ -59,8 +58,46 @@ Object.assign(window.sim, (() => {
     settlers = [archer];
     tower.guards = [archer]; archer.towerAssignment = tower;
     releaseTowerGuard(archer);
-    const g = getGridPos(archer.x, archer.y);
-    return { onFreeTile: !isTileBlockedForSettler(g.gx, g.gy), offTower: archer.x !== tower.x || archer.y !== tower.y };
+    return { onTower: archer.x === tower.x && archer.y === tower.y, assignmentRetained: archer.towerAssignment === tower };
+  }
+
+  // Both sides must use an orthogonal, walkable tile to climb; reachable diagonal tiles are not entrances.
+  function blockedTowerApproach({ seed = 'blocked-tower-approach' } = {}) {
+    start(seed);
+    clearResources();
+    const t = nearHall(8, 0);
+    const tower = placeBuilding('watchtower', t.x, t.y);
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      placeBuilding('wall_stone', nearHall(8 + dx, dy).x, nearHall(8 + dx, dy).y);
+    }
+    invalidateAllPaths();
+    const playerArcher = makeSettler(1, nearHall(9, -1).x, nearHall(9, -1).y, { weapon: 'bow', role: 'archer', quiver: true, arrows: 12 });
+    settlers = [playerArcher];
+    tower.guards = [playerArcher]; playerArcher.towerAssignment = tower;
+    updateTowerGuard(playerArcher, tower, 1 / 60);
+    const playerStayedOffPlatform = playerArcher.x !== tower.x || playerArcher.y !== tower.y;
+    const playerUnassigned = !playerArcher.towerAssignment;
+
+    start(`${seed}-enemy`);
+    clearResources();
+    game.gameMode = 'battle';
+    const enemyTower = placeBuilding('watchtower', t.x, t.y);
+    enemyTower.side = 'red';
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      placeBuilding('wall_stone', nearHall(8 + dx, dy).x, nearHall(8 + dx, dy).y);
+    }
+    invalidateAllPaths();
+    const enemy = createConfiguredEnemy(nearHall(9, -1), 'raider_archer');
+    enemy.speed = 0;
+    enemies = [enemy];
+    settlers = [makeSettler(2, nearHall(-5, 0).x, nearHall(-5, 0).y, { weapon: 'fist', role: 'worker' })];
+    tickEnemy(enemy, 1 / 60);
+    return {
+      playerStayedOffPlatform,
+      playerUnassigned,
+      enemyStayedOffPlatform: enemy.x !== enemyTower.x || enemy.y !== enemyTower.y,
+      enemyPlatformUnassigned: !enemy.platform
+    };
   }
 
   function projectilesDisappearBeyondMap({ seed = 'projectiles-at-map-edge' } = {}) {
@@ -75,5 +112,5 @@ Object.assign(window.sim, (() => {
     return { allGone: game.projectiles.length === 0, noArrowsDropped: game.stuckArrows.length === 0 };
   }
 
-  return { huntClearShots, climbWalledTower, climbDownInPocket, projectilesDisappearBeyondMap };
+  return { huntClearShots, climbWalledTower, climbDownInPocket, blockedTowerApproach, projectilesDisappearBeyondMap };
 })());

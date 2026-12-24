@@ -7,13 +7,13 @@
 import { animationTime, ctx, getViewScale, glReady, glSprite } from '../../../engine/platform/index.js';
 import { tileVariantHash, windVector } from '../../world/index.js';
 import { game, thingAt } from '../../../engine/world/index.js';
-import { drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawPebblesArt, drawStickArt, drawStumpArt, drawTreeArt, paintOn, paintVariant } from './gathering.art.js';
+import { drawBoulderArt, drawBushArt, drawCactusArt, drawGrassArt, drawPebblesArt, drawStickArt, drawStumpArt, drawTreeArt, paintOn, paintVariant, spriteVariantHash, TREE_VARIANTS } from './gathering.art.js';
 
 // each kind: how many variants, the box round where it stands that its picture covers (x0, y0, x1, y1), how it's painted
 /** @type {Record<string, { variants: number, box: number[], paint: (o: any) => void }>} */
 const KINDS = {
   stump: { variants: 1, box: [-6, -5, 6, 5], paint: drawStumpArt },
-  tree: { variants: 48, box: [-26, -42, 26, 16], paint: drawTreeArt },
+  tree: { variants: TREE_VARIANTS, box: [-26, -42, 26, 16], paint: drawTreeArt },
   cactus: { variants: 2, box: [-17, -16, 17, 16], paint: drawCactusArt },
   boulder: { variants: 24, box: [-15, -14, 15, 14], paint: drawBoulderArt },
   bush: { variants: 10, box: [-15, -14, 15, 14], paint: drawBushArt },
@@ -27,7 +27,6 @@ const BIOME_SPRITES = new Set(['tree', 'bush', 'grass']);
 /** @type {Map<string, HTMLCanvasElement>} */
 const sprites = new Map();
 // a variant's own hash: all its bits, as a real tile's (the art reads several of them)
-const hashOf = (kind, v) => tileVariantHash(v * 7919 + kind.length, v * 104729 + 13);
 export const spriteVariantOf = (kind, o) => tileVariantHash(Math.round(o.x), Math.round(o.y)) % (kind === 'cactus' ? 2 : KINDS[kind].variants);
 
 // the picture's resolution: the screen's, to the next power of two (a little sharper than needed rather than blurred)
@@ -56,7 +55,7 @@ function spriteOf(kind, o, res) {
     const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
     g.setTransform(res, 0, 0, res, 1 - x0 * res, 1 - y0 * res);
     paintOn(g);
-    try { paintVariant(kind === 'cactus' ? v : hashOf(kind, v), false, kind === 'grass' ? 0 : null); k.paint({ x: 0, y: 0, apple: o.apple, applesReady: o.applesReady, palm, coconutsReady: o.coconutsReady, savanna }); } finally { paintVariant(null); paintOn(null); }
+    try { paintVariant(kind === 'cactus' ? v : spriteVariantHash(kind, v), false, kind === 'grass' ? 0 : null); k.paint({ x: 0, y: 0, apple: o.apple, applesReady: o.applesReady, palm, coconutsReady: o.coconutsReady, savanna }); } finally { paintVariant(null); paintOn(null); }
     sprites.set(key, c);
     if (sprites.size > MAX_SPRITES) sprites.delete(/** @type {string} */ (sprites.keys().next().value));
   }

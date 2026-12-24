@@ -661,6 +661,65 @@ test('battle golems stun non-golem targets from either side', async ({ page }) =
   expect(result).toEqual({ greenStunned: 120, redStunned: 120 });
 });
 
+test('a player stone golem can hit enemy golems and big units', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    Object.assign(playerGolem, { ancientStoneGolem: true, golemActive: true, weapon: 'fist', attackCooldown: 0 });
+    const enemyGolem = createConfiguredEnemy({ x: 1040, y: 1000 }, 'ancient_stone_golem', 'big');
+    Object.assign(enemyGolem, { ancientStoneGolem: true, golemActive: true });
+    const bigSpearman = createConfiguredEnemy({ x: 1040, y: 1000 }, 'demon_brute', 'big');
+    bigSpearman.weapon = 'spear';
+    game.settlers = [playerGolem];
+    game.enemies = [enemyGolem];
+    const enemyGolemHp = enemyGolem.hp;
+    performAttack(playerGolem, enemyGolem.x, enemyGolem.y, false, enemyGolem);
+    game.enemies = [bigSpearman];
+    bigSpearman.x = 1040; bigSpearman.y = 1000;
+    const bigSpearmanHp = bigSpearman.hp;
+    playerGolem.attackCooldown = 0;
+    performAttack(playerGolem, bigSpearman.x, bigSpearman.y, false, bigSpearman);
+    return {
+      enemyGolemHit: enemyGolem.hp < enemyGolemHp,
+      bigSpearmanHit: bigSpearman.hp < bigSpearmanHp
+    };
+  });
+  expect(result).toEqual({ enemyGolemHit: true, bigSpearmanHit: true });
+});
+
+test('stone golems use golem building attack range and damage', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const enemyGolem = createConfiguredEnemy({ x: 1040, y: 1000 }, 'ancient_stone_golem', 'big');
+    const playerBuildingStats = enemyBuildingAttack(getEnemyDef(enemyGolem));
+    return {
+      enemyGolemDamage: playerBuildingStats.damage,
+      enemyGolemRange: playerBuildingStats.range,
+      expectedDamage: GAME_CONFIG.ruins.golem.strikeDamage
+    };
+  });
+  expect(result.enemyGolemDamage).toBe(result.expectedDamage);
+  expect(result.enemyGolemRange).toBe(44);
+});
+
+test('a player stone golem hitting a platform archer does not also hit the platform', async ({ page }) => {
+  await openBattle(page);
+  const result = await page.evaluate(() => {
+    const playerGolem = createSettler('big', 9001, 1000, 1000, { ancientStoneGolem: true });
+    Object.assign(playerGolem, { ancientStoneGolem: true, golemActive: true, weapon: 'fist', attackCooldown: 0 });
+    const archer = createConfiguredEnemy({ x: 1040, y: 1000 }, 'raider_archer');
+    archer.radius = archer.visualRadius = 18;
+    const platform = { x: 1040, y: 1000, side: 'red', hp: 100, maxHp: 100, type: 'watchtower', enemyCampStructure: false };
+    game.settlers = [playerGolem];
+    game.enemies = [archer];
+    game.buildings = [platform];
+    const platformHp = platform.hp;
+    performAttack(playerGolem, archer.x, archer.y, false, archer);
+    return { archerHit: archer.hp < archer.maxHp, platformHit: platform.hp < platformHp };
+  });
+  expect(result).toEqual({ archerHit: true, platformHit: false });
+});
+
 test('a battle golem has the same rendered height on either side', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
@@ -1916,7 +1975,7 @@ test('enemy fighters respect the 3/5 target limits', async ({ page }) => {
   expect(result).toEqual({ normalCount: 3, normalOtherCount: 1, bigCount: 5, bigOtherCount: 1 });
 });
 
-test('battle deployment overlay stays during fight without changing an existing unit side', async ({ page }) => {
+test('battle deployment overlay stays during fight and layout changes recalculate an existing unit side', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
     battle.preset = 'humans:sword';
@@ -1925,6 +1984,7 @@ test('battle deployment overlay stays during fight without changing an existing 
     const entry = battle.lineup.find(e => e.side === 'red');
     setBattleLayout('encirclement');
     setBattleFieldHighlight('always');
+    battleTap(30 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
     startBattleFight();
     const zone = getEncirclementZone();
     const fillRect = ctx.fillRect;
@@ -1941,7 +2001,7 @@ test('battle deployment overlay stays during fight without changing an existing 
       overlayDrawn
     };
   });
-  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'red', overlayDrawn: true });
+  expect(result).toEqual({ phase: 'fight', zoneSide: 'green', unitSide: 'green', overlayDrawn: true });
 });
 
 test('panic speech interrupts old bubbles and uses faction phrases', async ({ page }) => {
@@ -2038,7 +2098,7 @@ test('a fighting settler faces its movement direction instead of an enemy behind
   expect(facing.facing).toBeCloseTo(-Math.PI / 2, 1);
 });
 
-test('a spear holds steady while its own wall blocks the enemy in battle', async ({ page }) => {
+test('a spear routes around its own wall while approaching an enemy in battle', async ({ page }) => {
   await openBattle(page);
   const result = await page.evaluate(() => {
     battle.preset = 'humans:spear';
@@ -2055,19 +2115,19 @@ test('a spear holds steady while its own wall blocks the enemy in battle', async
       isWaveActive: false, tentAssault: false, defendersCount: 0
     };
     let maxMove = 0;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 180; i++) {
       engageEnemy(spear, tick, enemy, enemy, 1 / 60);
       maxMove = Math.max(maxMove, Math.hypot(spear.x - startX, spear.y - startY));
     }
     return {
       maxMove: Math.round(maxMove),
       moved: Math.hypot(spear.x - startX, spear.y - startY) > 1,
-      facingRight: Math.abs(spear.facing) < 0.1
+      ownWallUntouched: wall.hp === wall.maxHp
     };
   });
-  expect(result.maxMove).toBeLessThanOrEqual(1);
-  expect(result.moved).toBe(false);
-  expect(result.facingRight).toBe(true);
+  expect(result.maxMove).toBeGreaterThan(1);
+  expect(result.moved).toBe(true);
+  expect(result.ownWallUntouched).toBe(true);
 });
 
 test('melee units do not recoil while closing on a large enemy', async ({ page }) => {

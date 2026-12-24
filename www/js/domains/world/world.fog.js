@@ -49,13 +49,14 @@ export function exportFog() {
     for (let b = 0; b < 8; b++) if (explored[i + b]) byte |= 1 << b;
     text += String.fromCharCode(byte);
   }
-  return { cols, rows, explored: btoa(text) };
+  return { cols, rows, clock, explored: btoa(text) };
 }
 
 // From a save (none, in one from before: the start land seen)
 export function importFog(saved) {
   resetFog();
   if (!saved || saved.cols !== cols || saved.rows !== rows) return;
+  if (typeof saved.clock === 'number' && Number.isFinite(saved.clock)) clock = saved.clock;
   const text = atob(saved.explored);
   for (let i = 0; i < explored.length; i++) explored[i] = (text.charCodeAt(i >> 3) >> (i & 7)) & 1;
   paintAll();

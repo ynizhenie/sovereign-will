@@ -62,15 +62,20 @@ export function drawUnitHealthBar(unit, color, factionColor = color) {
 
 // A strike: the held weapon or tool swings through once over `seconds`
 export function startSwing(unit, seconds) {
-  unit.swingT = seconds;
-  unit.swingLen = seconds;
+  const duration = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  unit.swingT = duration;
+  unit.swingLen = duration;
 }
 
 export function tickAnimation(unit, dt) {
+  if (!Number.isFinite(unit.swingT) || unit.swingT <= 0) unit.swingT = 0;
+  else unit.swingT = Math.max(0, unit.swingT - (Number.isFinite(dt) ? dt : 0));
   // walking (not striking or working): the held item turns the way it goes, not stay where it last struck
   const doingBusyTask = !!unit.eating || !!unit.asleep || (unit.working > 0) || (unit.swingT > 0) ||
     !!unit.carrying || unit.activity === 'followCommand';
-  if (!doingBusyTask && unit.huntingBoar && !unit.huntingBoar.isCarcass) {
+  const hasOtherTarget = !!unit.orderTarget || !!unit.orderSpot ||
+    (!!unit.fightTarget && unit.fightTarget.hp > 0);
+  if (!doingBusyTask && !hasOtherTarget && unit.huntingBoar && !unit.huntingBoar.isCarcass) {
     unit.facing = Math.atan2(unit.huntingBoar.y - unit.y, unit.huntingBoar.x - unit.x);
   }
   if (!doingBusyTask && unit.petFlushTarget && unit.huntingBoar &&
@@ -87,6 +92,7 @@ export function tickAnimation(unit, dt) {
     if (Math.hypot(dx, dy) > 0.3 && !(unit.swingT > 0) && !(unit.working > 0)) {
       if (!(unit.petFlushTarget && unit.huntingBoar?.hidden && unit.petFlushTarget.until >= game.pathTick)) {
         const huntingTarget = unit.huntingBoar && !unit.huntingBoar.isCarcass && !unit.huntingBoar.hidden && !unit.huntingBoar.hideTarget
+          && !hasOtherTarget
           ? unit.huntingBoar
           : null;
         if (huntingTarget) {
@@ -103,7 +109,6 @@ export function tickAnimation(unit, dt) {
     if (!unit.onRaft) unit.walk = ((unit.walk || 0) + Math.hypot(dx, dy)) % 1000; // (its steps, drawFigure)
   }
   unit.lastX = unit.x; unit.lastY = unit.y;
-  if (unit.swingT > 0) unit.swingT = Math.max(0, unit.swingT - dt);
   if (unit.working > 0) { unit.working = Math.max(0, unit.working - dt); if (!unit.working) unit.workKind = null; }
   if (unit.usingCan > 0) unit.usingCan = Math.max(0, unit.usingCan - dt);
   if (unit.bloodAge !== undefined) unit.bloodAge += dt;
@@ -254,7 +259,8 @@ export function humanPunch(unit) {
 // A golem raises both stone arms, then drives them forward in a single crushing blow.
 export function ancientStoneGolemStrikePose(unit) {
   if (!unit.ancientStoneGolem || !(unit.swingT > 0)) return null;
-  const progress = 1 - unit.swingT / (unit.swingLen || 0.3);
+  const duration = unit.swingLen > 0 ? unit.swingLen : 0.3;
+  const progress = Math.max(0, Math.min(1, 1 - unit.swingT / duration));
   const lift = progress < 0.45 ? progress / 0.45 : Math.max(0, 1 - (progress - 0.45) / 0.55);
   const slam = Math.max(0, (progress - 0.45) / 0.55);
   const r = unit.visualRadius || unit.radius || 11, facing = unit.facing || 0;
@@ -1215,7 +1221,7 @@ export function drawSettlers(only = null, bare = false) {
     if (!simple && isCensored(s)) drawCensor(s, r, SKIN[faction] || SKIN.humans); // (#298)
     };
     const key = `${simple ? 1 : 0}|${s.type}|${s.ancientStoneGolem ? 1 : 0}|${s.golemVariant || 0}|${s.golemDesertVariant ?? ''}|${s.weapon}|${s.tool}|${s.armor}|${s.helmet}|${s.shield ? 1 : 0}|${s.carrying && !rowing ? s.carrying.type : ''}|${rowing ? 1 : 0}|`
-      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${facingStep(s.facing)}|${s.temporary !== undefined ? 1 : 0}`;
+      + `${s.asleep ? 1 : 0}|${s.eating ? 1 : 0}|${s.torchInHand ? 1 : 0}|${onBack ? 1 : 0}|${workTool}|${facingStep(s.facing)}|${s.temporary !== undefined ? 1 : 0}|${(s.swingT || 0) > 0 ? 1 : 0}`;
     drawUnitPicture(s, key, figure);
     if ((s.burning || 0) > 0) drawBurning(s.x, s.y, r);
     drawHealSparks(s); // (#326)
