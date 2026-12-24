@@ -211,8 +211,8 @@ export function performAttack(attacker, targetX, targetY, useDaggerForStructure 
     const range = stats.range;
     const dmg = stats.damage * stats.multiplier;
     const inReach = (o, pad) => Math.hypot(o.x - attacker.x, o.y - attacker.y) <= range + pad;
-    const targetIsEnemy = !!target && game.enemies.includes(target);
-    const targetIsStructure = !!target && (game.enemyTents.includes(target) || game.buildings.includes(target));
+    const targetIsEnemy = !!target && game.enemies.includes(/** @type {any} */ (target));
+    const targetIsStructure = !!target && (game.enemyTents.includes(/** @type {any} */ (target)) || game.buildings.includes(/** @type {any} */ (target)));
     // everything within reach of the blow, and what hitting it does
     const struck = [
       ...(!targetIsStructure ? game.enemies.filter(en => !en.ghostly && inReach(en, en.visualRadius || en.radius) && hasMeleeReach(attacker, en)).map(en => ({ at: en, hit: () => { en.lastHitBy = attacker; en.lastHitTrack = getUnitWeaponProgressionTrack(attacker) || undefined; damageEnemy(en, dmg); tryGolemStun(attacker, en); en.struckBy = attacker; en.struckTick = game.pathTick; bleed(en, attacker, dagger ? 'dagger' : attacker.weapon); playSound('hit', en); } })) : []),

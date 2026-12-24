@@ -319,6 +319,7 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     bareHands.attackCooldown = 0;
     bareHands.path = [{ x: fistWall.x, y: fistWall.y }];
+    bareHands.isBlockedPath = true;
     engageEnemy(bareHands, createSettlerTick(1 / 60), bareHandsEnemy, null, 1 / 60);
     const fistHitInRange = fistWall.hp < 1000;
 
@@ -357,6 +358,7 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     rifleman.attackCooldown = 0;
     rifleman.path = [{ x: rifleWall.x, y: rifleWall.y }];
+    rifleman.isBlockedPath = true;
     engageEnemy(rifleman, createSettlerTick(1 / 60), rifleEnemy, null, 1 / 60);
     const rifleHitInRange = rifleWall.hp < 1000;
     const golem = makeSettler(3, townHall.x + 120, townHall.y + 240, {
@@ -374,6 +376,7 @@ Object.assign(window.sim, (() => {
     resetTileIndex();
     golem.attackCooldown = 0;
     golem.path = [{ x: golemWall.x, y: golemWall.y }];
+    golem.isBlockedPath = true;
     engageEnemy(golem, createSettlerTick(1 / 60), golemEnemy, null, 1 / 60);
     return {
       noHitOutOfRange, hitInRange, fistNoHitOutOfRange, fistHitInRange,

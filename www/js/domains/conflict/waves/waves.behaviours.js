@@ -121,6 +121,7 @@ function campGuardTarget(en) {
   return buildingGuard ? intruder : building;
 }
 
+/** @typedef {import('../../../engine/world/types.js').Enemy} Enemy */
 /** @typedef {import('../../../engine/world/types.js').Settler} Settler */
 /** @typedef {import('../../../engine/world/types.js').TownHall} TownHall */
 /** @typedef {import('../../../engine/world/types.js').Trader} Trader */
@@ -464,7 +465,9 @@ export function tickEnemy(en, dt, tick = { meleeFighting: new Map() }) {
     ? (GAME_CONFIG.weapons[enemyDef.weapon] || {}).dagger
     : null;
   const meleeWeapon = getDefinition('weapons', meleeDef.weapon) || GAME_CONFIG.weapons.fist;
-  const attackRange = meleeStrikeDistance(en, target, daggerStats ? daggerStats.range : meleeWeapon.combat.range);
+  const attackRange = daggerStats
+    ? targetRadius + daggerStats.range
+    : meleeStrikeDistance(en, target, meleeWeapon.combat.range);
   let meleeSlotTarget = null;
   if (inMelee) {
     const slot = tick.meleeOn.get(target) || 0;
@@ -952,7 +955,7 @@ function buildEnemyTent(en, dt, enemyDef) {
 }
 
 // What the enemy goes for: a locked or nearest settler/trader, or the town hall; and how far that is
-/** @returns {{ target: Settler | Trader | TownHall, minDist: number }} */
+/** @returns {{ target: Settler | Trader | TownHall | Enemy, minDist: number }} */
 function chooseEnemyTarget(en, tick) {
   if (game.gameMode === 'menu' && game.menuScene === 'fight') {
     const target = game.settlers
@@ -972,7 +975,7 @@ function chooseEnemyTarget(en, tick) {
     }
     return { target: target || en.plagueGoal || townHall, minDist: target ? Math.hypot(en.x - target.x, en.y - target.y) : Math.hypot(en.x - (en.plagueGoal || townHall).x, en.y - (en.plagueGoal || townHall).y) };
   }
-  /** @type {Settler | Trader | TownHall} */
+  /** @type {Settler | Trader | TownHall | Enemy} */
   let target = townHall;
   let minDist = Math.hypot(en.x - townHall.x, en.y - townHall.y);
   let closestSettler = /** @type {Settler | null} */ (null);
@@ -1173,7 +1176,8 @@ function walkOrBreakThrough(en, enemyDef, moveTarget, holdsGround, dt, prioritiz
   const pathBuilding = !prioritizeTarget && range != null && en.isBlockedPath && en.path?.length
     ? en.path.slice(0, 8).map(next => firstOf(game.buildings, next.x, next.y, 1, b =>
       b.side !== 'red' && !b.battleMazeWall && !(game.plagueMode && b.plagueCemetery) &&
-      !(getDefinition('buildings', b.type) || {}).walkable))
+      !(getDefinition('buildings', b.type) || {}).walkable &&
+      Math.abs(b.x - next.x) < 1 && Math.abs(b.y - next.y) < 1))
       .find(Boolean)
     : null;
   if (pathBuilding && Math.hypot(pathBuilding.x - en.x, pathBuilding.y - en.y) <= range) {

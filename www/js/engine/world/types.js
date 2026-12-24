@@ -141,6 +141,7 @@
  * @property {boolean} [onRaft]       riding a raft; hands are rowing and held items are stowed
  * @property {Object | null} targetEquipment what it goes to the town hall to swap to (equip): weapon, tool, gear...
  * @property {Watchtower | null} [towerAssignment] the watchtower it guards
+ * @property {{ tower: Watchtower, x: number, y: number } | null} [towerEntry] the entry tile it walks to before climbing
  * @property {number} [towerIdle]   seconds up its platform with nothing in reach (#326: down after a while)
  * @property {number} [towerRestUntil] the tick it may climb a platform again
  * @property {boolean} [trapped]    held in the other side's iron trap (#326)

@@ -567,15 +567,16 @@ test('selected settlers cannot be ordered through sealed ruin walls to a golem',
     golem.markedTarget = true;
     const hpBefore = golem.hp;
     const canHitThroughWall = hasMeleeReach(worker, golem);
-    let maxStep = 0, previous = { x: worker.x, y: worker.y };
+    let maxStep = 0, crossedWall = false, previous = { x: worker.x, y: worker.y };
     window.sim.run(2, { each: () => {
       maxStep = Math.max(maxStep, Math.hypot(worker.x - previous.x, worker.y - previous.y));
+      if (Math.abs(worker.x - centre.x) < TILE_SIZE && Math.abs(worker.y - centre.y) < TILE_SIZE) crossedWall = true;
       previous = { x: worker.x, y: worker.y };
     } });
     return {
       canHitThroughWall,
       damage: hpBefore - golem.hp,
-      crossedWall: worker.x >= centre.x - TILE_SIZE / 2,
+      crossedWall,
       maxStep,
       targetInTerritory: inTerritory(golem.x, golem.y),
       unreachableOrderIgnored,

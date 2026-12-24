@@ -521,7 +521,7 @@ export function drawCactiBouldersGrassBushes() {
       paintOn(null);
       drawingOn(was);
     }
-  }, null, undefined, true);
+  }, undefined, undefined, true);
   for (const wall of ruinWalls) {
     drawHarvestProgress(wall, 28);
   }

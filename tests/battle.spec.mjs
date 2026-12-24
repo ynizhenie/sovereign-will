@@ -694,10 +694,11 @@ test('stone golems use golem building attack range and damage', async ({ page })
     const playerBuildingStats = enemyBuildingAttack(getEnemyDef(enemyGolem));
     return {
       enemyGolemDamage: playerBuildingStats.damage,
-      enemyGolemRange: playerBuildingStats.range
+      enemyGolemRange: playerBuildingStats.range,
+      expectedDamage: GAME_CONFIG.ruins.golem.strikeDamage
     };
   });
-  expect(result.enemyGolemDamage).toBe(GAME_CONFIG.ruins.golem.strikeDamage);
+  expect(result.enemyGolemDamage).toBe(result.expectedDamage);
   expect(result.enemyGolemRange).toBe(44);
 });
 
@@ -1983,6 +1984,7 @@ test('battle deployment overlay stays during fight and layout changes recalculat
     const entry = battle.lineup.find(e => e.side === 'red');
     setBattleLayout('encirclement');
     setBattleFieldHighlight('always');
+    battleTap(30 * TILE_SIZE + 15, 13 * TILE_SIZE + 15);
     startBattleFight();
     const zone = getEncirclementZone();
     const fillRect = ctx.fillRect;
